@@ -74,6 +74,26 @@ chain. The web app has no admin endpoint.
 
 ## Deploying to Amazon Amplify
 
+### Option A — automated script (recommended)
+
+Prerequisites: AWS CLI v2 installed, `aws configure` done, and a GitHub classic
+token with scopes `repo` + `admin:repo_hook`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/setup-aws.ps1 -GitHubToken ghp_xxxxxxxx
+```
+
+This creates the DynamoDB table (CloudFormation), the IAM policy and Amplify
+service role, the Amplify app connected to this GitHub repo, the environment
+variables (`APP_URL`, `DYNAMODB_TABLE`, `AWS_REGION`, `_CUSTOM_IMAGE`) and the
+first build. Afterwards:
+
+```powershell
+node scripts/admin.mjs allow you@example.com
+```
+
+### Option B — Amplify console (manual)
+
 1. **Create the table** — CloudFormation → create stack → upload
    `infra/dynamodb.yaml` (default name `FrenkiApp`).
 2. **Create the IAM policy** from `infra/service-role-policy.json` (fill in your
