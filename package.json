@@ -1,9 +1,9 @@
 {
-  "name": "frenki-web",
+  "name": "mots-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Frenki — Spanish/French vocabulary study: custom lists, Wiktionary meanings, FSRS spaced repetition, audio and IPA. Astro SSR app for Amazon Amplify.",
+  "description": "Mots — Spanish/French vocabulary study: custom lists, Wiktionary meanings, FSRS spaced repetition, audio and IPA. Astro SSR app for Amazon Amplify.",
   "license": "MIT",
   "engines": {
     "node": ">=24.0.0"

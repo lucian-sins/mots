@@ -1,16 +1,16 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Frenki — single DynamoDB table for users, the access list, sessions,
+  Mots — single DynamoDB table for users, the access list, sessions,
   rate-limit counters, decks, cards, review logs and the Wiktionary cache.
 
 Parameters:
   TableName:
     Type: String
-    Default: FrenkiApp
+    Default: MotsApp
     Description: Name of the application table (set as DYNAMODB_TABLE in Amplify).
 
 Resources:
-  FrenkiTable:
+  MotsTable:
     Type: "AWS::DynamoDB::Table"
     Properties:
       TableName: !Ref TableName
@@ -48,8 +48,8 @@ Resources:
 
 Outputs:
   TableName:
-    Value: !Ref FrenkiTable
+    Value: !Ref MotsTable
     Description: DynamoDB table name — set as DYNAMODB_TABLE in the Amplify console.
   TableArn:
-    Value: !GetAtt FrenkiTable.Arn
+    Value: !GetAtt MotsTable.Arn
     Description: ARN to reference in the Amplify service-role policy.

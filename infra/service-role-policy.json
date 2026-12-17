@@ -10,7 +10,7 @@
         "dynamodb:DeleteItem",
         "dynamodb:Query"
       ],
-      "Resource": "arn:aws:dynamodb:<region>:<account-id>:table/FrenkiApp"
+      "Resource": "arn:aws:dynamodb:<region>:<account-id>:table/MotsApp"
     },
     {
       "Effect": "Allow",

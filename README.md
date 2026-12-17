@@ -1,4 +1,4 @@
-# Frenki — French ⇄ Spanish vocabulary, remembered beautifully
+# Mots — French ⇄ Spanish vocabulary, remembered beautifully
 
 A self-hostable study app that turns vocabulary lists into review cards with
 meanings, IPA, articles and audio — powered by the FSRS algorithm. Built with
@@ -95,7 +95,7 @@ node scripts/admin.mjs allow you@example.com
 ### Option B — Amplify console (manual)
 
 1. **Create the table** — CloudFormation → create stack → upload
-   `infra/dynamodb.yaml` (default name `FrenkiApp`).
+   `infra/dynamodb.yaml` (default name `MotsApp`).
 2. **Create the IAM policy** from `infra/service-role-policy.json` (fill in your
    region and account id), attach it to a new role with a trust policy for
    Amplify (see Amplify docs for the service role trust policy).
@@ -106,7 +106,7 @@ node scripts/admin.mjs allow you@example.com
    DynamoDB only through this role.
 5. **Environment variables** (console, per app):
    - `APP_URL` — the production URL (e.g. your Amplify domain or custom domain)
-   - `DYNAMODB_TABLE` — `FrenkiApp`
+   - `DYNAMODB_TABLE` — `MotsApp`
    - `AWS_REGION` — e.g. `eu-west-1`
    - `_CUSTOM_IMAGE` — `amplify:al2023`
 6. Build settings come from `amplify.yml` (Astro SSR via the

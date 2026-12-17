@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Frenki admin — access list and accounts.
+ * Mots admin — access list and accounts.
  *
  * Runs from your machine with your own AWS credentials; the web app has no
  * equivalent endpoint. For DynamoDB Local add DYNAMODB_ENDPOINT.
@@ -21,7 +21,7 @@ import {
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-const table = process.env.DYNAMODB_TABLE ?? "FrenkiApp";
+const table = process.env.DYNAMODB_TABLE ?? "MotsApp";
 const region = process.env.AWS_REGION ?? "eu-west-1";
 
 function makeClient() {
@@ -33,7 +33,7 @@ function makeClient() {
 const db = makeClient();
 
 function usage() {
-  console.log(`Frenki admin
+  console.log(`Mots admin
 
 Usage:
   node scripts/admin.mjs <command> [email]
@@ -46,7 +46,7 @@ Commands:
   reset-password <email>    Delete the account (next login creates a new password)
 
 Environment:
-  DYNAMODB_TABLE  (default FrenkiApp)
+  DYNAMODB_TABLE  (default MotsApp)
   AWS_REGION      (default eu-west-1)
   DYNAMODB_ENDPOINT (optional, for DynamoDB Local)
   Standard AWS credentials from the default provider chain.`);

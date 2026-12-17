@@ -11,7 +11,7 @@ export const APP_URL = (process.env.APP_URL ?? "http://localhost:4321").replace(
 
 export const IS_PROD = process.env.NODE_ENV === "production";
 
-export const TABLE = process.env.DYNAMODB_TABLE ?? "FrenkiApp";
+export const TABLE = process.env.DYNAMODB_TABLE ?? "MotsApp";
 
 export const AWS_REGION = process.env.AWS_REGION ?? "eu-west-1";
 

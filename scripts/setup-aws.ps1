@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  One-shot AWS setup for Frenki: DynamoDB table (CloudFormation), IAM service
+  One-shot AWS setup for Mots: DynamoDB table (CloudFormation), IAM service
   role, Amplify app connected to the GitHub repo, environment variables, and
   the first build.
 
@@ -28,9 +28,9 @@ param(
   [string]$GitHubToken,
 
   [string]$Region = "eu-west-1",
-  [string]$TableName = "FrenkiApp",
-  [string]$Repo = "lucian-sins/frenki-web",
-  [string]$AppName = "frenki"
+  [string]$TableName = "MotsApp",
+  [string]$Repo = "lucian-sins/mots-web",
+  [string]$AppName = "mots"
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,7 +44,7 @@ function Assert-Aws([string[]]$arguments) {
 
 Write-Host ""
 Write-Host "============================================================"
-Write-Host " Frenki AWS setup — region $Region"
+Write-Host " Mots AWS setup — region $Region"
 Write-Host "============================================================"
 Write-Host ""
 
@@ -54,7 +54,7 @@ $identity = aws sts get-caller-identity --output json | ConvertFrom-Json
 Write-Host "    Account: $($identity.Account)   ARN: $($identity.Arn)"
 
 # --- 2. DynamoDB table (CloudFormation) -------------------------------------
-$stack = "frenki-dynamodb"
+$stack = "mots-dynamodb"
 aws cloudformation describe-stacks --stack-name $stack --region $Region *> $null
 if ($LASTEXITCODE -eq 0) {
   Write-Host "==> CloudFormation stack '$stack' already exists."
@@ -74,12 +74,12 @@ if ($LASTEXITCODE -eq 0) {
 
 # --- 3. IAM policy + service role -------------------------------------------
 $accountId = $identity.Account
-$policyName = "FrenkiAmplifyDynamoDB"
-$roleName = "frenki-amplify-service-role"
+$policyName = "MotsAmplifyDynamoDB"
+$roleName = "mots-amplify-service-role"
 
 $policyDoc = (Get-Content (Join-Path $root "infra/service-role-policy.json") -Raw).
   Replace("<region>", $Region).Replace("<account-id>", $accountId)
-$tempPolicy = Join-Path $env:TEMP "frenki-policy-$accountId.json"
+$tempPolicy = Join-Path $env:TEMP "mots-policy-$accountId.json"
 [System.IO.File]::WriteAllText($tempPolicy, $policyDoc)
 
 $policyArn = $null
@@ -118,7 +118,7 @@ if ($appId) {
   Write-Host "==> Creating the Amplify app, connected to https://github.com/$Repo ..."
   $created = aws amplify create-app `
     --name $AppName `
-    --description "Frenki vocabulary study (Astro SSR)" `
+    --description "Mots vocabulary study (Astro SSR)" `
     --repository "https://github.com/$Repo" `
     --access-token $GitHubToken `
     --platform WEB_COMPUTE `

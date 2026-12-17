@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Create the Frenki table (same shape as infra/dynamodb.yaml).
+ * Create the Mots table (same shape as infra/dynamodb.yaml).
  *
  *   docker run -p 8000:8000 amazon/dynamodb-local   # then:
  *   node scripts/local-table.mjs
@@ -13,7 +13,7 @@
 import { CreateTableCommand, DynamoDBClient } from "@aws-sdk/client-dynamodb";
 
 const endpoint = process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000";
-const table = process.env.DYNAMODB_TABLE ?? "FrenkiApp";
+const table = process.env.DYNAMODB_TABLE ?? "MotsApp";
 const region = process.env.AWS_REGION ?? "eu-west-1";
 
 const client = new DynamoDBClient({ region, endpoint });

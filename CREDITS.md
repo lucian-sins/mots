@@ -1,6 +1,6 @@
 # Credits and licenses
 
-Frenki is free software (MIT). It builds on the following works — thank you to
+Mots is free software (MIT). It builds on the following works — thank you to
 their authors. This list is also mirrored on the in-app About page.
 
 ## Data

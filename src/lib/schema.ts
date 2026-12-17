@@ -1,7 +1,7 @@
 /**
  * Single-table design: key builders and record types.
  *
- * Layout (table "FrenkiApp"):
+ * Layout (table "MotsApp"):
  *
  *   PK                       SK                          What
  *   USER#<email>             PROFILE                     account
