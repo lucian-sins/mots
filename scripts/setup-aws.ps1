@@ -27,13 +27,22 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$GitHubToken,
 
-  [string]$Region = "eu-west-1",
+  [string]$Region,
   [string]$TableName = "MotsApp",
-  [string]$Repo = "lucian-sins/mots-web",
+  [string]$Repo = "lucian-sins/mots",
   [string]$AppName = "mots"
 )
 
 $ErrorActionPreference = "Stop"
+
+# Use the CLI's configured region (set by `aws login` / `aws configure`) unless
+# one is passed explicitly. New AWS-experience projects live in a single
+# assigned region (Spain -> eu-north-1) — never guess a different one.
+if (-not $Region) {
+  $Region = (& aws configure get region 2>$null | Select-Object -First 1)
+  if (-not $Region) { $Region = "eu-west-1" }
+  $Region = $Region.Trim()
+}
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $scriptDir
 

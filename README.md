@@ -76,12 +76,24 @@ chain. The web app has no admin endpoint.
 
 ### Option A — automated script (recommended)
 
-Prerequisites: AWS CLI v2 installed, `aws configure` done, and a GitHub classic
+Prerequisites: AWS CLI v2 installed and authenticated, and a GitHub classic
 token with scopes `repo` + `admin:repo_hook`.
 
 ```powershell
+# New AWS sign-up experience (Builder ID + projects, free plan):
+aws login            # opens the browser; pick the project's session
+# Classic AWS account:
+# aws configure      # IAM user access keys
+
 powershell -ExecutionPolicy Bypass -File scripts/setup-aws.ps1 -GitHubToken ghp_xxxxxxxx
 ```
+
+The script picks the region from the CLI configuration (`aws configure get
+region`); override with `-Region eu-north-1` if needed. New-experience projects
+are provisioned in one assigned region (e.g. Spain → `eu-north-1`) — check it
+in AWS Settings → Projects → Additional Info. You do **not** need to "activate
+advanced features": AWS Amplify, DynamoDB, IAM and CloudFormation are all part
+of the free-tier project account.
 
 This creates the DynamoDB table (CloudFormation), the IAM policy and Amplify
 service role, the Amplify app connected to this GitHub repo, the environment
