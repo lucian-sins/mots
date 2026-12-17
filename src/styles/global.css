@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+ * Frenki design tokens — "impeccable": warm paper, ink, terracotta and sage;
+ * editorial typography; restrained springy motion.
+ * ------------------------------------------------------------------------- */
+
+@theme {
+  --color-paper: #faf7f1;
+  --color-cream: #f3eee3;
+  --color-ink: #1e1b16;
+  --color-ink-soft: #5c564c;
+  --color-terracotta: #c4553d;
+  --color-terracotta-deep: #a5442f;
+  --color-sage: #5f7a61;
+  --color-sage-deep: #49604c;
+  --color-gold: #d9a441;
+  --color-line: #e6dfd0;
+
+  --font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-ipa: "Charis SIL", "Times New Roman", serif;
+
+  --radius-card: 1.25rem;
+
+  --shadow-card: 0 1px 2px rgb(30 27 22 / 0.05), 0 8px 24px -12px rgb(30 27 22 / 0.18);
+  --shadow-card-hover:
+    0 2px 4px rgb(30 27 22 / 0.06), 0 16px 40px -16px rgb(30 27 22 / 0.28);
+}
+
+:root {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-enter: 480ms;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgb(217 164 65 / 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgb(196 85 61 / 0.07), transparent 55%),
+    var(--color-paper);
+  color: var(--color-ink);
+}
+
+::selection {
+  background: rgb(196 85 61 / 0.25);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Buttons */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.9rem;
+  padding: 0.8rem 1.5rem;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--color-paper);
+  background: linear-gradient(180deg, var(--color-terracotta), var(--color-terracotta-deep));
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 160ms var(--ease-out-soft),
+    box-shadow 160ms var(--ease-out-soft),
+    filter 160ms var(--ease-out-soft);
+}
+.btn-primary:hover {
+  filter: brightness(1.05);
+  box-shadow: var(--shadow-card-hover);
+}
+.btn-primary:active {
+  transform: scale(0.985);
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.9rem;
+  padding: 0.8rem 1.5rem;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--color-ink);
+  background: transparent;
+  border: 1px solid var(--color-line);
+  transition:
+    background 160ms var(--ease-out-soft),
+    border-color 160ms var(--ease-out-soft),
+    transform 160ms var(--ease-out-soft);
+}
+.btn-ghost:hover {
+  background: var(--color-cream);
+  border-color: var(--color-ink-soft);
+}
+.btn-ghost:active {
+  transform: scale(0.985);
+}
+
+/* Inputs */
+.input {
+  width: 100%;
+  border-radius: 0.8rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-paper);
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  color: var(--color-ink);
+  transition:
+    border-color 160ms var(--ease-out-soft),
+    box-shadow 160ms var(--ease-out-soft);
+}
+.input::placeholder {
+  color: color-mix(in srgb, var(--color-ink-soft) 60%, transparent);
+}
+.input:focus {
+  outline: none;
+  border-color: var(--color-terracotta);
+  box-shadow: 0 0 0 3px rgb(196 85 61 / 0.15);
+}
+
+/* Entrance animation */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-rise {
+  animation: rise var(--motion-enter) var(--ease-out-soft) both;
+}
+.animate-rise-delay-1 {
+  animation: rise var(--motion-enter) var(--ease-out-soft) 90ms both;
+}
+.animate-rise-delay-2 {
+  animation: rise var(--motion-enter) var(--ease-out-soft) 180ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-rise-delay-1,
+  .animate-rise-delay-2 {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}

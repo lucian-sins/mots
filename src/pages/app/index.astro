@@ -1,0 +1,54 @@
+---
+import Layout from "../../layouts/Base.astro";
+
+export const prerender = false;
+
+// Defense in depth: middleware already guards /app.
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+---
+
+<Layout title="Dashboard — Frenki">
+  <main class="mx-auto min-h-screen max-w-4xl px-6 py-10">
+    <header class="animate-rise flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3 no-underline">
+        <span
+          class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-terracotta font-display text-xl italic text-paper shadow-card"
+          >F</span
+        >
+        <span class="font-display text-xl tracking-tight">Frenki</span>
+      </a>
+      <form action="/logout" method="post">
+        <button type="submit" class="btn-ghost">Sign out</button>
+      </form>
+    </header>
+
+    <section class="animate-rise-delay-1 mt-14">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">
+        Bonjour, <em class="italic text-terracotta">{email}</em>
+      </h1>
+      <p class="mt-3 max-w-xl text-ink-soft">
+        You are signed in. Custom decks and the Wiktionary-assisted card creator
+        arrive in P1, the FSRS study engine with animated flip cards in P2.
+      </p>
+    </section>
+
+    <div class="animate-rise-delay-2 mt-10 grid gap-4 sm:grid-cols-3">
+      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P1</p>
+        <h2 class="mt-2 font-display text-xl">Custom lists</h2>
+        <p class="mt-1 text-sm text-ink-soft">Decks, meanings, articles, TSV import.</p>
+      </article>
+      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P2</p>
+        <h2 class="mt-2 font-display text-xl">Study engine</h2>
+        <p class="mt-1 text-sm text-ink-soft">FSRS scheduling with Anki-style reviews.</p>
+      </article>
+      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P3</p>
+        <h2 class="mt-2 font-display text-xl">Polish</h2>
+        <p class="mt-1 text-sm text-ink-soft">Phrase providers, stats, a11y audit.</p>
+      </article>
+    </div>
+  </main>
+</Layout>

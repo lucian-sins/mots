@@ -1,0 +1,65 @@
+---
+import Layout from "../layouts/Base.astro";
+import { SESSION_COOKIE } from "../lib/config";
+import { hashSessionToken, parseCookies } from "../lib/session";
+import { getStore } from "../lib/store";
+
+export const prerender = false;
+
+// Already signed in? Straight to the app.
+const token = parseCookies(Astro.request.headers.get("cookie"))[SESSION_COOKIE];
+if (token) {
+  const session = await getStore().getSession(hashSessionToken(token));
+  if (session && Date.parse(session.expiresAt) >= Date.now()) {
+    return Astro.redirect("/app");
+  }
+}
+---
+
+<Layout title="Frenki — Spanish ⇄ French vocabulary">
+  <main class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
+    <header class="animate-rise flex items-center gap-3">
+      <span
+        class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card"
+        >F</span
+      >
+      <span class="font-display text-2xl tracking-tight">Frenki</span>
+    </header>
+
+    <h1
+      class="animate-rise-delay-1 mt-14 max-w-2xl font-display text-5xl leading-[1.08] tracking-tight sm:text-6xl"
+    >
+      Vocabulaire que <em class="italic text-terracotta">recuerdas</em>.
+    </h1>
+
+    <p class="animate-rise-delay-1 mt-6 max-w-xl text-lg text-ink-soft">
+      French ⇄ Spanish word lists with real Wiktionary meanings, IPA, gender-aware
+      articles and browser audio — reviewed with the FSRS algorithm so that what
+      you learn actually stays.
+    </p>
+
+    <div class="animate-rise-delay-2 mt-10 flex flex-wrap items-center gap-4">
+      <a class="btn-primary" href="/login">Enter Frenki →</a>
+      <a class="btn-ghost" href="/login">Sign in</a>
+    </div>
+
+    <ul
+      class="animate-rise-delay-2 mt-14 grid gap-3 text-sm text-ink-soft sm:grid-cols-3"
+    >
+      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
+        <span class="text-terracotta">▸</span> Wiktionary meanings &amp; IPA
+      </li>
+      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
+        <span class="text-sage">▸</span> Neural voices, zero audio files
+      </li>
+      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
+        <span class="text-gold">▸</span> FSRS spaced repetition
+      </li>
+    </ul>
+
+    <p class="animate-rise-delay-2 mt-14 text-xs text-ink-soft">
+      Invite-only · MIT licensed · <a class="underline decoration-line underline-offset-4" href="https://github.com/">source on GitHub</a>
+      · credits in <code class="rounded bg-cream px-1">CREDITS.md</code>
+    </p>
+  </main>
+</Layout>
