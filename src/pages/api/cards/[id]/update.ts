@@ -1,0 +1,44 @@
+import type { APIRoute } from "astro";
+import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
+import { getDeckRepo, type CardPatch } from "../../../../lib/decks";
+import { parseGender } from "../../../../lib/lang";
+import { normalizeCell } from "../../../../lib/tsv";
+
+export const prerender = false;
+
+/** POST /api/cards/[id]/update  { answer?, sourceGender?, targetGender?, ipa? } */
+export const POST: APIRoute = async ({ request, locals, params }) => {
+  const email = locals.user?.email;
+  if (!email) return errorResponse("Not signed in.", 401);
+  const cardId = params.id ?? "";
+
+  const repo = getDeckRepo();
+  const card = await repo.getCard(email, cardId);
+  if (!card) return errorResponse("Card not found.", 404);
+
+  const { isJson, data } = await readBody(request);
+  const patch: CardPatch = {};
+
+  if (data.answer !== undefined) {
+    const answer = normalizeCell(str(data.answer)).slice(0, 200);
+    if (!answer) return errorResponse("Answer cannot be empty.", 400);
+    patch.answer = answer;
+  }
+  if (data.sourceGender !== undefined) {
+    const sg = parseGender(data.sourceGender);
+    if (sg === null) return errorResponse("Invalid gender value.", 400);
+    patch.sourceGender = sg;
+  }
+  if (data.targetGender !== undefined) {
+    const tg = parseGender(data.targetGender);
+    if (tg === null) return errorResponse("Invalid gender value.", 400);
+    patch.targetGender = tg;
+  }
+  if (data.ipa !== undefined) {
+    patch.ipa = normalizeCell(str(data.ipa)).slice(0, 160);
+  }
+
+  await repo.updateCard(email, cardId, patch);
+  if (isJson) return json({ ok: true });
+  return seeOther(`/app/decks/${card.deckId}?notice=card-updated`);
+};

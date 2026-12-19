@@ -1,54 +1,97 @@
 ---
 import Layout from "../../layouts/Base.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import { articleModeLabel } from "../../lib/articles";
+import { getDeckRepo } from "../../lib/decks";
+import { ARTICLE_MODES, MODE_LABELS } from "../../lib/lang";
 
 export const prerender = false;
 
-// Defense in depth: middleware already guards /app.
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
+
+const decks = await getDeckRepo().listDecks(email);
+const notice = Astro.url.searchParams.get("notice");
+const articleLabels = {
+  none: "No articles",
+  definite: "Definite — le/la · el/la",
+  indefinite: "Indefinite — un/une · un/una",
+} as const;
 ---
 
-<Layout title="Dashboard — Mots">
-  <main class="mx-auto min-h-screen max-w-4xl px-6 py-10">
-    <header class="animate-rise flex items-center justify-between">
-      <a href="/" class="flex items-center gap-3 no-underline">
-        <span
-          class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-terracotta font-display text-xl italic text-paper shadow-card"
-          >M</span
-        >
-        <span class="font-display text-xl tracking-tight">Mots</span>
-      </a>
-      <form action="/logout" method="post">
-        <button type="submit" class="btn-ghost">Sign out</button>
-      </form>
-    </header>
+<Layout title="Your decks — Mots">
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader />
 
-    <section class="animate-rise-delay-1 mt-14">
+    <section class="animate-rise-delay-1 mt-12">
       <h1 class="font-display text-4xl leading-tight tracking-tight">
         Bonjour, <em class="italic text-terracotta">{email}</em>
       </h1>
       <p class="mt-3 max-w-xl text-ink-soft">
-        You are signed in. Custom decks and the Wiktionary-assisted card creator
-        arrive in P1, the FSRS study engine with animated flip cards in P2.
+        Create a deck, add words from Wiktionary (with gender, articles and IPA) or
+        import a TSV file.
       </p>
     </section>
 
-    <div class="animate-rise-delay-2 mt-10 grid gap-4 sm:grid-cols-3">
-      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P1</p>
-        <h2 class="mt-2 font-display text-xl">Custom lists</h2>
-        <p class="mt-1 text-sm text-ink-soft">Decks, meanings, articles, TSV import.</p>
-      </article>
-      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P2</p>
-        <h2 class="mt-2 font-display text-xl">Study engine</h2>
-        <p class="mt-1 text-sm text-ink-soft">FSRS scheduling with Anki-style reviews.</p>
-      </article>
-      <article class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">P3</p>
-        <h2 class="mt-2 font-display text-xl">Polish</h2>
-        <p class="mt-1 text-sm text-ink-soft">Phrase providers, stats, a11y audit.</p>
-      </article>
-    </div>
+    {notice === "deck-deleted" && (
+      <p class="mt-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sm text-sage-deep" role="status">
+        Deck deleted.
+      </p>
+    )}
+
+    <section class="animate-rise-delay-2 mt-8 rounded-card border border-line bg-white/70 p-6 shadow-card">
+      <h2 class="font-display text-2xl">New deck</h2>
+      <form method="post" action="/api/decks" class="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
+        <label class="block text-sm font-medium">
+          Deck name
+          <input class="input mt-1.5" name="name" required maxlength="80" placeholder="Unité 1 — Salutations" />
+        </label>
+        <label class="block text-sm font-medium">
+          Direction
+          <select class="input mt-1.5" name="mode">
+            <option value="esfr">Español → Français</option>
+            <option value="fres">Français → Español</option>
+          </select>
+        </label>
+        <label class="block text-sm font-medium">
+          Articles
+          <select class="input mt-1.5" name="articleMode">
+            {ARTICLE_MODES.map((mode) => (
+              <option value={mode} selected={mode === "definite"}>{articleLabels[mode]}</option>
+            ))}
+          </select>
+        </label>
+        <button class="btn-primary" type="submit">Create deck</button>
+      </form>
+    </section>
+
+    <section class="animate-rise-delay-2 mt-10">
+      <h2 class="font-display text-2xl">Your decks</h2>
+      {decks.length === 0 ? (
+        <div class="mt-4 rounded-card border border-dashed border-line bg-white/50 p-8 text-center">
+          <p class="font-display text-xl">No decks yet</p>
+          <p class="mt-1 text-sm text-ink-soft">Create your first deck above — it takes a second.</p>
+        </div>
+      ) : (
+        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {decks.map((deck) => (
+            <a
+              href={`/app/decks/${deck.id}`}
+              class="group block rounded-card border border-line bg-white/70 p-6 no-underline shadow-card transition hover:-translate-y-0.5 hover:shadow-card-hover"
+            >
+              <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                {MODE_LABELS[deck.mode]}
+              </p>
+              <h3 class="mt-2 font-display text-2xl leading-snug tracking-tight transition group-hover:text-terracotta">
+                {deck.name}
+              </h3>
+              <p class="mt-3 text-sm text-ink-soft">
+                {deck.cardCount} card{deck.cardCount === 1 ? "" : "s"} · {articleModeLabel(deck.articleMode)}
+              </p>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
   </main>
 </Layout>

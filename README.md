@@ -7,25 +7,53 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 
 ## Features
 
-- **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, daily caps.
-- **Wiktionary meanings** — one click → numbered meanings with part of speech,
-  glosses, gender and IPA (via kaikki.org).
-- **Articles** — gender-aware `le/la/l'` and `el/la`, shown on both sides.
+- **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, rename/delete.
+- **Add cards three ways** — Wiktionary lookup with selectable meanings (gender
+  and IPA for the answer filled in automatically), manual entry, or TSV import
+  (simple `text → answer` format or the legacy CLI `text/type/mode/translation`
+  format).
+- **Wiktionary meanings** — numbered meanings with part of speech, glosses,
+  gender and IPA (via kaikki.org, cached in SQL for 30 days).
+- **Articles** — gender-aware `le/la/l'` and `el/la` (definite or indefinite),
+  shown on the card list; editable per card and per deck.
 - **Anki-style study** — front → flip → Again/Hard/Good/Easy, keyboard
   shortcuts, FSRS-7 scheduling (P2).
-- **Audio** — browser neural voices; no audio files, no third-party service.
+- **Audio** — browser neural voices (P2).
 - **Invite-only accounts** — emails you allow create their own password on
   first login (Argon2id). No open signup.
 
 ## Status
 
-**P0 scaffold** (this commit): auth (access list, registration, login, logout),
-sessions, login rate limiting, security headers, Vercel build configuration and
-the libSQL schema.
+**P0 + P1** (current): invite-only auth, sessions, rate limiting; custom decks;
+Wiktionary-assisted card creation (meanings, gender, IPA, feminine forms);
+articles; manual cards; TSV import; card editing/deletion; SQL cache for
+kaikki.org lookups.
 
-Next: P1 (decks + Wiktionary-assisted card creation + TSV import), P2 (FSRS
-study engine), P3 (phrase translation providers, polish), P4 (`.apkg`
-import/export, per-user FSRS tuning).
+Next: P2 (FSRS study engine with animated flip cards and audio), P3 (phrase
+translation providers, stats, polish), P4 (`.apkg` import/export).
+
+### Import TSV formats
+
+On a deck page, *Import TSV* accepts one card per line (tab-separated):
+
+```
+text    answer    source gender    target gender    IPA
+gato    chat      m                m                [ɡato]
+hola    salut
+```
+
+Only the first two columns are required; gender may be `m`/`f` (or
+`masculine`/`feminine`). A header row is skipped. The original Python CLI
+format is also recognized — rows are imported when their `mode` matches the
+deck and the `translation` column is filled:
+
+```
+text    type    mode    translation
+hasta luego    w    esfr    à plus tard
+```
+
+Bad lines are listed with their line number and the rest of the file is still
+imported.
 
 ## Local development
 
@@ -116,14 +144,22 @@ for personal, non-commercial projects; commercial use needs the Pro plan.
 
 ```
 src/
-  middleware.ts        security headers + /app session guard
+  middleware.ts        security headers, session guard (/app and /api), CSRF
   layouts/Base.astro   shell, fonts, global styles
-  pages/               index, login, logout, app/, api/health
+  components/          AppHeader.astro, LookupPanel.tsx, ImportPanel.tsx
+  pages/               index, login, logout, app/ (decks), api/ (lookup, decks,
+                       cards, import, health)
   lib/
     config.ts          env-driven configuration (no secrets)
+    lang.ts            languages, directions, genders, article modes
+    articles.ts        le/la/l', el/la article logic
     db.ts              libSQL client + schema (Turso / local SQLite)
-    schema.ts          record types and rate-limit key
+    schema.ts          auth record types and rate-limit key
     store.ts           AuthStore (SqlAuthStore + MemoryAuthStore for tests)
+    decks.ts           DeckRepo — decks and cards persistence
+    kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
+    tsv.ts             TSV import parser
+    api.ts             JSON/form request helpers for API routes
     password.ts        Argon2id hashing + policy
     session.ts         opaque tokens, SHA-256, cookie parsing
     auth-flows.ts      invite-only flow (framework-free, unit tested)
@@ -137,10 +173,8 @@ tests/                 vitest suite (no network, no accounts)
 
 ## Roadmap
 
-- **P1** — decks CRUD, Wiktionary-assisted card creation (meanings, gender,
-  IPA, feminine forms), articles, TSV import, kaikki.org cache (SQL tables).
 - **P2** — FSRS study engine (`ts-fsrs`), animated flip-card review UI, keyboard
-  shortcuts, type-in mode, stats dashboard.
+  shortcuts, type-in mode, audio, stats dashboard.
 - **P3** — phrase translation providers (Apertium APy / LibreTranslate /
   opt-in DeepL), design polish, accessibility audit, Playwright smoke tests.
 - **P4** — `.apkg` import/export, per-user FSRS parameter tuning, password

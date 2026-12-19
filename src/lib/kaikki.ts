@@ -1,0 +1,538 @@
+/**
+ * Wiktionary data via kaikki.org per-word JSONL extracts.
+ *
+ * Ported from the original Python app's dictionary.py. Data: French and
+ * Spanish Wiktionary editions (CC BY-SA), extracted by wiktextract and
+ * published at https://kaikki.org.
+ *
+ * URL pattern:
+ *   https://kaikki.org/{edition}/{Language}/meaning/{w[0]}/{w[:2]}/{w}.jsonl
+ *
+ * Sources per direction (answer language = target):
+ *   esfr (Spanish → French): glosses of the Spanish entry in fr.wiktionary
+ *     (written in French), plus French translations from es.wiktionary.
+ *   fres (French → Spanish): glosses of the French entry in es.wiktionary
+ *     (written in Spanish), plus Spanish translations from fr.wiktionary.
+ *
+ * Results are cached in the SQL `cache` table (30 days for hits, 7 for misses).
+ */
+
+import type { Client } from "@libsql/client";
+import { ensureSchema, getDb } from "./db";
+import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+
+export const BASE_URL = "https://kaikki.org";
+
+const SECTIONS: Record<string, [string, string]> = {
+  "fr:es": ["frwiktionary", "Espagnol"],
+  "fr:fr": ["frwiktionary", "Français"],
+  "es:fr": ["eswiktionary", "Francés"],
+  "es:es": ["eswiktionary", "Español"],
+};
+const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt" };
+
+const HIT_TTL = 30 * 24 * 60 * 60;
+const MISS_TTL = 7 * 24 * 60 * 60;
+const MAX_SPLIT_WORDS = 4;
+const MAX_OPTIONS = 20;
+const ADJECTIVE_POS = new Set(["adj", "adjective", "participle"]);
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** RFC 3986 percent-encoding (matches Python's urllib.parse.quote(safe="")). */
+function quotePart(part: string): string {
+  return encodeURIComponent(part).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+export function entryUrl(editionLang: Lang, entryLang: Lang, word: string): string {
+  const [edition, section] = SECTIONS[`${editionLang}:${entryLang}`];
+  const parts = [section, "meaning", word.slice(0, 1), word.slice(0, 2), `${word}.jsonl`];
+  return `${BASE_URL}/${edition}/${parts.map(quotePart).join("/")}`;
+}
+
+export function parseJsonl(text: string): Record<string, unknown>[] {
+  const records: Record<string, unknown>[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.startsWith("{")) continue;
+    try {
+      const value: unknown = JSON.parse(line);
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        records.push(value as Record<string, unknown>);
+      }
+    } catch {
+      // skip malformed lines
+    }
+  }
+  return records;
+}
+
+// ---------------------------------------------------------------------------
+// Raw record -> slim record
+// ---------------------------------------------------------------------------
+
+export interface SlimTranslation {
+  word: string;
+  langCode: string;
+  sense: string;
+  senseIndex: string | null;
+}
+
+export interface SlimSense {
+  glosses: string[];
+  senseIndex: string | null;
+  formOf: string[];
+}
+
+export interface SlimForm {
+  form: string;
+  tags: string[];
+}
+
+export interface SlimRecord {
+  word: string;
+  pos: string;
+  tags: string[];
+  senses: SlimSense[];
+  forms: SlimForm[];
+  ipa: string[];
+  translations: SlimTranslation[];
+}
+
+function strArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Keep only what the app uses, so cached entries stay small. */
+export function slimRecord(record: Record<string, unknown>): SlimRecord {
+  const senses: SlimSense[] = [];
+  for (const rawSense of Array.isArray(record.senses) ? record.senses : []) {
+    const sense = asRecord(rawSense);
+    if (!sense) continue;
+    const glosses = strArray(sense.glosses);
+    if (glosses.length === 0) continue;
+    const formOf: string[] = [];
+    for (const raw of Array.isArray(sense.form_of) ? sense.form_of : []) {
+      if (typeof raw === "string" && raw) formOf.push(raw);
+      else {
+        const obj = asRecord(raw);
+        if (obj && typeof obj.word === "string" && obj.word) formOf.push(obj.word);
+      }
+    }
+    senses.push({
+      glosses,
+      senseIndex: sense.sense_index !== undefined && sense.sense_index !== null
+        ? String(sense.sense_index)
+        : null,
+      formOf,
+    });
+  }
+
+  const forms: SlimForm[] = [];
+  for (const rawForm of Array.isArray(record.forms) ? record.forms : []) {
+    const form = asRecord(rawForm);
+    if (form && typeof form.form === "string" && form.form) {
+      forms.push({ form: form.form, tags: strArray(form.tags) });
+    }
+  }
+
+  const ipa: string[] = [];
+  if (Array.isArray(record.ipa)) {
+    for (const value of record.ipa) if (typeof value === "string" && value) ipa.push(value);
+  } else if (Array.isArray(record.sounds)) {
+    for (const rawSound of record.sounds) {
+      const sound = asRecord(rawSound);
+      if (sound && typeof sound.ipa === "string" && sound.ipa) ipa.push(sound.ipa);
+    }
+  }
+
+  const translations: SlimTranslation[] = [];
+  for (const rawTranslation of Array.isArray(record.translations) ? record.translations : []) {
+    const t = asRecord(rawTranslation);
+    if (!t) continue;
+    if (t.lang_code !== "es" && t.lang_code !== "fr") continue;
+    if (typeof t.word !== "string" || !t.word) continue;
+    translations.push({
+      word: t.word,
+      langCode: t.lang_code,
+      sense: typeof t.sense === "string" ? t.sense : "",
+      senseIndex: t.sense_index !== undefined && t.sense_index !== null
+        ? String(t.sense_index)
+        : null,
+    });
+  }
+
+  return {
+    word: typeof record.word === "string" ? record.word : "",
+    pos: typeof record.pos === "string" ? record.pos : "",
+    tags: strArray(record.tags),
+    senses,
+    forms,
+    ipa,
+    translations,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Glosses and IPA
+// ---------------------------------------------------------------------------
+
+function lowerFirst(text: string): string {
+  if (text.length > 1) {
+    const first = text[0];
+    const second = text[1];
+    // first is uppercase, second is not (Python's str.isupper() semantics).
+    if (first !== first.toLowerCase() && second === second.toLowerCase()) {
+      return first.toLowerCase() + text.slice(1);
+    }
+  }
+  return text;
+}
+
+/** Turn a gloss into one or more typeable answers. */
+export function cleanGloss(gloss: string): string[] {
+  let text = gloss.replace(/\s+/g, " ").trim();
+  text = text.replace(/[ .:;…]+$/u, "");
+  if (!text) return [];
+  const parts = text
+    .split(/\s*[,;]\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const candidates =
+    parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= MAX_SPLIT_WORDS)
+      ? parts
+      : [text];
+  return candidates.map(lowerFirst);
+}
+
+/** `\bɔ̃.ʒuʁ\` or `/ˈola/` -> `[bɔ̃.ʒuʁ]` / `[ˈola]`. */
+export function normalizeIpa(raw: string): string {
+  let ipa = raw.trim();
+  if (ipa.length >= 2 && "\\/[".includes(ipa[0]) && "\\/]".includes(ipa[ipa.length - 1])) {
+    ipa = ipa.slice(1, -1).trim();
+  }
+  return ipa ? `[${ipa}]` : "";
+}
+
+function normalizeKey(text: string): string {
+  return text.normalize("NFC").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+}
+
+function isFeminineFormGloss(sense: SlimSense): boolean {
+  const gloss = (sense.glosses[sense.glosses.length - 1] ?? "").toLowerCase();
+  return (
+    sense.formOf.length > 0 &&
+    (gloss.includes("féminin") || gloss.includes("femenino")) &&
+    !gloss.includes("plur")
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fetching with SQL cache
+// ---------------------------------------------------------------------------
+
+export type Fetcher = (url: string) => Promise<string | null>;
+
+export class KaikkiError extends Error {}
+
+export function createHttpFetcher(): Fetcher {
+  return async (url: string) => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(url, {
+          headers: {
+            "User-Agent": "mots/0.1 (personal vocabulary study app)",
+            Accept: "application/jsonl, application/json, text/plain, */*",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.status === 404) return null;
+        if (response.status === 429 || response.status >= 500) {
+          lastError = new Error(`HTTP ${response.status}`);
+          if (attempt === 0) {
+            await sleep(600);
+            continue;
+          }
+          throw new KaikkiError(`Wiktionary returned HTTP ${response.status}`);
+        }
+        if (!response.ok) throw new KaikkiError(`Wiktionary returned HTTP ${response.status}`);
+        return await response.text();
+      } catch (error) {
+        if (error instanceof KaikkiError) throw error;
+        lastError = error;
+        if (attempt === 0) {
+          await sleep(400);
+          continue;
+        }
+      }
+    }
+    const detail = lastError instanceof Error ? lastError.message : String(lastError);
+    throw new KaikkiError(`Could not reach kaikki.org (${detail})`);
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Lookup
+// ---------------------------------------------------------------------------
+
+export interface Meaning {
+  term: string;
+  source: string;
+  context: string;
+}
+
+export interface WordInfo {
+  gender: Gender;
+  ipa: string;
+}
+
+export interface LookupResult {
+  word: string;
+  source: WordInfo;
+  meanings: Meaning[];
+}
+
+export class Kaikki {
+  private readonly schema: Promise<void>;
+
+  constructor(
+    private readonly client: Client = getDb(),
+    private readonly fetcher: Fetcher = createHttpFetcher(),
+  ) {
+    this.schema = ensureSchema(client);
+  }
+
+  // -- cache -------------------------------------------------------------
+  private async cacheGet(key: string): Promise<SlimRecord[] | null> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: "SELECT value, expires_at FROM cache WHERE key = ?",
+      args: [key],
+    });
+    const row = result.rows[0];
+    if (!row) return null;
+    if (Number(row.expires_at) < Math.floor(Date.now() / 1000)) {
+      await this.client.execute({ sql: "DELETE FROM cache WHERE key = ?", args: [key] });
+      return null;
+    }
+    try {
+      return JSON.parse(String(row.value)) as SlimRecord[];
+    } catch {
+      return null;
+    }
+  }
+
+  private async cacheSet(key: string, records: SlimRecord[], ttlSeconds: number): Promise<void> {
+    await this.schema;
+    const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
+    await this.client.execute({
+      sql: "INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)",
+      args: [key, JSON.stringify(records), expiresAt],
+    });
+  }
+
+  // -- raw entries -------------------------------------------------------
+  private async entriesExact(
+    editionLang: Lang,
+    entryLang: Lang,
+    word: string,
+  ): Promise<SlimRecord[]> {
+    const url = entryUrl(editionLang, entryLang, word);
+    const key = `kaikki2:${url}`;
+    const cached = await this.cacheGet(key);
+    if (cached !== null) return cached;
+
+    const body = await this.fetcher(url);
+    if (body === null) {
+      await this.cacheSet(key, [], MISS_TTL);
+      return [];
+    }
+    const records = parseJsonl(body).map(slimRecord);
+    await this.cacheSet(key, records, records.length > 0 ? HIT_TTL : MISS_TTL);
+    return records;
+  }
+
+  /** Slim records for `word` (tries a lower-cased form if not found). */
+  async entries(editionLang: Lang, entryLang: Lang, word: string): Promise<SlimRecord[]> {
+    const records = await this.entriesExact(editionLang, entryLang, word);
+    if (records.length === 0 && word !== word.toLowerCase()) {
+      return this.entriesExact(editionLang, entryLang, word.toLowerCase());
+    }
+    return records;
+  }
+
+  // -- meanings ----------------------------------------------------------
+  private async rawMeanings(word: string, mode: Mode): Promise<Meaning[]> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    const options: Meaning[] = [];
+
+    // (a) Glosses of the source-language entry in the target-language edition.
+    for (const record of await this.entries(tgt, src, word)) {
+      for (const sense of record.senses) {
+        const gloss = sense.glosses[sense.glosses.length - 1] ?? "";
+        if (isFeminineFormGloss(sense)) continue;
+        for (const term of cleanGloss(gloss)) {
+          options.push({
+            term,
+            source: `${EDITION_LABEL[tgt]} ${record.pos}`.trim(),
+            context: gloss,
+          });
+        }
+      }
+    }
+
+    // (b) Target-language translations listed in the source-language edition.
+    for (const record of await this.entries(src, src, word)) {
+      const senseText = new Map<string, string>();
+      for (const sense of record.senses) {
+        if (sense.senseIndex !== null) {
+          senseText.set(sense.senseIndex, sense.glosses[sense.glosses.length - 1] ?? "");
+        }
+      }
+      for (const translation of record.translations) {
+        if (translation.langCode !== tgt) continue;
+        const context =
+          translation.sense ||
+          (translation.senseIndex !== null ? senseText.get(translation.senseIndex) ?? "" : "");
+        options.push({
+          term: translation.word.trim(),
+          source: `${EDITION_LABEL[src]} translation`,
+          context,
+        });
+      }
+    }
+    return options;
+  }
+
+  private async feminineBases(word: string, src: Lang, tgt: Lang): Promise<string[]> {
+    const bases: string[] = [];
+    for (const edition of [src, tgt] as Lang[]) {
+      for (const record of await this.entries(edition, src, word)) {
+        if (!ADJECTIVE_POS.has(record.pos)) continue;
+        for (const sense of record.senses) {
+          if (!isFeminineFormGloss(sense)) continue;
+          for (const base of sense.formOf) {
+            if (base !== word && !bases.includes(base)) bases.push(base);
+          }
+        }
+      }
+    }
+    return bases;
+  }
+
+  private async feminine(term: string, lang: Lang): Promise<string> {
+    for (const record of await this.entries(lang, lang, term)) {
+      if (!ADJECTIVE_POS.has(record.pos)) continue;
+      for (const form of record.forms) {
+        const tags = new Set(form.tags);
+        if (
+          tags.has("feminine") &&
+          !tags.has("plural") &&
+          !tags.has("obsolete") &&
+          !tags.has("rare")
+        ) {
+          return form.form;
+        }
+      }
+    }
+    return term;
+  }
+
+  /** Candidate translations of `word` for `mode` (deduplicated, max 20). */
+  async meanings(word: string, mode: Mode): Promise<Meaning[]> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    const options = await this.rawMeanings(word, mode);
+
+    const feminineCache = new Map<string, string>();
+    const toFeminine = async (term: string): Promise<string> => {
+      const key = normalizeKey(term);
+      let converted = feminineCache.get(key);
+      if (converted === undefined) {
+        converted = await this.feminine(term, tgt);
+        feminineCache.set(key, converted);
+      }
+      return converted;
+    };
+
+    for (const base of await this.feminineBases(word, src, tgt)) {
+      for (const option of await this.rawMeanings(base, mode)) {
+        options.push({
+          term: await toFeminine(option.term),
+          source: `${option.source} (fem. of ${base})`,
+          context: option.context,
+        });
+      }
+    }
+
+    const unique = new Map<string, Meaning>();
+    for (const option of options) {
+      const key = normalizeKey(option.term);
+      if (key && !unique.has(key)) unique.set(key, option);
+    }
+    return [...unique.values()].slice(0, MAX_OPTIONS);
+  }
+
+  // -- gender and IPA ----------------------------------------------------
+  private genderFromRecord(record: SlimRecord): Gender {
+    const tags = new Set(record.tags);
+    if (tags.has("masculine")) return "m";
+    if (tags.has("feminine")) return "f";
+    return "";
+  }
+
+  /** Native edition first, then the other one: gender and IPA of a single word. */
+  async wordInfo(term: string, lang: Lang): Promise<WordInfo> {
+    const other: Lang = lang === "fr" ? "es" : "fr";
+    let gender: Gender = "";
+    let ipa = "";
+    for (const edition of [lang, other] as Lang[]) {
+      for (const record of await this.entries(edition, lang, term)) {
+        if (!gender) {
+          const found = this.genderFromRecord(record);
+          if (found) gender = found;
+        }
+        if (!ipa) {
+          for (const value of record.ipa) {
+            const normalized = normalizeIpa(value);
+            if (normalized) {
+              ipa = normalized;
+              break;
+            }
+          }
+        }
+      }
+      if (gender && ipa) break;
+    }
+    return { gender, ipa };
+  }
+
+  async ipa(term: string, lang: Lang): Promise<string> {
+    return (await this.wordInfo(term, lang)).ipa;
+  }
+
+  /** Everything the lookup UI needs: source info + candidate meanings. */
+  async lookup(word: string, mode: Mode): Promise<LookupResult> {
+    const { source: src } = MODE_LANGS[mode];
+    const meanings = await this.meanings(word, mode);
+    const source = await this.wordInfo(word, src);
+    return { word, source, meanings };
+  }
+}
+
+let singleton: Kaikki | null = null;
+
+export function getKaikki(): Kaikki {
+  singleton ??= new Kaikki();
+  return singleton;
+}

@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createClient } from "@libsql/client";
+import { describe, expect, it } from "vitest";
+import {
+  Kaikki,
+  cleanGloss,
+  entryUrl,
+  normalizeIpa,
+  parseJsonl,
+} from "../src/lib/kaikki";
+
+const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/kaikki/", import.meta.url));
+
+const FIXTURES: Record<string, string> = {
+  [entryUrl("fr", "es", "hasta luego")]: "fr_Espagnol_hasta_luego.jsonl",
+  [entryUrl("fr", "fr", "bonjour")]: "fr_Francais_bonjour.jsonl",
+  [entryUrl("es", "fr", "bonjour")]: "es_Frances_bonjour.jsonl",
+  [entryUrl("es", "es", "hola")]: "es_Espanol_hola.jsonl",
+  [entryUrl("fr", "fr", "fatigante")]: "fr_Francais_fatigante.jsonl",
+  [entryUrl("fr", "fr", "fatigant")]: "fr_Francais_fatigant.jsonl",
+  [entryUrl("es", "es", "cansado")]: "es_Espanol_cansado.jsonl",
+  [entryUrl("es", "es", "pesado")]: "es_Espanol_pesado.jsonl",
+  [entryUrl("es", "es", "fastidioso")]: "es_Espanol_fastidioso.jsonl",
+  [entryUrl("es", "es", "fatigante")]: "es_Espanol_fatigante.jsonl",
+};
+
+class FixtureFetcher {
+  calls: string[] = [];
+  async fetch(url: string): Promise<string | null> {
+    this.calls.push(url);
+    const name = FIXTURES[url];
+    return name ? readFileSync(join(FIXTURE_DIR, name), "utf8") : null;
+  }
+}
+
+function setup() {
+  const client = createClient({ url: ":memory:" });
+  const fetcher = new FixtureFetcher();
+  const kaikki = new Kaikki(client, fetcher.fetch.bind(fetcher));
+  return { client, fetcher, kaikki };
+}
+
+describe("kaikki URL and parsing helpers", () => {
+  it("builds kaikki.org entry URLs", () => {
+    expect(entryUrl("fr", "es", "hasta luego")).toBe(
+      "https://kaikki.org/frwiktionary/Espagnol/meaning/h/ha/hasta%20luego.jsonl",
+    );
+    expect(decodeURIComponent(entryUrl("es", "fr", "à"))).toBe(
+      "https://kaikki.org/eswiktionary/Francés/meaning/à/à/à.jsonl",
+    );
+    expect(decodeURIComponent(entryUrl("fr", "fr", "à bientôt")).endsWith("/Français/meaning/à/à /à bientôt.jsonl")).toBe(
+      true,
+    );
+  });
+
+  it("parses JSONL and skips noise", () => {
+    expect(parseJsonl('---\n{"word": "a"}\nnot json\n{bad\n{"word": "b"}\n')).toEqual([
+      { word: "a" },
+      { word: "b" },
+    ]);
+  });
+
+  it.each([
+    ["À plus tard.", ["à plus tard"]],
+    ["Hola, buenos días, buenas tardes.", ["hola", "buenos días", "buenas tardes"]],
+    ["Salutation.", ["salutation"]],
+    [
+      "Expresión de saludo utilizada entre dos o más personas, sin importar el momento.",
+      ["expresión de saludo utilizada entre dos o más personas, sin importar el momento"],
+    ],
+    ["ONU", ["ONU"]],
+    ["  ", []],
+  ])("cleanGloss(%j)", (gloss, expected) => {
+    expect(cleanGloss(gloss)).toEqual(expected);
+  });
+
+  it.each([
+    ["\\bɔ̃.ʒuʁ\\", "[bɔ̃.ʒuʁ]"],
+    ["/ˈola/", "[ˈola]"],
+    ["[ˈola]", "[ˈola]"],
+    ["ola", "[ola]"],
+    ["", ""],
+  ])("normalizeIpa(%j)", (raw, expected) => {
+    expect(normalizeIpa(raw)).toBe(expected);
+  });
+});
+
+describe("Kaikki meanings (real kaikki.org fixtures)", () => {
+  it("esfr from a French gloss", async () => {
+    const { kaikki } = setup();
+    const terms = (await kaikki.meanings("hasta luego", "esfr")).map((m) => m.term);
+    expect(terms).toEqual(["à plus tard"]);
+  });
+
+  it("esfr from the Spanish translation table", async () => {
+    const { kaikki } = setup();
+    const meanings = await kaikki.meanings("hola", "esfr");
+    expect(meanings.map((m) => m.term)).toEqual(["salut", "bonjour"]);
+    expect(meanings[0].context.startsWith("Expresión de saludo")).toBe(true);
+    expect(meanings[0].source).toBe("es.wikt translation");
+  });
+
+  it("fres merges both sources without duplicates", async () => {
+    const { kaikki } = setup();
+    const terms = (await kaikki.meanings("bonjour", "fres")).map((m) => m.term);
+    expect(terms.slice(0, 3)).toEqual(["hola", "buenos días", "buenas tardes"]);
+    expect(terms).toContain("buenas noches");
+    expect(terms.filter((t) => t === "hola")).toHaveLength(1);
+    expect(new Set(terms.map((t) => t.toLowerCase())).size).toBe(terms.length);
+  });
+
+  it("returns no meanings for unknown words (404 cached as miss)", async () => {
+    const { kaikki } = setup();
+    expect(await kaikki.meanings("zzzqqq", "esfr")).toEqual([]);
+  });
+
+  it("converts feminine words to the feminine translations of the masculine base", async () => {
+    const { kaikki } = setup();
+    const terms = (await kaikki.meanings("fatigante", "fres")).map((m) => m.term);
+    expect(terms).toEqual(["cansada", "fatigante", "pesada", "fastidiosa"]);
+  });
+
+  it("prefers the native edition for IPA", async () => {
+    const { kaikki } = setup();
+    expect(await kaikki.ipa("bonjour", "fr")).toBe("[bɔ̃.ʒuʁ]");
+    expect(await kaikki.ipa("hola", "es")).toBe("[ˈola]");
+    expect(await kaikki.ipa("zzzqqq", "fr")).toBe("");
+  });
+
+  it("caches lookups (hits and misses)", async () => {
+    const client = createClient({ url: ":memory:" });
+    const fetcher = new FixtureFetcher();
+    const first = new Kaikki(client, fetcher.fetch.bind(fetcher));
+    const firstResult = await first.meanings("bonjour", "fres");
+    const calls = fetcher.calls.length;
+    const second = new Kaikki(client, fetcher.fetch.bind(fetcher));
+    const secondResult = await second.meanings("bonjour", "fres");
+    expect(secondResult).toEqual(firstResult);
+    expect(fetcher.calls.length).toBe(calls);
+  });
+
+  it("falls back to the lowercase form for capitalized words", async () => {
+    const { kaikki, fetcher } = setup();
+    expect(await kaikki.ipa("Bonjour", "fr")).toBe("[bɔ̃.ʒuʁ]");
+    expect(fetcher.calls.some((url) => url.includes("/Bonjour.jsonl"))).toBe(true);
+    expect(fetcher.calls.some((url) => url.includes("/bonjour.jsonl"))).toBe(true);
+  });
+});
+
+describe("Kaikki gender extraction", () => {
+  function record(word: string, tags: string[], ipa: string): string {
+    return JSON.stringify({
+      word,
+      pos: "noun",
+      tags,
+      senses: [{ glosses: ["a meaning"] }],
+      sounds: [{ ipa }],
+    });
+  }
+
+  function customKaikki(map: Map<string, string>): Kaikki {
+    const client = createClient({ url: ":memory:" });
+    return new Kaikki(client, async (url) => map.get(url) ?? null);
+  }
+
+  it("reads gender from record tags in the native edition", async () => {
+    const map = new Map<string, string>([
+      [entryUrl("fr", "fr", "chat"), record("chat", ["masculine"], "/ʃa/")],
+      [entryUrl("es", "es", "gato"), record("gato", ["feminine", "masculine"], "/ˈɡato/")],
+      [entryUrl("es", "es", "gata"), record("gata", ["feminine"], "/ˈɡata/")],
+    ]);
+    const kaikki = customKaikki(map);
+    expect(await kaikki.wordInfo("chat", "fr")).toEqual({ gender: "m", ipa: "[ʃa]" });
+    expect((await kaikki.wordInfo("gato", "es")).gender).toBe("m");
+    expect((await kaikki.wordInfo("gata", "es")).gender).toBe("f");
+  });
+
+  it("returns empty info for unknown words", async () => {
+    const kaikki = customKaikki(new Map());
+    expect(await kaikki.wordInfo("zzzqqq", "fr")).toEqual({ gender: "", ipa: "" });
+  });
+});

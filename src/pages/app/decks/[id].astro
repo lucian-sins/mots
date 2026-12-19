@@ -1,0 +1,260 @@
+---
+import Layout from "../../../layouts/Base.astro";
+import AppHeader from "../../../components/AppHeader.astro";
+import ImportPanel from "../../../components/ImportPanel";
+import LookupPanel from "../../../components/LookupPanel";
+import { articleModeLabel, withArticle } from "../../../lib/articles";
+import { getDeckRepo } from "../../../lib/decks";
+import {
+  ARTICLE_MODES,
+  LANG_NAMES,
+  MODE_LABELS,
+  MODE_LANGS,
+  genderLabel,
+} from "../../../lib/lang";
+
+export const prerender = false;
+
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const deckId = Astro.params.id ?? "";
+const repo = getDeckRepo();
+const deck = await repo.getDeck(email, deckId);
+if (!deck) return Astro.redirect("/app");
+
+const cards = await repo.listCards(email, deckId);
+const { source: sourceLang, target: targetLang } = MODE_LANGS[deck.mode];
+const sourceLabel = LANG_NAMES[sourceLang];
+const targetLabel = LANG_NAMES[targetLang];
+
+const added = Number(Astro.url.searchParams.get("added") ?? "0") || 0;
+const skipped = Number(Astro.url.searchParams.get("skipped") ?? "0") || 0;
+const notice = Astro.url.searchParams.get("notice");
+const errorMessage = Astro.url.searchParams.get("error") ?? "";
+
+const articleLabels = {
+  none: "No articles",
+  definite: "Definite — le/la · el/la",
+  indefinite: "Indefinite — un/une · un/una",
+} as const;
+---
+
+<Layout title={`${deck.name} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader>
+      <a href="/app" class="text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+        All decks
+      </a>
+    </AppHeader>
+
+    <section class="animate-rise-delay-1 mt-10">
+      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+        {MODE_LABELS[deck.mode]}
+      </p>
+      <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{deck.name}</h1>
+      <p class="mt-2 text-sm text-ink-soft">
+        {cards.length} card{cards.length === 1 ? "" : "s"} · Articles: {articleModeLabel(deck.articleMode)}
+      </p>
+    </section>
+
+    {
+      added > 0 && (
+        <p class="mt-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sm text-sage-deep" role="status">
+          Added {added} card{added === 1 ? "" : "s"}
+          {skipped > 0 ? ` · ${skipped} duplicate${skipped === 1 ? "" : "s"} skipped` : ""}.
+        </p>
+      )
+    }
+    {
+      notice === "deck-updated" && (
+        <p class="mt-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sm text-sage-deep" role="status">
+          Deck settings saved.
+        </p>
+      )
+    }
+    {
+      notice === "card-updated" && (
+        <p class="mt-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sm text-sage-deep" role="status">
+          Card updated.
+        </p>
+      )
+    }
+    {
+      notice === "card-deleted" && (
+        <p class="mt-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sm text-sage-deep" role="status">
+          Card deleted.
+        </p>
+      )
+    }
+    {
+      errorMessage && (
+        <p class="mt-5 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-2 text-sm text-terracotta-deep" role="alert">
+          {errorMessage}
+        </p>
+      )
+    }
+
+    <section class="mt-8 grid gap-4 lg:grid-cols-2">
+      <LookupPanel
+        client:load
+        deckId={deck.id}
+        mode={deck.mode}
+        sourceLabel={sourceLabel}
+        targetLabel={targetLabel}
+      />
+
+      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <h2 class="font-display text-2xl">Add a card manually</h2>
+        <p class="mt-1 text-sm text-ink-soft">
+          For words Wiktionary does not have, or when you already know the translation.
+        </p>
+        <form method="post" action={`/api/decks/${deck.id}/cards`} class="mt-4 space-y-3">
+          <label class="block text-sm font-medium">
+            Front ({sourceLabel})
+            <input class="input mt-1.5" name="text" required maxlength="200" />
+          </label>
+          <label class="block text-sm font-medium">
+            Answer ({targetLabel})
+            <input class="input mt-1.5" name="answer" required maxlength="200" />
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-sm font-medium">
+              Front gender
+              <select class="input mt-1.5" name="sourceGender">
+                <option value="">—</option>
+                <option value="m">Masculine</option>
+                <option value="f">Feminine</option>
+              </select>
+            </label>
+            <label class="block text-sm font-medium">
+              Answer gender
+              <select class="input mt-1.5" name="targetGender">
+                <option value="">—</option>
+                <option value="m">Masculine</option>
+                <option value="f">Feminine</option>
+              </select>
+            </label>
+          </div>
+          <label class="block text-sm font-medium">
+            IPA of the answer (optional)
+            <input class="input mt-1.5 font-ipa" name="ipa" maxlength="160" placeholder="[ka.to]" />
+          </label>
+          <button class="btn-primary w-full" type="submit">Add card</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="mt-6">
+      <ImportPanel client:visible deckId={deck.id} />
+    </section>
+
+    <section class="mt-10">
+      <h2 class="font-display text-2xl">
+        Cards <span class="text-base font-normal text-ink-soft">({cards.length})</span>
+      </h2>
+
+      {
+        cards.length === 0 ? (
+          <div class="mt-4 rounded-card border border-dashed border-line bg-white/50 p-8 text-center">
+            <p class="font-display text-xl">This deck is empty</p>
+            <p class="mt-1 text-sm text-ink-soft">
+              Look up a word above, add a card manually, or import a TSV file.
+            </p>
+          </div>
+        ) : (
+          <div class="mt-4 space-y-3">
+            {cards.map((card) => (
+              <article class="rounded-card border border-line bg-white/70 p-5 shadow-card">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                  <div class="min-w-0">
+                    <p class="font-display text-2xl leading-snug tracking-tight">
+                      {withArticle(card.text, sourceLang, card.sourceGender, deck.articleMode)}
+                      <span class="px-2 text-terracotta">→</span>
+                      <span class="text-sage-deep">
+                        {withArticle(card.answer, targetLang, card.targetGender, deck.articleMode)}
+                      </span>
+                    </p>
+                    <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+                      {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
+                      {card.sourceGender && <span>front: {genderLabel(card.sourceGender)}</span>}
+                      {card.targetGender && <span>answer: {genderLabel(card.targetGender)}</span>}
+                      <span>added {card.createdAt.slice(0, 10)}</span>
+                    </p>
+                  </div>
+                  <form method="post" action={`/api/cards/${card.id}/delete`}>
+                    <button class="btn-ghost btn-sm btn-delete" type="submit">Delete</button>
+                  </form>
+                </div>
+
+                <details class="mt-3 text-sm">
+                  <summary class="cursor-pointer text-ink-soft">Edit</summary>
+                  <form
+                    method="post"
+                    action={`/api/cards/${card.id}/update`}
+                    class="mt-3 grid gap-3 sm:grid-cols-2"
+                  >
+                    <label class="block font-medium">
+                      Answer
+                      <input class="input mt-1.5" name="answer" value={card.answer} required maxlength="200" />
+                    </label>
+                    <label class="block font-medium">
+                      IPA of the answer
+                      <input class="input mt-1.5 font-ipa" name="ipa" value={card.ipa} maxlength="160" />
+                    </label>
+                    <label class="block font-medium">
+                      Front gender
+                      <select class="input mt-1.5" name="sourceGender">
+                        <option value="" selected={card.sourceGender === ""}>—</option>
+                        <option value="m" selected={card.sourceGender === "m"}>Masculine</option>
+                        <option value="f" selected={card.sourceGender === "f"}>Feminine</option>
+                      </select>
+                    </label>
+                    <label class="block font-medium">
+                      Answer gender
+                      <select class="input mt-1.5" name="targetGender">
+                        <option value="" selected={card.targetGender === ""}>—</option>
+                        <option value="m" selected={card.targetGender === "m"}>Masculine</option>
+                        <option value="f" selected={card.targetGender === "f"}>Feminine</option>
+                      </select>
+                    </label>
+                    <div class="sm:col-span-2">
+                      <button class="btn-ghost btn-sm" type="submit">Save changes</button>
+                    </div>
+                  </form>
+                </details>
+              </article>
+            ))}
+          </div>
+        )
+      }
+    </section>
+
+    <section class="mt-12">
+      <details class="rounded-card border border-line bg-white/60 p-5">
+        <summary class="cursor-pointer font-medium">Deck settings</summary>
+        <form
+          method="post"
+          action={`/api/decks/${deck.id}/update`}
+          class="mt-4 grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]"
+        >
+          <label class="block text-sm font-medium">
+            Deck name
+            <input class="input mt-1.5" name="name" value={deck.name} required maxlength="80" />
+          </label>
+          <label class="block text-sm font-medium">
+            Articles
+            <select class="input mt-1.5" name="articleMode">
+              {ARTICLE_MODES.map((mode) => (
+                <option value={mode} selected={mode === deck.articleMode}>{articleLabels[mode]}</option>
+              ))}
+            </select>
+          </label>
+          <button class="btn-primary btn-sm" type="submit">Save</button>
+        </form>
+        <form method="post" action={`/api/decks/${deck.id}/delete`} class="mt-5 border-t border-line pt-4">
+          <button class="btn-ghost btn-sm btn-delete" type="submit">Delete this deck and all its cards</button>
+        </form>
+      </details>
+    </section>
+  </main>
+</Layout>

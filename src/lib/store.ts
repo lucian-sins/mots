@@ -5,7 +5,7 @@
  */
 
 import type { Client } from "@libsql/client";
-import { getDb, SCHEMA_STATEMENTS } from "./db";
+import { ensureSchema, getDb } from "./db";
 import type { SessionRecord, UserRecord } from "./schema";
 
 export interface AuthStore {
@@ -32,11 +32,7 @@ export class SqlAuthStore implements AuthStore {
   private readonly schema: Promise<void>;
 
   constructor(private readonly client: Client = getDb()) {
-    this.schema = (async () => {
-      for (const statement of SCHEMA_STATEMENTS) {
-        await this.client.execute(statement);
-      }
-    })();
+    this.schema = ensureSchema(client);
   }
 
   private async ready(): Promise<void> {

@@ -1,0 +1,110 @@
+import type { APIRoute } from "astro";
+import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
+import { getDeckRepo, type NewCard } from "../../../../lib/decks";
+import { getKaikki } from "../../../../lib/kaikki";
+import { type Gender, MODE_LANGS, parseGender } from "../../../../lib/lang";
+import { normalizeCell } from "../../../../lib/tsv";
+
+export const prerender = false;
+
+interface ItemInput {
+  text: string;
+  answer: string;
+  sourceGender: Gender;
+  targetGender: Gender;
+  ipa: string;
+}
+
+/**
+ * POST /api/decks/[id]/cards
+ *
+ * JSON:  { items: [{ text, answer, sourceGender?, targetGender?, ipa? }], enrich?: boolean }
+ * Form:  text, answer, sourceGender, targetGender, ipa  (manual single card)
+ *
+ * With enrich=true, missing genders and the answer IPA are filled from
+ * Wiktionary (kaikki.org); lookup failures never block saving the card.
+ */
+export const POST: APIRoute = async ({ request, locals, params }) => {
+  const email = locals.user?.email;
+  if (!email) return errorResponse("Not signed in.", 401);
+  const deckId = params.id ?? "";
+
+  const repo = getDeckRepo();
+  const deck = await repo.getDeck(email, deckId);
+  if (!deck) return errorResponse("Deck not found.", 404);
+
+  const { isJson, data } = await readBody(request);
+  const items: ItemInput[] = [];
+  let enrich = false;
+
+  if (isJson) {
+    enrich = data.enrich === true;
+    const rawItems = Array.isArray(data.items) ? data.items : [];
+    for (const raw of rawItems) {
+      if (!raw || typeof raw !== "object") continue;
+      const entry = raw as Record<string, unknown>;
+      const text = normalizeCell(str(entry.text)).slice(0, 200);
+      const answer = normalizeCell(str(entry.answer)).slice(0, 200);
+      if (!text || !answer) continue;
+      const sg = parseGender(entry.sourceGender);
+      const tg = parseGender(entry.targetGender);
+      if (sg === null || tg === null) return errorResponse("Invalid gender value.", 400);
+      items.push({
+        text,
+        answer,
+        sourceGender: sg,
+        targetGender: tg,
+        ipa: normalizeCell(str(entry.ipa)).slice(0, 160),
+      });
+    }
+  } else {
+    const text = normalizeCell(str(data.text)).slice(0, 200);
+    const answer = normalizeCell(str(data.answer)).slice(0, 200);
+    const sg = parseGender(data.sourceGender);
+    const tg = parseGender(data.targetGender);
+    if (sg === null || tg === null) {
+      return seeOther(`/app/decks/${deckId}?error=${encodeURIComponent("Invalid gender value.")}`);
+    }
+    if (!text || !answer) {
+      return seeOther(
+        `/app/decks/${deckId}?error=${encodeURIComponent("Front and answer are required.")}`,
+      );
+    }
+    items.push({
+      text,
+      answer,
+      sourceGender: sg,
+      targetGender: tg,
+      ipa: normalizeCell(str(data.ipa)).slice(0, 160),
+    });
+  }
+
+  if (items.length === 0) return errorResponse("Nothing to add.", 400);
+  if (items.length > 200) return errorResponse("Too many cards at once (max 200).", 400);
+
+  const warnings = new Set<string>();
+  if (enrich) {
+    const kaikki = getKaikki();
+    const { source, target } = MODE_LANGS[deck.mode];
+    for (const item of items) {
+      try {
+        if (!item.sourceGender) {
+          item.sourceGender = (await kaikki.wordInfo(item.text, source)).gender;
+        }
+        if (!item.targetGender || !item.ipa) {
+          const info = await kaikki.wordInfo(item.answer, target);
+          if (!item.targetGender) item.targetGender = info.gender;
+          if (!item.ipa) item.ipa = info.ipa;
+        }
+      } catch {
+        warnings.add(`Wiktionary was unavailable for “${item.answer}” — saved without gender/IPA.`);
+      }
+    }
+  }
+
+  const result = await repo.addCards(email, deckId, items as NewCard[]);
+  if (isJson) {
+    return json({ added: result.added, skipped: result.skipped, warnings: [...warnings] });
+  }
+  return seeOther(`/app/decks/${deckId}?added=${result.added}&skipped=${result.skipped}`);
+};
