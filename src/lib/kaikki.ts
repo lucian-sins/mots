@@ -212,9 +212,23 @@ function lowerFirst(text: string): string {
   return text;
 }
 
+/**
+ * The word itself, without the notes Wiktionary puts in brackets:
+ * "chien (animal)" → "chien", "(Canis lupus familiaris) Perro" → "Perro".
+ * If the brackets are all there is, their content is kept.
+ */
+export function bareTerm(term: string): string {
+  const text = term.replace(/\s+/g, " ").trim();
+  const stripped = text
+    .replace(/\s*[([{][^()[\]{}]*[)\]}]\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return stripped || text.replace(/[()[\]{}]/g, "").trim();
+}
+
 /** Turn a gloss into one or more typeable answers. */
 export function cleanGloss(gloss: string): string[] {
-  let text = gloss.replace(/\s+/g, " ").trim();
+  let text = bareTerm(gloss);
   text = text.replace(/[ .:;…]+$/u, "");
   if (!text) return [];
   const parts = text
@@ -429,7 +443,7 @@ export class Kaikki {
           translation.sense ||
           (translation.senseIndex !== null ? senseText.get(translation.senseIndex) ?? "" : "");
         options.push({
-          term: translation.word.trim(),
+          term: bareTerm(translation.word),
           source: `${EDITION_LABEL[src]} translation`,
           context,
         });
@@ -544,7 +558,8 @@ export class Kaikki {
    * Gender, IPA, part of speech, plural, feminine form, lemma and a native
    * recording for a single word (native edition first).
    */
-  async details(term: string, lang: Lang): Promise<WordDetails> {
+  async details(rawTerm: string, lang: Lang): Promise<WordDetails> {
+    const term = bareTerm(rawTerm);
     const base = await this.wordInfo(term, lang);
     const out: WordDetails = { ...base, pos: "", plural: "", femForm: "", audioUrl: "", lemma: "" };
     const other: Lang = lang === "fr" ? "es" : "fr";

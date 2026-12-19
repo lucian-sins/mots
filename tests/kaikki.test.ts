@@ -5,6 +5,7 @@ import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import {
   Kaikki,
+  bareTerm,
   cleanGloss,
   entryUrl,
   normalizeIpa,
@@ -71,6 +72,8 @@ describe("kaikki URL and parsing helpers", () => {
       ["expresión de saludo utilizada entre dos o más personas, sin importar el momento"],
     ],
     ["ONU", ["ONU"]],
+    ["Chien (animal).", ["chien"]],
+    ["(Canis lupus familiaris) Perro", ["perro"]],
     ["  ", []],
   ])("cleanGloss(%j)", (gloss, expected) => {
     expect(cleanGloss(gloss)).toEqual(expected);
@@ -180,5 +183,17 @@ describe("Kaikki gender extraction", () => {
   it("returns empty info for unknown words", async () => {
     const kaikki = customKaikki(new Map());
     expect(await kaikki.wordInfo("zzzqqq", "fr")).toEqual({ gender: "", ipa: "" });
+  });
+});
+
+describe("bareTerm", () => {
+  it.each([
+    ["chien (animal)", "chien"],
+    ["(Canis lupus familiaris) perro", "perro"],
+    ["se lever [verbe]", "se lever"],
+    ["chien", "chien"],
+    ["(animal)", "animal"],
+  ])("bareTerm(%j)", (term, expected) => {
+    expect(bareTerm(term)).toBe(expected);
   });
 });

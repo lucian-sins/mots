@@ -10,7 +10,7 @@
 
 import { enrichWithAi } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
-import { type Kaikki, getKaikki } from "./kaikki";
+import { type Kaikki, bareTerm, getKaikki } from "./kaikki";
 import { type Gender, MODE_LANGS } from "./lang";
 import { findExample } from "./tatoeba";
 
@@ -37,11 +37,13 @@ export function sides(card: Card, deck: Pick<Deck, "mode">) {
 export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enricher: Enricher): Promise<CardPatch> {
   const side = sides(card, deck);
   const patch: CardPatch = {};
-  const single = !side.fr.trim().includes(" ");
+  // Look up the word itself: "chien (animal)" → "chien".
+  const frWord = bareTerm(side.fr);
+  const single = !!frWord && !frWord.includes(" ");
 
   if (single) {
     try {
-      const details = await enricher.kaikki.details(side.fr, "fr");
+      const details = await enricher.kaikki.details(frWord, "fr");
       if (details.gender) patch[side.frGenderKey] = details.gender;
       if (details.pos) patch.pos = details.pos;
       if (details.plural) patch.plural = details.plural;
@@ -53,7 +55,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       // Wiktionary unavailable — try again another time via AI / next run
     }
     try {
-      const example = await enricher.example(side.fr);
+      const example = await enricher.example(frWord);
       if (example) {
         patch.exampleFr = example.fr;
         patch.exampleEs = example.es;

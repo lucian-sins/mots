@@ -127,4 +127,14 @@ describe("enrichment", () => {
     await repo.applyEnrichment(cheval.id, patch);
     expect((await repo.getCard("a@x.com", cheval.id))?.sourceGender).toBe("m");
   });
+
+  it("looks up the word without its bracketed note", async () => {
+    const client = createClient({ url: ":memory:" });
+    const repo = new DeckRepo(client);
+    const deck = await repo.createDeck("a@x.com", { name: "D", mode: "esfr", articleMode: "definite" });
+    await repo.addCards("a@x.com", deck.id, [{ text: "caballo", answer: "cheval (animal)" }]);
+    const [card] = await repo.listCards("a@x.com", deck.id);
+    const patch = await buildEnrichment(card!, deck, enricher);
+    expect(patch).toMatchObject({ targetGender: "m", audioUrl: "https://upload.wikimedia.org/x.mp3", exampleFr: "Le cheval court." });
+  });
 });

@@ -2,20 +2,30 @@
 
 let current: HTMLAudioElement | null = null;
 
+/** What to say out loud: notes in brackets ("chien (animal)") are not spoken. */
+export function spokenText(text: string): string {
+  const bare = text.replace(/\s*[([{][^()[\]{}]*[)\]}]/g, "").replace(/\s+/g, " ").trim();
+  return bare || text.trim();
+}
+
 export function speakText(text: string, lang: "fr" | "es", rate = 0.92): Promise<void> {
   return new Promise((resolve) => {
     try {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return resolve();
       const synth = window.speechSynthesis;
+      // Speaking right after cancel() clips the first syllable in Chrome, so
+      // give the engine a moment when something was playing or queued.
+      const busy = synth.speaking || synth.pending;
       synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(spokenText(text));
       utterance.lang = lang === "es" ? "es-ES" : "fr-FR";
       utterance.rate = rate;
       const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
       if (voice) utterance.voice = voice;
       utterance.onend = () => resolve();
       utterance.onerror = () => resolve();
-      synth.speak(utterance);
+      if (busy) setTimeout(() => synth.speak(utterance), 150);
+      else synth.speak(utterance);
     } catch {
       resolve();
     }
