@@ -1,3 +1,4 @@
+import { play, speakText } from "../lib/speech";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { withArticle } from "../lib/articles";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
@@ -11,6 +12,7 @@ interface Intervals {
 }
 
 interface StudyCard {
+  audioUrl?: string;
   id: string;
   deckId: string;
   deckName: string;
@@ -63,23 +65,9 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   );
 }
 
-function speak(text: string, lang: Lang): void {
-  try {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang === "es" ? "es-ES" : "fr-FR";
-    utterance.rate = 0.92;
-    const voices = synth.getVoices();
-    const match = voices.find((voice) =>
-      voice.lang.toLowerCase().startsWith(lang === "es" ? "es" : "fr"),
-    );
-    if (match) utterance.voice = match;
-    synth.speak(utterance);
-  } catch {
-    // speech synthesis unavailable — audio is a nice-to-have
-  }
+/** French side: native recording when the card has one; otherwise the browser voice. */
+function speak(text: string, lang: Lang, audioUrl = ""): void {
+  void (lang === "fr" ? play(audioUrl, text, "fr") : speakText(text, lang));
 }
 
 const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
@@ -157,6 +145,7 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
     speak(
       withArticle(card.answer, card.targetLang, card.targetGender, card.articleMode),
       card.targetLang,
+      card.targetLang === "fr" ? card.audioUrl : "",
     );
   }
 
@@ -360,7 +349,7 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
             <button
               type="button"
               class="btn-ghost btn-sm mt-5"
-              onClick={() => speak(frontText, card.sourceLang)}
+              onClick={() => speak(frontText, card.sourceLang, card.sourceLang === "fr" ? card.audioUrl : "")}
               aria-label={t.listenLabel}
             >
               {t.listen}
@@ -410,7 +399,7 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
             <button
               type="button"
               class="btn-ghost btn-sm mt-4"
-              onClick={() => speak(answerText, card.targetLang)}
+              onClick={() => speak(answerText, card.targetLang, card.targetLang === "fr" ? card.audioUrl : "")}
               aria-label={t.listenAnswerLabel}
             >
               {t.listen}

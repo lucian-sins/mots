@@ -8,10 +8,39 @@ export function spokenText(text: string): string {
   return bare || text.trim();
 }
 
+/**
+ * The browser loads its voices asynchronously: the first getVoices() call is
+ * often empty, and without an explicit voice many devices read French with
+ * their default (e.g. Spanish) voice. Wait briefly for the list.
+ */
+function loadVoices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
+  const now = synth.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => resolve(synth.getVoices());
+    synth.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+/** Best voice for a language: exact region first (fr-FR / es-ES), local before network. */
+export function pickVoice<V extends { lang: string; localService?: boolean }>(voices: V[], lang: "fr" | "es"): V | undefined {
+  const norm = (v: V) => v.lang.toLowerCase().replace("_", "-");
+  const exact = lang === "es" ? "es-es" : "fr-fr";
+  const ranked = voices
+    .filter((v) => norm(v) === lang || norm(v).startsWith(`${lang}-`))
+    .sort((a, b) => Number(norm(b) === exact) - Number(norm(a) === exact) || Number(!!b.localService) - Number(!!a.localService));
+  return ranked[0];
+}
+
 export function speakText(text: string, lang: "fr" | "es", rate = 0.92): Promise<void> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve();
+  return loadVoices(window.speechSynthesis).then((voices) => speakWith(voices, text, lang, rate));
+}
+
+function speakWith(voices: SpeechSynthesisVoice[], text: string, lang: "fr" | "es", rate: number): Promise<void> {
   return new Promise((resolve) => {
     try {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return resolve();
       const synth = window.speechSynthesis;
       // Speaking right after cancel() clips the first syllable in Chrome, so
       // give the engine a moment when something was playing or queued.
@@ -20,7 +49,7 @@ export function speakText(text: string, lang: "fr" | "es", rate = 0.92): Promise
       const utterance = new SpeechSynthesisUtterance(spokenText(text));
       utterance.lang = lang === "es" ? "es-ES" : "fr-FR";
       utterance.rate = rate;
-      const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+      const voice = pickVoice(voices, lang);
       if (voice) utterance.voice = voice;
       utterance.onend = () => resolve();
       utterance.onerror = () => resolve();
