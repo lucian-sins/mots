@@ -6,7 +6,7 @@ import ImportPanel from "../../../components/ImportPanel";
 import EnrichRunner from "../../../components/EnrichRunner";
 import TextHarvest from "../../../components/TextHarvest";
 import { aiAvailable } from "../../../lib/ai";
-import LookupPanel from "../../../components/LookupPanel";
+import QuickAdd from "../../../components/QuickAdd";
 import Notice from "../../../components/Notice.astro";
 import Term from "../../../components/Term.astro";
 import { genderClass } from "../../../lib/articles";
@@ -129,16 +129,11 @@ const here = Astro.url.pathname;
     />
 
     {canEdit && (
-      <section class="mt-8 grid gap-4 lg:grid-cols-2">
-        <LookupPanel
-          client:load
-          deckId={deck.id}
-          mode={deck.mode}
-          sourceLabel={sourceLabel}
-          targetLabel={targetLabel}
-          labels={t.lookup}
-        />
-
+      <div class="mt-8">
+        <QuickAdd client:load deckId={deck.id} mode={deck.mode} labels={t.quickAdd} langNames={t.lang} cardPlurals={t.plurals.cards} />
+        <details class="advanced mt-4">
+          <summary>{t.quickAdd.advanced} <span class="font-normal text-sm">— {t.quickAdd.advancedHint}</span></summary>
+          <div class="grid gap-4 lg:grid-cols-2">
         <div class="panel">
           <h2 class="font-display text-2xl">{t.deck.manualTitle}</h2>
           <p class="mt-1 text-sm text-ink-soft">{t.deck.manualHint}</p>
@@ -176,14 +171,11 @@ const here = Astro.url.pathname;
             <button class="btn-primary w-full" type="submit">{t.deck.addCard}</button>
           </form>
         </div>
-      </section>
-    )}
-
-    {canEdit && (
-      <section class="mt-6 grid gap-4 lg:grid-cols-2">
-        <TextHarvest client:visible deckId={deck.id} known={knownWords} labels={t.harvest} />
-        <ImportPanel client:visible deckId={deck.id} labels={t.import} />
-      </section>
+            <TextHarvest client:visible deckId={deck.id} known={knownWords} labels={t.harvest} />
+            <ImportPanel client:visible deckId={deck.id} labels={t.import} />
+          </div>
+        </details>
+      </div>
     )}
 
     {isOwner && (
@@ -232,7 +224,7 @@ const here = Astro.url.pathname;
       </section>
     )}
 
-    <section class="mt-10">
+    <section class="mt-10" id="cards">
       <h2 class="font-display text-2xl">
         {t.deck.cards} <span class="text-base font-normal text-ink-soft">({cards.length})</span>
       </h2>

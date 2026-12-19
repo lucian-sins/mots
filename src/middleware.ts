@@ -23,11 +23,11 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 // CSP only in production: Astro dev/HMR injects inline scripts that a strict
 // policy would block.
-const PROD_CSP = [
+const cspFor = (scriptHashes: string[]) => [
   "default-src 'self'",
   "img-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
-  "script-src 'self'",
+  ["script-src 'self'", ...scriptHashes.map((h) => `'sha256-${h}'`)].join(" "),
   "connect-src 'self'",
   "media-src 'self' https://upload.wikimedia.org",
   "manifest-src 'self'",
@@ -37,6 +37,24 @@ const PROD_CSP = [
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");
+
+const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+
+/**
+ * Astro hydrates islands with small inline scripts. A plain `script-src 'self'`
+ * blocks them (and with them every interactive component), so we allow exactly
+ * the inline scripts present in this page by hash.
+ */
+async function inlineScriptHashes(html: string): Promise<string[]> {
+  const hashes = new Set<string>();
+  for (const match of html.matchAll(INLINE_SCRIPT)) {
+    const body = match[1] ?? "";
+    if (!body.trim()) continue;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    hashes.add(btoa(String.fromCharCode(...new Uint8Array(digest))));
+  }
+  return [...hashes];
+}
 
 function jsonError(status: number, error: string): Response {
   return new Response(JSON.stringify({ error }), {
@@ -102,8 +120,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     response.headers.set(name, value);
   }
-  if (IS_PROD) {
-    response.headers.set("Content-Security-Policy", PROD_CSP);
+  if (IS_PROD || process.env.FORCE_CSP === "1") {
+    let hashes: string[] = [];
+    if ((response.headers.get("content-type") ?? "").includes("text/html")) {
+      const html = await response.text();
+      hashes = await inlineScriptHashes(html);
+      response = new Response(html, { status: response.status, headers: response.headers });
+    }
+    response.headers.set("Content-Security-Policy", cspFor(hashes));
   }
   return response;
 });

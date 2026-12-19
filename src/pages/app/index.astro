@@ -78,8 +78,8 @@ const here = Astro.url.pathname;
 
     <section class="animate-rise-delay-2 mt-8 panel">
       <h2 class="font-display text-2xl">{t.dashboard.newDeck}</h2>
-      <form method="post" action="/api/decks" class="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">
-        <label class="block text-sm font-medium">
+      <form method="post" action="/api/decks" class="mt-4 grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
+        <label class="block text-sm font-medium sm:col-span-2 lg:col-span-3">
           {t.dashboard.deckName}
           <input class="input mt-1.5" name="name" required maxlength="80" placeholder={t.dashboard.deckNamePlaceholder} />
         </label>
@@ -98,7 +98,7 @@ const here = Astro.url.pathname;
             ))}
           </select>
         </label>
-        <button class="btn-primary" type="submit">{t.dashboard.createDeck}</button>
+        <button class="btn-primary whitespace-nowrap sm:col-span-2 lg:col-span-1" type="submit">{t.dashboard.createDeck}</button>
       </form>
     </section>
 

@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { type Dict, fmt, plural } from "../i18n";
+import { isList, parseEntries } from "../lib/quickadd";
+import { articleFor } from "../lib/articles";
+import type { Gender, Lang, Mode } from "../lib/lang";
+
+interface Props {
+  deckId: string;
+  mode: Mode;
+  labels: Dict["quickAdd"];
+  langNames: Record<Lang, string>;
+  cardPlurals: Dict["plurals"]["cards"];
+}
+
+type Status = "loading" | "ok" | "none" | "error";
+
+interface Row {
+  id: number;
+  word: string;
+  gender: Gender;
+  translation: string;
+  translationGender: Gender;
+  options: string[];
+  status: Status;
+}
+
+const SOURCE_OF: Record<Mode, Lang> = { fres: "fr", esfr: "es" };
+const LANG_KEY = "mots.quickadd.lang";
+let nextId = 1;
+
+export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlurals }: Props) {
+  const [typed, setTyped] = useState<Lang>("fr");
+  const [text, setText] = useState("");
+  const [rows, setRows] = useState<Row[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const other: Lang = typed === "fr" ? "es" : "fr";
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === "fr" || saved === "es") setTyped(saved);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  function chooseLang(lang: Lang) {
+    setTyped(lang);
+    setRows([]);
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function update(id: number, patch: Partial<Row>) {
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  }
+
+  async function lookUp(row: Row, lang: Lang) {
+    // Looking up "chat" from French uses the fr→es direction, and vice versa.
+    const lookupMode: Mode = lang === "fr" ? "fres" : "esfr";
+    try {
+      const response = await fetch("/api/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: row.word, mode: lookupMode }),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = (await response.json()) as {
+        source: { gender: string };
+        meanings: Array<{ term: string }>;
+      };
+      const options = [...new Set(data.meanings.map((m) => m.term.trim()).filter(Boolean))].slice(0, 6);
+      const gender = (data.source.gender === "m" || data.source.gender === "f" ? data.source.gender : "") as Gender;
+      setRows((current) =>
+        current.map((r) =>
+          r.id !== row.id
+            ? r
+            : {
+                ...r,
+                options,
+                gender: r.gender || gender,
+                translation: r.translation || options[0] || "",
+                status: options.length ? "ok" : "none",
+              },
+        ),
+      );
+    } catch {
+      update(row.id, { status: "error" });
+    }
+  }
+
+  async function prepare(input: string) {
+    const entries = parseEntries(input, typed);
+    if (entries.length === 0) return;
+    setError("");
+    const existing = new Set(rows.map((r) => r.word.toLowerCase()));
+    const fresh: Row[] = entries
+      .filter((e) => !existing.has(e.word.toLowerCase()))
+      .map((e) => ({
+        id: nextId++,
+        ...e,
+        options: e.translation ? [e.translation] : [],
+        status: e.translation ? "ok" : "loading",
+      }));
+    setRows((current) => [...current, ...fresh]);
+    setText("");
+    // A few lookups at a time keeps Wiktionary happy and the list responsive.
+    const queue = fresh.filter((r) => r.status === "loading");
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      for (let row = queue.shift(); row; row = queue.shift()) await lookUp(row, typed);
+    });
+    await Promise.all(workers);
+  }
+
+  async function save() {
+    const ready = rows.filter((r) => r.translation.trim());
+    if (ready.length === 0) return;
+    setSaving(true);
+    setError("");
+    const typedIsFront = SOURCE_OF[mode] === typed;
+    const items = ready.map((r) =>
+      typedIsFront
+        ? { text: r.word, answer: r.translation.trim(), sourceGender: r.gender, targetGender: r.translationGender, ipa: "" }
+        : { text: r.translation.trim(), answer: r.word, sourceGender: r.translationGender, targetGender: r.gender, ipa: "" },
+    );
+    try {
+      const response = await fetch(`/api/decks/${deckId}/cards`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items, enrich: true }),
+      });
+      const data = (await response.json()) as { added?: number; skipped?: number; error?: string };
+      if (!response.ok) throw new Error(data.error || t.failed);
+      window.location.assign(`/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}#cards`);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : t.failed);
+      setSaving(false);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Enter" && !event.shiftKey && !isList(text)) {
+      event.preventDefault();
+      if (text.trim()) void prepare(text);
+      else if (rows.length) void save();
+    }
+  }
+
+  function onPaste(event: ClipboardEvent) {
+    const pasted = event.clipboardData?.getData("text") ?? "";
+    if (isList(pasted)) {
+      event.preventDefault();
+      void prepare(text ? `${text}\n${pasted}` : pasted);
+    }
+  }
+
+  const ready = rows.filter((r) => r.translation.trim()).length;
+  const loading = rows.some((r) => r.status === "loading");
+
+  return (
+    <section class="panel quick-add" aria-labelledby="quick-add-title">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="quick-add-title" class="font-display text-2xl">{t.title}</h2>
+        <div class="seg" role="radiogroup" aria-label={t.typingIn}>
+          <span class="seg-label">{t.typingIn}</span>
+          {(["fr", "es"] as Lang[]).map((lang) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={typed === lang}
+              class={typed === lang ? "seg-on" : ""}
+              onClick={() => chooseLang(lang)}
+            >
+              {lang === "fr" ? "🇫🇷 " : "🇪🇸 "}
+              {langNames[lang]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <form
+        class="quick-add-box mt-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (text.trim()) void prepare(text);
+        }}
+      >
+        <textarea
+          ref={box}
+          class="input quick-add-input"
+          rows={text.includes("\n") ? Math.min(8, text.split("\n").length + 1) : 1}
+          value={text}
+          onInput={(event) => setText((event.currentTarget as HTMLTextAreaElement).value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          placeholder={fmt(t.placeholder, { lang: langNames[typed].toLowerCase() })}
+          aria-label={fmt(t.placeholder, { lang: langNames[typed].toLowerCase() })}
+          maxLength={8000}
+        />
+        <button class="btn-primary" type="submit" disabled={!text.trim()}>
+          {isList(text) ? t.prepareList : t.find}
+        </button>
+      </form>
+      <p class="mt-2 text-xs text-ink-soft">{t.hint}</p>
+
+      {rows.length > 0 && (
+        <div class="mt-5">
+          <ul class="qa-list">
+            {rows.map((row) => (
+              <li key={row.id} class="qa-row animate-pop">
+                <div class="qa-word">
+                  <span class="font-medium">
+                    {row.gender && (
+                      <span class={`qa-article g-${row.gender}`} title={row.gender === "m" ? t.m : t.f}>
+                        {articleFor(row.word, typed, row.gender, "definite").trim()}
+                        {articleFor(row.word, typed, row.gender, "definite").endsWith("'") ? "" : " "}
+                      </span>
+                    )}
+                    {row.word}
+                  </span>
+                </div>
+                <span class="qa-arrow" aria-hidden="true">→</span>
+                <div class="qa-trans">
+                  <input
+                    class="input input-sm"
+                    value={row.translation}
+                    placeholder={row.status === "loading" ? t.searching : fmt(t.typeTranslation, { lang: langNames[other].toLowerCase() })}
+                    aria-label={fmt(t.translationOf, { word: row.word })}
+                    onInput={(event) => update(row.id, { translation: (event.currentTarget as HTMLInputElement).value })}
+                  />
+                  {row.status === "loading" && <span class="qa-spinner" aria-hidden="true" />}
+                  {row.options.length > 1 && (
+                    <div class="qa-options">
+                      {row.options.map((option) => (
+                        <button
+                          type="button"
+                          class={`chip-btn ${option === row.translation ? "chip-on" : ""}`}
+                          onClick={() => update(row.id, { translation: option })}
+                        >
+                          {option}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {row.status === "none" && !row.translation && <p class="qa-note">{t.notFound}</p>}
+                  {row.status === "error" && !row.translation && <p class="qa-note">{t.lookupFailed}</p>}
+                </div>
+                <button
+                  type="button"
+                  class="qa-remove"
+                  aria-label={fmt(t.remove, { word: row.word })}
+                  onClick={() => setRows((current) => current.filter((r) => r.id !== row.id))}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {error && <p role="alert" class="notice notice-error mt-3">{error}</p>}
+
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <button class="btn-primary" type="button" onClick={save} disabled={saving || ready === 0}>
+              {saving ? t.saving : fmt(t.add, { cards: plural(cardPlurals, ready) })}
+            </button>
+            <button class="btn-ghost btn-sm" type="button" onClick={() => setRows([])} disabled={saving}>
+              {t.clear}
+            </button>
+            {loading && <span class="text-sm text-ink-soft">{t.searching}</span>}
+            {!loading && ready < rows.length && (
+              <span class="text-sm text-ink-soft">{fmt(t.missing, { n: rows.length - ready })}</span>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
