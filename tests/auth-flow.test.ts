@@ -24,6 +24,18 @@ describe("invite-only auth flow", () => {
     expect(viewOf(result)?.error).toContain("not on the access list");
   });
 
+  it("does not let a direct register POST bypass the access list", async () => {
+    const store = new MemoryAuthStore();
+    const result = await processAuth(store, {
+      stage: "register",
+      email: "intruder@example.com",
+      password: "a-strong-enough-password",
+      confirm: "a-strong-enough-password",
+    });
+    expect(viewOf(result)?.error).toContain("not on the access list");
+    expect(await store.getUser("intruder@example.com")).toBeNull();
+  });
+
   it("registers with a strong password, then logs in", async () => {
     const store = storeWith("ada@example.com");
 
@@ -100,7 +112,7 @@ describe("invite-only auth flow", () => {
     const session = await store.getSession(hashSessionToken(tokenOf(result)));
     expect(session?.userId).toBe("b@example.com");
     expect(Date.parse(session!.expiresAt)).toBeGreaterThan(Date.now());
-    expect(session?.ttl).toBeGreaterThan(Date.now() / 1000);
+    expect(Date.parse(session!.createdAt)).toBeLessThanOrEqual(Date.now());
   });
 
   it("rate-limits after repeated failures", async () => {

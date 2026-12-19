@@ -1,29 +1,58 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { AWS_REGION, TABLE } from "./config";
-
-export { DynamoDBDocumentClient };
-
 /**
- * Create a DynamoDB Document client.
+ * Database access — Turso (libSQL), a SQLite-compatible database.
  *
- * On Amazon Amplify, AWS credentials are picked up automatically from the
- * app's service role — no access keys are ever used or stored in the repo.
- * For local development set DYNAMODB_ENDPOINT=http://localhost:8000
- * (DynamoDB Local, no credentials needed).
+ * Local development needs no account: TURSO_DATABASE_URL defaults to
+ * `file:local.db` (a plain SQLite file, git-ignored).
+ * Production: set TURSO_DATABASE_URL (libsql://...) and TURSO_AUTH_TOKEN in
+ * the Vercel project settings.
+ *
+ * The schema is created with CREATE TABLE IF NOT EXISTS on first use, so no
+ * separate migration step is required for the current size of the app.
  */
-export function createDocumentClient(): DynamoDBDocumentClient {
-  const endpoint = process.env.DYNAMODB_ENDPOINT;
-  const client = new DynamoDBClient({
-    region: AWS_REGION,
-    ...(endpoint ? { endpoint } : {}),
-  });
-  return DynamoDBDocumentClient.from(client, {
-    marshallOptions: { removeUndefinedValues: true },
-  });
+
+import { createClient, type Client } from "@libsql/client";
+
+export const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS allowed_emails (
+    email TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    added_by TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS users (
+    email TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id)`,
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  )`,
+];
+
+export function createDb(): Client {
+  const url = process.env.TURSO_DATABASE_URL?.trim() || "file:local.db";
+  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+  if (process.env.VERCEL && !process.env.TURSO_DATABASE_URL) {
+    throw new Error("TURSO_DATABASE_URL is not set in the Vercel project settings");
+  }
+
+  return createClient({ url, ...(authToken ? { authToken } : {}) });
 }
 
-/** Shared client instance (SDK clients are lazy — no network at import time). */
-export const doc = createDocumentClient();
+let singleton: Client | null = null;
 
-export const table = TABLE;
+/** Shared libSQL client (created lazily on first use). */
+export function getDb(): Client {
+  singleton ??= createDb();
+  return singleton;
+}

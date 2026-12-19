@@ -1,7 +1,7 @@
 /**
  * Password hashing with Argon2id, and the password policy.
  *
- * Parameters (OWASP-aligned, tuned for the Amplify compute runtime):
+ * Parameters (OWASP-aligned, tuned for serverless Node runtimes):
  *   memory 64 MiB, 3 iterations, 1 lane, 32-byte output, 16-byte salt.
  */
 

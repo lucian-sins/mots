@@ -2,8 +2,14 @@
 node_modules/
 dist/
 .astro/
-.amplify-hosting/
+.vercel/
 coverage/
+
+# Local SQLite database (Turso local dev)
+local.db
+local.db-*
+*.db
+*.db-*
 
 # Environment and secrets
 .env

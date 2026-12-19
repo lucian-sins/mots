@@ -1,6 +1,6 @@
 /**
- * Login rate limiting with fixed 15-minute windows, counters in DynamoDB
- * (shared across all Lambda instances), cleaned up automatically by TTL.
+ * Login rate limiting with fixed 15-minute windows, counters stored in the
+ * database (shared across all serverless instances), cleaned up on access.
  */
 
 import { rateKey } from "./schema";
@@ -31,8 +31,8 @@ export async function recordLoginFailure(
   nowMs: number = Date.now(),
 ): Promise<void> {
   const start = windowStart(nowMs);
-  const ttl = Math.ceil((start + LOGIN_WINDOW_MS) / 1000) + 60;
-  await store.incrementLoginAttempts(rateKey(email, start), ttl);
+  const expiresAtEpochSec = Math.ceil((start + LOGIN_WINDOW_MS) / 1000) + 60;
+  await store.incrementLoginAttempts(rateKey(email, start), expiresAtEpochSec);
 }
 
 export async function clearLoginFailures(

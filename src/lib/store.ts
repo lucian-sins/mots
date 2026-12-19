@@ -1,26 +1,12 @@
 /**
  * Persistence for auth data, behind a small interface so the logic is unit
- * testable without AWS or a network (the tests use MemoryAuthStore).
+ * testable without Turso (the tests use MemoryAuthStore or an in-memory
+ * libSQL database).
  */
 
-import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import {
-  DeleteCommand,
-  GetCommand,
-  PutCommand,
-  UpdateCommand,
-  type DynamoDBDocumentClient,
-} from "@aws-sdk/lib-dynamodb";
-import { doc, table } from "./db";
-import {
-  allowKey,
-  sessionKey,
-  userKey,
-  type AllowRecord,
-  type DbKey,
-  type SessionRecord,
-  type UserRecord,
-} from "./schema";
+import type { Client } from "@libsql/client";
+import { getDb, SCHEMA_STATEMENTS } from "./db";
+import type { SessionRecord, UserRecord } from "./schema";
 
 export interface AuthStore {
   isAllowed(email: string): Promise<boolean>;
@@ -33,101 +19,138 @@ export interface AuthStore {
   getSession(tokenHash: string): Promise<SessionRecord | null>;
   deleteSession(tokenHash: string): Promise<void>;
 
-  getLoginAttempts(key: DbKey): Promise<number>;
-  incrementLoginAttempts(key: DbKey, ttlSeconds: number): Promise<number>;
-  clearLoginAttempts(key: DbKey): Promise<void>;
+  getLoginAttempts(key: string): Promise<number>;
+  incrementLoginAttempts(key: string, expiresAtEpochSec: number): Promise<number>;
+  clearLoginAttempts(key: string): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
-// DynamoDB implementation
+// Turso / libSQL implementation
 // ---------------------------------------------------------------------------
 
-export class DynamoAuthStore implements AuthStore {
-  constructor(
-    private readonly client: DynamoDBDocumentClient = doc,
-    private readonly tableName: string = table,
-  ) {}
+export class SqlAuthStore implements AuthStore {
+  private readonly schema: Promise<void>;
+
+  constructor(private readonly client: Client = getDb()) {
+    this.schema = (async () => {
+      for (const statement of SCHEMA_STATEMENTS) {
+        await this.client.execute(statement);
+      }
+    })();
+  }
+
+  private async ready(): Promise<void> {
+    await this.schema;
+  }
 
   async isAllowed(email: string): Promise<boolean> {
-    const res = await this.client.send(
-      new GetCommand({ TableName: this.tableName, Key: allowKey(email) }),
-    );
-    return !!res.Item;
+    await this.ready();
+    const result = await this.client.execute({
+      sql: "SELECT 1 FROM allowed_emails WHERE email = ?",
+      args: [email],
+    });
+    return result.rows.length > 0;
   }
 
   async getUser(email: string): Promise<UserRecord | null> {
-    const res = await this.client.send(
-      new GetCommand({ TableName: this.tableName, Key: userKey(email) }),
-    );
-    return (res.Item as unknown as UserRecord | undefined) ?? null;
+    await this.ready();
+    const result = await this.client.execute({
+      sql: "SELECT email, password_hash, role, created_at FROM users WHERE email = ?",
+      args: [email],
+    });
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      email: String(row.email),
+      passwordHash: String(row.password_hash),
+      role: row.role === "admin" ? "admin" : "member",
+      createdAt: String(row.created_at),
+    };
   }
 
   async createUser(record: UserRecord): Promise<"created" | "exists"> {
-    try {
-      await this.client.send(
-        new PutCommand({
-          TableName: this.tableName,
-          Item: record,
-          ConditionExpression: "attribute_not_exists(PK)",
-        }),
-      );
-      return "created";
-    } catch (error) {
-      if (error instanceof ConditionalCheckFailedException) return "exists";
-      throw error;
-    }
+    await this.ready();
+    // INSERT OR IGNORE makes the create race-safe: exactly one caller inserts.
+    const result = await this.client.execute({
+      sql: `INSERT OR IGNORE INTO users (email, password_hash, role, created_at)
+            VALUES (?, ?, ?, ?)`,
+      args: [record.email, record.passwordHash, record.role, record.createdAt],
+    });
+    return Number(result.rowsAffected) > 0 ? "created" : "exists";
   }
 
   async deleteUser(email: string): Promise<void> {
-    await this.client.send(
-      new DeleteCommand({ TableName: this.tableName, Key: userKey(email) }),
-    );
+    await this.ready();
+    await this.client.execute({ sql: "DELETE FROM users WHERE email = ?", args: [email] });
   }
 
   async createSession(record: SessionRecord): Promise<void> {
-    await this.client.send(
-      new PutCommand({ TableName: this.tableName, Item: record }),
-    );
+    await this.ready();
+    await this.client.execute({
+      sql: `INSERT OR REPLACE INTO sessions (token_hash, user_id, created_at, expires_at)
+            VALUES (?, ?, ?, ?)`,
+      args: [record.tokenHash, record.userId, record.createdAt, record.expiresAt],
+    });
   }
 
   async getSession(tokenHash: string): Promise<SessionRecord | null> {
-    const res = await this.client.send(
-      new GetCommand({ TableName: this.tableName, Key: sessionKey(tokenHash) }),
-    );
-    return (res.Item as unknown as SessionRecord | undefined) ?? null;
+    await this.ready();
+    const result = await this.client.execute({
+      sql: "SELECT token_hash, user_id, created_at, expires_at FROM sessions WHERE token_hash = ?",
+      args: [tokenHash],
+    });
+    const row = result.rows[0];
+    if (!row) return null;
+    const session: SessionRecord = {
+      tokenHash: String(row.token_hash),
+      userId: String(row.user_id),
+      createdAt: String(row.created_at),
+      expiresAt: String(row.expires_at),
+    };
+    if (Date.parse(session.expiresAt) < Date.now()) {
+      await this.deleteSession(tokenHash);
+      return null;
+    }
+    return session;
   }
 
   async deleteSession(tokenHash: string): Promise<void> {
-    await this.client.send(
-      new DeleteCommand({ TableName: this.tableName, Key: sessionKey(tokenHash) }),
-    );
+    await this.ready();
+    await this.client.execute({
+      sql: "DELETE FROM sessions WHERE token_hash = ?",
+      args: [tokenHash],
+    });
   }
 
-  async getLoginAttempts(key: DbKey): Promise<number> {
-    const res = await this.client.send(
-      new GetCommand({ TableName: this.tableName, Key: key }),
-    );
-    return Number((res.Item as { count?: number } | undefined)?.count ?? 0);
+  async getLoginAttempts(key: string): Promise<number> {
+    await this.ready();
+    const result = await this.client.execute({
+      sql: "SELECT count, expires_at FROM login_attempts WHERE key = ?",
+      args: [key],
+    });
+    const row = result.rows[0];
+    if (!row) return 0;
+    if (Number(row.expires_at) <= Math.floor(Date.now() / 1000)) {
+      await this.clearLoginAttempts(key);
+      return 0;
+    }
+    return Number(row.count);
   }
 
-  async incrementLoginAttempts(key: DbKey, ttlSeconds: number): Promise<number> {
-    const res = await this.client.send(
-      new UpdateCommand({
-        TableName: this.tableName,
-        Key: key,
-        UpdateExpression: "ADD #c :one SET #t = :ttl",
-        ExpressionAttributeNames: { "#c": "count", "#t": "ttl" },
-        ExpressionAttributeValues: { ":one": 1, ":ttl": ttlSeconds },
-        ReturnValues: "UPDATED_NEW",
-      }),
-    );
-    return Number((res.Attributes as { count?: number } | undefined)?.count ?? 0);
+  async incrementLoginAttempts(key: string, expiresAtEpochSec: number): Promise<number> {
+    await this.ready();
+    const result = await this.client.execute({
+      sql: `INSERT INTO login_attempts (key, count, expires_at) VALUES (?, 1, ?)
+            ON CONFLICT(key) DO UPDATE SET count = count + 1, expires_at = excluded.expires_at
+            RETURNING count`,
+      args: [key, expiresAtEpochSec],
+    });
+    return Number(result.rows[0]?.count ?? 1);
   }
 
-  async clearLoginAttempts(key: DbKey): Promise<void> {
-    await this.client.send(
-      new DeleteCommand({ TableName: this.tableName, Key: key }),
-    );
+  async clearLoginAttempts(key: string): Promise<void> {
+    await this.ready();
+    await this.client.execute({ sql: "DELETE FROM login_attempts WHERE key = ?", args: [key] });
   }
 }
 
@@ -165,29 +188,34 @@ export class MemoryAuthStore implements AuthStore {
   }
 
   async createSession(record: SessionRecord): Promise<void> {
-    this.sessions.set(record.PK, record);
+    this.sessions.set(record.tokenHash, record);
   }
 
   async getSession(tokenHash: string): Promise<SessionRecord | null> {
-    return this.sessions.get(sessionKey(tokenHash).PK) ?? null;
+    const session = this.sessions.get(tokenHash) ?? null;
+    if (session && Date.parse(session.expiresAt) < Date.now()) {
+      this.sessions.delete(tokenHash);
+      return null;
+    }
+    return session;
   }
 
   async deleteSession(tokenHash: string): Promise<void> {
-    this.sessions.delete(sessionKey(tokenHash).PK);
+    this.sessions.delete(tokenHash);
   }
 
-  async getLoginAttempts(key: DbKey): Promise<number> {
-    return this.attempts.get(key.PK + key.SK) ?? 0;
+  async getLoginAttempts(key: string): Promise<number> {
+    return this.attempts.get(key) ?? 0;
   }
 
-  async incrementLoginAttempts(key: DbKey): Promise<number> {
-    const next = (this.attempts.get(key.PK + key.SK) ?? 0) + 1;
-    this.attempts.set(key.PK + key.SK, next);
+  async incrementLoginAttempts(key: string): Promise<number> {
+    const next = (this.attempts.get(key) ?? 0) + 1;
+    this.attempts.set(key, next);
     return next;
   }
 
-  async clearLoginAttempts(key: DbKey): Promise<void> {
-    this.attempts.delete(key.PK + key.SK);
+  async clearLoginAttempts(key: string): Promise<void> {
+    this.attempts.delete(key);
   }
 }
 
@@ -198,8 +226,6 @@ export class MemoryAuthStore implements AuthStore {
 let singleton: AuthStore | null = null;
 
 export function getStore(): AuthStore {
-  singleton ??= new DynamoAuthStore();
+  singleton ??= new SqlAuthStore();
   return singleton;
 }
-
-export type { AllowRecord };

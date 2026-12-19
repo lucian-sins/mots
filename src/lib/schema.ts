@@ -1,31 +1,19 @@
 /**
- * Single-table design: key builders and record types.
+ * Shared record types.
  *
- * Layout (table "MotsApp"):
+ * These map 1:1 to the SQL tables created in src/lib/db.ts:
  *
- *   PK                       SK                          What
- *   USER#<email>             PROFILE                     account
- *   ALLOW#<email>            EMAIL                       access-list entry
- *   SESSION#<sha256(token)>  META                        login session (TTL)
- *   RATE#<email>             W#<windowStartMs>           login rate-limit counter (TTL)
- *   USER#<email>             DECK#<deckId>               deck (P1)
- *   USER#<email>             CARD#<deckId>#<cardId>      card with FSRS state (P2)
- *   USER#<email>             REVLOG#<cardId>#<ts>        review log (P2)
- *   CACHE#<url>              META                        kaikki.org cache (P1)
+ *   allowed_emails  (email PK, created_at, added_by)
+ *   users           (email PK, password_hash, role, created_at)
+ *   sessions        (token_hash PK, user_id, created_at, expires_at)
+ *   login_attempts  (key PK, count, expires_at)   — fixed-window counters
  *
- * GSI1 (gsi1pk / gsi1sk) serves the due-card queue in P2.
+ * P1 will add decks, cards, review_logs and cache tables.
  */
-
-export interface DbKey {
-  PK: string;
-  SK: string;
-}
 
 export type Role = "member" | "admin";
 
 export interface UserRecord {
-  PK: string;
-  SK: "PROFILE";
   email: string;
   /** Argon2id PHC string — never logged, never rendered. */
   passwordHash: string;
@@ -34,26 +22,20 @@ export interface UserRecord {
 }
 
 export interface AllowRecord {
-  PK: string;
-  SK: "EMAIL";
   email: string;
   createdAt: string;
   addedBy: string;
 }
 
 export interface SessionRecord {
-  PK: string; // SESSION#<sha256(token)> — the raw token is never stored
-  SK: "META";
+  /** SHA-256 of the cookie token — the raw token is never stored. */
+  tokenHash: string;
   userId: string;
   createdAt: string;
   expiresAt: string;
-  ttl: number; // epoch seconds, deleted automatically by DynamoDB TTL
 }
 
-export const userKey = (email: string): DbKey => ({ PK: `USER#${email}`, SK: "PROFILE" });
-export const allowKey = (email: string): DbKey => ({ PK: `ALLOW#${email}`, SK: "EMAIL" });
-export const sessionKey = (tokenHash: string): DbKey => ({ PK: `SESSION#${tokenHash}`, SK: "META" });
-export const rateKey = (email: string, windowStartMs: number): DbKey => ({
-  PK: `RATE#${email}`,
-  SK: `W#${windowStartMs}`,
-});
+/** Key for a login rate-limit window: one counter per email per 15-minute window. */
+export function rateKey(email: string, windowStartMs: number): string {
+  return `${email}:${windowStartMs}`;
+}

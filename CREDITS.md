@@ -25,14 +25,21 @@ their authors. This list is also mirrored on the in-app About page.
 | Package | License |
 |---|---|
 | [Astro](https://astro.build) | MIT |
+| [@astrojs/vercel](https://github.com/withastro/astro) | MIT |
 | [Preact](https://preactjs.com) | MIT |
 | [Motion](https://motion.dev) | MIT |
 | [Tailwind CSS](https://tailwindcss.com) | MIT |
 | [@node-rs/argon2](https://github.com/napi-rs/node-rs) | MIT |
-| [AWS SDK for JavaScript v3](https://github.com/aws/aws-sdk-js-v3) | Apache-2.0 |
+| [@libsql/client](https://github.com/tursodatabase/libsql-client-ts) (libSQL / Turso) | MIT |
 | [Vitest](https://vitest.dev) | MIT |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
-| [astro-aws-amplify](https://github.com/alexnguyennz/astro-aws-amplify) | MIT (community adapter) |
+
+## Hosting (optional, free tier)
+
+- **Vercel** — Hobby plan, proprietary hosting service (free for personal,
+  non-commercial projects).
+- **Turso** — hosted libSQL database (free tier, no credit card) — now part of
+  Supabase.
 
 ## Fonts (SIL Open Font License 1.1)
 

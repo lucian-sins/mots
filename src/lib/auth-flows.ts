@@ -70,11 +70,14 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
     return view({ step: "email", email, error: blockMessage(blocked), blockedMs: blocked });
   }
 
+  // Enforce the access list for every stage, not just the email stage: the
+  // stage is client-supplied, so a direct POST must not bypass the invite gate.
+  if (!(await store.isAllowed(email))) {
+    await recordLoginFailure(store, email);
+    return view({ error: "This email is not on the access list yet." });
+  }
+
   if (input.stage === "email") {
-    if (!(await store.isAllowed(email))) {
-      await recordLoginFailure(store, email);
-      return view({ error: "This email is not on the access list yet." });
-    }
     const user = await store.getUser(email);
     return view({ step: user ? "login" : "register", email });
   }
@@ -99,8 +102,6 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
     const createdAt = new Date().toISOString();
     const passwordHash = await hashPassword(input.password);
     const outcome = await store.createUser({
-      PK: `USER#${email}`,
-      SK: "PROFILE",
       email,
       passwordHash,
       role: "member",
@@ -113,7 +114,7 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
         error: "An account already exists for this email. Sign in instead.",
       });
     }
-    return finish(store, email, createdAt);
+    return finish(store, email);
   }
 
   // login
@@ -129,21 +130,19 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
     await recordLoginFailure(store, email);
     return view({ step: "login", email, error: "Incorrect email or password." });
   }
-  return finish(store, email, user.createdAt);
+  return finish(store, email);
 }
 
-async function finish(store: AuthStore, email: string, createdAt: string): Promise<AuthResult> {
+async function finish(store: AuthStore, email: string): Promise<AuthResult> {
   await clearLoginFailures(store, email);
   const token = newSessionToken();
-  const maxAgeSeconds = SESSION_MAX_AGE_DAYS * 86_400;
-  const expiresAt = new Date(Date.now() + maxAgeSeconds * 1000).toISOString();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_DAYS * 86_400 * 1000).toISOString();
   await store.createSession({
-    PK: `SESSION#${hashSessionToken(token)}`,
-    SK: "META",
+    tokenHash: hashSessionToken(token),
     userId: email,
-    createdAt,
+    createdAt: now.toISOString(),
     expiresAt,
-    ttl: Math.floor(Date.parse(expiresAt) / 1000),
   });
   return { kind: "authenticated", email, sessionToken: token };
 }

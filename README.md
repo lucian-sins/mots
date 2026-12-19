@@ -2,8 +2,8 @@
 
 A self-hostable study app that turns vocabulary lists into review cards with
 meanings, IPA, articles and audio — powered by the FSRS algorithm. Built with
-**Astro** (SSR) and **DynamoDB**, designed to deploy to **Amazon Amplify
-Hosting** in minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
+**Astro** (SSR) and **Turso / libSQL**, designed to deploy to **Vercel** in
+minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 
 ## Features
 
@@ -20,8 +20,8 @@ Hosting** in minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 ## Status
 
 **P0 scaffold** (this commit): auth (access list, registration, login, logout),
-sessions, login rate limiting, security headers, Amplify build configuration
-and the DynamoDB table definition.
+sessions, login rate limiting, security headers, Vercel build configuration and
+the libSQL schema.
 
 Next: P1 (decks + Wiktionary-assisted card creation + TSV import), P2 (FSRS
 study engine), P3 (phrase translation providers, polish), P4 (`.apkg`
@@ -29,17 +29,12 @@ import/export, per-user FSRS tuning).
 
 ## Local development
 
-Prerequisites: **Node ≥ 24**, Docker (optional, for DynamoDB Local), AWS CLI
-(only for the admin script and deployment).
+Prerequisites: **Node ≥ 24**. No database account is needed locally — the app
+uses a plain SQLite file (`./local.db`, git-ignored) through libSQL.
 
 ```sh
 npm ci
-cp .env.example .env
-
-# Database — either DynamoDB Local:
-docker run -p 8000:8000 amazon/dynamodb-local
-npm run local-table
-# (or a real AWS table: deploy infra/dynamodb.yaml with CloudFormation)
+cp .env.example .env        # optional: the defaults work as-is
 
 # Allow yourself, then run the app:
 node scripts/admin.mjs allow you@example.com
@@ -53,11 +48,10 @@ Open http://localhost:4321 → sign in with the allowed email → create your pa
 | Command | What it does |
 |---|---|
 | `npm run dev` | Astro dev server (SSR) |
-| `npm run build` | Production build (`astro-aws-amplify` adapter output) |
-| `npm test` | Vitest — passwords, sessions, rate limiting, the full auth flow |
+| `npm run build` | Production build for Vercel (`@astrojs/vercel` adapter) |
+| `npm test` | Vitest — passwords, sessions, rate limiting, auth flow, libSQL store |
 | `npm run check` | `astro check` (type checking) |
 | `npm run admin` | Access-list / account admin (see below) |
-| `npm run local-table` | Create the table in DynamoDB Local (or AWS with real creds) |
 
 ### Admin
 
@@ -69,78 +63,51 @@ node scripts/admin.mjs users
 node scripts/admin.mjs reset-password you@example.com   # next login sets a new password
 ```
 
-The admin script uses **your own** AWS credentials from the default provider
-chain. The web app has no admin endpoint.
+The script connects to `TURSO_DATABASE_URL` when set, otherwise to `./local.db`.
+The web app has no admin endpoint.
 
-## Deploying to Amazon Amplify
+## Deploying to Vercel
 
-### Option A — automated script (recommended)
+1. **Create the database (Turso, free, no credit card)** — sign in at
+   https://app.turso.tech with GitHub, create a database (e.g. `mots`), then get:
+   - URL: `turso db show mots --url` (or the dashboard button)
+   - token: `turso db tokens create mots`
+   (or simply read both from the database's *Connect* panel).
+2. **Import the repo on Vercel** — sign in at https://vercel.com with GitHub,
+   *Add New → Project*, pick `lucian-sins/mots` (Astro is auto-detected, build
+   command and output are handled by the `@astrojs/vercel` adapter).
+   Or from the terminal: `npx vercel login && npx vercel link && npx vercel --prod`.
+3. **Project settings**
+   - **Node.js version**: 24.x
+   - **Function region**: e.g. Stockholm (`arn1`) or Paris (`cdg1`) — nearest to you
+   - **Environment variables** (Production, and Preview if you want preview DB):
+     - `APP_URL` — the production URL, e.g. `https://mots.vercel.app` or your domain
+     - `TURSO_DATABASE_URL` — `libsql://…`
+     - `TURSO_AUTH_TOKEN` — mark as *Sensitive*
+4. **Deploy**, then allow yourself against the production database:
 
-Prerequisites: AWS CLI v2 installed and authenticated, and a GitHub classic
-token with scopes `repo` + `admin:repo_hook`.
+   ```powershell
+   $env:TURSO_DATABASE_URL = "libsql://…"; $env:TURSO_AUTH_TOKEN = "…"
+   node scripts/admin.mjs allow you@example.com
+   ```
 
-```powershell
-# New AWS sign-up experience (Builder ID + projects, free plan):
-aws login            # opens the browser; pick the project's session
-# Classic AWS account:
-# aws configure      # IAM user access keys
-
-powershell -ExecutionPolicy Bypass -File scripts/setup-aws.ps1 -GitHubToken ghp_xxxxxxxx
-```
-
-The script picks the region from the CLI configuration (`aws configure get
-region`); override with `-Region eu-north-1` if needed. New-experience projects
-are provisioned in one assigned region (e.g. Spain → `eu-north-1`) — check it
-in AWS Settings → Projects → Additional Info. You do **not** need to "activate
-advanced features": AWS Amplify, DynamoDB, IAM and CloudFormation are all part
-of the free-tier project account.
-
-This creates the DynamoDB table (CloudFormation), the IAM policy and Amplify
-service role, the Amplify app connected to this GitHub repo, the environment
-variables (`APP_URL`, `DYNAMODB_TABLE`, `AWS_REGION`, `_CUSTOM_IMAGE`) and the
-first build. Afterwards:
-
-```powershell
-node scripts/admin.mjs allow you@example.com
-```
-
-### Option B — Amplify console (manual)
-
-1. **Create the table** — CloudFormation → create stack → upload
-   `infra/dynamodb.yaml` (default name `MotsApp`).
-2. **Create the IAM policy** from `infra/service-role-policy.json` (fill in your
-   region and account id), attach it to a new role with a trust policy for
-   Amplify (see Amplify docs for the service role trust policy).
-3. **Amplify console** → New app → Host a web app → connect the GitHub repo →
-   branch `main`.
-4. **App settings → Service role**: attach the role from step 2. This is the
-   production "authentication method": the build has no secrets; it reaches
-   DynamoDB only through this role.
-5. **Environment variables** (console, per app):
-   - `APP_URL` — the production URL (e.g. your Amplify domain or custom domain)
-   - `DYNAMODB_TABLE` — `MotsApp`
-   - `AWS_REGION` — e.g. `eu-west-1`
-   - `_CUSTOM_IMAGE` — `amplify:al2023`
-6. Build settings come from `amplify.yml` (Astro SSR via the
-   `astro-aws-amplify` adapter). Save and deploy.
-7. **Allow the first user**: `node scripts/admin.mjs allow you@example.com`
-   (your local machine).
-8. Open the app → sign in → create your password.
+5. Open the app URL → sign in → create your password.
 
 The GitHub repository is fully independent of the production build: it contains
-no environment values, no keys and no account data.
+no environment values, no keys and no account data. Note: **Vercel Hobby** is
+for personal, non-commercial projects; commercial use needs the Pro plan.
 
 ## How auth works
 
-- **Access list** in DynamoDB (`ALLOW#<email>`), managed only by the admin script.
+- **Access list** in the database (`allowed_emails`), managed only by the admin script.
 - **First login** with an allowed email that has no account shows the
   "create your password" step.
 - **Passwords** are hashed with **Argon2id** (64 MiB memory, 3 iterations, 1
   lane, 32-byte output) via `@node-rs/argon2`; only the PHC string is stored.
 - **Sessions** are 256-bit random tokens in `HttpOnly; Secure; SameSite=Lax`
-  cookies; the server stores only the SHA-256 hash, with a 30-day DynamoDB TTL.
-- **Rate limiting**: 5 failed logins per email per 15 minutes (DynamoDB
-  counters, TTL-cleaned).
+  cookies; the server stores only the SHA-256 hash in `sessions` with a 30-day
+  expiry (expired rows are removed on access).
+- **Rate limiting**: 5 failed logins per email per 15 minutes (`login_attempts`).
 - **CSRF**: same-origin check on all state-changing requests + SameSite=Lax.
 - **No user enumeration**: non-listed emails, unknown accounts and wrong
   passwords answer identically (timing-equalized).
@@ -154,9 +121,9 @@ src/
   pages/               index, login, logout, app/, api/health
   lib/
     config.ts          env-driven configuration (no secrets)
-    schema.ts          single-table key builders and types
-    store.ts           AuthStore (DynamoDB + in-memory for tests)
-    db.ts              DynamoDB Document client
+    db.ts              libSQL client + schema (Turso / local SQLite)
+    schema.ts          record types and rate-limit key
+    store.ts           AuthStore (SqlAuthStore + MemoryAuthStore for tests)
     password.ts        Argon2id hashing + policy
     session.ts         opaque tokens, SHA-256, cookie parsing
     auth-flows.ts      invite-only flow (framework-free, unit tested)
@@ -164,18 +131,14 @@ src/
     validate.ts        email validation
     csrf.ts            origin checks
 scripts/
-  admin.mjs            access list + accounts
-  local-table.mjs      table creation (local/AWS)
-infra/
-  dynamodb.yaml        CloudFormation table definition
-  service-role-policy.json  IAM policy for the Amplify service role
-tests/                 vitest suite (no network, no AWS)
+  admin.mjs            access list + accounts (local file or Turso)
+tests/                 vitest suite (no network, no accounts)
 ```
 
 ## Roadmap
 
 - **P1** — decks CRUD, Wiktionary-assisted card creation (meanings, gender,
-  IPA, feminine forms), articles, TSV import, kaikki.org cache.
+  IPA, feminine forms), articles, TSV import, kaikki.org cache (SQL tables).
 - **P2** — FSRS study engine (`ts-fsrs`), animated flip-card review UI, keyboard
   shortcuts, type-in mode, stats dashboard.
 - **P3** — phrase translation providers (Apertium APy / LibreTranslate /
