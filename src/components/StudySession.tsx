@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { withArticle } from "../lib/articles";
-import { genderLabel, type ArticleMode, type Gender, type Lang } from "../lib/lang";
+import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
+import { type Dict, fmt } from "../i18n";
 
 interface Intervals {
   again: string;
@@ -90,9 +91,10 @@ const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
 interface Props {
   deckId?: string;
   title?: string;
+  labels: Dict["study"] & { gender: Dict["gender"] };
 }
 
-export default function StudySession({ deckId = "", title = "Study" }: Props) {
+export default function StudySession({ deckId = "", title = "", labels: t }: Props) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -113,12 +115,12 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
     (async () => {
       try {
         const response = await fetch(
-          `/api/study/queue${deckId ? `?deck=${encodeURIComponent(deckId)}` : ""}`,
+          `/api/study/queue?mode=flip${deckId ? `&deck=${encodeURIComponent(deckId)}` : ""}`,
         );
         const data = (await response.json()) as { cards?: StudyCard[]; error?: string };
         if (cancelled) return;
         if (!response.ok) {
-          setError(data.error ?? "Could not load your study queue.");
+          setError(data.error ?? t.loadFailed);
           setPhase("error");
           return;
         }
@@ -134,7 +136,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
         setPhase("study");
       } catch {
         if (!cancelled) {
-          setError("Could not load your study queue — check your connection.");
+          setError(t.loadFailedNetwork);
           setPhase("error");
         }
       }
@@ -171,7 +173,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
       });
       const data = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setActionError(data.error ?? "Could not save the review.");
+        setActionError(data.error ?? t.saveFailed);
         setBusy(false);
         return;
       }
@@ -189,7 +191,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
       }
       setBusy(false);
     } catch {
-      setActionError("Could not save the review — check your connection and try again.");
+      setActionError(t.saveFailedNetwork);
       setBusy(false);
     }
   }
@@ -238,10 +240,10 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
   if (phase === "error") {
     return (
       <div class="w-full rounded-card border border-terracotta/30 bg-terracotta/5 p-8 text-center shadow-card">
-        <p class="font-display text-2xl">Could not start the session</p>
+        <p class="font-display text-2xl">{t.startFailed}</p>
         <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
         <a class="btn-ghost btn-sm mt-5" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-          Go back
+          {t.goBack}
         </a>
       </div>
     );
@@ -250,13 +252,10 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
   if (phase === "empty") {
     return (
       <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center shadow-card">
-        <p class="font-display text-3xl">All caught up</p>
-        <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">
-          No cards are due right now. New cards are limited per day (default 20) — you can
-          raise that limit in the deck settings, or come back when the next reviews are due.
-        </p>
+        <p class="font-display text-3xl">{t.caughtUp}</p>
+        <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.caughtUpHint}</p>
         <a class="btn-primary mt-6" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-          {deckId ? "Back to deck" : "Back to decks"}
+          {deckId ? t.backToDeck : t.backToDecks}
         </a>
       </div>
     );
@@ -279,33 +278,33 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
         ))}
         <div class="rounded-card border border-line bg-white/80 p-10 text-center shadow-card">
           <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-            Session complete
+            {t.complete}
           </p>
           <h2 class="mt-2 font-display text-4xl tracking-tight">
-            {total} review{total === 1 ? "" : "s"} done
+            {total === 1 ? t.reviewsDoneOne : fmt(t.reviewsDone, { n: total })}
           </h2>
           <p class="mt-2 text-sm text-ink-soft">
-            in {elapsedSeconds}s · {title}
+            {fmt(t.inSeconds, { s: elapsedSeconds, title })}
           </p>
           <div class="mx-auto mt-8 grid max-w-md grid-cols-4 gap-2 text-sm">
             {GRADE_ORDER.map((kind) => (
               <div key={kind} class="rounded-xl border border-line bg-paper/60 px-2 py-3">
                 <p class="font-display text-2xl">{counts[kind]}</p>
-                <p class="capitalize text-xs text-ink-soft">{kind}</p>
+                <p class="text-xs text-ink-soft">{t.grades[kind]}</p>
               </div>
             ))}
           </div>
           <p class="mt-6 text-sm text-ink-soft">
             {counts.again === 0
-              ? "Flawless session — keep the streak going."
-              : "Every “again” is a card you will see sooner. That is how it sticks."}
+              ? t.flawless
+              : t.againHint}
           </p>
           <div class="mt-8 flex flex-wrap justify-center gap-3">
             <a class="btn-primary" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-              {deckId ? "Back to deck" : "Back to decks"}
+              {deckId ? t.backToDeck : t.backToDecks}
             </a>
             <a class="btn-ghost" href="/app/stats">
-              View stats
+              {t.viewStats}
             </a>
           </div>
         </div>
@@ -328,14 +327,14 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
     <div class="w-full">
       <div class="mb-3 flex items-center justify-between text-sm text-ink-soft">
         <span>
-          {title} · card {index + 1} of {queue.length}
+          {fmt(t.cardOf, { title, i: index + 1, n: queue.length })}
         </span>
         <span class="flex items-center gap-2 text-xs">
           <span class="rounded-full bg-terracotta/10 px-2 py-0.5 text-terracotta-deep">
-            again {counts.again}
+            {fmt(t.againCount, { n: counts.again })}
           </span>
           <span class="rounded-full bg-sage/10 px-2 py-0.5 text-sage-deep">
-            good {counts.good}
+            {fmt(t.goodCount, { n: counts.good })}
           </span>
         </span>
       </div>
@@ -353,7 +352,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
             aria-hidden={revealed}
           >
             <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-              {card.isNew ? "New card" : "Review"} · {card.deckName}
+              {card.isNew ? t.newCard : t.review} · {card.deckName}
             </p>
             <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
               {frontText}
@@ -362,9 +361,9 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
               type="button"
               class="btn-ghost btn-sm mt-5"
               onClick={() => speak(frontText, card.sourceLang)}
-              aria-label="Play pronunciation"
+              aria-label={t.listenLabel}
             >
-              🔊 Listen
+              {t.listen}
             </button>
             {card.typingMode && (
               <form
@@ -381,16 +380,16 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
                   onInput={(event) =>
                     setTyped((event.currentTarget as HTMLInputElement).value)
                   }
-                  placeholder="Type the answer…"
+                  placeholder={t.typePlaceholder}
                   autoComplete="off"
                   autoCapitalize="off"
                   spellcheck={false}
-                  aria-label="Type the answer"
+                  aria-label={t.typeLabel}
                 />
               </form>
             )}
             <p class="absolute bottom-5 text-xs text-ink-soft">
-              Space or Enter to reveal answer
+              {t.revealHint}
             </p>
           </div>
 
@@ -406,15 +405,15 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
             </p>
             {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
             {card.targetGender && (
-              <p class="mt-1 text-xs text-ink-soft">{genderLabel(card.targetGender)}</p>
+              <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
             )}
             <button
               type="button"
               class="btn-ghost btn-sm mt-4"
               onClick={() => speak(answerText, card.targetLang)}
-              aria-label="Play answer pronunciation"
+              aria-label={t.listenAnswerLabel}
             >
-              🔊 Listen
+              {t.listen}
             </button>
             {card.typingMode && typeVerdict && (
               <p
@@ -424,8 +423,8 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
                 }`}
               >
                 {typeVerdict === "correct"
-                  ? "Correct!"
-                  : `You typed “${typed.slice(0, 60)}”`}
+                  ? t.correct
+                  : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
               </p>
             )}
           </div>
@@ -443,7 +442,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
 
       {!revealed ? (
         <button class="btn-primary mt-6 w-full" type="button" onClick={reveal}>
-          Show answer
+          {t.showAnswer}
         </button>
       ) : (
         <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -456,7 +455,7 @@ export default function StudySession({ deckId = "", title = "Study" }: Props) {
               disabled={busy}
             >
               <span class="grade-key">{i + 1}</span>
-              <span class="capitalize">{kind}</span>
+              <span>{t.grades[kind]}</span>
               <span class="grade-interval">{card.intervals[kind]}</span>
             </button>
           ))}

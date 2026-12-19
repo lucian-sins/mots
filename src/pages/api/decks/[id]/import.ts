@@ -2,6 +2,8 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { parseDeckTsv } from "../../../../lib/tsv";
+import { translateMessage } from "../../../../i18n";
+import { getGroups } from "../../../../lib/groups";
 
 export const prerender = false;
 
@@ -17,6 +19,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, deckId);
   if (!deck) return errorResponse("Deck not found.", 404);
+  if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
 
   const { data } = await readBody(request);
   const tsv = typeof data.tsv === "string" ? data.tsv : "";
@@ -29,9 +32,18 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   }
 
   const result = await repo.addCards(email, deckId, parsed.rows);
+  if (result.added > 0) {
+    await getGroups().addDeckActivity(deckId, email, "cards_added", `${result.added}|${deck.name}`);
+  }
   return json({
     added: result.added,
     skipped: result.skipped,
-    errors: parsed.errors,
+    errors: parsed.errors.map((issue) => ({
+      ...issue,
+      reason: issue.reason
+        .split("; ")
+        .map((part) => translateMessage(part, locals.locale))
+        .join("; "),
+    })),
   });
 };

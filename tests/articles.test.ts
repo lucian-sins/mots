@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { articleFor, articleModeLabel, withArticle } from "../src/lib/articles";
+import {
+  articleFor,
+  articleModeLabel,
+  articleParts,
+  hasAspiratedH,
+  withArticle,
+} from "../src/lib/articles";
 
 describe("articles", () => {
   it("Spanish definite and indefinite", () => {
@@ -29,5 +35,25 @@ describe("articles", () => {
     expect(articleModeLabel("none")).toBe("No articles");
     expect(articleModeLabel("definite")).toContain("Definite");
     expect(articleModeLabel("indefinite")).toContain("Indefinite");
+  });
+
+  it("does not elide before an aspirated h", () => {
+    expect(withArticle("héros", "fr", "m", "definite")).toBe("le héros");
+    expect(withArticle("honte", "fr", "f", "definite")).toBe("la honte");
+    expect(withArticle("hibou", "fr", "m", "definite")).toBe("le hibou");
+    expect(withArticle("haricot", "fr", "m", "definite")).toBe("le haricot");
+    expect(withArticle("hauteur", "fr", "f", "definite")).toBe("la hauteur");
+    // mute h still elides
+    expect(withArticle("hôtel", "fr", "m", "definite")).toBe("l'hôtel");
+    expect(withArticle("heure", "fr", "f", "definite")).toBe("l'heure");
+    expect(withArticle("hiver", "fr", "m", "definite")).toBe("l'hiver");
+    expect(hasAspiratedH("hiboux")).toBe(true);
+    expect(hasAspiratedH("histoire")).toBe(false);
+  });
+
+  it("splits article and word for gender colouring", () => {
+    expect(articleParts("chat", "fr", "m", "definite")).toEqual({ article: "le", joiner: " ", word: "chat" });
+    expect(articleParts("école", "fr", "f", "definite")).toEqual({ article: "l'", joiner: "", word: "école" });
+    expect(articleParts("chat", "fr", "", "definite")).toEqual({ article: "", joiner: "", word: "chat" });
   });
 });

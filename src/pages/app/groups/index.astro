@@ -1,0 +1,67 @@
+---
+import Layout from "../../../layouts/Base.astro";
+import AppHeader from "../../../components/AppHeader.astro";
+import Notice from "../../../components/Notice.astro";
+import { getGroups } from "../../../lib/groups";
+import { getDict, plural } from "../../../i18n";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+await getGroups().acceptPendingInvites(email);
+const groups = await getGroups().listGroups(email);
+---
+
+<Layout title={`${t.groups.title} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader active="groups" />
+
+    <section class="animate-rise-delay-1 mt-10">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">{t.groups.title}</h1>
+      <p class="mt-2 max-w-xl text-ink-soft">{t.groups.intro}</p>
+    </section>
+
+    <Notice />
+
+    <section class="animate-rise-delay-2 mt-8 panel">
+      <h2 class="font-display text-2xl">{t.groups.create}</h2>
+      <form method="post" action="/api/groups" class="mt-4 grid items-end gap-4 sm:grid-cols-[5rem_1fr_auto]">
+        <label class="block text-sm font-medium">
+          {t.groups.emoji}
+          <input class="input mt-1.5 text-center text-xl" name="emoji" maxlength="8" placeholder="🇫🇷" />
+        </label>
+        <label class="block text-sm font-medium">
+          {t.groups.name}
+          <input class="input mt-1.5" name="name" required maxlength="60" placeholder={t.groups.namePlaceholder} />
+        </label>
+        <button class="btn-primary" type="submit">{t.groups.create}</button>
+      </form>
+    </section>
+
+    <section class="mt-10">
+      {groups.length === 0 ? (
+        <div class="rounded-card border border-dashed border-line bg-white/50 p-8 text-center">
+          <p class="font-display text-xl">{t.groups.none}</p>
+          <p class="mt-1 text-sm text-ink-soft">{t.groups.noneHint}</p>
+        </div>
+      ) : (
+        <div class="grid gap-4 sm:grid-cols-2">
+          {groups.map((group) => (
+            <a href={`/app/groups/${group.id}`} class="deck-card group flex items-center gap-4">
+              <span class="group-badge">{group.emoji || "👥"}</span>
+              <span class="min-w-0">
+                <span class="block truncate font-display text-2xl transition group-hover:text-terracotta">{group.name}</span>
+                <span class="text-sm text-ink-soft">
+                  {plural(t.groups.members, group.memberCount)} · {plural(t.groups.decks, group.deckCount)} ·
+                  {" "}{t.groups.roles[group.myRole]}
+                </span>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  </main>
+</Layout>

@@ -4,6 +4,7 @@ import { getDeckRepo, type NewCard } from "../../../../lib/decks";
 import { getKaikki } from "../../../../lib/kaikki";
 import { type Gender, MODE_LANGS, parseGender } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
+import { getGroups } from "../../../../lib/groups";
 
 export const prerender = false;
 
@@ -13,6 +14,8 @@ interface ItemInput {
   sourceGender: Gender;
   targetGender: Gender;
   ipa: string;
+  exampleFr?: string;
+  exampleEs?: string;
 }
 
 /**
@@ -32,6 +35,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, deckId);
   if (!deck) return errorResponse("Deck not found.", 404);
+  if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
 
   const { isJson, data } = await readBody(request);
   const items: ItemInput[] = [];
@@ -55,6 +59,8 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
         sourceGender: sg,
         targetGender: tg,
         ipa: normalizeCell(str(entry.ipa)).slice(0, 160),
+        exampleFr: normalizeCell(str(entry.exampleFr)).slice(0, 300),
+        exampleEs: normalizeCell(str(entry.exampleEs)).slice(0, 300),
       });
     }
   } else {
@@ -103,6 +109,9 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   }
 
   const result = await repo.addCards(email, deckId, items as NewCard[]);
+  if (result.added > 0) {
+    await getGroups().addDeckActivity(deckId, email, "cards_added", `${result.added}|${deck.name}`);
+  }
   if (isJson) {
     return json({ added: result.added, skipped: result.skipped, warnings: [...warnings] });
   }

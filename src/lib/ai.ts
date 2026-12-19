@@ -1,0 +1,161 @@
+/**
+ * Optional AI helpers (free tiers). Gemini is used when GEMINI_API_KEY is set,
+ * Groq (OpenAI-compatible) when GROQ_API_KEY is set. Without keys every
+ * function returns null and the app relies on Wiktionary and Tatoeba.
+ *
+ * Only words are ever sent — never names, emails or chat messages.
+ */
+
+import { bumpCounter } from "./cache";
+
+export interface WordEnrichment {
+  gender: "" | "m" | "f";
+  femForm: string;
+  plural: string;
+  pos: string;
+  exampleFr: string;
+  exampleEs: string;
+  falseFriend: boolean;
+  note: string;
+}
+
+export interface Reading {
+  title: string;
+  sentences: { fr: string; es: string }[];
+}
+
+type Json = Record<string, unknown>;
+
+export function aiAvailable(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GROQ_API_KEY?.trim());
+}
+
+/** Per-user daily cap for on-demand AI actions ("another sentence", readings). */
+export const AI_DAILY_LIMIT_PER_USER = 25;
+
+export async function underDailyLimit(userId: string): Promise<boolean> {
+  const day = new Date().toISOString().slice(0, 10);
+  const count = await bumpCounter(`ai-count:${userId}:${day}`, 2 * 86_400);
+  return count <= AI_DAILY_LIMIT_PER_USER;
+}
+
+function extractJson(text: string): Json | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    return JSON.parse(text.slice(start, end + 1)) as Json;
+  } catch {
+    return null;
+  }
+}
+
+async function gemini(prompt: string): Promise<Json | null> {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) return null;
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    },
+  );
+  if (!response.ok) return null;
+  const data = (await response.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  return extractJson(text);
+}
+
+async function groq(prompt: string): Promise<Json | null> {
+  const key = process.env.GROQ_API_KEY?.trim();
+  if (!key) return null;
+  const model = process.env.GROQ_MODEL?.trim() || "llama-3.1-8b-instant";
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      response_format: { type: "json_object" },
+      messages: [{ role: "user", content: prompt }],
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) return null;
+  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  return extractJson(data.choices?.[0]?.message?.content ?? "");
+}
+
+async function ask(prompt: string): Promise<Json | null> {
+  try {
+    return (await gemini(prompt)) ?? (await groq(prompt));
+  } catch {
+    try {
+      return await groq(prompt);
+    } catch {
+      return null;
+    }
+  }
+}
+
+const str = (value: unknown, max = 200) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+
+export function wordPrompt(fr: string, es: string): string {
+  return [
+    "You help Spanish speakers learn French vocabulary.",
+    `French word or phrase: "${fr}". Spanish meaning: "${es}".`,
+    "Answer ONLY with JSON with these keys:",
+    '{"gender":"m"|"f"|"" (French grammatical gender, "" if not a noun),',
+    '"fem_form": feminine form if it is an adjective or person noun with one, else "",',
+    '"plural": French plural if irregular or useful, else "",',
+    '"pos": "noun"|"verb"|"adj"|"adv"|"phrase"|"other",',
+    '"example_fr": one natural French sentence of at most 12 words, level A2-B1, that contains the word exactly and, for nouns, shows its article (le/la/un/une),',
+    '"example_es": its Spanish translation,',
+    '"false_friend": true only if the French word looks like a Spanish word with a different meaning,',
+    '"note": if false_friend, one short Spanish sentence explaining the trap, else ""}',
+  ].join("\n");
+}
+
+/** Fill grammar gaps and an example sentence for one word. */
+export async function enrichWithAi(fr: string, es: string): Promise<WordEnrichment | null> {
+  const json = await ask(wordPrompt(fr, es));
+  if (!json) return null;
+  const gender = json.gender === "m" || json.gender === "f" ? json.gender : "";
+  return {
+    gender,
+    femForm: str(json.fem_form, 80),
+    plural: str(json.plural, 80),
+    pos: str(json.pos, 20),
+    exampleFr: str(json.example_fr, 200),
+    exampleEs: str(json.example_es, 200),
+    falseFriend: json.false_friend === true,
+    note: str(json.note, 200),
+  };
+}
+
+/** A short graded reading that reuses words the learner already knows. */
+export async function generateReading(known: string[], fresh: string[]): Promise<Reading | null> {
+  const prompt = [
+    "Write a short, simple French text (5 to 7 sentences, A2 level) for a Spanish speaker.",
+    `Use as many of these known words as natural: ${known.slice(0, 40).join(", ")}.`,
+    fresh.length ? `Also introduce these new words once each: ${fresh.slice(0, 2).join(", ")}.` : "",
+    'Answer ONLY with JSON: {"title": "short French title", "sentences": [{"fr": "...", "es": "Spanish translation"}]}',
+  ].join("\n");
+  const json = await ask(prompt);
+  if (!json || !Array.isArray(json.sentences)) return null;
+  const sentences = (json.sentences as unknown[])
+    .map((s) => s as Json)
+    .map((s) => ({ fr: str(s.fr, 300), es: str(s.es, 300) }))
+    .filter((s) => s.fr && s.es)
+    .slice(0, 10);
+  if (sentences.length === 0) return null;
+  return { title: str(json.title, 80) || "Lecture", sentences };
+}

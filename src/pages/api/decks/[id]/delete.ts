@@ -14,7 +14,9 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, deckId);
   if (!deck) return errorResponse("Deck not found.", 404);
-  await repo.deleteDeck(email, deckId);
+  if (!(await repo.deleteDeck(email, deckId))) {
+    return errorResponse("Only the deck owner can do that.", 403);
+  }
 
   if (isJson) return json({ ok: true });
   return seeOther("/app?notice=deck-deleted");

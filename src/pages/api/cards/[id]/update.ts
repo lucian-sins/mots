@@ -34,11 +34,17 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     if (tg === null) return errorResponse("Invalid gender value.", 400);
     patch.targetGender = tg;
   }
+  for (const key of ["exampleFr", "exampleEs", "note", "plural", "femForm"] as const) {
+    if (data[key] !== undefined) patch[key] = normalizeCell(str(data[key])).slice(0, 300);
+  }
+  if (!isJson) patch.falseFriend = data.falseFriend === "on";
+  else if (data.falseFriend !== undefined) patch.falseFriend = data.falseFriend === true;
   if (data.ipa !== undefined) {
     patch.ipa = normalizeCell(str(data.ipa)).slice(0, 160);
   }
 
-  await repo.updateCard(email, cardId, patch);
+  const updated = await repo.updateCard(email, cardId, patch);
+  if (!updated) return errorResponse("You can only view this deck.", 403);
   if (isJson) return json({ ok: true });
   return seeOther(`/app/decks/${card.deckId}?notice=card-updated`);
 };

@@ -1,0 +1,58 @@
+import { play } from "../lib/speech";
+
+// Remember the browser's time zone so streaks and "today" follow local days.
+try {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const current = document.cookie
+    .split("; ")
+    .find((part) => part.startsWith("tz="))
+    ?.slice(3);
+  if (tz && current !== encodeURIComponent(tz)) {
+    document.cookie = `tz=${encodeURIComponent(tz)}; path=/; max-age=31536000; samesite=lax`;
+  }
+} catch {
+  // best-effort
+}
+
+// Audio buttons: <button data-audio data-src="…" data-text="…" data-lang="fr">
+document.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audio]");
+  if (!button) return;
+  event.preventDefault();
+  button.classList.add("is-playing");
+  const lang = button.dataset.lang === "es" ? "es" : "fr";
+  void play(button.dataset.src ?? "", button.dataset.text ?? "", lang).finally(() =>
+    button.classList.remove("is-playing"),
+  );
+});
+
+// "Another sentence (AI)": <button data-new-example="cardId" data-loading="…">
+document.addEventListener("click", async (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-new-example]");
+  if (!button) return;
+  event.preventDefault();
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = button.dataset.loading ?? "…";
+  try {
+    const response = await fetch(`/api/cards/${button.dataset.newExample}/example`, { method: "POST" });
+    const data = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      button.textContent = data.error ?? label;
+      return;
+    }
+    window.location.reload();
+  } catch {
+    button.textContent = label;
+    button.disabled = false;
+  }
+});
+
+// Service worker for the installable, offline-friendly app (Fase 5).
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  // Send answers that were saved while offline.
+  const flush = () => navigator.serviceWorker.controller?.postMessage("flush");
+  window.addEventListener("online", flush);
+  navigator.serviceWorker.ready.then(flush).catch(() => undefined);
+}

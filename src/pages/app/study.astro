@@ -1,41 +1,81 @@
 ---
 import Layout from "../../layouts/Base.astro";
 import AppHeader from "../../components/AppHeader.astro";
-import StudySession from "../../components/StudySession";
 import { getDeckRepo } from "../../lib/decks";
+import { GAME_MODES } from "../../lib/games";
+import { getStudy } from "../../lib/study";
+import { fmt, getDict } from "../../i18n";
 
 export const prerender = false;
 
+const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-
 const deckId = Astro.url.searchParams.get("deck") ?? "";
-let title = "All decks";
-if (deckId) {
-  const deck = await getDeckRepo().getDeck(email, deckId);
-  if (!deck) return Astro.redirect("/app");
-  title = deck.name;
+const repo = getDeckRepo();
+const decks = await repo.listStudyDecks(email);
+const selected = deckId ? await repo.getDeck(email, deckId) : null;
+if (deckId && !selected) return Astro.redirect("/app/study");
+const counts = await getStudy().deckCounts(email, new Date(), decks.map((d) => d.id));
+let due = 0;
+let fresh = 0;
+for (const deck of selected ? [selected] : decks) {
+  const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
+  due += c.due;
+  fresh += c.fresh;
 }
+const icons: Record<string, string> = {
+  mix: "✨", write: "⌨️", choice: "🔘", pairs: "🧩", gender: "⚥", dictation: "👂", cloze: "📝",
+  morph: "♂♀", conjugation: "🔁", flip: "🃏", audio: "🎧", survival: "❤️", speak: "🎙️",
+};
 ---
 
-<Layout title={`Study — ${title} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
-    <AppHeader>
-      <a
-        href={deckId ? `/app/decks/${deckId}` : "/app"}
-        class="text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline"
-      >
-        ← Back
-      </a>
-    </AppHeader>
+<Layout title={`${t.study.pageTitle} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader active="study" />
 
     <section class="animate-rise-delay-1 mt-10">
-      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Study session</p>
-      <h1 class="mt-1 font-display text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
+      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{selected ? selected.name : t.study.allDecks}</p>
+      <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{t.games.chooseTitle}</h1>
+      <p class="mt-2 text-sm text-ink-soft">{fmt(t.dashboard.dueNew, { due, fresh })}</p>
     </section>
 
-    <div class="animate-rise-delay-2 mt-8 flex justify-center">
-      <StudySession client:load deckId={deckId} title={title} />
-    </div>
+    <form method="get" action="/app/study/play" class="animate-rise-delay-2 mt-8">
+      <div class="flex flex-wrap items-end gap-4">
+        <label class="block text-sm font-medium">
+          {t.nav.decks}
+          <select class="input mt-1.5" name="deck">
+            <option value="">{t.study.allDecks}</option>
+            {decks.map((d) => <option value={d.id} selected={d.id === deckId}>{d.name}</option>)}
+          </select>
+        </label>
+        <fieldset class="text-sm font-medium">
+          <legend>{t.games.size}</legend>
+          <div class="mt-1.5 flex gap-2">
+            {[5, 10, 20].map((n) => (
+              <label class="size-chip">
+                <input type="radio" name="size" value={n} checked={n === 10} class="sr-only" />
+                <span>{n}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {GAME_MODES.map((mode, i) => (
+          <label class:list={["mode-card", { "mode-card-main": mode === "mix" }]} style={`animation-delay:${i * 35}ms`}>
+            <input type="radio" name="mode" value={mode} checked={mode === "mix"} class="sr-only" />
+            <span class="mode-icon" aria-hidden="true">{icons[mode]}</span>
+            <span class="min-w-0">
+              <span class="block font-display text-lg leading-tight">{t.games.modes[mode].name}</span>
+              <span class="block text-xs text-ink-soft">{t.games.modes[mode].hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <button class="btn-primary mt-8 w-full sm:w-auto" type="submit">{t.games.start} →</button>
+    </form>
   </main>
 </Layout>

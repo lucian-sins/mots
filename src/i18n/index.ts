@@ -1,0 +1,184 @@
+/**
+ * Lightweight i18n: typed dictionaries (Spanish is the default and the source
+ * of truth), `{placeholder}` formatting, plural forms, and translation of the
+ * English messages produced by the framework-free libraries (auth flows, API
+ * validation, TSV parser) so those stay unit-testable in one language.
+ */
+
+import { en } from "./en";
+import { es } from "./es";
+
+export type Dict = typeof es;
+export type Locale = "es" | "en";
+
+export const LOCALES: readonly Locale[] = ["es", "en"];
+export const DEFAULT_LOCALE: Locale = "es";
+export const LOCALE_COOKIE = "lang";
+
+const DICTS: Record<Locale, Dict> = { es, en };
+
+export function isLocale(value: unknown): value is Locale {
+  return value === "es" || value === "en";
+}
+
+export function getDict(locale: Locale): Dict {
+  return DICTS[locale] ?? es;
+}
+
+/** Fill `{name}` placeholders. Unknown placeholders are left as-is. */
+export function fmt(template: string, vars: Record<string, string | number> = {}): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in vars ? String(vars[key]) : match,
+  );
+}
+
+export interface PluralForms {
+  one: string;
+  other: string;
+}
+
+/** Pick the plural form for n (Spanish and English share the one/other rule). */
+export function plural(forms: PluralForms, n: number): string {
+  return fmt(n === 1 ? forms.one : forms.other, { n });
+}
+
+/** Localized YYYY-MM-DD → readable short date. */
+export function formatDate(iso: string, locale: Locale, timeZone = "UTC"): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(date);
+}
+
+// ---------------------------------------------------------------------------
+// Translation of library messages (English → Spanish)
+// ---------------------------------------------------------------------------
+
+type Rule = [RegExp, (m: RegExpMatchArray) => string];
+
+const ES_RULES: Rule[] = [
+  [/^Not signed in\.$/, () => "No has iniciado sesión."],
+  [/^Invalid request origin\..*$/, () => "Origen de la petición no válido. Inténtalo de nuevo."],
+  [/^Enter a word to look up\.$/, () => "Escribe una palabra para buscar."],
+  [/^Unknown direction\.$/, () => "Dirección desconocida."],
+  [/^Wiktionary lookup failed: (.*)$/, (m) => `La búsqueda en Wiktionary falló: ${m[1]}`],
+  [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
+  [/^Deck not found\.$/, () => "Deck no encontrado."],
+  [/^Card not found\.$/, () => "Tarjeta no encontrada."],
+  [/^Deck name is required\.$/, () => "El nombre del deck es obligatorio."],
+  [/^Choose a valid direction\.$/, () => "Elige una dirección válida."],
+  [/^Choose a valid article mode\.$/, () => "Elige un modo de artículos válido."],
+  [/^Paste some TSV or choose a file first\.$/, () => "Pega algo de TSV o elige un archivo primero."],
+  [/^File too large \(max ~500 KB\)\.$/, () => "Archivo demasiado grande (máx. ~500 KB)."],
+  [/^Too many rows at once \(max (\d+)\)\.$/, (m) => `Demasiadas filas a la vez (máx. ${m[1]}).`],
+  [/^Invalid gender value\.$/, () => "Valor de género no válido."],
+  [/^Front and answer are required\.$/, () => "El anverso y la respuesta son obligatorios."],
+  [/^Nothing to add\.$/, () => "No hay nada que añadir."],
+  [/^Too many cards at once \(max (\d+)\)\.$/, (m) => `Demasiadas tarjetas a la vez (máx. ${m[1]}).`],
+  [/^Answer cannot be empty\.$/, () => "La respuesta no puede estar vacía."],
+  [/^Missing cardId\.$/, () => "Falta cardId."],
+  [
+    /^Rating must be 1 \(again\), 2 \(hard\), 3 \(good\) or 4 \(easy\)\.$/,
+    () => "La nota debe ser 1 (otra vez), 2 (difícil), 3 (bien) o 4 (fácil).",
+  ],
+  // decks, groups, profiles
+  [/^You can only view this deck\.$/, () => "Solo puedes ver este deck, no editarlo."],
+  [/^Only the deck owner can do that\.$/, () => "Solo el dueño del deck puede hacer eso."],
+  [/^Only the deck owner can share it\.$/, () => "Solo el dueño del deck puede compartirlo."],
+  [/^Group name is required\.$/, () => "El nombre del grupo es obligatorio."],
+  [/^You can be in at most (\d+) groups\.$/, (m) => `Puedes estar como máximo en ${m[1]} grupos.`],
+  [/^Could not create the group\.$/, () => "No se pudo crear el grupo."],
+  [/^Group not found\.$/, () => "Grupo no encontrado."],
+  [/^Only the group owner can do that\.$/, () => "Solo el dueño del grupo puede hacer eso."],
+  [/^Only the owner or a moderator can invite\.$/, () => "Solo el dueño o un moderador puede invitar."],
+  [/^Only the owner or a moderator can do that\.$/, () => "Solo el dueño o un moderador puede hacer eso."],
+  [/^A group can have at most (\d+) people\.$/, (m) => `Un grupo puede tener como máximo ${m[1]} personas.`],
+  [/^That person is already in the group\.$/, () => "Esa persona ya está en el grupo."],
+  [/^That person is not in the group\.$/, () => "Esa persona no está en el grupo."],
+  [
+    /^The owner cannot leave the group\. Delete it or make someone else owner first\.$/,
+    () => "El dueño no puede salir del grupo. Elimínalo o haz dueño a otra persona antes.",
+  ],
+  [/^The owner cannot be removed\.$/, () => "No se puede quitar al dueño."],
+  [/^You already own this group\.$/, () => "Ya eres el dueño de este grupo."],
+  [/^Unknown action\.$/, () => "Acción desconocida."],
+  [
+    /^The picture must be a small PNG, JPEG or WebP image\.$/,
+    () => "La imagen debe ser un PNG, JPEG o WebP pequeño.",
+  ],
+  [/^Choose a valid level\.$/, () => "Elige un nivel válido."],
+  [/^AI is not configured\.$/, () => "La IA no está configurada en esta instalación."],
+  [/^Daily AI limit reached\. Try again tomorrow\.$/, () => "Has llegado al límite diario de IA. Vuelve mañana."],
+  [/^The AI did not answer\. Try again later\.$/, () => "La IA no respondió. Inténtalo más tarde."],
+  [/^Challenge not found\.$/, () => "Reto no encontrado."],
+  [/^Too many messages\. Wait a moment\.$/, () => "Demasiados mensajes. Espera un momento."],
+  [
+    /^Only the owner or a moderator can start a challenge, and the group needs shared words\.$/,
+    () => "Solo el dueño o un moderador puede lanzar un reto, y el grupo necesita palabras compartidas.",
+  ],
+  [/^Study a few words first\.$/, () => "Estudia unas cuantas palabras primero."],
+  // auth flows
+  [/^That does not look like a valid email address\.$/, () => "Eso no parece un email válido."],
+  [/^This email is not on the access list yet\.$/, () => "Este email aún no está en la lista de acceso."],
+  [
+    /^An account already exists for this email\. Sign in instead\.$/,
+    () => "Ya existe una cuenta con este email. Inicia sesión.",
+  ],
+  [/^Incorrect email or password\.$/, () => "Email o contraseña incorrectos."],
+  [
+    /^Too many attempts\. Please wait (\d+) minutes? and try again\.$/,
+    (m) => `Demasiados intentos. Espera ${m[1]} minuto${m[1] === "1" ? "" : "s"} y vuelve a intentarlo.`,
+  ],
+  [
+    /^Password must be (.*)\.$/,
+    (m) =>
+      "La contraseña debe tener " +
+      m[1]
+        .replace(/at least (\d+) characters/, "al menos $1 caracteres")
+        .replace(/at most (\d+) characters/, "como máximo $1 caracteres")
+        .replace(/passwords must match/, "ambas contraseñas iguales") +
+      ".",
+  ],
+  // TSV parser reasons
+  [/^file is empty$/, () => "el archivo está vacío"],
+  [/^text is empty$/, () => "el texto está vacío"],
+  [/^answer is empty$/, () => "la respuesta está vacía"],
+  [/^invalid gender \(use m, f, or leave it empty\)$/, () => "género no válido (usa m, f o déjalo vacío)"],
+  [
+    /^expected 2 to 5 columns \(text, answer, source gender, target gender, IPA\), found (\d+)$/,
+    (m) => `se esperaban de 2 a 5 columnas (texto, respuesta, género del anverso, género de la respuesta, IPA); hay ${m[1]}`,
+  ],
+  [
+    /^expected 3 or 4 tab-separated columns, found (\d+)$/,
+    (m) => `se esperaban 3 o 4 columnas separadas por tabuladores; hay ${m[1]}`,
+  ],
+  [
+    /^invalid header: expected 'text<TAB>answer' or 'text<TAB>type<TAB>mode<TAB>translation'$/,
+    () => "cabecera no válida: se esperaba 'text<TAB>answer' o 'text<TAB>type<TAB>mode<TAB>translation'",
+  ],
+  [/^invalid type '(.*)' \(use 'w' or 'p'\)$/, (m) => `tipo no válido '${m[1]}' (usa 'w' o 'p')`],
+  [/^invalid mode '(.*)' \(use 'esfr' or 'fres'\)$/, (m) => `modo no válido '${m[1]}' (usa 'esfr' o 'fres')`],
+  [
+    /^row is for mode '(.*)', but this deck is '(.*)'$/,
+    (m) => `la fila es del modo '${m[1]}', pero este deck es '${m[2]}'`,
+  ],
+  [
+    /^translation is empty \(fill the translation column\)$/,
+    () => "la traducción está vacía (rellena la columna translation)",
+  ],
+  [/^duplicate of line (\d+) \(ignored\)$/, (m) => `duplicada de la línea ${m[1]} (ignorada)`],
+];
+
+/** Translate a library message into the UI language (unknown messages pass through). */
+export function translateMessage(message: string, locale: Locale): string {
+  if (locale === "en" || !message) return message;
+  for (const [pattern, render] of ES_RULES) {
+    const match = message.match(pattern);
+    if (match) return render(match);
+  }
+  return message;
+}

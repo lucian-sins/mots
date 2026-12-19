@@ -4,29 +4,34 @@ import "@fontsource-variable/fraunces";
 import "@fontsource-variable/inter";
 import "@fontsource/charis-sil/400.css";
 import "@fontsource/charis-sil/700.css";
+import { getDict } from "../i18n";
 
 interface Props {
   title: string;
   description?: string;
 }
 
-const {
-  title,
-  description = "French ⇄ Spanish vocabulary, remembered beautifully.",
-} = Astro.props;
+const locale = Astro.locals.locale;
+const { title, description = getDict(locale).meta.tagline } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#c4553d" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="generator" content={Astro.generator} />
   </head>
   <body class="bg-paper text-ink antialiased">
     <slot />
+    <script>
+      import "../scripts/global.ts";
+    </script>
   </body>
 </html>

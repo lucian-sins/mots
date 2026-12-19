@@ -1,0 +1,82 @@
+---
+import Layout from "../../layouts/Base.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import AvatarPicker from "../../components/AvatarPicker";
+import Notice from "../../components/Notice.astro";
+import { avatarColor, initials } from "../../lib/avatar";
+import { LEVELS, getProfiles, getSettings, shownName } from "../../lib/profiles";
+import { getDict } from "../../i18n";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const profile = await getProfiles().get(email);
+const name = shownName(profile.displayName, email);
+const settings = await getSettings(email);
+---
+
+<Layout title={`${t.profile.title} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
+    <AppHeader active="profile" />
+
+    <section class="animate-rise-delay-1 mt-10">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">{t.profile.title}</h1>
+      <p class="mt-2 text-ink-soft">{t.profile.intro}</p>
+    </section>
+
+    <Notice />
+
+    <section class="animate-rise-delay-2 mt-8 panel">
+      <h2 class="font-display text-2xl">{t.profile.avatar}</h2>
+      <div class="mt-4">
+        <AvatarPicker
+          client:load
+          initial={profile.avatar}
+          fallbackText={initials(name)}
+          fallbackColor={avatarColor(email)}
+          labels={t.profile}
+        />
+      </div>
+    </section>
+
+    <section class="mt-6 panel">
+      <form method="post" action="/api/profile" class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+        <label class="block text-sm font-medium">
+          {t.profile.name}
+          <input class="input mt-1.5" name="displayName" maxlength="40" value={profile.displayName} placeholder={t.profile.namePlaceholder} />
+        </label>
+        <label class="block text-sm font-medium">
+          {t.profile.level}
+          <select class="input mt-1.5" name="level">
+            <option value="" selected={profile.level === ""}>{t.profile.levelNone}</option>
+            {LEVELS.map((level) => <option value={level} selected={profile.level === level}>{level}</option>)}
+          </select>
+        </label>
+        <p class="text-sm text-ink-soft sm:col-span-2">{t.profile.email}: {email}</p>
+        <div class="sm:col-span-2">
+          <button class="btn-primary btn-sm" type="submit">{t.profile.save}</button>
+        </div>
+      </form>
+    </section>
+    <section class="mt-6 panel">
+      <h2 class="font-display text-2xl">{t.settings.title}</h2>
+      <form method="post" action="/api/settings" class="mt-4 space-y-4">
+        <label class="block max-w-xs text-sm font-medium">
+          {t.settings.goal}
+          <input class="input mt-1.5" type="number" name="dailyGoal" min="5" max="200" value={settings.dailyGoal} />
+        </label>
+        <label class="flex items-center gap-2 text-sm font-medium">
+          <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="showStats" value="on" checked={settings.showStats} />
+          {t.settings.showStats}
+        </label>
+        <label class="flex items-center gap-2 text-sm font-medium">
+          <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="soundEffects" value="on" checked={settings.soundEffects} />
+          {t.settings.sounds}
+        </label>
+        <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
+      </form>
+    </section>
+  </main>
+</Layout>

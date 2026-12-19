@@ -1,0 +1,96 @@
+/**
+ * Example sentences from Tatoeba (human-written, CC BY 2.0 FR).
+ * We look for a short French sentence containing the word that has a
+ * Spanish translation. Results (including misses) are cached for 30 days.
+ */
+
+import { cacheGet, cacheSet } from "./cache";
+
+export interface Example {
+  fr: string;
+  es: string;
+  source: "tatoeba" | "ai";
+  url?: string;
+}
+
+const API = "https://tatoeba.org/eng/api_v0/search";
+const TTL = 30 * 86_400;
+
+type Fetcher = (url: string) => Promise<unknown>;
+
+const httpFetcher: Fetcher = async (url) => {
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mots vocabulary app (https://github.com/lucian-sins/mots)" },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!response.ok) return null;
+  return response.json();
+};
+
+function words(text: string): number {
+  return text.trim().split(/\s+/).length;
+}
+
+export function normalizeForMatch(text: string): string {
+  return text.normalize("NFC").toLowerCase().replace(/[’]/g, "'");
+}
+
+/** Does `sentence` contain `word` as a whole word (or after an elided article)? */
+export function containsWord(sentence: string, word: string): boolean {
+  const target = normalizeForMatch(word.trim());
+  if (!target) return false;
+  const tokens = normalizeForMatch(sentence)
+    .split(/[^\p{L}'-]+/u)
+    .flatMap((token) => [token, token.replace(/^[a-z]+'/, "")]);
+  return tokens.includes(target);
+}
+
+/** Pick the best example from a Tatoeba search response. */
+export function pickExample(data: unknown, word: string): Example | null {
+  const results = (data as { results?: unknown[] } | null)?.results;
+  if (!Array.isArray(results)) return null;
+  const candidates: Example[] = [];
+  for (const raw of results) {
+    const result = raw as { id?: number; text?: string; translations?: unknown[] };
+    if (typeof result.text !== "string" || !containsWord(result.text, word)) continue;
+    const flat = (Array.isArray(result.translations) ? result.translations : []).flat() as {
+      text?: string;
+      lang?: string;
+    }[];
+    const spanish = flat.find((t) => t && t.lang === "spa" && typeof t.text === "string");
+    if (!spanish?.text) continue;
+    if (words(result.text) > 14) continue;
+    candidates.push({
+      fr: result.text,
+      es: spanish.text,
+      source: "tatoeba",
+      url: result.id ? `https://tatoeba.org/sentences/show/${result.id}` : undefined,
+    });
+  }
+  candidates.sort((a, b) => Math.abs(words(a.fr) - 7) - Math.abs(words(b.fr) - 7));
+  return candidates[0] ?? null;
+}
+
+export async function findExample(frenchWord: string, fetcher: Fetcher = httpFetcher): Promise<Example | null> {
+  const word = frenchWord.trim();
+  if (!word || word.includes(" ")) return null;
+  const key = `tatoeba1:${normalizeForMatch(word)}`;
+  const cached = await cacheGet<{ example: Example | null }>(key);
+  if (cached) return cached.example;
+  const params = new URLSearchParams({
+    from: "fra",
+    to: "spa",
+    query: `=${word}`,
+    trans_filter: "limit",
+    trans_to: "spa",
+    sort: "relevance",
+  });
+  let example: Example | null = null;
+  try {
+    example = pickExample(await fetcher(`${API}?${params}`), word);
+  } catch {
+    return null; // network problems are not cached
+  }
+  await cacheSet(key, { example }, TTL);
+  return example;
+}

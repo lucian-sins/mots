@@ -1,0 +1,17 @@
+---
+/** A word with its article; the article is coloured by grammatical gender. */
+import { articleParts, genderClass } from "../lib/articles";
+import type { ArticleMode, Gender, Lang } from "../lib/lang";
+
+interface Props {
+  word: string;
+  lang: Lang;
+  gender: Gender;
+  mode: ArticleMode;
+  class?: string;
+}
+
+const { word, lang, gender, mode, class: className } = Astro.props;
+const parts = articleParts(word, lang, gender, mode);
+---
+<span class={className}>{parts.article && <span class={genderClass(gender)}>{parts.article}</span>}{parts.joiner}{parts.word}</span>

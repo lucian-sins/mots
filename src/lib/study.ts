@@ -12,6 +12,7 @@ import { DefaultScheduler } from "ts-fsrs";
 import { ensureSchema, getDb } from "./db";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 
 export interface Intervals {
   again: string;
@@ -36,14 +37,51 @@ export interface StudyCard {
   ipa: string;
   isNew: boolean;
   intervals: Intervals;
+  /** FSRS stability in days (0 for new cards). */
+  stability: number;
+  pos: string;
+  plural: string;
+  femForm: string;
+  exampleFr: string;
+  exampleEs: string;
+  audioUrl: string;
+  falseFriend: boolean;
+  note: string;
+  /** The learner's own memory trick. */
+  mnemonic: string;
+  /** Wrong options for the choice game (answers of other cards). */
+  distractors: string[];
+  /** Wrong options for reverse questions (fronts of other cards). */
+  distractorsRev: string[];
+}
+
+export interface ReviewOptions {
+  gameMode?: string;
+  roundId?: string;
+  correct?: boolean;
+  errorKind?: string;
+  xp?: number;
+}
+
+export interface RoundInput {
+  id: string;
+  deckId: string;
+  gameMode: string;
+  challengeId: string;
+  startedAt: string;
+  cards: number;
+  correct: number;
+  bestCombo: number;
+  newLearned: number;
+  genderErrors: number;
 }
 
 export type ReviewOutcome =
-  | { ok: true; due: string; scheduledDays: number; state: number }
+  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean }
   | { ok: false; status: number; error: string };
 
 export interface ActivityDay {
-  day: string; // YYYY-MM-DD (UTC)
+  day: string; // YYYY-MM-DD in the user's time zone
   count: number;
 }
 
@@ -139,14 +177,6 @@ async function previewIntervals(
   return out;
 }
 
-function utcDayStart(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
-function dayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
 const DAY_MS = 86_400_000;
 
 export class StudyService {
@@ -170,9 +200,9 @@ export class StudyService {
     userId: string,
     deckId: string | null,
     now: Date = new Date(),
+    timeZone = "UTC",
   ): Promise<{ cards: StudyCard[]; deck: Deck | null }> {
     await this.schema;
-    const scheduler = await getScheduler();
     const nowMs = now.getTime();
 
     let decks: Deck[];
@@ -181,11 +211,11 @@ export class StudyService {
       selectedDeck = await this.repo.getDeck(userId, deckId);
       decks = selectedDeck ? [selectedDeck] : [];
     } else {
-      decks = await this.repo.listDecks(userId);
+      decks = await this.repo.listStudyDecks(userId);
     }
     if (decks.length === 0) return { cards: [], deck: selectedDeck };
 
-    const todayStart = utcDayStart(now).toISOString();
+    const todayStart = startOfZonedDay(now, timeZone).toISOString();
     const introducedResult = await this.client.execute({
       sql: `SELECT deck_id, COUNT(*) AS n FROM review_logs
             WHERE user_id = ? AND was_new = 1 AND reviewed_at >= ?
@@ -249,6 +279,41 @@ export class StudyService {
       ...newPool.map((item) => ({ deck: item.deck, card: item.card, isNew: true })),
     ];
 
+    const queue = await this.toStudyCards(userId, selected, now);
+    return { cards: queue, deck: selectedDeck };
+  }
+
+  /** Turn cards into StudyCards: intervals, stability, mnemonic and distractors. */
+  async toStudyCards(
+    userId: string,
+    selected: { deck: Deck; card: Card; isNew: boolean }[],
+    now: Date = new Date(),
+  ): Promise<StudyCard[]> {
+    const scheduler = await getScheduler();
+    const deckIds = [...new Set(selected.map((item) => item.deck.id))];
+    const pools = new Map<string, Card[]>();
+    const tricks = new Map<string, string>();
+    for (const deckId of deckIds) {
+      pools.set(deckId, await this.repo.listCards(userId, deckId));
+      for (const [cardId, list] of await this.repo.listMnemonics(userId, deckId)) {
+        const mine = list.find((m) => m.userId === userId);
+        if (mine) tricks.set(cardId, mine.mnemonic);
+      }
+    }
+    const allCards = [...pools.values()].flat();
+    const pick = (card: Card, field: "answer" | "text"): string[] => {
+      const own = (pools.get(card.deckId) ?? []).filter((c) => c.id !== card.id);
+      const pool = own.length >= 3 ? own : allCards.filter((c) => c.id !== card.id);
+      const samePos = pool.filter((c) => c.pos && c.pos === card.pos);
+      const source = samePos.length >= 3 ? samePos : pool;
+      const values = [...new Set(source.map((c) => c[field]).filter((v) => v && v !== card[field]))];
+      for (let i = values.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [values[i], values[j]] = [values[j], values[i]];
+      }
+      return values.slice(0, 3);
+    };
+
     const queue: StudyCard[] = [];
     for (const item of selected) {
       const existing = item.isNew ? null : reviveFsrsCard(item.card.fsrs);
@@ -271,9 +336,59 @@ export class StudyService {
         ipa: item.card.ipa,
         isNew: item.isNew,
         intervals,
+        stability: Number((existing as { stability?: unknown } | null)?.stability ?? 0) || 0,
+        pos: item.card.pos,
+        plural: item.card.plural,
+        femForm: item.card.femForm,
+        exampleFr: item.card.exampleFr,
+        exampleEs: item.card.exampleEs,
+        audioUrl: item.card.audioUrl,
+        falseFriend: item.card.falseFriend,
+        note: item.card.note,
+        mnemonic: tricks.get(item.card.id) ?? "",
+        distractors: pick(item.card, "answer"),
+        distractorsRev: pick(item.card, "text"),
       });
     }
-    return { cards: queue, deck: selectedDeck };
+    return queue;
+  }
+
+  /**
+   * Cards to practise outside the schedule (single-game rounds, challenges,
+   * "repeat my mistakes"). Practice answers are logged but only change the
+   * FSRS schedule for cards that are actually due.
+   */
+  async practiceQueue(
+    userId: string,
+    input: { deckId?: string | null; cardIds?: string[]; size?: number; filter?: (card: Card) => boolean },
+    now: Date = new Date(),
+  ): Promise<StudyCard[]> {
+    await this.schema;
+    const decks = input.deckId
+      ? [await this.repo.getDeck(userId, input.deckId)].filter((d): d is Deck => d !== null)
+      : await this.repo.listStudyDecks(userId);
+    const selected: { deck: Deck; card: Card; isNew: boolean }[] = [];
+    const wanted = input.cardIds ? new Set(input.cardIds) : null;
+    for (const deck of decks) {
+      for (const card of await this.repo.listCards(userId, deck.id)) {
+        if (wanted && !wanted.has(card.id)) continue;
+        if (input.filter && !input.filter(card)) continue;
+        selected.push({ deck, card, isNew: !card.fsrs });
+      }
+    }
+    if (wanted && input.cardIds) {
+      // Cards from decks the user can see but does not study (challenges, shared decks)
+      for (const id of input.cardIds) {
+        if (selected.some((s) => s.card.id === id)) continue;
+        const card = await this.repo.getCard(userId, id);
+        const deck = card ? await this.repo.getDeck(userId, card.deckId) : null;
+        if (card && deck && (!input.filter || input.filter(card))) selected.push({ deck, card, isNew: !card.fsrs });
+      }
+    } else {
+      // Learned cards first, then new ones; random within each group.
+      selected.sort((a, b) => Number(a.isNew) - Number(b.isNew) || Math.random() - 0.5);
+    }
+    return this.toStudyCards(userId, selected.slice(0, input.size ?? 10), now);
   }
 
   /** Record a review: apply FSRS scheduling to the card and log the review. */
@@ -283,6 +398,7 @@ export class StudyService {
     rating: number,
     durationMs: number,
     now: Date = new Date(),
+    options: ReviewOptions = {},
   ): Promise<ReviewOutcome> {
     await this.schema;
     if (![1, 2, 3, 4].includes(rating)) {
@@ -295,37 +411,56 @@ export class StudyService {
 
     const scheduler = await getScheduler();
     const wasNew = !card.fsrs;
-    const current =
-      (card.fsrs ? reviveFsrsCard(card.fsrs) : null) ?? scheduler.newCard({ now });
-    const result = scheduler.review({ card: current, grade: rating, now });
+    const previous = card.fsrs ? reviveFsrsCard(card.fsrs) : null;
+    const current = previous ?? scheduler.newCard({ now });
+    // Practice on a card that is not due yet is logged, but does not move the schedule.
+    const counted = wasNew || !card.due || Date.parse(card.due) <= now.getTime();
+    const result = counted
+      ? scheduler.review({ card: current, grade: rating, now })
+      : { card: current, revlog: null };
 
-    const dueIso = result.card.dueAt.toISOString();
+    const dueIso = (result.card.dueAt instanceof Date ? result.card.dueAt : new Date(String(result.card.dueAt))).toISOString();
     const nowIso = now.toISOString();
     const fsrsJson = JSON.stringify(result.card);
     const duration = Math.max(0, Math.min(3_600_000, Math.round(Number(durationMs) || 0)));
+    const log = {
+      sql: `INSERT INTO review_logs
+              (id, card_id, user_id, deck_id, rating, state, was_new, reviewed_at, duration_ms,
+               game_mode, round_id, correct, xp, counted, error_kind)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        crypto.randomUUID(),
+        cardId,
+        userId,
+        card.deckId,
+        rating,
+        Number(result.card.state ?? 0),
+        wasNew && counted ? 1 : 0,
+        nowIso,
+        duration,
+        (options.gameMode ?? "flip").slice(0, 20),
+        (options.roundId ?? "").slice(0, 64),
+        options.correct === undefined ? (rating > 1 ? 1 : 0) : options.correct ? 1 : 0,
+        Math.max(0, Math.min(100, Math.round(options.xp ?? 0))),
+        counted ? 1 : 0,
+        (options.errorKind ?? "").slice(0, 20),
+      ],
+    };
+    if (!counted) {
+      await this.client.execute(log);
+      return { ok: true, due: dueIso, scheduledDays: Number(result.card.scheduledDays ?? 0), state: Number(result.card.state ?? 0), counted };
+    }
 
     await this.client.batch(
       [
         {
-          sql: "UPDATE cards SET fsrs = ?, due = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-          args: [fsrsJson, dueIso, nowIso, cardId, userId],
+          sql: `INSERT INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
+                VALUES (?, ?, 'fwd', ?, ?, ?)
+                ON CONFLICT (user_id, card_id, direction) DO UPDATE SET
+                  fsrs = excluded.fsrs, due = excluded.due, updated_at = excluded.updated_at`,
+          args: [userId, cardId, fsrsJson, dueIso, nowIso],
         },
-        {
-          sql: `INSERT INTO review_logs
-                  (id, card_id, user_id, deck_id, rating, state, was_new, reviewed_at, duration_ms)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            crypto.randomUUID(),
-            cardId,
-            userId,
-            card.deckId,
-            rating,
-            Number(result.card.state ?? 0),
-            wasNew ? 1 : 0,
-            nowIso,
-            duration,
-          ],
-        },
+        log,
       ],
       "write",
     );
@@ -335,25 +470,31 @@ export class StudyService {
       due: dueIso,
       scheduledDays: Number(result.card.scheduledDays ?? 0),
       state: Number(result.card.state ?? 0),
+      counted,
     };
   }
 
-  /** Due and new card counts per deck (for dashboard / deck page badges). */
+  /** Due and new card counts per deck the user studies (or can see, for deckIds). */
   async deckCounts(
     userId: string,
     now: Date = new Date(),
+    deckIds?: string[],
   ): Promise<Map<string, { due: number; fresh: number }>> {
     await this.schema;
-    const result = await this.client.execute({
-      sql: `SELECT deck_id,
-                   SUM(CASE WHEN fsrs != '' AND due != '' AND due <= ? THEN 1 ELSE 0 END) AS due,
-                   SUM(CASE WHEN fsrs = '' THEN 1 ELSE 0 END) AS fresh
-            FROM cards
-            WHERE user_id = ?
-            GROUP BY deck_id`,
-      args: [now.toISOString(), userId],
-    });
+    const ids = deckIds ?? (await this.repo.listStudyDecks(userId)).map((deck) => deck.id);
     const counts = new Map<string, { due: number; fresh: number }>();
+    if (ids.length === 0) return counts;
+    const result = await this.client.execute({
+      sql: `SELECT c.deck_id,
+                   SUM(CASE WHEN p.card_id IS NOT NULL AND p.due <= ? THEN 1 ELSE 0 END) AS due,
+                   SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh
+            FROM cards c
+            LEFT JOIN card_progress p
+              ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
+            WHERE c.deck_id IN (${ids.map(() => "?").join(", ")})
+            GROUP BY c.deck_id`,
+      args: [now.toISOString(), userId, ...ids],
+    });
     for (const row of result.rows) {
       counts.set(String(row.deck_id), {
         due: Number(row.due ?? 0),
@@ -363,27 +504,35 @@ export class StudyService {
     return counts;
   }
 
-  /** Aggregate study statistics for the stats page. */
-  async getStats(userId: string, now: Date = new Date()): Promise<StudyStats> {
+  /** Aggregate study statistics for the stats page (days follow `timeZone`). */
+  async getStats(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<StudyStats> {
     await this.schema;
-    const nowIso = now.toISOString();
-    const todayStart = utcDayStart(now).toISOString();
-    const thirtyDaysAgo = new Date(utcDayStart(now).getTime() - 29 * DAY_MS).toISOString();
+    const todayKey = zonedDayKey(now, timeZone);
+    const todayStart = startOfZonedDay(now, timeZone).toISOString();
+    const thirtyDaysAgo = startOfZonedDay(
+      new Date(now.getTime() - 29 * DAY_MS),
+      timeZone,
+    ).toISOString();
 
     const count = async (sql: string, args: (string | number)[]): Promise<number> => {
       const result = await this.client.execute({ sql, args });
       return Number(result.rows[0]?.n ?? 0);
     };
 
-    const totalCards = await count("SELECT COUNT(*) AS n FROM cards WHERE user_id = ?", [userId]);
-    const dueNow = await count(
-      "SELECT COUNT(*) AS n FROM cards WHERE user_id = ? AND fsrs != '' AND due != '' AND due <= ?",
-      [userId, nowIso],
-    );
-    const newCards = await count(
-      "SELECT COUNT(*) AS n FROM cards WHERE user_id = ? AND fsrs = ''",
-      [userId],
-    );
+    const counts = await this.deckCounts(userId, now);
+    let dueNow = 0;
+    let newCards = 0;
+    let totalCards = 0;
+    for (const c of counts.values()) {
+      dueNow += c.due;
+      newCards += c.fresh;
+    }
+    if (counts.size > 0) {
+      totalCards = await count(
+        `SELECT COUNT(*) AS n FROM cards WHERE deck_id IN (${[...counts.keys()].map(() => "?").join(", ")})`,
+        [...counts.keys()],
+      );
+    }
     const reviewsToday = await count(
       "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ?",
       [userId, todayStart],
@@ -410,36 +559,36 @@ export class StudyService {
     const retentionLast30 =
       total30 > 0 ? Math.round(((total30 - ratingsLast30.again) / total30) * 100) : 0;
 
-    // 14-day activity (UTC days, oldest first)
-    const startDay = new Date(utcDayStart(now).getTime() - 13 * DAY_MS);
-    const activityResult = await this.client.execute({
-      sql: `SELECT substr(reviewed_at, 1, 10) AS day, COUNT(*) AS n
-            FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY day`,
-      args: [userId, startDay.toISOString()],
+    // Reviews per UTC hour over the last ~400 days, re-bucketed into local days.
+    // (Hour buckets keep the query small and are exact for whole-hour offsets.)
+    const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
+    const hoursResult = await this.client.execute({
+      sql: `SELECT substr(reviewed_at, 1, 13) AS hour, COUNT(*) AS n
+            FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
+      args: [userId, since],
     });
     const countsByDay = new Map<string, number>();
-    for (const row of activityResult.rows) {
-      countsByDay.set(String(row.day), Number(row.n ?? 0));
+    for (const row of hoursResult.rows) {
+      const hourStart = new Date(`${String(row.hour)}:00:00.000Z`);
+      if (Number.isNaN(hourStart.getTime())) continue;
+      const key = zonedDayKey(hourStart, timeZone);
+      countsByDay.set(key, (countsByDay.get(key) ?? 0) + Number(row.n ?? 0));
     }
+
+    // 14-day activity (local days, oldest first)
     const activity: ActivityDay[] = [];
-    for (let i = 0; i < 14; i++) {
-      const day = dayKey(new Date(startDay.getTime() + i * DAY_MS));
+    for (let i = 13; i >= 0; i--) {
+      const day = addDaysToKey(todayKey, -i);
       activity.push({ day, count: countsByDay.get(day) ?? 0 });
     }
 
-    // Streak: consecutive days with at least one review (today or yesterday counts as start)
-    const daysResult = await this.client.execute({
-      sql: `SELECT DISTINCT substr(reviewed_at, 1, 10) AS day
-            FROM review_logs WHERE user_id = ? ORDER BY day DESC LIMIT 400`,
-      args: [userId],
-    });
-    const reviewDays = new Set(daysResult.rows.map((row) => String(row.day)));
-    let cursor = utcDayStart(now);
-    if (!reviewDays.has(dayKey(cursor))) cursor = new Date(cursor.getTime() - DAY_MS);
+    // Streak: consecutive local days with at least one review (today or yesterday counts as start)
+    let cursor = todayKey;
+    if (!countsByDay.has(cursor)) cursor = addDaysToKey(cursor, -1);
     let streakDays = 0;
-    while (reviewDays.has(dayKey(cursor))) {
+    while (countsByDay.has(cursor)) {
       streakDays++;
-      cursor = new Date(cursor.getTime() - DAY_MS);
+      cursor = addDaysToKey(cursor, -1);
     }
 
     return {

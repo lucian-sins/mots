@@ -17,5 +17,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (token) await getStore().deleteSession(hashSessionToken(token));
     cookies.delete(SESSION_COOKIE, { path: "/" });
   }
-  return redirectTo("/login", 303);
+  // Remove cached app pages and offline data from this device (service worker caches).
+  return new Response(null, {
+    status: 303,
+    headers: { Location: "/login", "Clear-Site-Data": '"cache"' },
+  });
 };

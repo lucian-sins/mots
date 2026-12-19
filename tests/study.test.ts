@@ -174,6 +174,32 @@ describe("StudyService reviews", () => {
     expect(stats.activity[0].day).toBe("2026-12-07");
   });
 
+  it("counts days and streaks in the user's time zone", async () => {
+    const { repo, study } = setup();
+    const deck = await repo.createDeck(USER, { name: "Deck", mode: "fres", articleMode: "none" });
+    await repo.addCards(USER, deck.id, [
+      { text: "chat", answer: "gato" },
+      { text: "chien", answer: "perro" },
+    ]);
+    // 23:30 UTC on 19 Dec is already 00:30 on 20 Dec in Madrid.
+    const lateUtc = new Date("2026-12-19T23:30:00.000Z");
+    const queue = await study.buildQueue(USER, deck.id, lateUtc, "Europe/Madrid");
+    await study.submitReview(USER, queue.cards[0].id, 3, 1000, lateUtc);
+    // And one review the previous Madrid day (19 Dec, 12:00 UTC).
+    await study.submitReview(USER, queue.cards[1].id, 3, 1000, new Date("2026-12-19T12:00:00.000Z"));
+
+    const madrid = await study.getStats(USER, new Date("2026-12-20T10:00:00.000Z"), "Europe/Madrid");
+    expect(madrid.activity.at(-1)).toEqual({ day: "2026-12-20", count: 1 });
+    expect(madrid.activity.at(-2)).toEqual({ day: "2026-12-19", count: 1 });
+    expect(madrid.streakDays).toBe(2);
+    expect(madrid.reviewsToday).toBe(1);
+
+    const utc = await study.getStats(USER, new Date("2026-12-20T10:00:00.000Z"), "UTC");
+    expect(utc.activity.at(-1)).toEqual({ day: "2026-12-20", count: 0 });
+    expect(utc.activity.at(-2)).toEqual({ day: "2026-12-19", count: 2 });
+    expect(utc.streakDays).toBe(1);
+  });
+
   it("has zeroed stats for a new user", async () => {
     const { study } = setup();
     const stats = await study.getStats(USER, NOW);

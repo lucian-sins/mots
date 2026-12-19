@@ -1,0 +1,21 @@
+---
+/** Status / error banner driven by ?notice= and ?error= in the URL. */
+import { getDict, translateMessage } from "../i18n";
+
+interface Props {
+  extra?: Record<string, string>;
+}
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const notices: Record<string, string> = { ...t.groups.notices, ...(Astro.props.extra ?? {}) };
+const notice = Astro.url.searchParams.get("notice") ?? "";
+const error = translateMessage(Astro.url.searchParams.get("error") ?? "", locale);
+const message = notices[notice] ?? "";
+---
+{message && (
+  <p class="notice notice-ok animate-pop" role="status">{message}</p>
+)}
+{error && (
+  <p class="notice notice-error animate-pop" role="alert">{error}</p>
+)}

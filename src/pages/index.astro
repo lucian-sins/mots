@@ -1,5 +1,7 @@
 ---
 import Layout from "../layouts/Base.astro";
+import LangSwitch from "../components/LangSwitch.astro";
+import { getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
 import { hashSessionToken, parseCookies } from "../lib/session";
 import { getStore } from "../lib/store";
@@ -14,16 +16,22 @@ if (token) {
     return Astro.redirect("/app");
   }
 }
+
+const t = getDict(Astro.locals.locale);
+const markers = ["text-terracotta", "text-sage", "text-gold", "text-ink-soft"];
 ---
 
-<Layout title="Mots — Spanish ⇄ French vocabulary">
+<Layout title={t.home.title}>
   <main class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
-    <header class="animate-rise flex items-center gap-3">
-      <span
-        class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card"
-        >M</span
-      >
-      <span class="font-display text-2xl tracking-tight">Mots</span>
+    <header class="animate-rise flex items-center justify-between gap-3">
+      <span class="flex items-center gap-3">
+        <span
+          class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card"
+          >M</span
+        >
+        <span class="font-display text-2xl tracking-tight">Mots</span>
+      </span>
+      <LangSwitch />
     </header>
 
     <h1
@@ -32,37 +40,27 @@ if (token) {
       Vocabulaire que <em class="italic text-terracotta">recuerdas</em>.
     </h1>
 
-    <p class="animate-rise-delay-1 mt-6 max-w-xl text-lg text-ink-soft">
-      French ⇄ Spanish word lists with real Wiktionary meanings, IPA, gender-aware
-      articles and browser audio — reviewed with the FSRS algorithm so that what
-      you learn actually stays.
-    </p>
+    <p class="animate-rise-delay-1 mt-6 max-w-xl text-lg text-ink-soft">{t.home.intro}</p>
 
     <div class="animate-rise-delay-2 mt-10 flex flex-wrap items-center gap-4">
-      <a class="btn-primary" href="/login">Start learning →</a>
-      <a class="btn-ghost" href="/login">Sign in</a>
+      <a class="btn-primary" href="/login">{t.home.start}</a>
+      <a class="btn-ghost" href="/login">{t.home.signIn}</a>
     </div>
 
-    <ul
-      class="animate-rise-delay-2 mt-14 grid gap-3 text-sm text-ink-soft sm:grid-cols-2"
-    >
-      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
-        <span class="text-terracotta">▸</span> Wiktionary meanings, gender &amp; IPA
-      </li>
-      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
-        <span class="text-sage">▸</span> Articles: le/la/l' · el/la
-      </li>
-      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
-        <span class="text-gold">▸</span> FSRS-7 flip cards, type-in &amp; audio
-      </li>
-      <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
-        <span class="text-ink-soft">▸</span> Custom decks and TSV import
-      </li>
+    <ul class="animate-rise-delay-2 mt-14 grid gap-3 text-sm text-ink-soft sm:grid-cols-2">
+      {
+        t.home.features.map((feature, i) => (
+          <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
+            <span class={markers[i % markers.length]}>▸</span> {feature}
+          </li>
+        ))
+      }
     </ul>
 
     <p class="animate-rise-delay-2 mt-14 text-xs text-ink-soft">
-      Invite-only · MIT licensed · <a class="underline decoration-line underline-offset-4" href="https://github.com/lucian-sins/mots">source on GitHub</a>
-      · <a class="underline decoration-line underline-offset-4" href="/about">credits &amp; licenses</a>
+      {t.home.footerInvite} · {t.home.footerLicense} ·
+      <a class="underline decoration-line underline-offset-4" href="https://github.com/lucian-sins/mots">{t.home.footerSource}</a>
+      · <a class="underline decoration-line underline-offset-4" href="/about">{t.home.footerCredits}</a>
     </p>
   </main>
 </Layout>

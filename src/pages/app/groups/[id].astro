@@ -1,0 +1,367 @@
+---
+import Layout from "../../../layouts/Base.astro";
+import AppHeader from "../../../components/AppHeader.astro";
+import Avatar from "../../../components/Avatar.astro";
+import Notice from "../../../components/Notice.astro";
+import GroupChat from "../../../components/GroupChat";
+import { getChallenges } from "../../../lib/challenges";
+import { getProgress } from "../../../lib/progress";
+import { MODE_LANGS } from "../../../lib/lang";
+import { getDeckRepo } from "../../../lib/decks";
+import { getGroups } from "../../../lib/groups";
+import { MODE_LABELS, isMode } from "../../../lib/lang";
+import { shownName } from "../../../lib/profiles";
+import { fmt, formatDate, getDict, plural } from "../../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const groupId = Astro.params.id ?? "";
+const repo = getGroups();
+const group = await repo.getGroup(email, groupId);
+if (!group) return Astro.redirect("/app/groups");
+
+const [members, invites, decks, activity, myDecks] = await Promise.all([
+  repo.listMembers(email, groupId),
+  repo.listInvites(email, groupId),
+  repo.listGroupDecks(email, groupId),
+  repo.listActivity(email, groupId, 25),
+  getDeckRepo().listDecks(email),
+]);
+const canManage = group.myRole !== "member";
+const deckRepo = getDeckRepo();
+const frenchWordsOf = async (deckIdList: { id: string; mode: "esfr" | "fres" }[]) => {
+  const words: string[] = [];
+  for (const d of deckIdList) {
+    const frenchIsText = MODE_LANGS[d.mode].source === "fr";
+    for (const c of await deckRepo.listCards(email, d.id)) words.push((frenchIsText ? c.text : c.answer).toLowerCase());
+  }
+  return [...new Set(words)];
+};
+const studyDecks = await deckRepo.listStudyDecks(email);
+const myWords = await frenchWordsOf(studyDecks);
+const groupWords = await frenchWordsOf(
+  decks.filter((d) => d.mode === "esfr" || d.mode === "fres").map((d) => ({ id: d.deckId, mode: d.mode as "esfr" | "fres" })),
+);
+const editableDecks = [
+  ...myDecks.map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
+  ...(await deckRepo.listSharedDecks(email))
+    .filter((d) => d.access === "edit")
+    .map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
+];
+const memberMap = Object.fromEntries(
+  members.map((m) => [m.userId, { name: shownName(m.displayName === m.userId ? "" : m.displayName, m.userId), avatar: m.avatar }]),
+);
+const [ranking, challenges] = await Promise.all([
+  getProgress().groupRanking(group.id),
+  getChallenges().list(email, group.id, 5),
+]);
+const challengeResults = new Map(
+  await Promise.all(challenges.map(async (c) => [c.id, await getProgress().challengeResults(c.id)] as const)),
+);
+const totalGroupCards = decks.reduce((sum, d) => sum + d.cardCount, 0);
+const isOwner = group.myRole === "owner";
+const sharedIds = new Set(decks.map((d) => d.deckId));
+const shareable = myDecks.filter((d) => !sharedIds.has(d.id));
+const here = Astro.url.pathname;
+const nameOf = (displayName: string, userId: string) => shownName(displayName === userId ? "" : displayName, userId);
+
+function activityText(kind: string, name: string, detail: string): string {
+  const templates = t.groups.activity as Record<string, string>;
+  if (kind === "cards_added") {
+    const [count, deck] = detail.split("|");
+    return fmt(templates.cards_added, { name, count: plural(t.plurals.cards, Number(count) || 0), deck: deck ?? "" });
+  }
+  if (kind === "challenge_created") return `${name} 🏆 ${detail}`;
+  return fmt(templates[kind] ?? kind, { name, detail });
+}
+---
+
+<Layout title={`${group.name} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader active="groups" />
+
+    <section class="animate-rise-delay-1 mt-10 flex flex-wrap items-center gap-4">
+      <span class="group-badge h-16! w-16! text-3xl!">{group.emoji || "👥"}</span>
+      <div class="min-w-0">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+          {t.groups.roles[group.myRole]} · {plural(t.groups.members, group.memberCount)}
+        </p>
+        <h1 class="font-display text-4xl leading-tight tracking-tight">{group.name}</h1>
+      </div>
+      <div class="avatar-stack ml-auto">
+        {members.slice(0, 8).map((m) => (
+          <Avatar name={nameOf(m.displayName, m.userId)} seed={m.userId} src={m.avatar} size={36} />
+        ))}
+      </div>
+    </section>
+
+    <Notice />
+
+    <div class="mt-8 grid gap-6 lg:grid-cols-[3fr_2fr]">
+      <section>
+        <GroupChat
+          client:load
+          groupId={group.id}
+          me={email}
+          canModerate={canManage}
+          members={memberMap}
+          myWords={myWords}
+          groupWords={groupWords}
+          decks={editableDecks}
+          labels={t.chat}
+          locale={locale}
+        />
+
+        <h2 class="mt-10 font-display text-2xl">{t.groups.tabsDecks}</h2>
+        {decks.length === 0 ? (
+          <div class="mt-4 rounded-card border border-dashed border-line bg-white/50 p-6 text-center">
+            <p class="font-display text-lg">{t.groups.noDecks}</p>
+            <p class="mt-1 text-sm text-ink-soft">{t.groups.noDecksHint}</p>
+          </div>
+        ) : (
+          <div class="mt-4 space-y-3">
+            {decks.map((deck) => {
+              const mine = deck.ownerId === email;
+              return (
+                <article class="panel p-5!">
+                  <div class="flex flex-wrap items-start gap-3">
+                    <Avatar name={nameOf(deck.ownerName, deck.ownerId)} seed={deck.ownerId} src={deck.ownerAvatar} size={36} />
+                    <div class="min-w-0 flex-1">
+                      <a href={`/app/decks/${deck.deckId}`} class="font-display text-xl no-underline hover:text-terracotta">{deck.name}</a>
+                      <p class="text-xs text-ink-soft">
+                        {[
+                          isMode(deck.mode) ? MODE_LABELS[deck.mode] : "",
+                          plural(t.plurals.cards, deck.cardCount),
+                          fmt(t.groups.by, { name: mine ? t.groups.you : nameOf(deck.ownerName, deck.ownerId) }),
+                        ].filter(Boolean).join(" · ")}
+                      </p>
+                      <p class="mt-1">
+                        <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>
+                        {deck.studying && !mine && <span class="chip ml-1">✓ {t.groups.studying}</span>}
+                      </p>
+                    </div>
+                  </div>
+                  {!mine && (
+                    <div class="mt-4 flex flex-wrap gap-2">
+                      <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+                        <input type="hidden" name="op" value="study" />
+                        <input type="hidden" name="redirect" value={here} />
+                        <input type="hidden" name="studying" value={deck.studying ? "off" : "on"} />
+                        <button class:list={[deck.studying ? "btn-ghost" : "btn-primary", "btn-sm"]} type="submit">
+                          {deck.studying ? t.groups.stopStudying : t.groups.study}
+                        </button>
+                      </form>
+                      <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+                        <input type="hidden" name="op" value="copy" />
+                        <button class="btn-ghost btn-sm" type="submit">{t.groups.copy}</button>
+                      </form>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {shareable.length > 0 && (
+          <form method="post" action={`/api/groups/${group.id}/share-deck`} class="mt-4 panel p-5! grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
+            <label class="block text-sm font-medium">
+              {t.groups.shareOne}
+              <select class="input mt-1.5" name="deckId" required>
+                {shareable.map((d) => <option value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+            <label class="block text-sm font-medium">
+              {t.sharing.permission}
+              <select class="input mt-1.5" name="permission">
+                <option value="view">{t.sharing.view}</option>
+                <option value="edit">{t.sharing.edit}</option>
+              </select>
+            </label>
+            <button class="btn-primary" type="submit">{t.sharing.share}</button>
+          </form>
+        )}
+
+        <h2 class="mt-10 font-display text-2xl">{t.groups.tabsActivity}</h2>
+        {activity.length === 0 ? (
+          <p class="mt-3 text-sm text-ink-soft">{t.groups.noActivity}</p>
+        ) : (
+          <ol class="mt-4 space-y-3">
+            {activity.map((item) => (
+              <li class="flex items-start gap-3 text-sm">
+                <Avatar name={nameOf(item.displayName, item.userId)} seed={item.userId} src={item.avatar} size={28} />
+                <span class="min-w-0">
+                  <span>{activityText(item.kind, nameOf(item.displayName, item.userId), item.detail)}</span>
+                  <span class="block text-xs text-ink-soft">{formatDate(item.createdAt, locale, Astro.locals.timeZone)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <aside class="space-y-6">
+        <section class="panel">
+          <h2 class="font-display text-2xl">🏆 {t.ranking.title}</h2>
+          {ranking.every((r) => r.xp === 0) ? (
+            <p class="mt-3 text-sm text-ink-soft">{t.ranking.empty}</p>
+          ) : (
+            <ol class="mt-4 space-y-2">
+              {ranking.filter((r) => r.xp > 0).map((r, i) => (
+                <li class="rank-row" style={`animation-delay:${i * 60}ms`}>
+                  <span class="rank-pos">{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1}</span>
+                  <Avatar name={nameOf(r.displayName, r.userId)} seed={r.userId} src={r.avatar} size={28} />
+                  <span class="min-w-0 flex-1 truncate text-sm">{nameOf(r.displayName, r.userId)}</span>
+                  <span class="text-sm font-semibold tabular-nums">{fmt(t.ranking.xp, { xp: r.xp })}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p class="mt-3 text-xs text-ink-soft">{t.ranking.hidden}</p>
+        </section>
+
+        <section class="panel">
+          <h2 class="font-display text-2xl">{t.challenges.title}</h2>
+          {challenges.length === 0 && <p class="mt-3 text-sm text-ink-soft">{t.challenges.none}</p>}
+          <ul class="mt-3 space-y-3">
+            {challenges.map((c) => {
+              const results = challengeResults.get(c.id) ?? [];
+              return (
+                <li class="rounded-xl border border-line bg-paper/60 p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-medium">{c.title}</span>
+                    <a class="btn-primary btn-sm" href={`/app/study/play?challenge=${c.id}`}>{t.challenges.play}</a>
+                  </div>
+                  {results.length > 0 && (
+                    <p class="mt-2 text-xs text-ink-soft">
+                      {t.challenges.results}: {results.slice(0, 5).map((r) => `${nameOf(r.displayName, r.userId)} ${r.xp} XP`).join(" · ")}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {canManage && (totalGroupCards >= 3 ? (
+            <form method="post" action={`/api/groups/${group.id}/challenge`} class="mt-4 flex gap-2">
+              <input class="input" name="title" maxlength="80" placeholder={t.challenges.namePlaceholder} aria-label={t.challenges.name} />
+              <button class="btn-ghost btn-sm whitespace-nowrap" type="submit">+ {t.challenges.title}</button>
+            </form>
+          ) : (
+            <p class="mt-3 text-xs text-ink-soft">{t.challenges.needWords}</p>
+          ))}
+        </section>
+
+        <section class="panel">
+          <h2 class="font-display text-2xl">{t.groups.tabsMembers}</h2>
+          <ul class="mt-4 space-y-3">
+            {members.map((m) => (
+              <li class="flex items-center gap-3">
+                <Avatar name={nameOf(m.displayName, m.userId)} seed={m.userId} src={m.avatar} size={36} />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-sm font-medium">
+                    {nameOf(m.displayName, m.userId)}{m.userId === email && ` (${t.groups.you})`}
+                  </span>
+                  <span class="text-xs text-ink-soft">
+                    {t.groups.roles[m.role]}{m.level && ` · ${m.level}`}
+                  </span>
+                </span>
+                {canManage && m.userId !== email && m.role !== "owner" && (
+                  <details class="member-menu">
+                    <summary class="btn-ghost btn-sm px-2!" aria-label="…">⋯</summary>
+                    <div class="member-menu-body">
+                      {isOwner && (
+                        <form method="post" action={`/api/groups/${group.id}/member`}>
+                          <input type="hidden" name="memberId" value={m.userId} />
+                          <input type="hidden" name="op" value={m.role === "moderator" ? "member" : "moderator"} />
+                          <button type="submit">{m.role === "moderator" ? t.groups.makeMember : t.groups.makeModerator}</button>
+                        </form>
+                      )}
+                      {isOwner && (
+                        <form method="post" action={`/api/groups/${group.id}/member`}>
+                          <input type="hidden" name="memberId" value={m.userId} />
+                          <input type="hidden" name="op" value="owner" />
+                          <button type="submit">{t.groups.makeOwner}</button>
+                        </form>
+                      )}
+                      {(isOwner || m.role === "member") && (
+                        <form method="post" action={`/api/groups/${group.id}/member`}>
+                          <input type="hidden" name="memberId" value={m.userId} />
+                          <input type="hidden" name="op" value="remove" />
+                          <button type="submit" class="text-terracotta-deep">{t.groups.remove}</button>
+                        </form>
+                      )}
+                    </div>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {canManage && (
+            <form method="post" action={`/api/groups/${group.id}/invite`} class="mt-6 border-t border-line pt-5">
+              <label class="block text-sm font-medium">
+                {t.groups.inviteLabel}
+                <span class="mt-1.5 flex gap-2">
+                  <input class="input" type="email" name="email" required placeholder="nombre@ejemplo.com" />
+                  <button class="btn-primary btn-sm" type="submit">{t.groups.invite}</button>
+                </span>
+              </label>
+              <p class="mt-2 text-xs text-ink-soft">{t.groups.inviteHint}</p>
+            </form>
+          )}
+
+          {canManage && invites.length > 0 && (
+            <div class="mt-5">
+              <h3 class="text-sm font-semibold">{t.groups.pending}</h3>
+              <ul class="mt-2 space-y-2 text-sm">
+                {invites.map((invite) => (
+                  <li class="flex items-center justify-between gap-2">
+                    <span class="truncate text-ink-soft">{invite.email}</span>
+                    <form method="post" action={`/api/groups/${group.id}/cancel-invite`}>
+                      <input type="hidden" name="email" value={invite.email} />
+                      <button class="btn-ghost btn-sm" type="submit">{t.groups.cancel}</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <details class="panel">
+          <summary class="cursor-pointer font-medium">{t.groups.settings}</summary>
+          {isOwner && (
+            <form method="post" action={`/api/groups/${group.id}/rename`} class="mt-4 grid items-end gap-3 grid-cols-[4.5rem_1fr]">
+              <label class="block text-sm font-medium">
+                {t.groups.emoji}
+                <input class="input mt-1.5 text-center text-xl" name="emoji" maxlength="8" value={group.emoji} />
+              </label>
+              <label class="block text-sm font-medium">
+                {t.groups.name}
+                <input class="input mt-1.5" name="name" required maxlength="60" value={group.name} />
+              </label>
+              <button class="btn-ghost btn-sm col-span-2 justify-self-start" type="submit">{t.groups.rename}</button>
+            </form>
+          )}
+          <div class="mt-5 border-t border-line pt-4">
+            {isOwner ? (
+              <form method="post" action={`/api/groups/${group.id}/delete`}>
+                <button class="btn-ghost btn-sm btn-delete" type="submit">{t.groups.delete}</button>
+                <p class="mt-2 text-xs text-ink-soft">{t.groups.deleteHint}</p>
+              </form>
+            ) : (
+              <form method="post" action={`/api/groups/${group.id}/leave`}>
+                <button class="btn-ghost btn-sm btn-delete" type="submit">{t.groups.leave}</button>
+              </form>
+            )}
+          </div>
+        </details>
+      </aside>
+    </div>
+  </main>
+</Layout>
+

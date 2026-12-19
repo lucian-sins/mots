@@ -1,0 +1,1180 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { Dict } from "../../i18n";
+import { fmt } from "../../i18n";
+import { articleFor, withArticle } from "../../lib/articles";
+import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../../lib/conjugate";
+import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
+import { genderHint } from "../../lib/gender-hints";
+import { type Verdict, gradeAnswer } from "../../lib/grading";
+import type { Gender, Lang } from "../../lib/lang";
+import { play, speakText } from "../../lib/speech";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface QueueCard {
+  id: string;
+  deckId: string;
+  deckName: string;
+  articleMode: "none" | "definite" | "indefinite";
+  sourceLang: Lang;
+  targetLang: Lang;
+  text: string;
+  answer: string;
+  sourceGender: Gender;
+  targetGender: Gender;
+  ipa: string;
+  isNew: boolean;
+  stability: number;
+  pos: string;
+  plural: string;
+  femForm: string;
+  exampleFr: string;
+  exampleEs: string;
+  audioUrl: string;
+  falseFriend: boolean;
+  note: string;
+  mnemonic: string;
+  distractors: string[];
+  distractorsRev: string[];
+}
+
+type Labels = Dict["games"] & { gender: Dict["gender"] };
+
+interface Item {
+  card: QueueCard;
+  game: CardGame;
+  retry: boolean;
+}
+
+interface Answer {
+  verdict: Verdict;
+  typed: string;
+  durationMs: number;
+  errorKind?: string;
+}
+
+interface Props {
+  sounds?: boolean;
+  deckId?: string;
+  mode: GameMode;
+  size: number;
+  cardIds?: string;
+  challengeId?: string;
+  title: string;
+  labels: Labels;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const frenchSide = (c: QueueCard) => {
+  const isText = c.sourceLang === "fr";
+  return {
+    word: isText ? c.text : c.answer,
+    gender: (isText ? c.sourceGender : c.targetGender) as Gender,
+    other: isText ? c.answer : c.text,
+    otherGender: (isText ? c.targetGender : c.sourceGender) as Gender,
+  };
+};
+
+const withArt = (word: string, lang: Lang, gender: Gender, mode: QueueCard["articleMode"]) =>
+  withArticle(word, lang, gender, mode === "none" ? "definite" : mode);
+
+function shuffle<T>(items: T[], seed: string): T[] {
+  return items
+    .map((item, i) => ({ item, key: seeded(`${seed}:${i}:${String(item)}`) }))
+    .sort((a, b) => a.key - b.key)
+    .map((x) => x.item);
+}
+
+function playable(card: QueueCard) {
+  const fr = frenchSide(card);
+  return {
+    id: card.id,
+    isNew: card.isNew,
+    stability: card.stability,
+    frenchGender: fr.gender,
+    french: fr.word,
+    pos: card.pos,
+    femForm: card.femForm,
+    exampleFr: card.exampleFr,
+  };
+}
+
+function blankOut(sentence: string, word: string): string {
+  const index = sentence.toLowerCase().indexOf(word.toLowerCase());
+  if (index === -1) return sentence;
+  return `${sentence.slice(0, index)}______${sentence.slice(index + word.length)}`;
+}
+
+function conjugationTask(card: QueueCard) {
+  const verb = frenchSide(card).word.toLowerCase();
+  const r = seeded(card.id + new Date().toISOString().slice(0, 10));
+  const person = Math.floor(r * 6) as Person;
+  const tense: Tense = r > 0.5 ? "passe" : "present";
+  const form = conjugate(verb, tense, person) ?? verb;
+  return { verb, person, tense, form, full: withPronoun(person, form) };
+}
+
+/** Prompt and accepted answers of a typing game. */
+function typingTask(item: Item, t: Labels) {
+  const c = item.card;
+  const fr = frenchSide(c);
+  switch (item.game) {
+    case "write":
+      return {
+        prompt: withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode),
+        promptLang: c.sourceLang,
+        question: t.whichTranslation,
+        accepted: [c.answer, withArt(c.answer, c.targetLang, c.targetGender, c.articleMode)],
+        answerLang: c.targetLang,
+        solution: withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode),
+      };
+    case "write-rev":
+      return {
+        prompt: withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode),
+        promptLang: c.targetLang,
+        question: c.sourceLang === "fr" ? t.whichFrench : t.whichTranslation,
+        accepted: [c.text, withArt(c.text, c.sourceLang, c.sourceGender, c.articleMode)],
+        answerLang: c.sourceLang,
+        solution: withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode),
+      };
+    case "dictation":
+      return {
+        prompt: "",
+        promptLang: "fr" as Lang,
+        question: t.listenAndType,
+        accepted: [fr.word, withArt(fr.word, "fr", fr.gender, "definite")],
+        answerLang: "fr" as Lang,
+        solution: withArticle(fr.word, "fr", fr.gender, c.articleMode),
+      };
+    case "cloze":
+      return {
+        prompt: blankOut(c.exampleFr, fr.word),
+        promptLang: "fr" as Lang,
+        question: t.fillBlank,
+        accepted: [fr.word],
+        answerLang: "fr" as Lang,
+        solution: fr.word,
+        sub: c.exampleEs,
+      };
+    case "morph":
+      return {
+        prompt: fr.word,
+        promptLang: "fr" as Lang,
+        question: t.makeFeminine,
+        accepted: [c.femForm],
+        answerLang: "fr" as Lang,
+        solution: c.femForm,
+      };
+    case "conjugation": {
+      const task = conjugationTask(c);
+      return {
+        prompt: `${task.verb} · ${PRONOUNS[task.person]}`,
+        promptLang: "fr" as Lang,
+        question: `${t.conjugate} (${task.tense === "present" ? t.present : t.passe})`,
+        accepted: [task.form, task.full],
+        answerLang: "fr" as Lang,
+        solution: task.full,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function newRoundId(): string {
+  return crypto.randomUUID();
+}
+
+// ---------------------------------------------------------------------------
+// Small presentational pieces
+// ---------------------------------------------------------------------------
+
+function AudioButton({ card, text, lang = "fr", label }: { card?: QueueCard; text: string; lang?: Lang; label: string }) {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <button
+      type="button"
+      class={`audio-btn ${playing ? "is-playing" : ""}`}
+      aria-label={label}
+      onClick={() => {
+        setPlaying(true);
+        void play(card && lang === "fr" ? card.audioUrl : "", text, lang).finally(() => setPlaying(false));
+      }}
+    >
+      🔊
+    </button>
+  );
+}
+
+function GenderWord({ word, lang, gender, mode }: { word: string; lang: Lang; gender: Gender; mode: QueueCard["articleMode"] }) {
+  const article = articleFor(word, lang, gender, mode);
+  if (!article) return <span>{word}</span>;
+  return (
+    <span>
+      <span class={gender ? `g-${gender}` : ""}>{article}</span>
+      {article.endsWith("'") ? "" : " "}
+      {word}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Games
+// ---------------------------------------------------------------------------
+
+function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+  const task = typingTask(item, t)!;
+  const [typed, setTyped] = useState("");
+  const started = useRef(Date.now());
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setTyped("");
+    started.current = Date.now();
+    input.current?.focus();
+    if (item.game === "dictation") void play(item.card.audioUrl, frenchSide(item.card).word, "fr");
+  }, [item]);
+
+  function submit(event?: Event, giveUp = false) {
+    event?.preventDefault();
+    const verdict: Verdict = giveUp ? "wrong" : gradeAnswer(typed, task.accepted);
+    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current });
+  }
+
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">{task.question}</p>
+      {item.game === "dictation" ? (
+        <button type="button" class="big-audio" onClick={() => void play(item.card.audioUrl, frenchSide(item.card).word, "fr")}>
+          🔊 <span class="sr-only">{t.playAgain}</span>
+        </button>
+      ) : (
+        <p class="game-prompt" lang={task.promptLang}>
+          {task.prompt}
+        </p>
+      )}
+      {"sub" in task && task.sub && <p class="mt-2 text-sm text-ink-soft">{task.sub}</p>}
+      <form class="mt-6 flex w-full max-w-md flex-col gap-3" onSubmit={submit}>
+        <input
+          ref={input}
+          class="input text-center text-lg"
+          value={typed}
+          lang={task.answerLang}
+          onInput={(e) => setTyped((e.currentTarget as HTMLInputElement).value)}
+          placeholder={task.answerLang === "fr" ? t.typeFrench : t.typeAnswer}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellcheck={false}
+          aria-label={t.typeAnswer}
+        />
+        <div class="flex gap-2">
+          <button class="btn-ghost flex-1" type="button" onClick={() => submit(undefined, true)}>
+            {t.dontKnow}
+          </button>
+          <button class="btn-primary flex-1" type="submit" disabled={!typed.trim()}>
+            {t.check}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+  const c = item.card;
+  const started = useRef(Date.now());
+  const [picked, setPicked] = useState<string | null>(null);
+  const options = useMemo(
+    () => shuffle([c.answer, ...c.distractors].slice(0, 4), c.id),
+    [c.id],
+  );
+  useEffect(() => {
+    started.current = Date.now();
+    setPicked(null);
+  }, [item]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const n = Number(event.key);
+      if (!picked && n >= 1 && n <= options.length) choose(options[n - 1]);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function choose(option: string) {
+    if (picked) return;
+    setPicked(option);
+    const verdict: Verdict = option === c.answer ? "correct" : "wrong";
+    setTimeout(() => onAnswer({ verdict, typed: option, durationMs: Date.now() - started.current }), 450);
+  }
+
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">{t.whichTranslation}</p>
+      <p class="game-prompt" lang={c.sourceLang}>
+        <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+      </p>
+      <div class="mt-6 grid w-full max-w-lg gap-2 sm:grid-cols-2">
+        {options.map((option, i) => (
+          <button
+            key={option}
+            type="button"
+            class={`choice-btn ${picked && option === c.answer ? "is-right" : ""} ${picked === option && option !== c.answer ? "is-wrong" : ""}`}
+            onClick={() => choose(option)}
+            disabled={picked !== null}
+            lang={c.targetLang}
+          >
+            <span class="choice-key">{i + 1}</span>
+            {option}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () => void }) {
+  const c = item.card;
+  const fr = frenchSide(c);
+  const [guess, setGuess] = useState("");
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    setShown(false);
+    setGuess("");
+  }, [item]);
+  useEffect(() => {
+    if (shown) void play(c.audioUrl, fr.word, "fr");
+  }, [shown]);
+  const promptIsFrench = c.sourceLang === "fr";
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">✨ {t.discover}</p>
+      <p class="game-prompt" lang={c.sourceLang}>
+        {shown || promptIsFrench ? (
+          <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+        ) : (
+          <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+        )}
+      </p>
+      {!shown ? (
+        <form
+          class="mt-6 flex w-full max-w-md flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setShown(true);
+          }}
+        >
+          <label class="text-sm text-ink-soft">
+            {t.guessPrompt}
+            <input
+              class="input mt-1.5 text-center"
+              value={guess}
+              onInput={(e) => setGuess((e.currentTarget as HTMLInputElement).value)}
+              placeholder={t.guessPlaceholder}
+              autoComplete="off"
+              lang={c.targetLang}
+            />
+          </label>
+          <button class="btn-primary" type="submit">
+            {t.reveal}
+          </button>
+        </form>
+      ) : (
+        <div class="reveal-panel mt-5 w-full max-w-md text-center">
+          <p class="font-display text-3xl text-sage-deep" lang={c.targetLang}>
+            <GenderWord word={c.answer} lang={c.targetLang} gender={c.targetGender} mode={c.articleMode} />
+          </p>
+          {guess.trim() && gradeAnswer(guess, [c.answer]) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
+          <div class="mt-3 flex items-center justify-center gap-2">
+            <AudioButton card={c} text={fr.word} label={t.playAgain} />
+            {c.ipa && <span class="font-ipa text-ink-soft">{c.ipa}</span>}
+          </div>
+          {c.exampleFr && (
+            <p class="example mt-3 text-left" lang="fr">
+              <em>{c.exampleFr}</em>
+              <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
+            </p>
+          )}
+          <button class="btn-primary mt-5 w-full" type="button" onClick={onDone} autoFocus>
+            {t.gotIt}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+  const fr = frenchSide(item.card);
+  const started = useRef(Date.now());
+  const [drag, setDrag] = useState(0);
+  const [result, setResult] = useState<"" | "m" | "f">("");
+  const origin = useRef<number | null>(null);
+  useEffect(() => {
+    started.current = Date.now();
+    setResult("");
+    setDrag(0);
+  }, [item]);
+
+  function choose(gender: "m" | "f") {
+    if (result) return;
+    setResult(gender);
+    const verdict: Verdict = gender === fr.gender ? "correct" : "wrong";
+    setTimeout(
+      () => onAnswer({ verdict, typed: gender === "m" ? "le" : "la", durationMs: Date.now() - started.current, errorKind: verdict === "wrong" ? "gender" : "" }),
+      380,
+    );
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "ArrowLeft") choose("m");
+      if (event.key === "ArrowRight") choose("f");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const tint = drag < -20 ? "tint-m" : drag > 20 ? "tint-f" : "";
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">{t.genderTitle}</p>
+      <div
+        class={`swipe-card ${tint} ${result ? `fly-${result}` : ""}`}
+        style={{ transform: result ? undefined : `translateX(${drag}px) rotate(${drag / 18}deg)` }}
+        onPointerDown={(e) => {
+          origin.current = e.clientX;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (origin.current !== null) setDrag(e.clientX - origin.current);
+        }}
+        onPointerUp={() => {
+          if (drag < -80) choose("m");
+          else if (drag > 80) choose("f");
+          setDrag(0);
+          origin.current = null;
+        }}
+      >
+        <p class="game-prompt" lang="fr">
+          {fr.word}
+        </p>
+        <p class="text-sm text-ink-soft">{fr.other}</p>
+      </div>
+      <div class="mt-6 grid w-full max-w-sm grid-cols-2 gap-3">
+        <button type="button" class="gender-btn g-m" onClick={() => choose("m")} disabled={!!result}>
+          ← {t.genderLeft}
+        </button>
+        <button type="button" class="gender-btn g-f" onClick={() => choose("f")} disabled={!!result}>
+          {t.genderRight} →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+}
+
+function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+  const fr = frenchSide(item.card);
+  const [state, setState] = useState<"idle" | "listening">("idle");
+  const started = useRef(Date.now());
+  const Recognition =
+    typeof window !== "undefined"
+      ? ((window as unknown as Record<string, unknown>).SpeechRecognition ??
+          (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
+      : undefined;
+  useEffect(() => {
+    started.current = Date.now();
+  }, [item]);
+  if (!Recognition) {
+    return (
+      <div class="game-card">
+        <p class="text-ink-soft">{t.speakUnsupported}</p>
+        <button class="btn-primary mt-4" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: 0 })}>
+          {t.next}
+        </button>
+      </div>
+    );
+  }
+  function listen() {
+    const recognizer = new (Recognition as new () => SpeechRecognitionLike)();
+    recognizer.lang = "fr-FR";
+    recognizer.interimResults = false;
+    recognizer.maxAlternatives = 3;
+    recognizer.onresult = (event) => {
+      const alternatives = Array.from(event.results[0] ?? []).map((r) => r.transcript);
+      const best = alternatives.find((a) => gradeAnswer(a, [fr.word, withArt(fr.word, "fr", fr.gender, "definite")]) !== "wrong");
+      const heard = best ?? alternatives[0] ?? "";
+      const verdict: Verdict = best ? gradeAnswer(best, [fr.word, withArt(fr.word, "fr", fr.gender, "definite")]) : "wrong";
+      onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: heard, durationMs: Date.now() - started.current });
+    };
+    recognizer.onerror = () => setState("idle");
+    recognizer.onend = () => setState("idle");
+    setState("listening");
+    recognizer.start();
+  }
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">{t.speakTitle}</p>
+      <p class="game-prompt" lang={item.card.sourceLang === "fr" ? item.card.targetLang : item.card.sourceLang}>
+        {fr.other}
+      </p>
+      <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={listen} disabled={state === "listening"}>
+        🎙️ {state === "listening" ? t.speakListening : t.speakStart}
+      </button>
+      <button class="btn-ghost btn-sm mt-3" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
+        {t.dontKnow}
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pairs (a whole board of 5 cards at once)
+// ---------------------------------------------------------------------------
+
+function PairsBoard({
+  cards,
+  t,
+  onCard,
+  onDone,
+}: {
+  cards: QueueCard[];
+  t: Labels;
+  onCard: (card: QueueCard, a: Answer) => void;
+  onDone: () => void;
+}) {
+  const left = useMemo(() => shuffle(cards.map((c) => c.id), "L" + cards.map((c) => c.id).join()), [cards]);
+  const right = useMemo(() => shuffle(cards.map((c) => c.id), "R" + cards.map((c) => c.id).join()), [cards]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [matched, setMatched] = useState<string[]>([]);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const misses = useRef(new Set<string>());
+  const started = useRef(Date.now());
+  const byId = new Map(cards.map((c) => [c.id, c]));
+
+  function pickRight(id: string) {
+    if (!selected || matched.includes(id)) return;
+    if (id === selected) {
+      const card = byId.get(id)!;
+      setMatched((m) => [...m, id]);
+      onCard(card, {
+        verdict: misses.current.has(id) ? "almost" : "correct",
+        typed: card.answer,
+        durationMs: Date.now() - started.current,
+      });
+      setSelected(null);
+      if (matched.length + 1 === cards.length) setTimeout(onDone, 700);
+    } else {
+      misses.current.add(selected);
+      setWrong(id);
+      setTimeout(() => setWrong(null), 400);
+    }
+  }
+
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">{matched.length === cards.length ? `🎉 ${t.pairsDone}` : t.pairsTitle}</p>
+      <div class="mt-4 grid w-full max-w-xl grid-cols-2 gap-3">
+        <div class="space-y-2">
+          {left.map((id) => {
+            const c = byId.get(id)!;
+            return (
+              <button
+                key={id}
+                type="button"
+                class={`pair-btn ${selected === id ? "is-selected" : ""} ${matched.includes(id) ? "is-matched" : ""}`}
+                onClick={() => !matched.includes(id) && setSelected(id)}
+                lang={c.sourceLang}
+              >
+                <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+              </button>
+            );
+          })}
+        </div>
+        <div class="space-y-2">
+          {right.map((id) => {
+            const c = byId.get(id)!;
+            return (
+              <button
+                key={id}
+                type="button"
+                class={`pair-btn ${matched.includes(id) ? "is-matched" : ""} ${wrong === id ? "shake" : ""}`}
+                onClick={() => pickRight(id)}
+                lang={c.targetLang}
+              >
+                {c.answer}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Headphones mode
+// ---------------------------------------------------------------------------
+
+function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onCard: (c: QueueCard, a: Answer) => void; onDone: () => void }) {
+  const [index, setIndex] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [stage, setStage] = useState<"question" | "answer">("question");
+  const card = items[index]?.card;
+
+  useEffect(() => {
+    if (!running || !card) return;
+    let cancelled = false;
+    (async () => {
+      setStage("question");
+      const fr = frenchSide(card);
+      await play(card.audioUrl, withArt(fr.word, "fr", fr.gender, card.articleMode), "fr");
+      await new Promise((r) => setTimeout(r, 3500));
+      if (cancelled) return;
+      setStage("answer");
+      await speakText(withArt(fr.other, card.sourceLang === "fr" ? card.targetLang : card.sourceLang, fr.otherGender, card.articleMode), card.sourceLang === "fr" ? card.targetLang : card.sourceLang);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [running, index]);
+
+  function grade(knew: boolean) {
+    if (!card) return;
+    onCard(card, { verdict: knew ? "correct" : "wrong", typed: "", durationMs: 0 });
+    if (index + 1 >= items.length) onDone();
+    else setIndex(index + 1);
+  }
+
+  useEffect(() => {
+    const session = (navigator as Navigator & { mediaSession?: MediaSession }).mediaSession;
+    if (!session || !card) return;
+    session.metadata = new MediaMetadata({ title: frenchSide(card).word, artist: "Mots" });
+    session.setActionHandler("nexttrack", () => grade(true));
+    session.setActionHandler("previoustrack", () => grade(false));
+    session.setActionHandler("pause", () => setRunning(false));
+    session.setActionHandler("play", () => setRunning(true));
+  });
+
+  if (!card) return null;
+  const fr = frenchSide(card);
+  return (
+    <div class="game-card card-enter">
+      <p class="game-eyebrow">🎧 {t.audioTitle} · {index + 1}/{items.length}</p>
+      <p class="text-sm text-ink-soft">{t.audioHint}</p>
+      <p class="game-prompt mt-4" lang="fr">{fr.word}</p>
+      {stage === "answer" && <p class="mt-2 text-xl text-sage-deep animate-pop">{fr.other}</p>}
+      <div class="mt-6 flex flex-wrap justify-center gap-2">
+        <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
+          {running ? `⏸ ${t.audioPause}` : `▶ ${t.audioStart}`}
+        </button>
+        <button class="btn-ghost" type="button" onClick={() => grade(false)}>{t.audioDidnt}</button>
+        <button class="btn-primary" type="button" onClick={() => grade(true)}>{t.audioKnew}</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Feedback after an answer
+// ---------------------------------------------------------------------------
+
+function Feedback({
+  item,
+  answer,
+  t,
+  xp,
+  combo,
+  onNext,
+  onOverride,
+}: {
+  item: Item;
+  answer: Answer;
+  t: Labels;
+  xp: number;
+  combo: number;
+  onNext: () => void;
+  onOverride: () => void;
+}) {
+  const c = item.card;
+  const fr = frenchSide(c);
+  const task = typingTask(item, t);
+  const solution =
+    item.game === "gender"
+      ? withArticle(fr.word, "fr", fr.gender, "definite")
+      : task?.solution ?? withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode);
+  const hint = answer.errorKind === "gender" || answer.verdict === "gender" ? genderHint(fr.word) : null;
+  const ok = answer.verdict === "correct";
+  useEffect(() => {
+    void play(c.audioUrl, withArticle(fr.word, "fr", fr.gender, c.articleMode === "none" ? "definite" : c.articleMode), "fr");
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Enter" || event.code === "Space") {
+        event.preventDefault();
+        onNext();
+      }
+    }
+    const timer = setTimeout(() => window.addEventListener("keydown", onKey), 150);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [item]);
+
+  return (
+    <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong shake" : "is-almost"}`}>
+      {xp > 0 && <span class="xp-float">+{xp} XP</span>}
+      {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
+      <p class="verdict">
+        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
+      </p>
+      <p class="mt-2 font-display text-3xl tracking-tight" lang="fr">
+        {item.game === "gender" ? (
+          <GenderWord word={fr.word} lang="fr" gender={fr.gender} mode="definite" />
+        ) : (
+          solution
+        )}
+      </p>
+      {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
+      <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
+        <AudioButton card={c} text={withArt(fr.word, "fr", fr.gender, c.articleMode)} label={t.playAgain} />
+        {c.ipa && <span class="font-ipa">{c.ipa}</span>}
+        {c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
+        {c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}
+        <span>
+          {withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode)} → {withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode)}
+        </span>
+      </div>
+      {hint && (
+        <p class="hint-line animate-pop">
+          💡{" "}
+          {hint.isException
+            ? fmt(t.hintException, { word: fr.word, ending: hint.ending })
+            : fmt(t.hint, { ending: hint.ending, gender: hint.gender === "m" ? t.masculine : t.feminine })}
+        </p>
+      )}
+      {c.falseFriend && c.note && <p class="hint-line">⚠ {c.note}</p>}
+      {c.mnemonic && <p class="hint-line">💡 {c.mnemonic}</p>}
+      {c.exampleFr && item.game !== "cloze" && (
+        <p class="example mt-3 max-w-md text-left" lang="fr">
+          <em>{c.exampleFr}</em>
+          <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
+        </p>
+      )}
+      <div class="mt-5 flex flex-wrap justify-center gap-2">
+        {!ok && answer.typed && item.game !== "choice" && item.game !== "gender" && (
+          <button class="btn-ghost btn-sm" type="button" onClick={onOverride}>
+            {t.iWasRight}
+          </button>
+        )}
+        <button class="btn-primary" type="button" onClick={onNext} autoFocus>
+          {t.next} →
+        </button>
+      </div>
+      <p class="mt-2 text-xs text-ink-soft">{t.nextHint}</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Round
+// ---------------------------------------------------------------------------
+
+interface Summary {
+  xp: number;
+  level: { name: string };
+  levelUp: boolean;
+  streak: number;
+  goal: number;
+  doneToday: number;
+}
+
+const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
+  left: (i * 37) % 100,
+  delay: (i % 7) * 0.1,
+  color: ["#c4553d", "#5f7a61", "#d9a441", "#3d6e8f", "#a8487a"][i % 5],
+}));
+
+/** Two short tones for right/wrong answers (Web Audio, no files). */
+function beep(ok: boolean) {
+  try {
+    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    const notes = ok ? [660, 880] : [300, 220];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + i * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.16);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.09);
+      osc.stop(ctx.currentTime + i * 0.09 + 0.18);
+    });
+    setTimeout(() => void ctx.close(), 600);
+  } catch {
+    // audio is optional
+  }
+}
+
+export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", challengeId = "", title, labels: t }: Props) {
+  const [phase, setPhase] = useState<"loading" | "error" | "empty" | "playing" | "saving" | "summary">("loading");
+  const [error, setError] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [index, setIndex] = useState(0);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [stats, setStats] = useState({ correct: 0, answered: 0, combo: 0, bestCombo: 0, newLearned: 0, genderErrors: 0, xp: 0 });
+  const statsRef = useRef(stats);
+  const [lives, setLives] = useState(3);
+  const [, setLastXp] = useState(0);
+  const [mistakes, setMistakes] = useState<QueueCard[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [practice, setPractice] = useState(false);
+  const roundId = useRef(newRoundId());
+  const startedAt = useRef(new Date().toISOString());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setPhase("loading");
+      const params = new URLSearchParams({ mode, size: String(size) });
+      if (deckId) params.set("deck", deckId);
+      if (cardIds) params.set("cards", cardIds);
+      if (challengeId) params.set("challenge", challengeId);
+      if (practice) params.set("practice", "1");
+      try {
+        const response = await fetch(`/api/study/queue?${params}`);
+        const data = (await response.json()) as { cards?: QueueCard[]; error?: string };
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(data.error ?? "");
+          setPhase("error");
+          return;
+        }
+        const cards = data.cards ?? [];
+        if (cards.length === 0) {
+          setPhase("empty");
+          return;
+        }
+        const seed = new Date().toISOString().slice(0, 10);
+        setItems(cards.map((card) => ({ card, game: gameFor(mode, playable(card), seed), retry: false })));
+        setIndex(0);
+        roundId.current = newRoundId();
+        startedAt.current = new Date().toISOString();
+        setPhase("playing");
+      } catch {
+        if (!cancelled) setPhase("error");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [practice]);
+
+  const item = items[index];
+
+  async function submit(card: QueueCard, game: string, a: Answer, combo: number) {
+    try {
+      await fetch("/api/study/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cardId: card.id,
+          game,
+          verdict: a.verdict,
+          durationMs: a.durationMs,
+          roundId: roundId.current,
+          combo,
+        }),
+      });
+    } catch {
+      // offline: the service worker queues it (Fase 5)
+    }
+  }
+
+  function record(card: QueueCard, game: CardGame | "pairs", a: Answer) {
+    const ok = a.verdict !== "wrong";
+    const combo = ok ? statsRef.current.combo + 1 : 0;
+    const production = !RECOGNITION.has(game);
+    const xp = a.verdict === "wrong" ? 0 : (a.verdict === "correct" ? 10 : 5) + (production ? 5 : 0) + (combo >= 10 ? 5 : combo >= 5 ? 3 : combo >= 3 ? 1 : 0);
+    setLastXp(xp);
+    const s = statsRef.current;
+    const updated = {
+      correct: s.correct + (a.verdict === "correct" ? 1 : 0),
+      answered: s.answered + 1,
+      combo,
+      bestCombo: Math.max(s.bestCombo, combo),
+      newLearned: s.newLearned + (card.isNew && ok ? 1 : 0),
+      genderErrors: s.genderErrors + (a.verdict === "gender" || a.errorKind === "gender" ? 1 : 0),
+      xp: s.xp + xp,
+    };
+    statsRef.current = updated;
+    setStats(updated);
+    if (!ok) {
+      setMistakes((m) => (m.some((c) => c.id === card.id) ? m : [...m, card]));
+      if (mode === "survival") setLives((l) => l - 1);
+    }
+    return combo;
+  }
+
+  function onAnswer(a: Answer) {
+    if (!item) return;
+    if (sounds) beep(a.verdict === "correct");
+    setAnswer(a);
+  }
+
+  function next(override = false) {
+    if (!item || !answer) return;
+    const final: Answer = override ? { ...answer, verdict: "correct" } : answer;
+    const combo = record(item.card, item.game, final);
+    void submit(item.card, item.game, final, combo);
+    const failed = final.verdict === "wrong";
+    let queue = items;
+    if (failed && !item.retry && mode !== "survival" && mode !== "audio") {
+      queue = [...items, { ...item, retry: true, game: item.game === "discover" ? "choice" : item.game }];
+      setItems(queue);
+    }
+    setAnswer(null);
+    advance(queue, mode === "survival" && failed && lives - 1 <= 0);
+  }
+
+  function advance(queue: Item[], gameOver = false) {
+    if (gameOver || index + 1 >= queue.length) void finish();
+    else setIndex(index + 1);
+  }
+
+  async function finish() {
+    setPhase("saving");
+    try {
+      const response = await fetch("/api/rounds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: roundId.current,
+          deckId,
+          gameMode: mode,
+          challengeId,
+          startedAt: startedAt.current,
+          cards: statsRef.current.answered,
+          correct: statsRef.current.correct,
+          bestCombo: statsRef.current.bestCombo,
+          newLearned: statsRef.current.newLearned,
+          genderErrors: statsRef.current.genderErrors,
+        }),
+      });
+      if (response.ok) setSummary((await response.json()) as Summary);
+    } catch {
+      // keep the local summary
+    }
+    setPhase("summary");
+  }
+
+  // ---- render --------------------------------------------------------------
+
+  const back = deckId ? `/app/decks/${deckId}` : "/app";
+  if (phase === "loading" || phase === "saving") {
+    return <div class="game-card text-ink-soft"><span class="enrich-dot" /> …</div>;
+  }
+  if (phase === "error") {
+    return (
+      <div class="game-card">
+        <p class="font-display text-2xl">{t.noCards}</p>
+        <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
+        <a class="btn-ghost btn-sm mt-4" href={back}>{t.exitRound}</a>
+      </div>
+    );
+  }
+  if (phase === "empty") {
+    return (
+      <div class="game-card">
+        <p class="font-display text-3xl">{mode === "mix" || mode === "write" || mode === "choice" ? "✓" : ""} {t.noCards}</p>
+        <p class="mt-2 max-w-md text-sm text-ink-soft">{t.noCardsHint}</p>
+        <div class="mt-5 flex flex-wrap justify-center gap-2">
+          {!practice && (
+            <button class="btn-primary" type="button" onClick={() => setPractice(true)}>
+              {t.practiceAnyway}
+            </button>
+          )}
+          <a class="btn-ghost" href="/app/study">{t.chooseTitle}</a>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "summary") {
+    const accuracy = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
+    const goalDone = summary ? summary.doneToday >= summary.goal : false;
+    const celebrate = goalDone || summary?.levelUp || accuracy === 100;
+    return (
+      <div class="relative w-full">
+        {celebrate &&
+          CONFETTI.map((piece, i) => (
+            <span key={i} class="confetti-piece" style={{ left: `${piece.left}%`, backgroundColor: piece.color, animationDelay: `${piece.delay}s` }} />
+          ))}
+        <div class="game-card summary-card">
+          <p class="game-eyebrow">{challengeId ? `🏆 ${t.challenge}` : t.summaryTitle} · {title}</p>
+          <p class="mt-2 font-display text-5xl tracking-tight count-up">{fmt(t.xpEarned, { xp: summary?.xp ?? stats.xp })}</p>
+          {summary?.levelUp && <p class="mt-2 text-lg text-terracotta-deep animate-pop">🎉 {fmt(t.levelUp, { level: summary.level.name })}</p>}
+          <div class="mt-6 grid w-full max-w-md grid-cols-3 gap-2 text-sm">
+            <div class="stat-tile"><p class="font-display text-2xl">{accuracy}%</p><p class="text-xs text-ink-soft">{t.accuracy}</p></div>
+            <div class="stat-tile"><p class="font-display text-2xl">{stats.bestCombo}</p><p class="text-xs text-ink-soft">{t.bestCombo}</p></div>
+            <div class="stat-tile"><p class="font-display text-2xl">{stats.newLearned}</p><p class="text-xs text-ink-soft">{t.newLearned}</p></div>
+          </div>
+          {summary && (
+            <div class="mt-5 w-full max-w-md">
+              <div class="goal-ring-row">
+                <span>{goalDone ? `✓ ${t.goalDone}` : fmt(t.goalProgress, { done: summary.doneToday, goal: summary.goal })}</span>
+                <span>🔥 {fmt(t.streakDays, { n: summary.streak })}</span>
+              </div>
+              <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-cream">
+                <div class="goal-bar" style={{ width: `${Math.min(100, Math.round((summary.doneToday / Math.max(1, summary.goal)) * 100))}%` }} />
+              </div>
+            </div>
+          )}
+          {mistakes.length > 0 && (
+            <div class="mt-6 w-full max-w-md text-left">
+              <p class="text-sm font-semibold">{t.mistakes}</p>
+              <ul class="mt-2 space-y-1 text-sm">
+                {mistakes.map((c) => (
+                  <li key={c.id}>
+                    <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} /> →{" "}
+                    <GenderWord word={c.answer} lang={c.targetLang} gender={c.targetGender} mode={c.articleMode} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div class="mt-7 flex flex-wrap justify-center gap-2">
+            {mistakes.length > 0 && (
+              <a class="btn-primary" href={`/app/study/play?mode=write&cards=${mistakes.map((c) => c.id).join(",")}`}>
+                {t.repeatMistakes}
+              </a>
+            )}
+            <a class="btn-ghost" href={`/app/study/play?mode=${mode}${deckId ? `&deck=${deckId}` : ""}&size=${size}`}>
+              {t.playAgainBtn}
+            </a>
+            <a class="btn-ghost" href={back}>{t.exitRound}</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // playing
+  const progress = Math.round((index / Math.max(1, items.length)) * 100);
+  const header = (
+    <div class="mb-3 w-full">
+      <div class="flex items-center justify-between text-sm text-ink-soft">
+        <span>{title} · {index + 1}/{items.length}</span>
+        <span class="flex items-center gap-2">
+          {mode === "survival" && <span class="lives">{"❤️".repeat(Math.max(0, lives))}{"🤍".repeat(Math.max(0, 3 - lives))}</span>}
+          {stats.combo >= 3 && <span class="combo-badge static">🔥 {stats.combo}</span>}
+          <span class="chip">{stats.xp} XP</span>
+        </span>
+      </div>
+      <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cream">
+        <div class="h-full rounded-full bg-terracotta transition-[width] duration-500" style={{ width: `${progress}%` }} />
+      </div>
+    </div>
+  );
+
+  if (mode === "pairs") {
+    const start = index;
+    const batch = items.slice(start, start + 5).map((i) => i.card);
+    return (
+      <div class="w-full">
+        {header}
+        <PairsBoard
+          key={start}
+          cards={batch}
+          t={t}
+          onCard={(card, a) => {
+            const combo = record(card, "pairs", a);
+            void submit(card, "pairs", a, combo);
+          }}
+          onDone={() => {
+            if (start + 5 >= items.length) void finish();
+            else setIndex(start + 5);
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (mode === "audio") {
+    return (
+      <div class="w-full">
+        {header}
+        <AudioLoop
+          items={items}
+          t={t}
+          onCard={(card, a) => {
+            const combo = record(card, "audio", a);
+            void submit(card, "audio", a, combo);
+          }}
+          onDone={() => void finish()}
+        />
+      </div>
+    );
+  }
+
+  if (!item) return null;
+  return (
+    <div class="w-full">
+      {header}
+      <div key={`${item.card.id}-${index}`}>
+        {answer ? (
+          <Feedback
+            item={item}
+            answer={answer}
+            t={t}
+            xp={answer.verdict === "wrong" ? 0 : lastXpPreview(item.game, answer.verdict, stats.combo + 1)}
+            combo={stats.combo + 1}
+            onNext={() => next(false)}
+            onOverride={() => next(true)}
+          />
+        ) : item.game === "discover" ? (
+          <DiscoverGame
+            item={item}
+            t={t}
+            onDone={() => {
+              // After meeting a new word, check it right away with the choice game.
+              const updated = items.slice();
+              updated[index] = { ...item, game: "choice" };
+              setItems(updated);
+            }}
+          />
+        ) : item.game === "choice" ? (
+          <ChoiceGame item={item} t={t} onAnswer={onAnswer} />
+        ) : item.game === "gender" ? (
+          <GenderGame item={item} t={t} onAnswer={onAnswer} />
+        ) : item.game === "speak" ? (
+          <SpeakGame item={item} t={t} onAnswer={onAnswer} />
+        ) : (
+          <TypingGame item={item} t={t} onAnswer={onAnswer} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function lastXpPreview(game: CardGame, verdict: Verdict, combo: number): number {
+  const production = !RECOGNITION.has(game);
+  return (verdict === "correct" ? 10 : 5) + (production ? 5 : 0) + (combo >= 10 ? 5 : combo >= 5 ? 3 : combo >= 3 ? 1 : 0);
+}

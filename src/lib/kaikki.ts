@@ -99,6 +99,8 @@ export interface SlimRecord {
   senses: SlimSense[];
   forms: SlimForm[];
   ipa: string[];
+  /** Native recordings (Wikimedia Commons / Lingua Libre), mp3 preferred. */
+  audio: string[];
   translations: SlimTranslation[];
 }
 
@@ -155,6 +157,17 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
     }
   }
 
+  const audio: string[] = [];
+  for (const rawSound of Array.isArray(record.sounds) ? record.sounds : []) {
+    const sound = asRecord(rawSound);
+    if (!sound) continue;
+    const url =
+      (typeof sound.mp3_url === "string" && sound.mp3_url) ||
+      (typeof sound.ogg_url === "string" && sound.ogg_url) ||
+      "";
+    if (url.startsWith("https://upload.wikimedia.org/") && !audio.includes(url)) audio.push(url);
+  }
+
   const translations: SlimTranslation[] = [];
   for (const rawTranslation of Array.isArray(record.translations) ? record.translations : []) {
     const t = asRecord(rawTranslation);
@@ -178,6 +191,7 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
     senses,
     forms,
     ipa,
+    audio: audio.slice(0, 3),
     translations,
   };
 }
@@ -297,6 +311,15 @@ export interface WordInfo {
   ipa: string;
 }
 
+/** Everything the card enrichment needs about one word. */
+export interface WordDetails extends WordInfo {
+  pos: string;
+  plural: string;
+  femForm: string;
+  audioUrl: string;
+  lemma: string;
+}
+
 export interface LookupResult {
   word: string;
   source: WordInfo;
@@ -349,7 +372,7 @@ export class Kaikki {
     word: string,
   ): Promise<SlimRecord[]> {
     const url = entryUrl(editionLang, entryLang, word);
-    const key = `kaikki2:${url}`;
+    const key = `kaikki3:${url}`;
     const cached = await this.cacheGet(key);
     if (cached !== null) return cached;
 
@@ -515,6 +538,33 @@ export class Kaikki {
       if (gender && ipa) break;
     }
     return { gender, ipa };
+  }
+
+  /**
+   * Gender, IPA, part of speech, plural, feminine form, lemma and a native
+   * recording for a single word (native edition first).
+   */
+  async details(term: string, lang: Lang): Promise<WordDetails> {
+    const base = await this.wordInfo(term, lang);
+    const out: WordDetails = { ...base, pos: "", plural: "", femForm: "", audioUrl: "", lemma: "" };
+    const other: Lang = lang === "fr" ? "es" : "fr";
+    for (const edition of [lang, other] as Lang[]) {
+      for (const record of await this.entries(edition, lang, term)) {
+        if (!out.pos && record.pos) out.pos = record.pos;
+        if (!out.audioUrl && record.audio?.length) out.audioUrl = record.audio[0];
+        for (const sense of record.senses) {
+          if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
+        }
+        for (const form of record.forms) {
+          const tags = new Set(form.tags);
+          if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
+          if (!out.plural && tags.has("plural") && !tags.has("feminine")) out.plural = form.form;
+          if (!out.femForm && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
+        }
+      }
+      if (out.pos && out.audioUrl && (out.plural || out.femForm)) break;
+    }
+    return out;
   }
 
   async ipa(term: string, lang: Lang): Promise<string> {

@@ -1,0 +1,78 @@
+/** Tokenizing and spotting French words in free text (chat, "import from a text"). */
+
+const FR_STOP = new Set(
+  ("le la les l un une des du de d au aux et ou mais donc car ni or que qu qui quoi dont où ce c cet cette ces " +
+    "je j tu il elle on nous vous ils elles me m te t se s lui leur leurs y en ne n pas plus moins très " +
+    "mon ma mes ton ta tes son sa ses notre nos votre vos à dans sur sous avec sans pour par chez entre vers " +
+    "est sont suis es sommes êtes être ai as a avons avez ont avoir fait faire va vais vont aller c'est " +
+    "oui non si bien aussi alors comme quand comment pourquoi tout tous toute toutes rien cela ça ici là").split(" "),
+);
+
+const ES_STOP = new Set(
+  ("el la los las un una unos unas de del al y o pero que qué quien quién como cómo cuando cuándo donde dónde " +
+    "es son soy eres somos está están estoy estar ser tengo tiene tienen hay muy más menos también ya no sí " +
+    "yo tú él ella nosotros vosotros ellos ellas me te se nos os le les lo mi mis tu tus su sus nuestro " +
+    "en con sin para por sobre entre hasta desde hola gracias bueno vale eso esto esta este estos estas").split(" "),
+);
+
+/** Characters typical of French and not Spanish. */
+const FR_CHARS = /[àâçèêëîïôœùûÿ]|\b(qu|l|d|j|n|c|s|m|t)'/i;
+const ES_CHARS = /[ñ¿¡]|[áíóú]/i;
+
+export interface Token {
+  text: string;
+  /** Normalised word (lowercase, elided article removed): "l'école" → "école". */
+  word: string;
+  isWord: boolean;
+}
+
+/** Split text into word and non-word tokens, keeping everything for rendering. */
+export function tokenize(text: string): Token[] {
+  const tokens: Token[] = [];
+  const re = /[\p{L}][\p{L}'’-]*/gu;
+  let last = 0;
+  for (const match of text.matchAll(re)) {
+    const index = match.index ?? 0;
+    if (index > last) tokens.push({ text: text.slice(last, index), word: "", isWord: false });
+    const raw = match[0];
+    const lower = raw.toLowerCase().replace(/’/g, "'");
+    const elided = lower.match(/^(?:qu|[ldjncsmt])'(.+)$/);
+    tokens.push({ text: raw, word: (elided ? elided[1] : lower).replace(/-+$/, ""), isWord: true });
+    last = index + raw.length;
+  }
+  if (last < text.length) tokens.push({ text: text.slice(last), word: "", isWord: false });
+  return tokens;
+}
+
+export function isStopword(word: string): boolean {
+  return FR_STOP.has(word) || FR_STOP.has(word.replace(/'.*$/, ""));
+}
+
+/** Rough language guess for a short message: "fr", "es" or "" (unsure). */
+export function guessLanguage(text: string): "fr" | "es" | "" {
+  const words = tokenize(text).filter((t) => t.isWord).map((t) => t.text.toLowerCase().replace(/’/g, "'"));
+  if (words.length === 0) return "";
+  let fr = FR_CHARS.test(text) ? 1.5 : 0;
+  let es = ES_CHARS.test(text) ? 1.5 : 0;
+  for (const word of words) {
+    const bare = word.replace(/^(?:qu|[ldjncsmt])'/, "");
+    if (FR_STOP.has(word) || FR_STOP.has(bare) || word !== bare) fr += 1;
+    if (ES_STOP.has(word)) es += 1;
+  }
+  if (fr === es) return "";
+  return fr > es ? "fr" : "es";
+}
+
+/** Distinct French content words of a text (stopwords removed), in order of appearance. */
+export function contentWords(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of tokenize(text)) {
+    if (!token.isWord || token.word.length < 2 || isStopword(token.word)) continue;
+    if (!seen.has(token.word)) {
+      seen.add(token.word);
+      out.push(token.word);
+    }
+  }
+  return out;
+}

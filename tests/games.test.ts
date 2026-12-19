@@ -1,0 +1,110 @@
+import { createClient } from "@libsql/client";
+import { describe, expect, it } from "vitest";
+import { DeckRepo } from "../src/lib/decks";
+import { canPlay, gameFor, interleave, pickGame } from "../src/lib/games";
+import { ProgressService } from "../src/lib/progress";
+import { StudyService } from "../src/lib/study";
+import { addDaysToKey } from "../src/lib/time";
+import { gradeFor, levelFor, streakWithFreezes, xpFor } from "../src/lib/xp";
+
+const base = { id: "c1", isNew: false, stability: 0, frenchGender: "m" as const, french: "chat", pos: "noun", femForm: "chatte", exampleFr: "Le chat dort.", };
+
+describe("mastery ladder", () => {
+  it("picks games by how well the card is known", () => {
+    expect(pickGame({ ...base, isNew: true })).toBe("discover");
+    expect(["choice", "gender"]).toContain(pickGame({ ...base, stability: 1 }));
+    expect(["write", "dictation"]).toContain(pickGame({ ...base, stability: 5 }));
+    expect(["cloze", "write-rev"]).toContain(pickGame({ ...base, stability: 15 }));
+    expect(["morph", "cloze", "write-rev", "conjugation"]).toContain(pickGame({ ...base, stability: 40 }));
+  });
+
+  it("only offers games the card supports", () => {
+    expect(canPlay("gender", { ...base, frenchGender: "" })).toBe(false);
+    expect(canPlay("cloze", { ...base, exampleFr: "Il pleut." })).toBe(false);
+    expect(canPlay("morph", { ...base, femForm: "" })).toBe(false);
+    expect(canPlay("conjugation", { ...base, french: "parler", pos: "verb" })).toBe(true);
+    expect(gameFor("gender", { ...base, frenchGender: "" })).toBe("write");
+    expect(gameFor("pairs", base)).toBe("choice");
+  });
+
+  it("interleaves decks", () => {
+    const out = interleave([
+      { id: 1, deckId: "a" }, { id: 2, deckId: "a" }, { id: 3, deckId: "b" }, { id: 4, deckId: "b" },
+    ]);
+    expect(out.map((c) => c.deckId)).toEqual(["a", "b", "a", "b"]);
+  });
+});
+
+describe("xp and grades", () => {
+  it("rewards production and combos, caps recognition at Good", () => {
+    expect(xpFor("write", "correct", 0, true)).toBe(15);
+    expect(xpFor("choice", "correct", 5, false)).toBe(13);
+    expect(xpFor("write", "wrong", 9, true)).toBe(0);
+    expect(gradeFor("correct", 2000, false)).toBe(4);
+    expect(gradeFor("correct", 2000, true)).toBe(3);
+    expect(gradeFor("almost", 2000, false)).toBe(2);
+    expect(gradeFor("wrong", 0, false)).toBe(1);
+    expect(levelFor(0).name).toBe("Débutant");
+    expect(levelFor(1200)).toMatchObject({ name: "Voyageur", next: 2500 });
+  });
+
+  it("bridges a single missed day with an earned freeze", () => {
+    const prev = (d: string) => addDaysToKey(d, -1);
+    const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDaysToKey(from, i));
+    // 7 days in a row (earns 1 freeze), one day missed, then 3 more days
+    const set = new Set([...days("2026-12-01", 7), ...days("2026-12-09", 3)]);
+    expect(streakWithFreezes(set, "2026-12-11", prev)).toMatchObject({ streak: 10, freezesUsed: 1 });
+    // Without enough days for a freeze the gap breaks the streak
+    const short = new Set([...days("2026-12-05", 3), ...days("2026-12-09", 3)]);
+    expect(streakWithFreezes(short, "2026-12-11", prev).streak).toBe(3);
+    // Two missed days always break it
+    const two = new Set([...days("2026-12-01", 7), ...days("2026-12-10", 2)]);
+    expect(streakWithFreezes(two, "2026-12-11", prev).streak).toBe(2);
+    expect(streakWithFreezes(new Set(), "2026-12-11", prev).streak).toBe(0);
+  });
+});
+
+describe("rounds", () => {
+  it("logs game answers, keeps practice off the schedule and saves rounds", async () => {
+    const client = createClient({ url: ":memory:" });
+    const repo = new DeckRepo(client);
+    const study = new StudyService(client, repo);
+    const progress = new ProgressService(client);
+    const user = "u@x.com";
+    await client.execute({ sql: "INSERT INTO users (email, password_hash, role, created_at) VALUES (?, 'x', 'member', ?)", args: [user, new Date().toISOString()] }).catch(async () => {
+      await repo.listDecks(user); // ensure schema
+      await client.execute({ sql: "INSERT INTO users (email, password_hash, role, created_at) VALUES (?, 'x', 'member', ?)", args: [user, new Date().toISOString()] });
+    });
+    const deck = await repo.createDeck(user, { name: "D", mode: "fres", articleMode: "definite" });
+    await repo.addCards(user, deck.id, [
+      { text: "chat", answer: "gato", sourceGender: "m" },
+      { text: "maison", answer: "casa", sourceGender: "f" },
+      { text: "chien", answer: "perro", sourceGender: "m" },
+      { text: "table", answer: "mesa", sourceGender: "f" },
+    ]);
+    const now = new Date("2026-12-20T10:00:00Z");
+    const queue = await study.buildQueue(user, deck.id, now);
+    expect(queue.cards[0].distractors.length).toBe(3);
+    const roundId = "11111111-2222-3333-4444-555555555555";
+    const first = await study.submitReview(user, queue.cards[0].id, 3, 3000, now, { gameMode: "choice", roundId, correct: true, xp: 10 });
+    expect(first.ok && first.counted).toBe(true);
+    // The same card again a minute later is no longer due → practice only
+    const again = await study.submitReview(user, queue.cards[0].id, 3, 3000, new Date(now.getTime() + 60_000), { gameMode: "write", roundId, correct: true, xp: 15 });
+    expect(again.ok && again.counted).toBe(false);
+
+    const practice = await study.practiceQueue(user, { deckId: deck.id, size: 10, filter: (c) => c.sourceGender === "f" }, now);
+    expect(practice.map((c) => c.text).sort()).toEqual(["maison", "table"]);
+
+    const saved = await progress.saveRound(user, {
+      id: roundId, deckId: deck.id, gameMode: "mix", challengeId: "", startedAt: now.toISOString(),
+      cards: 2, correct: 2, bestCombo: 2, newLearned: 1, genderErrors: 0,
+    }, new Date(now.getTime() + 120_000), "Europe/Madrid");
+    expect(saved).toMatchObject({ xp: 25, totalXp: 25, streak: 1, goal: 20, doneToday: 2 });
+    const p = await progress.getProgress(user, new Date(now.getTime() + 120_000), "Europe/Madrid");
+    expect(p.rounds).toBe(1);
+    expect(p.mastery.fresh).toBe(3);
+    expect(p.accuracyByGame.map((g) => g.game).sort()).toEqual(["choice", "write"]);
+    expect(p.achievements.find((a) => a.id === "first_round")?.done).toBe(true);
+    expect(p.heatmap).toHaveLength(365);
+  });
+});

@@ -1,0 +1,305 @@
+/**
+ * Rounds, XP, levels, streak (with freezes), daily goal, achievements and the
+ * richer statistics of the stats page and group ranking.
+ */
+
+import type { Client } from "@libsql/client";
+import { ensureSchema, getDb } from "./db";
+import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
+import { levelFor, streakWithFreezes } from "./xp";
+import type { RoundInput } from "./study";
+
+const DAY_MS = 86_400_000;
+
+export interface RoundResult {
+  xp: number;
+  totalXp: number;
+  level: ReturnType<typeof levelFor>;
+  levelUp: boolean;
+  streak: number;
+  goal: number;
+  doneToday: number;
+}
+
+export interface Progress {
+  totalXp: number;
+  level: ReturnType<typeof levelFor>;
+  streak: number;
+  freezesLeft: number;
+  goal: number;
+  doneToday: number;
+  heatmap: { day: string; count: number }[];
+  mastery: { fresh: number; learning: number; memorized: number };
+  accuracyByGame: { game: string; total: number; correct: number }[];
+  errorKinds: { kind: string; count: number }[];
+  hardest: { cardId: string; text: string; answer: string; deckId: string; misses: number }[];
+  forecast: { day: string; count: number }[];
+  achievements: { id: string; done: boolean }[];
+  rounds: number;
+}
+
+export interface RankingRow {
+  userId: string;
+  displayName: string;
+  avatar: string;
+  xp: number;
+  rounds: number;
+}
+
+export const ACHIEVEMENTS = ["first_round", "week_streak", "month_streak", "words_100", "words_500", "gender_50", "rounds_50", "level_3"] as const;
+
+export class ProgressService {
+  private readonly schema: Promise<void>;
+
+  constructor(private readonly client: Client = getDb()) {
+    this.schema = ensureSchema(client);
+  }
+
+  private async scalar(sql: string, args: (string | number)[]): Promise<number> {
+    const result = await this.client.execute({ sql, args });
+    return Number(result.rows[0]?.n ?? 0);
+  }
+
+  async totalXp(userId: string): Promise<number> {
+    await this.schema;
+    return this.scalar("SELECT COALESCE(SUM(xp), 0) AS n FROM review_logs WHERE user_id = ?", [userId]);
+  }
+
+  async dailyGoal(userId: string): Promise<number> {
+    await this.schema;
+    const goal = await this.scalar("SELECT daily_goal AS n FROM users WHERE email = ?", [userId]);
+    return goal > 0 ? goal : 20;
+  }
+
+  async setDailyGoal(userId: string, goal: number): Promise<void> {
+    await this.schema;
+    const clean = Math.max(5, Math.min(200, Math.round(goal) || 20));
+    await this.client.execute({ sql: "UPDATE users SET daily_goal = ? WHERE email = ?", args: [clean, userId] });
+  }
+
+  /** Local days with activity over the last ~400 days, with counts. */
+  private async activityDays(userId: string, now: Date, timeZone: string): Promise<Map<string, number>> {
+    const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
+    const result = await this.client.execute({
+      sql: `SELECT substr(reviewed_at, 1, 13) AS hour, COUNT(*) AS n FROM review_logs
+            WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
+      args: [userId, since],
+    });
+    const days = new Map<string, number>();
+    for (const row of result.rows) {
+      const date = new Date(`${String(row.hour)}:00:00.000Z`);
+      if (Number.isNaN(date.getTime())) continue;
+      const key = zonedDayKey(date, timeZone);
+      days.set(key, (days.get(key) ?? 0) + Number(row.n ?? 0));
+    }
+    return days;
+  }
+
+  async streak(userId: string, now: Date, timeZone: string): Promise<{ streak: number; freezesLeft: number }> {
+    const days = await this.activityDays(userId, now, timeZone);
+    const result = streakWithFreezes(new Set(days.keys()), zonedDayKey(now, timeZone), (d) => addDaysToKey(d, -1));
+    return { streak: result.streak, freezesLeft: result.freezesLeft };
+  }
+
+  async saveRound(userId: string, input: RoundInput, now: Date = new Date(), timeZone = "UTC"): Promise<RoundResult> {
+    await this.schema;
+    const before = await this.totalXp(userId);
+    const roundXp = await this.scalar(
+      "SELECT COALESCE(SUM(xp), 0) AS n FROM review_logs WHERE user_id = ? AND round_id = ?",
+      [userId, input.id],
+    );
+    await this.client.execute({
+      sql: `INSERT OR REPLACE INTO rounds
+              (id, user_id, deck_id, game_mode, challenge_id, started_at, ended_at, cards, correct, xp,
+               best_combo, new_learned, gender_errors)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        input.id,
+        userId,
+        input.deckId,
+        input.gameMode,
+        input.challengeId,
+        input.startedAt,
+        now.toISOString(),
+        input.cards,
+        input.correct,
+        roundXp,
+        input.bestCombo,
+        input.newLearned,
+        input.genderErrors,
+      ],
+    });
+    const totalXp = before; // round XP is already in review_logs
+    const level = levelFor(totalXp);
+    const levelBefore = levelFor(totalXp - roundXp);
+    const { streak } = await this.streak(userId, now, timeZone);
+    const doneToday = await this.scalar(
+      "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ?",
+      [userId, startOfZonedDay(now, timeZone).toISOString()],
+    );
+    return {
+      xp: roundXp,
+      totalXp,
+      level,
+      levelUp: level.index > levelBefore.index,
+      streak,
+      goal: await this.dailyGoal(userId),
+      doneToday,
+    };
+  }
+
+  async getProgress(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<Progress> {
+    await this.schema;
+    const totalXp = await this.totalXp(userId);
+    const days = await this.activityDays(userId, now, timeZone);
+    const today = zonedDayKey(now, timeZone);
+    const streakInfo = streakWithFreezes(new Set(days.keys()), today, (d) => addDaysToKey(d, -1));
+    const heatmap: { day: string; count: number }[] = [];
+    for (let i = 364; i >= 0; i--) {
+      const day = addDaysToKey(today, -i);
+      heatmap.push({ day, count: days.get(day) ?? 0 });
+    }
+
+    const mastery = await this.client.execute({
+      sql: `SELECT
+              SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,
+              SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
+              SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
+            FROM cards c
+            JOIN decks d ON d.id = c.deck_id
+            LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+            LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
+            WHERE d.user_id = ? OR ud.deck_id IS NOT NULL`,
+      args: [userId, userId, userId],
+    });
+    const m = mastery.rows[0];
+
+    const since30 = new Date(now.getTime() - 30 * DAY_MS).toISOString();
+    const games = await this.client.execute({
+      sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
+            WHERE user_id = ? AND reviewed_at >= ? GROUP BY game_mode ORDER BY total DESC`,
+      args: [userId, since30],
+    });
+    const errors = await this.client.execute({
+      sql: `SELECT error_kind, COUNT(*) AS n FROM review_logs
+            WHERE user_id = ? AND reviewed_at >= ? AND error_kind != '' GROUP BY error_kind ORDER BY n DESC`,
+      args: [userId, since30],
+    });
+    const hardest = await this.client.execute({
+      sql: `SELECT c.id, c.text, c.answer, c.deck_id, COUNT(*) AS misses
+            FROM review_logs r JOIN cards c ON c.id = r.card_id
+            WHERE r.user_id = ? AND r.reviewed_at >= ? AND r.rating = 1
+            GROUP BY c.id ORDER BY misses DESC LIMIT 20`,
+      args: [userId, since30],
+    });
+    const forecastRows = await this.client.execute({
+      sql: `SELECT due FROM card_progress WHERE user_id = ? AND due <= ?`,
+      args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString()],
+    });
+    const forecastMap = new Map<string, number>();
+    for (const row of forecastRows.rows) {
+      const due = new Date(String(row.due));
+      const key = due.getTime() <= now.getTime() ? today : zonedDayKey(due, timeZone);
+      forecastMap.set(key, (forecastMap.get(key) ?? 0) + 1);
+    }
+    const forecast = Array.from({ length: 7 }, (_, i) => {
+      const day = addDaysToKey(today, i);
+      return { day, count: forecastMap.get(day) ?? 0 };
+    });
+
+    const rounds = await this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]);
+    const genderOk = await this.scalar(
+      "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND game_mode = 'gender' AND correct = 1",
+      [userId],
+    );
+    const memorized = Number(m?.memorized ?? 0);
+    const learned = memorized + Number(m?.learning ?? 0);
+    const level = levelFor(totalXp);
+    const achievements = [
+      { id: "first_round", done: rounds >= 1 },
+      { id: "week_streak", done: streakInfo.streak >= 7 },
+      { id: "month_streak", done: streakInfo.streak >= 30 },
+      { id: "words_100", done: learned >= 100 },
+      { id: "words_500", done: learned >= 500 },
+      { id: "gender_50", done: genderOk >= 50 },
+      { id: "rounds_50", done: rounds >= 50 },
+      { id: "level_3", done: level.index >= 2 },
+    ];
+
+    return {
+      totalXp,
+      level,
+      streak: streakInfo.streak,
+      freezesLeft: streakInfo.freezesLeft,
+      goal: await this.dailyGoal(userId),
+      doneToday: days.get(today) ?? 0,
+      heatmap,
+      mastery: { fresh: Number(m?.fresh ?? 0), learning: Number(m?.learning ?? 0), memorized },
+      accuracyByGame: games.rows.map((row) => ({
+        game: String(row.game_mode),
+        total: Number(row.total ?? 0),
+        correct: Number(row.ok ?? 0),
+      })),
+      errorKinds: errors.rows.map((row) => ({ kind: String(row.error_kind), count: Number(row.n ?? 0) })),
+      hardest: hardest.rows.map((row) => ({
+        cardId: String(row.id),
+        text: String(row.text),
+        answer: String(row.answer),
+        deckId: String(row.deck_id),
+        misses: Number(row.misses ?? 0),
+      })),
+      forecast,
+      achievements,
+      rounds,
+    };
+  }
+
+  /** Weekly XP ranking of a group's members who share their stats. */
+  async groupRanking(groupId: string, now: Date = new Date()): Promise<RankingRow[]> {
+    await this.schema;
+    const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
+    const result = await this.client.execute({
+      sql: `SELECT m.user_id, COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
+                   COALESCE(u.avatar, '') AS avatar,
+                   (SELECT COALESCE(SUM(r.xp), 0) FROM review_logs r WHERE r.user_id = m.user_id AND r.reviewed_at >= ?) AS xp,
+                   (SELECT COUNT(*) FROM rounds x WHERE x.user_id = m.user_id AND x.ended_at >= ?) AS rounds
+            FROM group_members m LEFT JOIN users u ON u.email = m.user_id
+            WHERE m.group_id = ? AND COALESCE(u.show_stats, 1) = 1
+            ORDER BY xp DESC, display_name COLLATE NOCASE`,
+      args: [since, since, groupId],
+    });
+    return result.rows.map((row) => ({
+      userId: String(row.user_id),
+      displayName: String(row.display_name),
+      avatar: String(row.avatar),
+      xp: Number(row.xp ?? 0),
+      rounds: Number(row.rounds ?? 0),
+    }));
+  }
+
+  /** Results of a class challenge: best round per member. */
+  async challengeResults(challengeId: string): Promise<RankingRow[]> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: `SELECT r.user_id, COALESCE(NULLIF(u.display_name, ''), r.user_id) AS display_name,
+                   COALESCE(u.avatar, '') AS avatar, MAX(r.xp) AS xp, MAX(r.correct) AS rounds
+            FROM rounds r LEFT JOIN users u ON u.email = r.user_id
+            WHERE r.challenge_id = ? GROUP BY r.user_id ORDER BY xp DESC`,
+      args: [challengeId],
+    });
+    return result.rows.map((row) => ({
+      userId: String(row.user_id),
+      displayName: String(row.display_name),
+      avatar: String(row.avatar),
+      xp: Number(row.xp ?? 0),
+      rounds: Number(row.rounds ?? 0),
+    }));
+  }
+}
+
+let singleton: ProgressService | null = null;
+
+export function getProgress(): ProgressService {
+  singleton ??= new ProgressService();
+  return singleton;
+}

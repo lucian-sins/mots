@@ -1,0 +1,29 @@
+---
+/** Round avatar: the uploaded picture, or initials on a stable colour. */
+import { avatarColor, initials } from "../lib/avatar";
+
+interface Props {
+  name: string;
+  seed: string;
+  src?: string;
+  size?: number;
+  class?: string;
+}
+
+const { name, seed, src = "", size = 32, class: className } = Astro.props;
+const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;`;
+---
+{
+  src ? (
+    <img class:list={["avatar", className]} src={src} alt={name} title={name} width={size} height={size} style={style} />
+  ) : (
+    <span
+      class:list={["avatar avatar-initials", className]}
+      style={`${style}background:${avatarColor(seed)};`}
+      title={name}
+      aria-label={name}
+    >
+      {initials(name)}
+    </span>
+  )
+}

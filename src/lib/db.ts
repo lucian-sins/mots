@@ -85,6 +85,132 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_review_logs_user ON review_logs (user_id, reviewed_at)`,
   `CREATE INDEX IF NOT EXISTS idx_review_logs_deck ON review_logs (deck_id, reviewed_at)`,
+
+  // -- Fase 1: per-user progress, groups, sharing, profiles ----------------
+  // Each user's FSRS state for a card. Cards are content (shared in groups);
+  // progress is personal. direction: 'fwd' = deck direction, 'rev' = reverse.
+  `CREATE TABLE IF NOT EXISTS card_progress (
+    user_id TEXT NOT NULL,
+    card_id TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'fwd',
+    fsrs TEXT NOT NULL,
+    due TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, card_id, direction)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_progress_card ON card_progress (card_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_progress_due ON card_progress (user_id, due)`,
+  // Personal extras per card (mnemonic "mi truco").
+  `CREATE TABLE IF NOT EXISTS user_card_extras (
+    user_id TEXT NOT NULL,
+    card_id TEXT NOT NULL,
+    mnemonic TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, card_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_extras_card ON user_card_extras (card_id)`,
+  `CREATE TABLE IF NOT EXISTS groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '',
+    owner_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS group_members (
+    group_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_members_user ON group_members (user_id)`,
+  `CREATE TABLE IF NOT EXISTS group_invites (
+    group_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    invited_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (group_id, email)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_invites_email ON group_invites (email)`,
+  `CREATE TABLE IF NOT EXISTS deck_shares (
+    deck_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    permission TEXT NOT NULL DEFAULT 'view',
+    shared_by TEXT NOT NULL,
+    shared_at TEXT NOT NULL,
+    PRIMARY KEY (deck_id, group_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_shares_group ON deck_shares (group_id)`,
+  // Shared decks a user has chosen to study, with their own daily limits.
+  `CREATE TABLE IF NOT EXISTS user_decks (
+    user_id TEXT NOT NULL,
+    deck_id TEXT NOT NULL,
+    new_per_day INTEGER NOT NULL DEFAULT 20,
+    reviews_per_day INTEGER NOT NULL DEFAULT 200,
+    typing_mode INTEGER NOT NULL DEFAULT 0,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, deck_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS group_activity (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref_id TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_activity_group ON group_activity (group_id, created_at)`,
+
+  // -- Fase 3/4: rounds, chat, class challenges, readings -------------------
+  `CREATE TABLE IF NOT EXISTS rounds (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    deck_id TEXT NOT NULL DEFAULT '',
+    game_mode TEXT NOT NULL,
+    challenge_id TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    cards INTEGER NOT NULL DEFAULT 0,
+    correct INTEGER NOT NULL DEFAULT 0,
+    xp INTEGER NOT NULL DEFAULT 0,
+    best_combo INTEGER NOT NULL DEFAULT 0,
+    new_learned INTEGER NOT NULL DEFAULT 0,
+    gender_errors INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_rounds_user ON rounds (user_id, ended_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_rounds_challenge ON rounds (challenge_id)`,
+  `CREATE TABLE IF NOT EXISTS group_messages (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    reply_to TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'text',
+    ref_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    deleted_at TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_group ON group_messages (group_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS group_challenges (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    title TEXT NOT NULL,
+    card_ids TEXT NOT NULL,
+    game_mode TEXT NOT NULL DEFAULT 'mix',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_challenges_group ON group_challenges (group_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS readings (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_readings_user ON readings (user_id, created_at)`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */
@@ -94,12 +220,48 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE decks ADD COLUMN typing_mode INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE cards ADD COLUMN fsrs TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN due TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN ui_locale TEXT NOT NULL DEFAULT ''",
+  // Fase 1: profiles
+  "ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN level TEXT NOT NULL DEFAULT ''",
+  // Fase 1: room for the rich word data filled in Fase 2
+  "ALTER TABLE cards ADD COLUMN pos TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN lemma TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN family TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN fem_form TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN plural TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN audio_url TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN example_fr TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN example_es TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN false_friend INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+  // Fase 2: when the word data was last completed automatically ('' = pending)
+  "ALTER TABLE cards ADD COLUMN enriched_at TEXT NOT NULL DEFAULT ''",
+  // Fase 3/4: per-answer game data
+  "ALTER TABLE review_logs ADD COLUMN game_mode TEXT NOT NULL DEFAULT 'flip'",
+  "ALTER TABLE review_logs ADD COLUMN round_id TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE review_logs ADD COLUMN correct INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE review_logs ADD COLUMN xp INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE review_logs ADD COLUMN counted INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE review_logs ADD COLUMN error_kind TEXT NOT NULL DEFAULT ''",
+  // Fase 4: goals and privacy
+  "ALTER TABLE users ADD COLUMN daily_goal INTEGER NOT NULL DEFAULT 20",
+  "ALTER TABLE users ADD COLUMN show_stats INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE users ADD COLUMN sound_effects INTEGER NOT NULL DEFAULT 1",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
 const POST_MIGRATION_STATEMENTS: readonly string[] = [
   "CREATE INDEX IF NOT EXISTS idx_cards_due ON cards (user_id, due)",
   "CREATE INDEX IF NOT EXISTS idx_cards_deck_due ON cards (deck_id, due)",
+  // Fase 1 data migration (idempotent): progress that used to live on the
+  // card row moves to card_progress for the card's owner. The old columns
+  // stay in place, unused, so nothing is lost.
+  "CREATE INDEX IF NOT EXISTS idx_review_logs_round ON review_logs (round_id)",
+  "CREATE INDEX IF NOT EXISTS idx_cards_enriched ON cards (deck_id, enriched_at)",
+  `INSERT OR IGNORE INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
+     SELECT user_id, id, 'fwd', fsrs, due, updated_at FROM cards WHERE fsrs != ''`,
 ];
 
 export function createDb(): Client {

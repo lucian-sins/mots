@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { type Dict, fmt } from "../i18n";
 
 interface Meaning {
   term: string;
@@ -17,9 +18,10 @@ interface Props {
   mode: "esfr" | "fres";
   sourceLabel: string;
   targetLabel: string;
+  labels: Dict["lookup"];
 }
 
-export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: Props) {
+export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, labels: t }: Props) {
   const [word, setWord] = useState("");
   const [busy, setBusy] = useState<"lookup" | "add" | null>(null);
   const [error, setError] = useState("");
@@ -42,14 +44,14 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
       });
       const data = (await response.json()) as Partial<LookupResult> & { error?: string };
       if (!response.ok) {
-        setError(data.error ?? "Lookup failed.");
+        setError(data.error ?? t.failed);
         return;
       }
       const lookupResult = data as LookupResult;
       setResult(lookupResult);
       setPicked(lookupResult.meanings.length > 0 ? { 0: true } : {});
     } catch {
-      setError("Lookup failed — check your connection and try again.");
+      setError(t.failedNetwork);
     } finally {
       setBusy(null);
     }
@@ -78,7 +80,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
       });
       const data = (await response.json()) as { added?: number; skipped?: number; error?: string };
       if (!response.ok) {
-        setError(data.error ?? "Could not add the cards.");
+        setError(data.error ?? t.addFailed);
         setBusy(null);
         return;
       }
@@ -86,7 +88,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
         `/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}`,
       );
     } catch {
-      setError("Could not add the cards — check your connection and try again.");
+      setError(t.addFailedNetwork);
       setBusy(null);
     }
   }
@@ -97,10 +99,9 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
 
   return (
     <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-      <h2 class="font-display text-2xl">Add from Wiktionary</h2>
+      <h2 class="font-display text-2xl">{t.title}</h2>
       <p class="mt-1 text-sm text-ink-soft">
-        Look up a {sourceLabel} word and pick the meanings you want as cards (one card per
-        meaning). Gender and IPA for the {targetLabel} answer are filled in automatically.
+        {fmt(t.intro, { source: sourceLabel, target: targetLabel })}
       </p>
 
       <form onSubmit={lookup} class="mt-4 flex gap-2">
@@ -108,13 +109,13 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
           class="input"
           value={word}
           onInput={(event) => setWord((event.currentTarget as HTMLInputElement).value)}
-          placeholder={`${sourceLabel} word…`}
+          placeholder={fmt(t.placeholder, { source: sourceLabel })}
           required
           maxLength={120}
-          aria-label={`${sourceLabel} word`}
+          aria-label={fmt(t.placeholder, { source: sourceLabel })}
         />
         <button class="btn-primary" type="submit" disabled={busy !== null}>
-          {busy === "lookup" ? "Looking…" : "Look up"}
+          {busy === "lookup" ? t.looking : t.lookUp}
         </button>
       </form>
 
@@ -132,8 +133,8 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
           <div class="flex flex-wrap items-center gap-2 text-sm">
             <span class="font-medium">{result.word}</span>
             {result.source.gender && (
-              <span class="rounded-full bg-cream px-2 py-0.5 text-xs">
-                {result.source.gender === "m" ? "masculine" : "feminine"}
+              <span class={`gender-chip g-${result.source.gender}`}>
+                {result.source.gender === "m" ? t.masculine : t.feminine}
               </span>
             )}
             {result.source.ipa && <span class="font-ipa text-ink-soft">{result.source.ipa}</span>}
@@ -141,7 +142,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
 
           {result.meanings.length === 0 ? (
             <p class="mt-3 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">
-              No meanings found on Wiktionary. Check the spelling or add the card manually.
+              {t.noMeanings}
             </p>
           ) : (
             <>
@@ -178,8 +179,12 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel }: 
                 disabled={busy !== null || selectedCount === 0}
               >
                 {busy === "add"
-                  ? "Adding…"
-                  : `Add ${selectedCount || ""} card${selectedCount === 1 ? "" : "s"} (with gender & IPA)`}
+                  ? t.adding
+                  : selectedCount === 0
+                    ? t.addNone
+                    : selectedCount === 1
+                      ? t.addOne
+                      : fmt(t.addMany, { n: selectedCount })}
               </button>
             </>
           )}

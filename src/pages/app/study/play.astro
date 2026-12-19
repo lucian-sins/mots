@@ -1,0 +1,66 @@
+---
+import Layout from "../../../layouts/Base.astro";
+import AppHeader from "../../../components/AppHeader.astro";
+import Round from "../../../components/play/Round";
+import StudySession from "../../../components/StudySession";
+import { getChallenges } from "../../../lib/challenges";
+import { getDeckRepo } from "../../../lib/decks";
+import { isGameMode } from "../../../lib/games";
+import { getDict } from "../../../i18n";
+import { getSettings } from "../../../lib/profiles";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const params = Astro.url.searchParams;
+const deckId = params.get("deck") ?? "";
+const modeParam = params.get("mode") ?? "mix";
+const mode = isGameMode(modeParam) ? modeParam : "mix";
+const size = Math.max(5, Math.min(30, Number(params.get("size")) || 10));
+const cardIds = params.get("cards") ?? "";
+const challengeId = params.get("challenge") ?? "";
+
+const settings = await getSettings(email);
+let title = t.games.modes[mode].name;
+if (deckId) {
+  const deck = await getDeckRepo().getDeck(email, deckId);
+  if (!deck) return Astro.redirect("/app/study");
+  title = deck.name;
+}
+if (challengeId) {
+  const challenge = await getChallenges().get(email, challengeId);
+  if (!challenge) return Astro.redirect("/app/groups");
+  title = challenge.title;
+}
+---
+
+<Layout title={`${t.games.modes[mode].name} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
+    <AppHeader active="study" />
+    <section class="mt-8 flex items-center justify-between gap-3">
+      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{t.games.modes[mode].name}</p>
+      <a class="text-sm text-ink-soft underline-offset-4 hover:underline" href={deckId ? `/app/study?deck=${deckId}` : "/app/study"}>
+        ✕ {t.games.exitRound}
+      </a>
+    </section>
+    <div class="mt-4 flex justify-center">
+      {mode === "flip" ? (
+        <StudySession client:load deckId={deckId} title={title} labels={{ ...t.study, gender: t.gender }} />
+      ) : (
+        <Round
+          client:load
+          sounds={settings.soundEffects}
+          deckId={deckId}
+          mode={mode}
+          size={size}
+          cardIds={cardIds}
+          challengeId={challengeId}
+          title={title}
+          labels={{ ...t.games, gender: t.gender }}
+        />
+      )}
+    </div>
+  </main>
+</Layout>

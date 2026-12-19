@@ -1,0 +1,73 @@
+/** Mini readings generated (once) from words the learner already studies. */
+
+import type { Client } from "@libsql/client";
+import { type Reading, generateReading } from "./ai";
+import { ensureSchema, getDb } from "./db";
+
+export interface StoredReading extends Reading {
+  id: string;
+  createdAt: string;
+}
+
+export class ReadingRepo {
+  private readonly schema: Promise<void>;
+
+  constructor(private readonly client: Client = getDb()) {
+    this.schema = ensureSchema(client);
+  }
+
+  async list(userId: string, limit = 10): Promise<StoredReading[]> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: "SELECT id, title, body, created_at FROM readings WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+      args: [userId, limit],
+    });
+    return result.rows.flatMap((row) => {
+      try {
+        const sentences = JSON.parse(String(row.body)) as Reading["sentences"];
+        return [{ id: String(row.id), title: String(row.title), sentences, createdAt: String(row.created_at) }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  /** French words the user knows (studied at least once) and a couple of new ones. */
+  async vocabulary(userId: string): Promise<{ known: string[]; fresh: string[] }> {
+    await this.schema;
+    const rows = await this.client.execute({
+      sql: `SELECT CASE WHEN d.mode = 'esfr' THEN c.answer ELSE c.text END AS fr,
+                   CASE WHEN p.card_id IS NULL THEN 0 ELSE 1 END AS known
+            FROM cards c
+            JOIN decks d ON d.id = c.deck_id
+            LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+            LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ?
+            WHERE d.user_id = ? OR ud.deck_id IS NOT NULL
+            ORDER BY RANDOM() LIMIT 200`,
+      args: [userId, userId, userId],
+    });
+    const known = rows.rows.filter((r) => Number(r.known) === 1).map((r) => String(r.fr));
+    const fresh = rows.rows.filter((r) => Number(r.known) === 0).map((r) => String(r.fr));
+    return { known: known.slice(0, 40), fresh: fresh.slice(0, 2) };
+  }
+
+  async create(userId: string): Promise<StoredReading | "no-words" | null> {
+    const { known, fresh } = await this.vocabulary(userId);
+    if (known.length < 5) return "no-words";
+    const reading = await generateReading(known, fresh);
+    if (!reading) return null;
+    const stored: StoredReading = { ...reading, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    await this.client.execute({
+      sql: "INSERT INTO readings (id, user_id, title, body, created_at) VALUES (?, ?, ?, ?, ?)",
+      args: [stored.id, userId, stored.title, JSON.stringify(stored.sentences), stored.createdAt],
+    });
+    return stored;
+  }
+}
+
+let singleton: ReadingRepo | null = null;
+
+export function getReadings(): ReadingRepo {
+  singleton ??= new ReadingRepo();
+  return singleton;
+}

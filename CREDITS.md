@@ -11,6 +11,12 @@ their authors. This list is also mirrored on the in-app About page.
   and gender data come from here. If you share exported decks, keep the
   CC BY-SA attribution.
 
+- **Tatoeba** — example sentences © Tatoeba contributors, CC BY 2.0 FR,
+  from [tatoeba.org](https://tatoeba.org) (cached per word, each example links
+  back to its sentence).
+- **Lingua Libre / Wikimedia Commons** — native pronunciations linked from
+  Wiktionary entries (each file keeps its own free license on Commons).
+
 ## Algorithms
 
 - **FSRS** (Free Spaced Repetition Scheduler) — scheduling algorithm by the
@@ -48,6 +54,10 @@ their authors. This list is also mirrored on the in-app About page.
 - **Charis SIL** — SIL International (used for IPA)
 
 ## Optional services
+
+- **Google Gemini API** (free tier) or **Groq** — only if `GEMINI_API_KEY` /
+  `GROQ_API_KEY` is set: fills missing gender/plural/feminine and example
+  sentences, and writes mini readings. Only single words are sent.
 
 - **Apertium** (GPL-2.0 code/data) — optional phrase translation via its public
   API (French ⇄ Spanish pair, `apertium-fr-es`).

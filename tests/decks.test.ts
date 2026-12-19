@@ -42,9 +42,9 @@ describe("DeckRepo (libSQL)", () => {
       { text: "bonjour", answer: "hola", sourceGender: "m" as const, targetGender: "", ipa: "" },
       { text: "chat", answer: "gato", sourceGender: "m" as const, targetGender: "m" as const, ipa: "[ɡato]" },
     ];
-    expect(await repo.addCards(ALICE, deck.id, items)).toEqual({ added: 2, skipped: 0 });
-    expect(await repo.addCards(ALICE, deck.id, items)).toEqual({ added: 0, skipped: 2 });
-    expect(await repo.addCards(ALICE, otherDeck.id, items)).toEqual({ added: 2, skipped: 0 });
+    expect(await repo.addCards(ALICE, deck.id, items)).toMatchObject({ added: 2, skipped: 0 });
+    expect(await repo.addCards(ALICE, deck.id, items)).toMatchObject({ added: 0, skipped: 2 });
+    expect(await repo.addCards(ALICE, otherDeck.id, items)).toMatchObject({ added: 2, skipped: 0 });
 
     const cards = await repo.listCards(ALICE, deck.id);
     expect(cards).toHaveLength(2);

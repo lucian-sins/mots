@@ -1,0 +1,53 @@
+---
+import Layout from "../../layouts/Base.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import Notice from "../../components/Notice.astro";
+import { aiAvailable } from "../../lib/ai";
+import { getReadings } from "../../lib/readings";
+import { formatDate, getDict } from "../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const readings = await getReadings().list(email);
+const ai = aiAvailable();
+---
+
+<Layout title={`${t.reading.title} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
+    <AppHeader />
+    <section class="animate-rise-delay-1 mt-10">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
+      <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
+      {ai ? (
+        <form method="post" action="/api/readings" class="mt-5" data-busy-label={t.reading.generating}>
+          <button class="btn-primary" type="submit">✨ {t.reading.generate}</button>
+        </form>
+      ) : (
+        <p class="mt-5 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">{t.reading.noAi}</p>
+      )}
+    </section>
+    <Notice extra={{ "reading-created": "✓" }} />
+    <section class="mt-8 space-y-6">
+      {readings.length === 0 && <p class="text-sm text-ink-soft">{t.reading.none}</p>}
+      {readings.map((reading, i) => (
+        <article class="panel reading" style={`animation-delay:${i * 60}ms`}>
+          <p class="text-xs text-ink-soft">{formatDate(reading.createdAt, locale, Astro.locals.timeZone)} · {t.reading.tap}</p>
+          <h2 class="mt-1 font-display text-2xl" lang="fr">{reading.title}</h2>
+          <div class="mt-3 leading-relaxed" lang="fr">
+            {reading.sentences.map((s) => (
+              <details class="sentence">
+                <summary>{s.fr}</summary>
+                <span class="sentence-es" lang="es">{s.es}</span>
+              </details>
+            ))}
+          </div>
+          <button type="button" class="btn-ghost btn-sm mt-4" data-audio data-text={reading.sentences.map((s) => s.fr).join(" ")} data-lang="fr">🔊</button>
+        </article>
+      ))}
+    </section>
+  </main>
+</Layout>

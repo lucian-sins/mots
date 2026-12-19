@@ -1,70 +1,52 @@
 ---
 import Layout from "../layouts/Base.astro";
+import LangSwitch from "../components/LangSwitch.astro";
+import { fmt, getDict } from "../i18n";
 import { APP_NAME, VERSION } from "../lib/version";
+
+const t = getDict(Astro.locals.locale);
+const sections = [
+  { title: t.about.data, body: [t.about.dataBody] },
+  { title: t.about.algorithms, body: [t.about.fsrs, t.about.argon] },
+  { title: t.about.software, body: [t.about.softwareBody] },
+  { title: t.about.fonts, body: [t.about.fontsBody] },
+];
 ---
 
-<Layout title="About & credits — Mots">
+<Layout title={`${t.about.title} — Mots`}>
   <main class="mx-auto min-h-screen max-w-3xl px-6 py-14">
-    <a href="/" class="animate-rise flex items-center gap-3 no-underline">
-      <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card">M</span>
-      <span class="font-display text-2xl tracking-tight">Mots</span>
-    </a>
+    <div class="animate-rise flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-3 no-underline">
+        <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card">M</span>
+        <span class="font-display text-2xl tracking-tight">Mots</span>
+      </a>
+      <LangSwitch />
+    </div>
 
-    <h1 class="animate-rise-delay-1 mt-10 font-display text-4xl tracking-tight">About &amp; credits</h1>
-    <p class="mt-3 text-ink-soft">
-      {APP_NAME} v{VERSION} — French ⇄ Spanish vocabulary with Wiktionary meanings,
-      articles, IPA and FSRS spaced repetition. Free software (MIT).
-    </p>
+    <h1 class="animate-rise-delay-1 mt-10 font-display text-4xl tracking-tight">{t.about.title}</h1>
+    <p class="mt-3 text-ink-soft">{fmt(t.about.intro, { app: APP_NAME, version: VERSION })}</p>
 
     <section class="animate-rise-delay-2 mt-10 space-y-6 text-sm leading-relaxed text-ink-soft">
-      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <h2 class="font-display text-2xl text-ink">Data</h2>
-        <p class="mt-2">
-          <strong class="text-ink">Wiktionary</strong> — dictionary content © Wiktionary
-          contributors, licensed CC BY-SA 3.0/4.0, extracted by
-          <a class="underline underline-offset-2" href="https://github.com/tatuylonen/wiktextract">wiktextract</a>
-          and published at <a class="underline underline-offset-2" href="https://kaikki.org">kaikki.org</a>.
-          Word meanings, IPA and gender data come from there. If you share exported decks, keep
-          the CC BY-SA attribution.
-        </p>
-      </div>
-
-      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <h2 class="font-display text-2xl text-ink">Algorithms</h2>
-        <p class="mt-2">
-          <strong class="text-ink">FSRS</strong> (Free Spaced Repetition Scheduler) by the
-          open-spaced-repetition community; TypeScript implementation
-          <a class="underline underline-offset-2" href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a> (MIT).
-        </p>
-        <p class="mt-2">
-          <strong class="text-ink">Argon2</strong> password hashing by A. Biryukov, D. Dinu and
-          D. Khovratovich, via <code class="rounded bg-cream px-1">@node-rs/argon2</code> (MIT).
-        </p>
-      </div>
-
-      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <h2 class="font-display text-2xl text-ink">Software</h2>
-        <p class="mt-2">
-          Astro · @astrojs/vercel · Preact · Motion · Tailwind CSS · @libsql/client (libSQL /
-          Turso) · Vitest · TypeScript · Vercel Hobby hosting · Turso hosted database.
-          Full license table in <code class="rounded bg-cream px-1">CREDITS.md</code> in the
-          repository.
-        </p>
-      </div>
-
-      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-        <h2 class="font-display text-2xl text-ink">Fonts</h2>
-        <p class="mt-2">
-          <strong class="text-ink">Fraunces</strong> (Undercase Type), <strong class="text-ink">Inter</strong>
-          (Rasmus Andersson) and <strong class="text-ink">Charis SIL</strong> (SIL International) —
-          SIL Open Font License 1.1, self-hosted.
-        </p>
-      </div>
+      {
+        sections.map((section) => (
+          <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+            <h2 class="font-display text-2xl text-ink">{section.title}</h2>
+            {section.body.map((paragraph) => (
+              <p class="mt-2">{paragraph}</p>
+            ))}
+          </div>
+        ))
+      }
+      <p class="text-xs">
+        <a class="underline underline-offset-2" href="https://kaikki.org">kaikki.org</a> ·
+        <a class="underline underline-offset-2" href="https://github.com/tatuylonen/wiktextract">wiktextract</a> ·
+        <a class="underline underline-offset-2" href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a>
+      </p>
     </section>
 
     <div class="mt-10 flex flex-wrap gap-3">
-      <a class="btn-primary btn-sm" href="/">Back to Mots</a>
-      <a class="btn-ghost btn-sm" href="https://github.com/lucian-sins/mots">Source on GitHub</a>
+      <a class="btn-primary btn-sm" href="/">{t.about.backHome}</a>
+      <a class="btn-ghost btn-sm" href="https://github.com/lucian-sins/mots">{t.about.source}</a>
     </div>
   </main>
 </Layout>

@@ -1,0 +1,25 @@
+---
+/** ES | EN switch. Posts to /api/locale and comes back to the same page. */
+import { LOCALES, getDict } from "../i18n";
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const here = Astro.url.pathname + Astro.url.search;
+---
+
+<form method="post" action="/api/locale" class="lang-switch" aria-label={t.common.language}>
+  <input type="hidden" name="redirect" value={here} />
+  {
+    LOCALES.map((code) => (
+      <button
+        type="submit"
+        name="locale"
+        value={code}
+        class:list={["lang-switch-btn", { "is-active": code === locale }]}
+        aria-pressed={code === locale ? "true" : "false"}
+      >
+        {code.toUpperCase()}
+      </button>
+    ))
+  }
+</form>

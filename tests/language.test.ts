@@ -1,0 +1,130 @@
+import { createClient } from "@libsql/client";
+import { describe, expect, it } from "vitest";
+import { conjugate, isConjugable, withPronoun } from "../src/lib/conjugate";
+import { DeckRepo } from "../src/lib/decks";
+import { buildEnrichment, enrichDeck } from "../src/lib/enrich";
+import { contentWords, guessLanguage, tokenize } from "../src/lib/french";
+import { genderHint } from "../src/lib/gender-hints";
+import { gradeAnswer, levenshtein } from "../src/lib/grading";
+import { containsWord, pickExample } from "../src/lib/tatoeba";
+
+describe("french text", () => {
+  it("tokenizes and strips elided articles", () => {
+    const words = tokenize("L'école est à côté de l’hôtel!").filter((t) => t.isWord).map((t) => t.word);
+    expect(words).toEqual(["école", "est", "à", "côté", "de", "hôtel"]);
+    expect(tokenize("Bonjour, ça va?").map((t) => t.text).join("")).toBe("Bonjour, ça va?");
+  });
+
+  it("guesses French vs Spanish", () => {
+    expect(guessLanguage("Je ne sais pas où est la gare")).toBe("fr");
+    expect(guessLanguage("¿Dónde está la estación?")).toBe("es");
+    expect(guessLanguage("Hola, ¿qué tal estás?")).toBe("es");
+    expect(guessLanguage("C'est très joli")).toBe("fr");
+  });
+
+  it("extracts content words", () => {
+    expect(contentWords("Le chat dort sur le canapé avec le chat")).toEqual(["chat", "dort", "canapé"]);
+  });
+});
+
+describe("gender hints", () => {
+  it("knows common endings and exceptions", () => {
+    expect(genderHint("nation")).toMatchObject({ gender: "f", isException: false });
+    expect(genderHint("fromage")).toMatchObject({ gender: "m", isException: false });
+    expect(genderHint("plage")).toMatchObject({ gender: "m", isException: true });
+    expect(genderHint("été")).toMatchObject({ gender: "f", isException: true });
+    expect(genderHint("chat")).toBeNull();
+  });
+});
+
+describe("conjugation", () => {
+  it("conjugates regular and irregular verbs", () => {
+    expect(conjugate("parler", "present", 3)).toBe("parlons");
+    expect(conjugate("finir", "present", 5)).toBe("finissent");
+    expect(conjugate("vendre", "present", 2)).toBe("vend");
+    expect(conjugate("être", "present", 4)).toBe("êtes");
+    expect(conjugate("manger", "present", 3)).toBe("mangeons");
+    expect(conjugate("parler", "passe", 0)).toBe("ai parlé");
+    expect(conjugate("aller", "passe", 2)).toBe("est allé");
+    expect(conjugate("aller", "passe", 3)).toBe("sommes allés");
+    expect(withPronoun(0, "ai parlé")).toBe("j'ai parlé");
+    expect(withPronoun(1, "parles")).toBe("tu parles");
+    expect(isConjugable("parler")).toBe(true);
+    expect(isConjugable("chat")).toBe(false);
+  });
+});
+
+describe("answer grading", () => {
+  it("accepts exact answers with or without the article", () => {
+    expect(gradeAnswer("chat", ["chat"])).toBe("correct");
+    expect(gradeAnswer("le chat", ["chat"])).toBe("correct");
+    expect(gradeAnswer("Le Chat!", ["le chat"])).toBe("correct");
+    expect(gradeAnswer("gato", ["gato / felino"])).toBe("correct");
+  });
+
+  it("flags accents, typos and gender mistakes", () => {
+    expect(gradeAnswer("ecole", ["école"])).toBe("almost");
+    expect(gradeAnswer("maisom", ["maison"])).toBe("almost");
+    expect(gradeAnswer("le maison", ["la maison"])).toBe("gender");
+    expect(gradeAnswer("perro", ["gato"])).toBe("wrong");
+    expect(gradeAnswer("", ["gato"])).toBe("wrong");
+    expect(gradeAnswer("cat", ["chat"])).toBe("wrong"); // short words get no typo tolerance
+    expect(levenshtein("kitten", "sitting")).toBe(3);
+  });
+});
+
+describe("tatoeba", () => {
+  const sample = {
+    results: [
+      { id: 1, text: "Le chat dort.", translations: [[{ text: "El gato duerme.", lang: "spa" }], []] },
+      { id: 2, text: "Je n'aime pas les chats.", translations: [[{ text: "No me gustan los gatos.", lang: "spa" }]] },
+      { id: 3, text: "Le chat noir.", translations: [[{ text: "Black cat", lang: "eng" }]] },
+    ],
+  };
+  it("matches whole words and picks a translated example", () => {
+    expect(containsWord("Le chat dort.", "chat")).toBe(true);
+    expect(containsWord("Les chats dorment.", "chat")).toBe(false);
+    expect(containsWord("L'école est fermée.", "école")).toBe(true);
+    expect(pickExample(sample, "chat")).toMatchObject({ fr: "Le chat dort.", es: "El gato duerme." });
+    expect(pickExample({ results: [] }, "chat")).toBeNull();
+    expect(pickExample(null, "chat")).toBeNull();
+  });
+});
+
+describe("enrichment", () => {
+  const enricher = {
+    kaikki: {
+      details: async (word: string) =>
+        word === "cheval"
+          ? { gender: "m" as const, ipa: "", pos: "noun", plural: "chevaux", femForm: "jument", audioUrl: "https://upload.wikimedia.org/x.mp3", lemma: "" }
+          : { gender: "" as const, ipa: "", pos: "", plural: "", femForm: "", audioUrl: "", lemma: "" },
+    },
+    example: async (word: string) =>
+      word === "cheval" ? { fr: "Le cheval court.", es: "El caballo corre.", source: "tatoeba" as const } : null,
+    ai: async () => ({
+      gender: "f" as const, femForm: "", plural: "", pos: "noun",
+      exampleFr: "La table est grande.", exampleEs: "La mesa es grande.", falseFriend: false, note: "",
+    }),
+  };
+
+  it("prefers Wiktionary and Tatoeba, uses AI only for gaps", async () => {
+    const client = createClient({ url: ":memory:" });
+    const repo = new DeckRepo(client);
+    const deck = await repo.createDeck("a@x.com", { name: "D", mode: "fres", articleMode: "definite" });
+    await repo.addCards("a@x.com", deck.id, [
+      { text: "cheval", answer: "caballo" },
+      { text: "table", answer: "mesa" },
+    ]);
+    const result = await enrichDeck(deck, 10, repo, enricher);
+    expect(result).toEqual({ processed: 2, remaining: 0 });
+    const cards = await repo.listCards("a@x.com", deck.id);
+    const cheval = cards.find((c) => c.text === "cheval")!;
+    expect(cheval).toMatchObject({ sourceGender: "m", plural: "chevaux", femForm: "jument", exampleFr: "Le cheval court." });
+    const table = cards.find((c) => c.text === "table")!;
+    expect(table).toMatchObject({ sourceGender: "f", exampleFr: "La table est grande.", pos: "noun" });
+    // Existing user data is never overwritten
+    const patch = await buildEnrichment({ ...cheval, sourceGender: "f" }, deck, enricher);
+    await repo.applyEnrichment(cheval.id, patch);
+    expect((await repo.getCard("a@x.com", cheval.id))?.sourceGender).toBe("m");
+  });
+});

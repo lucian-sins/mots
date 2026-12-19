@@ -25,6 +25,81 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 - **Invite-only accounts** — emails you allow create their own password on
   first login (Argon2id). No open signup.
 
+## Learning modes
+
+`/app/study` offers a **smart mix** (default) and single games: type the
+translation, pick the right one, pairs, *le ou la ?*, dictation, fill the
+sentence, masculine ↔ feminine, conjugation (présent / passé composé), classic
+flip cards, headphones mode (audio only, Media Session keys), survival (3
+lives) and *say the word* (speech recognition, Chrome). The smart mix follows
+a mastery ladder per card (discover → recognise → recall → produce → use),
+interleaves decks, and every answer feeds the same FSRS schedule. Practice on
+cards that are not due is logged (XP, stats) but does not move the schedule.
+
+Each round is saved (`rounds`) with XP, accuracy, combo and new words. The
+stats page shows level, streak with freezes (one per 7 days, bridges a missed
+day), daily goal, mastery (new / learning / memorised = stability ≥ 21 days), a
+year heatmap, accuracy per game, kinds of mistakes, hardest words and the
+7-day forecast. Mistakes on gender show the ending rule (-tion → feminine…).
+
+## Word data
+
+New cards are completed in the background (`/api/decks/:id/enrich`):
+Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
+recording), then a short Tatoeba example, then — only for gaps and only if a
+key is configured — the AI. Wiktionary wins when sources disagree. Paste any
+French text on a deck page to turn unknown words into cards.
+
+## Group chat, challenges and readings
+
+Each group has a chat (polled every 4 s while open). French words are
+underlined: green = in your decks, gold = in the group's decks, terracotta =
+new for you; tap one to look it up and add it to a deck with the message as
+its example. `/reto <name>` (owner/moderators) starts a class challenge with
+10 shared words; results and a weekly XP ranking appear on the group page
+(members can hide themselves in their preferences). A "word of the day" is
+posted once a day. `/app/read` generates short graded readings from words you
+already know (AI key required).
+
+## Installable app
+
+The app ships a web manifest and a service worker: it can be installed on a
+phone, keeps the last study queue and pages for offline use, and queues
+answers given offline until the connection is back. Signing out clears the
+cached pages.
+
+## Groups and shared decks
+
+Decks are **personal by default**. To learn the same words as a class:
+
+1. Create a **group** (`/app/groups`) and invite classmates by email. People
+   without an account are added to the access list and join the group when
+   they create their password, so the admin script is only needed for the
+   first person.
+2. On a deck you own, **Share** it with a group as *study only* or *study and
+   add words*.
+3. Members press **Study** to add a shared deck to their reviews. Everyone
+   keeps **their own FSRS progress** (`card_progress`), daily limits
+   (`user_decks`) and **memory tricks** (`user_card_extras`, visible to the
+   group). Anyone can **copy** a shared deck into their own decks.
+
+Profiles have a display name, a French level and an avatar (cropped to
+128×128 in the browser and stored as a small data URL). Roles in a group:
+owner, moderator (can invite and remove members) and member.
+
+## Language and time zone
+
+The interface is in **Spanish by default** with an **ES | EN** switch in every
+header. The choice is stored in a `lang` cookie and on the account
+(`users.ui_locale`), so it follows you to other devices after you sign in.
+Strings live in `src/i18n/es.ts` (source of truth) and `src/i18n/en.ts`
+(TypeScript enforces the same keys; a test checks placeholders match). Messages
+produced by the libraries (validation, auth, TSV parser) stay in English in the
+code and are translated at the edge by `translateMessage()`.
+
+Streaks, “today” counters and the daily new-card limit follow the browser's
+time zone (sent in a `tz` cookie, default `Europe/Madrid`).
+
 ## Status
 
 **P0 + P1 + P2** (current): invite-only auth; custom decks; Wiktionary-assisted
@@ -112,11 +187,14 @@ The web app has no admin endpoint.
    Or from the terminal: `npx vercel login && npx vercel link && npx vercel --prod`.
 3. **Project settings**
    - **Node.js version**: 24.x
-   - **Function region**: e.g. Stockholm (`arn1`) or Paris (`cdg1`) — nearest to you
+   - **Function region**: Frankfurt (`fra1`, pinned in `vercel.json`), next to the
+     Turso database in `aws-eu-central-1`. Keep both in the same region.
    - **Environment variables** (Production, and Preview if you want preview DB):
      - `APP_URL` — the production URL, e.g. `https://mots.vercel.app` or your domain
      - `TURSO_DATABASE_URL` — `libsql://…`
      - `TURSO_AUTH_TOKEN` — mark as *Sensitive*
+     - optional: `GEMINI_API_KEY` (free key from Google AI Studio, no card) or
+       `GROQ_API_KEY`, marked *Sensitive*
 4. **Deploy**, then allow yourself against the production database:
 
    ```powershell
