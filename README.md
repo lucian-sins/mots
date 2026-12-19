@@ -16,21 +16,26 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
   gender and IPA (via kaikki.org, cached in SQL for 30 days).
 - **Articles** — gender-aware `le/la/l'` and `el/la` (definite or indefinite),
   shown on the card list; editable per card and per deck.
-- **Anki-style study** — front → flip → Again/Hard/Good/Easy, keyboard
-  shortcuts, FSRS-7 scheduling (P2).
-- **Audio** — browser neural voices (P2).
+- **Anki-style study** — FSRS-7 scheduling (`ts-fsrs`): 3D flip cards,
+  Again/Hard/Good/Easy with next-interval previews, keyboard shortcuts
+  (Space/Enter to reveal, 1–4 to grade), optional per-deck type-in answer mode
+  and browser speech audio. Daily new/review limits per deck, session summary
+  with confetti, and a stats page (streak, retention, 14-day activity, ratings).
+- **Export** — download any deck as TSV (re-importable).
 - **Invite-only accounts** — emails you allow create their own password on
   first login (Argon2id). No open signup.
 
 ## Status
 
-**P0 + P1** (current): invite-only auth, sessions, rate limiting; custom decks;
-Wiktionary-assisted card creation (meanings, gender, IPA, feminine forms);
-articles; manual cards; TSV import; card editing/deletion; SQL cache for
-kaikki.org lookups.
+**P0 + P1 + P2** (current): invite-only auth; custom decks; Wiktionary-assisted
+card creation (meanings, gender, IPA, feminine forms); articles; manual cards;
+TSV import/export; card editing/deletion; kaikki.org cache; FSRS-7 study engine
+with animated flip cards, type-in mode, audio, daily limits, review logs and
+stats; about/credits page.
 
-Next: P2 (FSRS study engine with animated flip cards and audio), P3 (phrase
-translation providers, stats, polish), P4 (`.apkg` import/export).
+Not implemented (future/optional): phrase translation providers (Apertium /
+LibreTranslate / DeepL), `.apkg` Anki import/export, per-user FSRS parameter
+tuning, email password reset (admin script can reset an account).
 
 ### Import TSV formats
 
@@ -147,18 +152,19 @@ src/
   middleware.ts        security headers, session guard (/app and /api), CSRF
   layouts/Base.astro   shell, fonts, global styles
   components/          AppHeader.astro, LookupPanel.tsx, ImportPanel.tsx
-  pages/               index, login, logout, app/ (decks), api/ (lookup, decks,
-                       cards, import, health)
+  pages/               index, login, logout, about, app/ (decks, study, stats),
+                       api/ (lookup, decks, cards, import, export, study, health)
   lib/
     config.ts          env-driven configuration (no secrets)
     lang.ts            languages, directions, genders, article modes
     articles.ts        le/la/l', el/la article logic
-    db.ts              libSQL client + schema (Turso / local SQLite)
+    db.ts              libSQL client + schema + migrations (Turso / SQLite)
     schema.ts          auth record types and rate-limit key
     store.ts           AuthStore (SqlAuthStore + MemoryAuthStore for tests)
     decks.ts           DeckRepo — decks and cards persistence
+    study.ts           StudyService — FSRS queue, reviews, daily limits, stats
     kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
-    tsv.ts             TSV import parser
+    tsv.ts             TSV import/export parser
     api.ts             JSON/form request helpers for API routes
     password.ts        Argon2id hashing + policy
     session.ts         opaque tokens, SHA-256, cookie parsing
@@ -171,14 +177,11 @@ scripts/
 tests/                 vitest suite (no network, no accounts)
 ```
 
-## Roadmap
+## Roadmap (optional, not implemented)
 
-- **P2** — FSRS study engine (`ts-fsrs`), animated flip-card review UI, keyboard
-  shortcuts, type-in mode, audio, stats dashboard.
-- **P3** — phrase translation providers (Apertium APy / LibreTranslate /
-  opt-in DeepL), design polish, accessibility audit, Playwright smoke tests.
-- **P4** — `.apkg` import/export, per-user FSRS parameter tuning, password
-  reset via email.
+- Phrase translation providers (Apertium APy / LibreTranslate / opt-in DeepL).
+- `.apkg` Anki import/export, per-user FSRS parameter tuning, email password
+  reset (use `node scripts/admin.mjs reset-password <email>` meanwhile).
 
 ## License
 

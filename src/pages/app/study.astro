@@ -1,0 +1,41 @@
+---
+import Layout from "../../layouts/Base.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import StudySession from "../../components/StudySession";
+import { getDeckRepo } from "../../lib/decks";
+
+export const prerender = false;
+
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+
+const deckId = Astro.url.searchParams.get("deck") ?? "";
+let title = "All decks";
+if (deckId) {
+  const deck = await getDeckRepo().getDeck(email, deckId);
+  if (!deck) return Astro.redirect("/app");
+  title = deck.name;
+}
+---
+
+<Layout title={`Study — ${title} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
+    <AppHeader>
+      <a
+        href={deckId ? `/app/decks/${deckId}` : "/app"}
+        class="text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline"
+      >
+        ← Back
+      </a>
+    </AppHeader>
+
+    <section class="animate-rise-delay-1 mt-10">
+      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Study session</p>
+      <h1 class="mt-1 font-display text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
+    </section>
+
+    <div class="animate-rise-delay-2 mt-8 flex justify-center">
+      <StudySession client:load deckId={deckId} title={title} />
+    </div>
+  </main>
+</Layout>

@@ -16,6 +16,10 @@ export interface Deck {
   name: string;
   mode: Mode;
   articleMode: ArticleMode;
+  newPerDay: number;
+  /** 0 = no daily cap */
+  reviewsPerDay: number;
+  typingMode: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +37,10 @@ export interface Card {
   sourceGender: Gender;
   targetGender: Gender;
   ipa: string;
+  /** FSRS scheduler state (JSON) — empty for a new card. */
+  fsrs: string;
+  /** ISO due date, empty for a new card. */
+  due: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +51,14 @@ export interface NewCard {
   sourceGender?: Gender;
   targetGender?: Gender;
   ipa?: string;
+}
+
+export interface DeckPatch {
+  name?: string;
+  articleMode?: ArticleMode;
+  newPerDay?: number;
+  reviewsPerDay?: number;
+  typingMode?: boolean;
 }
 
 export interface CardPatch {
@@ -63,6 +79,9 @@ function toDeck(row: Row): Deck {
     name: String(row.name),
     mode: isMode(row.mode) ? row.mode : "esfr",
     articleMode: isArticleMode(row.article_mode) ? row.article_mode : "definite",
+    newPerDay: Number(row.new_per_day ?? 20),
+    reviewsPerDay: Number(row.reviews_per_day ?? 200),
+    typingMode: Number(row.typing_mode ?? 0) !== 0,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
@@ -78,10 +97,17 @@ function toCard(row: Row): Card {
     sourceGender: toGender(row.source_gender),
     targetGender: toGender(row.target_gender),
     ipa: String(row.ipa ?? ""),
+    fsrs: String(row.fsrs ?? ""),
+    due: String(row.due ?? ""),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
 }
+
+const DECK_COLUMNS =
+  "id, user_id, name, mode, article_mode, new_per_day, reviews_per_day, typing_mode, created_at, updated_at";
+const CARD_COLUMNS =
+  "id, deck_id, user_id, text, answer, source_gender, target_gender, ipa, fsrs, due, created_at, updated_at";
 
 export class DeckRepo {
   private readonly schema: Promise<void>;
@@ -94,7 +120,8 @@ export class DeckRepo {
   async listDecks(userId: string): Promise<DeckSummary[]> {
     await this.schema;
     const result = await this.client.execute({
-      sql: `SELECT d.id, d.user_id, d.name, d.mode, d.article_mode, d.created_at, d.updated_at,
+      sql: `SELECT d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_day,
+                   d.reviews_per_day, d.typing_mode, d.created_at, d.updated_at,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count
             FROM decks d
             WHERE d.user_id = ?
@@ -110,7 +137,7 @@ export class DeckRepo {
   async getDeck(userId: string, deckId: string): Promise<Deck | null> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT id, user_id, name, mode, article_mode, created_at, updated_at FROM decks WHERE id = ? AND user_id = ?",
+      sql: `SELECT ${DECK_COLUMNS} FROM decks WHERE id = ? AND user_id = ?`,
       args: [deckId, userId],
     });
     const row = result.rows[0];
@@ -119,7 +146,14 @@ export class DeckRepo {
 
   async createDeck(
     userId: string,
-    input: { name: string; mode: Mode; articleMode: ArticleMode },
+    input: {
+      name: string;
+      mode: Mode;
+      articleMode: ArticleMode;
+      newPerDay?: number;
+      reviewsPerDay?: number;
+      typingMode?: boolean;
+    },
   ): Promise<Deck> {
     await this.schema;
     const now = new Date().toISOString();
@@ -129,30 +163,60 @@ export class DeckRepo {
       name: input.name,
       mode: input.mode,
       articleMode: input.articleMode,
+      newPerDay: input.newPerDay ?? 20,
+      reviewsPerDay: input.reviewsPerDay ?? 200,
+      typingMode: input.typingMode ?? false,
       createdAt: now,
       updatedAt: now,
     };
     await this.client.execute({
-      sql: `INSERT INTO decks (id, user_id, name, mode, article_mode, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [deck.id, deck.userId, deck.name, deck.mode, deck.articleMode, now, now],
+      sql: `INSERT INTO decks (id, user_id, name, mode, article_mode, new_per_day,
+              reviews_per_day, typing_mode, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        deck.id,
+        deck.userId,
+        deck.name,
+        deck.mode,
+        deck.articleMode,
+        deck.newPerDay,
+        deck.reviewsPerDay,
+        deck.typingMode ? 1 : 0,
+        now,
+        now,
+      ],
     });
     return deck;
   }
 
-  async updateDeck(
-    userId: string,
-    deckId: string,
-    patch: { name?: string; articleMode?: ArticleMode },
-  ): Promise<boolean> {
+  async updateDeck(userId: string, deckId: string, patch: DeckPatch): Promise<boolean> {
     await this.schema;
     const deck = await this.getDeck(userId, deckId);
     if (!deck) return false;
-    const name = patch.name ?? deck.name;
-    const articleMode = patch.articleMode ?? deck.articleMode;
+    const next: Deck = {
+      ...deck,
+      name: patch.name ?? deck.name,
+      articleMode: patch.articleMode ?? deck.articleMode,
+      newPerDay: patch.newPerDay ?? deck.newPerDay,
+      reviewsPerDay: patch.reviewsPerDay ?? deck.reviewsPerDay,
+      typingMode: patch.typingMode ?? deck.typingMode,
+      updatedAt: new Date().toISOString(),
+    };
     await this.client.execute({
-      sql: "UPDATE decks SET name = ?, article_mode = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-      args: [name, articleMode, new Date().toISOString(), deckId, userId],
+      sql: `UPDATE decks
+            SET name = ?, article_mode = ?, new_per_day = ?, reviews_per_day = ?,
+                typing_mode = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?`,
+      args: [
+        next.name,
+        next.articleMode,
+        next.newPerDay,
+        next.reviewsPerDay,
+        next.typingMode ? 1 : 0,
+        next.updatedAt,
+        deckId,
+        userId,
+      ],
     });
     return true;
   }
@@ -175,8 +239,7 @@ export class DeckRepo {
   async listCards(userId: string, deckId: string): Promise<Card[]> {
     await this.schema;
     const result = await this.client.execute({
-      sql: `SELECT id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
-                   created_at, updated_at
+      sql: `SELECT ${CARD_COLUMNS}
             FROM cards
             WHERE deck_id = ? AND user_id = ?
             ORDER BY created_at DESC, text COLLATE NOCASE ASC`,
@@ -188,9 +251,7 @@ export class DeckRepo {
   async getCard(userId: string, cardId: string): Promise<Card | null> {
     await this.schema;
     const result = await this.client.execute({
-      sql: `SELECT id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
-                   created_at, updated_at
-            FROM cards WHERE id = ? AND user_id = ?`,
+      sql: `SELECT ${CARD_COLUMNS} FROM cards WHERE id = ? AND user_id = ?`,
       args: [cardId, userId],
     });
     const row = result.rows[0];

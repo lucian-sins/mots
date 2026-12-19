@@ -1,12 +1,18 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
-import { getDeckRepo } from "../../../../lib/decks";
+import { getDeckRepo, type DeckPatch } from "../../../../lib/decks";
 import { isArticleMode } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
 
 export const prerender = false;
 
-/** POST /api/decks/[id]/update  { name?, articleMode? } */
+function toInt(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === "number" ? Math.trunc(value) : Number.parseInt(String(value ?? ""), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** POST /api/decks/[id]/update  { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode? } */
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
@@ -17,7 +23,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const deck = await repo.getDeck(email, deckId);
   if (!deck) return errorResponse("Deck not found.", 404);
 
-  const patch: { name?: string; articleMode?: "none" | "definite" | "indefinite" } = {};
+  const patch: DeckPatch = {};
   if (data.name !== undefined) {
     const name = normalizeCell(str(data.name)).slice(0, 80);
     if (!name) return errorResponse("Deck name is required.", 400);
@@ -27,6 +33,24 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (articleMode !== undefined) {
     if (!isArticleMode(articleMode)) return errorResponse("Choose a valid article mode.", 400);
     patch.articleMode = articleMode;
+  }
+  if (data.newPerDay !== undefined) {
+    patch.newPerDay = toInt(data.newPerDay, deck.newPerDay, 0, 9999);
+  }
+  if (data.reviewsPerDay !== undefined) {
+    patch.reviewsPerDay = toInt(data.reviewsPerDay, deck.reviewsPerDay, 0, 9999);
+  }
+  if (isJson) {
+    if (data.typingMode !== undefined) {
+      patch.typingMode =
+        data.typingMode === true ||
+        data.typingMode === "on" ||
+        data.typingMode === "true" ||
+        data.typingMode === "1";
+    }
+  } else {
+    // Form checkbox: present ("on") when checked, absent when unchecked.
+    patch.typingMode = data.typingMode === "on" || data.typingMode === "true";
   }
 
   await repo.updateDeck(email, deckId, patch);

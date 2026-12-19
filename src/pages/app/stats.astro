@@ -1,0 +1,91 @@
+---
+import Layout from "../../layouts/Base.astro";
+import AppHeader from "../../components/AppHeader.astro";
+import { getStudy } from "../../lib/study";
+
+export const prerender = false;
+
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+
+const stats = await getStudy().getStats(email);
+const maxCount = Math.max(1, ...stats.activity.map((day) => day.count));
+const ratingRows = [
+  { key: "again", label: "Again", value: stats.ratingsLast30.again, color: "bg-terracotta" },
+  { key: "hard", label: "Hard", value: stats.ratingsLast30.hard, color: "bg-gold" },
+  { key: "good", label: "Good", value: stats.ratingsLast30.good, color: "bg-sage" },
+  { key: "easy", label: "Easy", value: stats.ratingsLast30.easy, color: "bg-ink-soft" },
+] as const;
+---
+
+<Layout title="Stats — Mots">
+  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
+    <AppHeader>
+      <a href="/app/study" class="text-sm font-medium text-terracotta-deep hover:text-terracotta">Study</a>
+      <a href="/app" class="text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">Decks</a>
+    </AppHeader>
+
+    <section class="animate-rise-delay-1 mt-10">
+      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Progress</p>
+      <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">Your stats</h1>
+    </section>
+
+    <section class="animate-rise-delay-2 mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Streak</p>
+        <p class="mt-2 font-display text-4xl">{stats.streakDays}<span class="text-base text-ink-soft"> day{stats.streakDays === 1 ? "" : "s"}</span></p>
+      </div>
+      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Reviews today</p>
+        <p class="mt-2 font-display text-4xl">{stats.reviewsToday}</p>
+      </div>
+      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Retention · 30 days</p>
+        <p class="mt-2 font-display text-4xl">{stats.retentionLast30}<span class="text-base text-ink-soft">%</span></p>
+        <p class="mt-1 text-xs text-ink-soft">reviews not rated “Again”</p>
+      </div>
+      <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+        <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">Cards</p>
+        <p class="mt-2 font-display text-4xl">{stats.totalCards}</p>
+        <p class="mt-1 text-xs text-ink-soft">{stats.dueNow} due · {stats.newCards} new</p>
+      </div>
+    </section>
+
+    <section class="mt-8 rounded-card border border-line bg-white/70 p-6 shadow-card">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-2xl">Last 14 days</h2>
+        <p class="text-xs text-ink-soft">{stats.totalReviews} review{stats.totalReviews === 1 ? "" : "s"} all time</p>
+      </div>
+      <div class="mt-5 flex h-32 items-end gap-1.5 sm:gap-2">
+        {stats.activity.map((day) => (
+          <div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day.day}: ${day.count} review${day.count === 1 ? "" : "s"}`}>
+            <div
+              class:list={["w-full rounded-t-md transition-all", day.count > 0 ? "bg-terracotta/80" : "bg-line"]}
+              style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxCount) * 100))}%`}
+            />
+            <span class="text-[10px] text-ink-soft">{day.day.slice(8)}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="mt-6 rounded-card border border-line bg-white/70 p-6 shadow-card">
+      <h2 class="font-display text-2xl">Ratings · last 30 days</h2>
+      <div class="mt-4 space-y-3">
+        {ratingRows.map((row) => {
+          const total = ratingRows.reduce((sum, r) => sum + r.value, 0);
+          const width = total > 0 ? Math.round((row.value / total) * 100) : 0;
+          return (
+            <div class="flex items-center gap-3 text-sm">
+              <span class="w-12 font-medium">{row.label}</span>
+              <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-cream">
+                <div class={`h-full rounded-full ${row.color}`} style={`width: ${width}%`} />
+              </div>
+              <span class="w-14 text-right text-ink-soft tabular-nums">{row.value}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  </main>
+</Layout>

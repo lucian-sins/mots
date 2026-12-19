@@ -46,6 +46,33 @@ function trimTrailing(cells: string[], maxColumns: number): string[] {
   return result;
 }
 
+/** Serialize cards as TSV (used by the deck export endpoint). */
+export function cardsToTsv(
+  cards: Array<{
+    text: string;
+    answer: string;
+    sourceGender?: string;
+    targetGender?: string;
+    ipa?: string;
+  }>,
+): string {
+  const clean = (value: string | undefined) =>
+    (value ?? "").replace(/[\t\r\n]+/g, " ").trim();
+  const lines = ["text\tanswer\tsource gender\ttarget gender\tIPA"];
+  for (const card of cards) {
+    lines.push(
+      [
+        clean(card.text),
+        clean(card.answer),
+        clean(card.sourceGender),
+        clean(card.targetGender),
+        clean(card.ipa),
+      ].join("\t"),
+    );
+  }
+  return lines.join("\n") + "\n";
+}
+
 export function parseDeckTsv(content: string, deckMode: Mode): ImportParseResult {
   const rows: ImportRow[] = [];
   const errors: ImportIssue[] = [];

@@ -4,6 +4,7 @@ import AppHeader from "../../components/AppHeader.astro";
 import { articleModeLabel } from "../../lib/articles";
 import { getDeckRepo } from "../../lib/decks";
 import { ARTICLE_MODES, MODE_LABELS } from "../../lib/lang";
+import { getStudy } from "../../lib/study";
 
 export const prerender = false;
 
@@ -11,6 +12,14 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
 const decks = await getDeckRepo().listDecks(email);
+const counts = await getStudy().deckCounts(email);
+let totalDue = 0;
+let totalFresh = 0;
+for (const deck of decks) {
+  const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
+  totalDue += c.due;
+  totalFresh += c.fresh;
+}
 const notice = Astro.url.searchParams.get("notice");
 const articleLabels = {
   none: "No articles",
@@ -21,7 +30,10 @@ const articleLabels = {
 
 <Layout title="Your decks — Mots">
   <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
-    <AppHeader />
+    <AppHeader>
+      <a href="/app/stats" class="text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">Stats</a>
+      <a href="/app/study" class="text-sm font-medium text-terracotta-deep underline-offset-4 hover:underline">Study</a>
+    </AppHeader>
 
     <section class="animate-rise-delay-1 mt-12">
       <h1 class="font-display text-4xl leading-tight tracking-tight">
@@ -29,8 +41,14 @@ const articleLabels = {
       </h1>
       <p class="mt-3 max-w-xl text-ink-soft">
         Create a deck, add words from Wiktionary (with gender, articles and IPA) or
-        import a TSV file.
+        import a TSV file — then study them with spaced repetition.
       </p>
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <a class="btn-primary btn-sm" href="/app/study">
+          Study now{totalDue + totalFresh > 0 ? ` (${totalDue + totalFresh})` : ""}
+        </a>
+        <span class="text-sm text-ink-soft">{totalDue} due · {totalFresh} new</span>
+      </div>
     </section>
 
     {notice === "deck-deleted" && (
@@ -74,22 +92,26 @@ const articleLabels = {
         </div>
       ) : (
         <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {decks.map((deck) => (
-            <a
-              href={`/app/decks/${deck.id}`}
-              class="group block rounded-card border border-line bg-white/70 p-6 no-underline shadow-card transition hover:-translate-y-0.5 hover:shadow-card-hover"
-            >
-              <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-                {MODE_LABELS[deck.mode]}
-              </p>
-              <h3 class="mt-2 font-display text-2xl leading-snug tracking-tight transition group-hover:text-terracotta">
-                {deck.name}
-              </h3>
-              <p class="mt-3 text-sm text-ink-soft">
-                {deck.cardCount} card{deck.cardCount === 1 ? "" : "s"} · {articleModeLabel(deck.articleMode)}
-              </p>
-            </a>
-          ))}
+          {decks.map((deck) => {
+            const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
+            return (
+              <a
+                href={`/app/decks/${deck.id}`}
+                class="group block rounded-card border border-line bg-white/70 p-6 no-underline shadow-card transition hover:-translate-y-0.5 hover:shadow-card-hover"
+              >
+                <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
+                  {MODE_LABELS[deck.mode]}
+                </p>
+                <h3 class="mt-2 font-display text-2xl leading-snug tracking-tight transition group-hover:text-terracotta">
+                  {deck.name}
+                </h3>
+                <p class="mt-3 text-sm text-ink-soft">
+                  {deck.cardCount} card{deck.cardCount === 1 ? "" : "s"} · {c.due} due · {c.fresh} new
+                </p>
+                <p class="mt-1 text-xs text-ink-soft">{articleModeLabel(deck.articleMode)}</p>
+              </a>
+            );
+          })}
         </div>
       )}
     </section>

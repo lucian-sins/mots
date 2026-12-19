@@ -145,6 +145,115 @@ body {
   box-shadow: 0 0 0 3px rgb(196 85 61 / 0.15);
 }
 
+/* Study: 3D flip card */
+.flip-scene {
+  perspective: 1600px;
+}
+.flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 600ms var(--ease-out-soft);
+}
+.flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Grade buttons */
+.grade-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--color-line);
+  background: color-mix(in srgb, white 70%, transparent);
+  padding: 0.7rem 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition:
+    transform 140ms var(--ease-out-soft),
+    border-color 140ms var(--ease-out-soft),
+    background 140ms var(--ease-out-soft),
+    box-shadow 140ms var(--ease-out-soft);
+}
+.grade-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card);
+}
+.grade-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.grade-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.grade-key {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-soft);
+  border: 1px solid var(--color-line);
+  border-radius: 0.35rem;
+  padding: 0 0.35rem;
+}
+.grade-interval {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+.grade-again:hover:not(:disabled) {
+  border-color: var(--color-terracotta);
+  background: color-mix(in srgb, var(--color-terracotta) 8%, white);
+}
+.grade-hard:hover:not(:disabled) {
+  border-color: var(--color-gold);
+  background: color-mix(in srgb, var(--color-gold) 12%, white);
+}
+.grade-good:hover:not(:disabled) {
+  border-color: var(--color-sage);
+  background: color-mix(in srgb, var(--color-sage) 10%, white);
+}
+.grade-easy:hover:not(:disabled) {
+  border-color: var(--color-ink-soft);
+  background: var(--color-cream);
+}
+
+/* Confetti on session complete */
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(560deg);
+    opacity: 0;
+  }
+}
+.confetti-piece {
+  position: fixed;
+  top: 0;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0.9;
+  pointer-events: none;
+  z-index: 20;
+  animation: confetti-fall 2.6s ease-in both;
+}
+
 /* Entrance animation */
 @keyframes rise {
   from {
@@ -171,6 +280,15 @@ body {
   .animate-rise-delay-1,
   .animate-rise-delay-2 {
     animation: none;
+  }
+  .flip-card {
+    transition: none;
+  }
+  .grade-btn {
+    transition: none;
+  }
+  .confetti-piece {
+    display: none;
   }
   html {
     scroll-behavior: auto;

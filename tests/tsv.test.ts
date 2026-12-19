@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDeckTsv } from "../src/lib/tsv";
+import { cardsToTsv, parseDeckTsv } from "../src/lib/tsv";
 
 describe("parseDeckTsv — simple format", () => {
   it("parses rows without a header, with optional columns", () => {
@@ -94,5 +94,24 @@ describe("parseDeckTsv — legacy Mots CLI format", () => {
     const result = parseDeckTsv("text\tword\tkind\tmode\n", "esfr");
     expect(result.rows).toEqual([]);
     expect(result.errors[0].reason).toContain("invalid header");
+  });
+});
+
+describe("cardsToTsv", () => {
+  it("exports a header and rows that parse back to the same cards", () => {
+    const cards = [
+      { text: "gato", answer: "chat", sourceGender: "m", targetGender: "m", ipa: "[ɡato]" },
+      { text: "casa", answer: "maison", sourceGender: "f", targetGender: "f", ipa: "" },
+    ];
+    const tsv = cardsToTsv(cards);
+    expect(tsv.split("\n")[0]).toBe("text\tanswer\tsource gender\ttarget gender\tIPA");
+    const parsed = parseDeckTsv(tsv, "esfr");
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows).toEqual(cards);
+  });
+
+  it("sanitizes tabs and newlines in cells", () => {
+    const tsv = cardsToTsv([{ text: "a\tb", answer: "c\nd", sourceGender: "", targetGender: "", ipa: "" }]);
+    expect(tsv.split("\n")[1]).toBe("a b\tc d\t\t\t");
   });
 });
