@@ -288,6 +288,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE decks ADD COLUMN archived_at TEXT",
   // Admin panel: a blocked user keeps the account but cannot sign in (NULL = not blocked).
   "ALTER TABLE users ADD COLUMN blocked_at TEXT",
+  // Offline queue: a replayed answer carries a key, so the same answer is never stored twice.
+  "ALTER TABLE review_logs ADD COLUMN idem_key TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
@@ -299,6 +301,7 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   // stay in place, unused, so nothing is lost.
   "CREATE INDEX IF NOT EXISTS idx_review_logs_round ON review_logs (round_id)",
   "CREATE INDEX IF NOT EXISTS idx_cards_enriched ON cards (deck_id, enriched_at)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_logs_idem ON review_logs (user_id, idem_key) WHERE idem_key != ''",
   `INSERT OR IGNORE INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
      SELECT user_id, id, 'fwd', fsrs, due, updated_at FROM cards WHERE fsrs != ''`,
 ];

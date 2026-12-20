@@ -17,9 +17,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (token) await getStore().deleteSession(hashSessionToken(token));
     cookies.delete(SESSION_COOKIE, { path: "/" });
   }
-  // Remove cached app pages and offline data from this device (service worker caches).
+  // Remove this user's data from the device: the HTTP cache, and with "storage" also Cache Storage
+  // (cached pages, study queue, audio), IndexedDB (queued answers) and the service worker. Not every
+  // browser supports the header, so the page also asks the service worker to wipe itself first
+  // (src/scripts/global.ts), and the service worker tells accounts apart (public/sw.js).
   return new Response(null, {
     status: 303,
-    headers: { Location: "/login", "Clear-Site-Data": '"cache"' },
+    headers: { Location: "/login", "Clear-Site-Data": '"cache", "storage"' },
   });
 };

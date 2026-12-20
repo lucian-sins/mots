@@ -1,9 +1,81 @@
-/* Mots service worker: offline shell, cached study queue and queued answers. */
-const VERSION = "mots-v3";
+/* Mots service worker: offline shell, cached study queue and queued answers.
+ *
+ * Everything private (cached /app pages, the study queue, audio clips, queued answers) belongs to
+ * ONE account at a time. The server names the account on every signed-in response (X-Mots-Uid);
+ * the worker remembers the account it holds data for and wipes the private caches the moment a
+ * different one shows up, or when the user logs out. See sw-rules.js for the pure rules. */
+importScripts("/sw-rules.js");
+const rules = self.MotsRules;
+
+// Bumping the version drops every cache of older workers (they may hold another account's pages).
+const VERSION = "mots-v4";
 // The four tab roots. They need a session, so they are not precached at install (that would
 // store the login redirect); they are warmed after the first signed-in page load instead.
 const TAB_ROOTS = ["/app", "/app/study", "/app/groups", "/app/me"];
 let warmed = false;
+
+const STATIC = `${VERSION}-static`;
+const PAGES = `${VERSION}-pages`;
+const DATA = `${VERSION}-data`;
+const AUDIO = `${VERSION}-audio`;
+const PRIVATE_CACHES = [PAGES, DATA, AUDIO];
+const OWNER = `${VERSION}-owner`;
+const OWNER_KEY = "/__owner";
+const UID_HEADER = "X-Mots-Uid";
+const AUDIO_MAX_ENTRIES = 400;
+const DB = "mots-offline";
+const STORE = "reviews";
+
+// -- whose data is this --------------------------------------------------------------------
+
+async function getOwner() {
+  const cache = await caches.open(OWNER);
+  const hit = await cache.match(OWNER_KEY);
+  return hit ? await hit.text() : "";
+}
+
+async function setOwner(id) {
+  const cache = await caches.open(OWNER);
+  await cache.put(OWNER_KEY, new Response(id));
+}
+
+/** Drop everything private that is cached (not the queue, not the app shell). */
+async function purgePrivate() {
+  warmed = false;
+  await Promise.all(PRIVATE_CACHES.map((name) => caches.delete(name)));
+}
+
+/** A response names account `seen`: if the worker holds another account's data, wipe it first. */
+async function adoptOwner(seen) {
+  const action = rules.ownerAction(await getOwner(), seen);
+  if (action !== "purge") return;
+  // Purge first, record the new owner after: if we are stopped half-way the old owner is still
+  // recorded and the next response purges again.
+  await purgePrivate();
+  await setOwner(seen);
+}
+
+/** Cached private data is only handed out while the worker knows whose it is. */
+async function privateMatch(cacheName, request) {
+  if (!rules.mayServePrivate(await getOwner())) return undefined;
+  const cache = await caches.open(cacheName);
+  return cache.match(request);
+}
+
+/** Store a signed-in response for the account that the server says it belongs to. */
+async function storePrivate(cacheName, request, response, seen) {
+  if (!seen) return false;
+  await adoptOwner(seen);
+  if (!rules.mayStore(await getOwner(), seen)) return false;
+  const cache = await caches.open(cacheName);
+  await cache.put(request, response);
+  // Another account may have taken over while we were writing: leave nothing behind.
+  if ((await getOwner()) !== seen) {
+    await cache.delete(request);
+    return false;
+  }
+  return true;
+}
 
 async function warmTabRoots() {
   if (warmed) return;
@@ -13,20 +85,13 @@ async function warmTabRoots() {
     try {
       if (await cache.match(path)) continue;
       const response = await fetch(path, { credentials: "same-origin" });
-      if (response.ok && !response.redirected) await cache.put(path, response);
+      if (response.ok && !response.redirected) await storePrivate(PAGES, path, response, response.headers.get(UID_HEADER) || "");
     } catch {
       warmed = false; // offline: try again after the next page load
       return;
     }
   }
 }
-const STATIC = `${VERSION}-static`;
-const PAGES = `${VERSION}-pages`;
-const DATA = `${VERSION}-data`;
-const AUDIO = `${VERSION}-audio`;
-const AUDIO_MAX_ENTRIES = 400;
-const DB = "mots-offline";
-const STORE = "reviews";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -42,6 +107,8 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// -- the offline queue (IndexedDB) -----------------------------------------------------------
+
 function openDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB, 1);
@@ -51,19 +118,29 @@ function openDb() {
   });
 }
 
-async function queueReview(body) {
+async function withDb(fn) {
   const db = await openDb();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).add({ body, at: Date.now() });
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
+  try {
+    return await fn(db);
+  } finally {
+    db.close();
+  }
 }
 
-async function flushReviews() {
-  const db = await openDb();
-  const items = await new Promise((resolve, reject) => {
+function queueItem(item) {
+  return withDb(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).add(item);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      }),
+  );
+}
+
+function readQueue(db) {
+  return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readonly");
     const request = tx.objectStore(STORE).openCursor();
     const out = [];
@@ -76,25 +153,69 @@ async function flushReviews() {
     };
     request.onerror = () => reject(request.error);
   });
-  for (const item of items) {
-    try {
-      const response = await fetch("/api/study/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: item.value.body,
-        credentials: "same-origin",
-      });
-      if (!response.ok && response.status >= 500) break;
-      await new Promise((resolve) => {
+}
+
+function deleteQueued(db, key) {
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(key);
+    tx.oncomplete = resolve;
+    tx.onerror = resolve;
+  });
+}
+
+function clearQueue() {
+  return withDb(
+    (db) =>
+      new Promise((resolve) => {
         const tx = db.transaction(STORE, "readwrite");
-        tx.objectStore(STORE).delete(item.key);
+        tx.objectStore(STORE).clear();
         tx.oncomplete = resolve;
         tx.onerror = resolve;
-      });
-    } catch {
-      break; // still offline
+      }),
+  );
+}
+
+/**
+ * Send the queued answers of the current account. One flush at a time (messages, sync and
+ * "online" can all ask at once). Items of other accounts stay untouched; an answer is only
+ * removed when the server stored it or can never accept it (never on 401/403).
+ */
+const flushReviews = rules.singleFlight(async () => {
+  const owner = await getOwner();
+  if (!owner) return;
+  await withDb(async (db) => {
+    for (const item of rules.flushableItems(await readQueue(db), owner)) {
+      let response;
+      try {
+        response = await fetch(item.value.url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": item.value.idem || "",
+            "X-Mots-Expect-Uid": owner,
+          },
+          body: item.value.body,
+          credentials: "same-origin",
+        });
+      } catch {
+        return; // still offline
+      }
+      const seen = response.headers.get(UID_HEADER);
+      if (seen && seen !== owner) return; // somebody else is signed in now: keep it for its owner
+      const decision = rules.flushDecision(response.status);
+      if (decision === "stop") return;
+      await deleteQueued(db, item.key);
     }
-  }
+  });
+});
+
+/** Logout: send what can still be sent, then wipe every private cache, the queue and the owner. */
+async function wipeEverything() {
+  await Promise.race([flushReviews().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3000))]);
+  await purgePrivate();
+  await caches.delete(OWNER);
+  await clearQueue().catch(() => undefined);
 }
 
 /** Keep the clip cache bounded: drop the oldest entries first. */
@@ -104,42 +225,64 @@ async function trimAudio(cache) {
 }
 
 self.addEventListener("message", (event) => {
-  if (event.data === "flush") event.waitUntil(flushReviews());
+  const data = event.data;
+  if (data === "flush") {
+    event.waitUntil(flushReviews());
+  } else if (data && data.type === "user" && typeof data.id === "string" && data.id) {
+    // The page says whose account it shows (covers the first page, which the worker never saw).
+    event.waitUntil(adoptOwner(data.id).then(() => flushReviews()));
+  } else if (data && data.type === "logout") {
+    const port = event.ports && event.ports[0];
+    event.waitUntil(
+      wipeEverything()
+        .catch(() => undefined)
+        .then(() => port && port.postMessage("done")),
+    );
+  }
 });
 self.addEventListener("sync", (event) => {
   if (event.tag === "mots-reviews") event.waitUntil(flushReviews());
 });
+
+/** Send an answer or a finished round now, or keep it (for this account) until the connection is back. */
+async function sendOrQueue(request, path) {
+  const body = await request.clone().text();
+  // A key chosen by the page is kept (a retry of the same answer); otherwise the worker makes one.
+  const sent = request.headers.get("Idempotency-Key") || "";
+  const idem = /^[0-9a-f-]{16,64}$/i.test(sent) ? sent : crypto.randomUUID();
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": request.headers.get("content-type") || "application/json", "Idempotency-Key": idem },
+      body,
+      credentials: "same-origin",
+    });
+    void flushReviews();
+    return response;
+  } catch {
+    await queueItem(rules.makeQueueItem(path, body, await getOwner(), idem, Date.now()));
+    if (self.registration.sync) {
+      try {
+        await self.registration.sync.register("mots-reviews");
+      } catch {
+        // Background Sync is optional
+      }
+    }
+    return new Response(JSON.stringify({ ok: true, queued: true }), {
+      status: 202,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Answers: send now, or keep them until the connection is back.
-  if (request.method === "POST" && url.pathname === "/api/study/review") {
-    event.respondWith(
-      (async () => {
-        const body = await request.clone().text();
-        try {
-          const response = await fetch(request);
-          void flushReviews();
-          return response;
-        } catch {
-          await queueReview(body);
-          if (self.registration.sync) {
-            try {
-              await self.registration.sync.register("mots-reviews");
-            } catch {
-              // Background Sync is optional
-            }
-          }
-          return new Response(JSON.stringify({ ok: true, queued: true }), {
-            status: 202,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-      })(),
-    );
+  // Answers and finished rounds: send now, or keep them until the connection is back.
+  if (request.method === "POST" && rules.QUEUED_PATHS.indexOf(url.pathname) !== -1) {
+    event.respondWith(sendOrQueue(request, url.pathname));
     return;
   }
   if (request.method !== "GET") return;
@@ -163,19 +306,23 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Neural voice clips (same origin, immutable per text): cache first, only real audio (200).
+  // Private like everything else here: only served to the account the cache was filled for.
   if (url.pathname === "/api/audio" && !url.searchParams.has("probe")) {
     event.respondWith(
-      caches.open(AUDIO).then((cache) =>
-        cache.match(request).then(
-          (hit) =>
-            hit ||
-            fetch(request).then((response) => {
-              if (response.status === 200 && (response.headers.get("content-type") || "").startsWith("audio/")) {
-                void cache.put(request, response.clone()).then(() => trimAudio(cache));
-              }
-              return response;
-            }),
-        ),
+      privateMatch(AUDIO, request).then(
+        (hit) =>
+          hit ||
+          fetch(request).then((response) => {
+            if (response.status === 200 && (response.headers.get("content-type") || "").startsWith("audio/")) {
+              const seen = response.headers.get(UID_HEADER) || "";
+              event.waitUntil(
+                storePrivate(AUDIO, request, response.clone(), seen).then(async (stored) => {
+                  if (stored) await trimAudio(await caches.open(AUDIO));
+                }),
+              );
+            }
+            return response;
+          }),
       ),
     );
     return;
@@ -187,12 +334,11 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           if (response.ok) {
-            const copy = response.clone();
-            void caches.open(DATA).then((cache) => cache.put(request, copy));
+            event.waitUntil(storePrivate(DATA, request, response.clone(), response.headers.get(UID_HEADER) || ""));
           }
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit || Response.error())),
+        .catch(() => privateMatch(DATA, request).then((hit) => hit || Response.error())),
     );
     return;
   }
@@ -203,13 +349,13 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           if (response.ok && url.pathname.startsWith("/app")) {
-            const copy = response.clone();
-            void caches.open(PAGES).then((cache) => cache.put(request, copy));
-            event.waitUntil(warmTabRoots());
+            event.waitUntil(
+              storePrivate(PAGES, request, response.clone(), response.headers.get(UID_HEADER) || "").then(() => warmTabRoots()),
+            );
           }
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit || caches.match("/offline.html"))),
+        .catch(() => privateMatch(PAGES, request).then((hit) => hit || caches.match("/offline.html"))),
     );
   }
 });

@@ -3,6 +3,7 @@ import { LOCALE_COOKIE, isLocale } from "../../i18n";
 import { readBody, str } from "../../lib/api";
 import { COOKIE_SECURE, SESSION_COOKIE } from "../../lib/config";
 import { setUserLocale } from "../../lib/prefs";
+import { safeLocalPath } from "../../lib/safe-path";
 import { hashSessionToken, parseCookies } from "../../lib/session";
 import { getStore } from "../../lib/store";
 
@@ -10,7 +11,7 @@ export const prerender = false;
 
 /** Only same-site relative paths are accepted as the return address. */
 function safeRedirect(value: string): string {
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/";
+  return safeLocalPath(value, "/");
 }
 
 /** Switch the UI language: sets the `lang` cookie and remembers it on the account. */

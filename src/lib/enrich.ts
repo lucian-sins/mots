@@ -8,7 +8,7 @@
  * Every source is best-effort: a failure never blocks the card.
  */
 
-import { enrichWithAi } from "./ai";
+import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
 import { type Kaikki, bareTerm, getKaikki } from "./kaikki";
 import { type Gender, MODE_LANGS } from "./lang";
@@ -21,6 +21,26 @@ export interface Enricher {
 }
 
 const defaultEnricher = (): Enricher => ({ kaikki: getKaikki(), example: findExample, ai: enrichWithAi });
+
+/**
+ * The AI step only runs while `allowed()` says yes (one call counted per word), so
+ * enrichment shares the per-user daily AI limit with "another sentence" and readings.
+ * Without AI keys nothing is counted. When the limit is reached the word still gets
+ * its Wiktionary and Tatoeba data.
+ */
+export function limitAi(
+  ai: Enricher["ai"],
+  allowed: () => Promise<boolean>,
+  available: () => boolean = aiAvailable,
+): Enricher["ai"] {
+  return async (fr, es) => (available() && (await allowed()) ? ai(fr, es) : null);
+}
+
+/** The enricher for requests made by `userId`: its AI calls count toward that user's daily limit. */
+export const enricherFor = (userId: string): Enricher => {
+  const base = defaultEnricher();
+  return { ...base, ai: limitAi(base.ai, () => underDailyLimit(userId)) };
+};
 
 /** Which side of the card is French, and which Spanish. */
 export function sides(card: Card, deck: Pick<Deck, "mode">) {

@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
-import { enrichDeck } from "../../../../lib/enrich";
+import { enricherFor, enrichDeck } from "../../../../lib/enrich";
 
 export const prerender = false;
 
@@ -13,7 +13,10 @@ export const prerender = false;
 export const POST: APIRoute = async ({ locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
-  const deck = await getDeckRepo().getDeck(email, params.id ?? "");
+  const repo = getDeckRepo();
+  const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return errorResponse("Deck not found.", 404);
-  return json(await enrichDeck(deck, 3));
+  // Enrichment writes to the shared cards: owner or edit access only.
+  if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
+  return json(await enrichDeck(deck, 3, repo, enricherFor(email)));
 };

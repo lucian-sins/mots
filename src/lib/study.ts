@@ -61,6 +61,8 @@ export interface ReviewOptions {
   correct?: boolean;
   errorKind?: string;
   xp?: number;
+  /** Replay key: the same key from the same user is stored once (offline queue). */
+  idemKey?: string;
 }
 
 export interface RoundInput {
@@ -77,7 +79,7 @@ export interface RoundInput {
 }
 
 export type ReviewOutcome =
-  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean }
+  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean; duplicate?: true }
   | { ok: false; status: number; error: string };
 
 export interface ActivityDay {
@@ -408,6 +410,16 @@ export class StudyService {
     if (!card) return { ok: false, status: 404, error: "Card not found." };
     const deck = await this.repo.getDeck(userId, card.deckId);
     if (!deck) return { ok: false, status: 404, error: "Deck not found." };
+    const idemKey = (options.idemKey ?? "").slice(0, 64);
+    const repeated = (): ReviewOutcome => ({
+      ok: true,
+      due: card.due || now.toISOString(),
+      scheduledDays: 0,
+      state: 0,
+      counted: false,
+      duplicate: true,
+    });
+    if (idemKey && (await this.hasReviewKey(userId, idemKey))) return repeated();
 
     const scheduler = await getScheduler();
     const wasNew = !card.fsrs;
@@ -426,8 +438,8 @@ export class StudyService {
     const log = {
       sql: `INSERT INTO review_logs
               (id, card_id, user_id, deck_id, rating, state, was_new, reviewed_at, duration_ms,
-               game_mode, round_id, correct, xp, counted, error_kind)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               game_mode, round_id, correct, xp, counted, error_kind, idem_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         crypto.randomUUID(),
         cardId,
@@ -444,34 +456,49 @@ export class StudyService {
         Math.max(0, Math.min(100, Math.round(options.xp ?? 0))),
         counted ? 1 : 0,
         (options.errorKind ?? "").slice(0, 20),
+        idemKey,
       ],
     };
-    if (!counted) {
-      await this.client.execute(log);
-      return { ok: true, due: dueIso, scheduledDays: Number(result.card.scheduledDays ?? 0), state: Number(result.card.state ?? 0), counted };
+    try {
+      if (!counted) {
+        await this.client.execute(log);
+        return { ok: true, due: dueIso, scheduledDays: Number(result.card.scheduledDays ?? 0), state: Number(result.card.state ?? 0), counted };
+      }
+
+      await this.client.batch(
+        [
+          {
+            sql: `INSERT INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
+                  VALUES (?, ?, 'fwd', ?, ?, ?)
+                  ON CONFLICT (user_id, card_id, direction) DO UPDATE SET
+                    fsrs = excluded.fsrs, due = excluded.due, updated_at = excluded.updated_at`,
+            args: [userId, cardId, fsrsJson, dueIso, nowIso],
+          },
+          log,
+        ],
+        "write",
+      );
+
+      return {
+        ok: true,
+        due: dueIso,
+        scheduledDays: Number(result.card.scheduledDays ?? 0),
+        state: Number(result.card.state ?? 0),
+        counted,
+      };
+    } catch (error) {
+      // Two copies of the same answer in flight: the unique index lets only one in.
+      if (idemKey && (await this.hasReviewKey(userId, idemKey))) return repeated();
+      throw error;
     }
+  }
 
-    await this.client.batch(
-      [
-        {
-          sql: `INSERT INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
-                VALUES (?, ?, 'fwd', ?, ?, ?)
-                ON CONFLICT (user_id, card_id, direction) DO UPDATE SET
-                  fsrs = excluded.fsrs, due = excluded.due, updated_at = excluded.updated_at`,
-          args: [userId, cardId, fsrsJson, dueIso, nowIso],
-        },
-        log,
-      ],
-      "write",
-    );
-
-    return {
-      ok: true,
-      due: dueIso,
-      scheduledDays: Number(result.card.scheduledDays ?? 0),
-      state: Number(result.card.state ?? 0),
-      counted,
-    };
+  private async hasReviewKey(userId: string, idemKey: string): Promise<boolean> {
+    const found = await this.client.execute({
+      sql: "SELECT 1 FROM review_logs WHERE user_id = ? AND idem_key = ?",
+      args: [userId, idemKey],
+    });
+    return found.rows.length > 0;
   }
 
   /** Due and new card counts per deck the user studies (or can see, for deckIds). */

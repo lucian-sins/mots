@@ -6,6 +6,7 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
+import { clampRoundCounters } from "./round-rules";
 import { levelFor, streakWithFreezes } from "./xp";
 import type { RoundInput } from "./study";
 
@@ -104,29 +105,39 @@ export class ProgressService {
   async saveRound(userId: string, input: RoundInput, now: Date = new Date(), timeZone = "UTC"): Promise<RoundResult> {
     await this.schema;
     const before = await this.totalXp(userId);
-    const roundXp = await this.scalar(
-      "SELECT COALESCE(SUM(xp), 0) AS n FROM review_logs WHERE user_id = ? AND round_id = ?",
-      [userId, input.id],
-    );
+    const logged = await this.client.execute({
+      sql: "SELECT COALESCE(SUM(xp), 0) AS xp, COUNT(*) AS n FROM review_logs WHERE user_id = ? AND round_id = ?",
+      args: [userId, input.id],
+    });
+    const roundXp = Number(logged.rows[0]?.xp ?? 0);
+    // The counters cannot claim more than the answers the server logged for this round.
+    const round = clampRoundCounters(input, Number(logged.rows[0]?.n ?? 0));
+    // An existing round is only updated by its own user (never taken over through a known id).
     await this.client.execute({
-      sql: `INSERT OR REPLACE INTO rounds
+      sql: `INSERT INTO rounds
               (id, user_id, deck_id, game_mode, challenge_id, started_at, ended_at, cards, correct, xp,
                best_combo, new_learned, gender_errors)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              deck_id = excluded.deck_id, game_mode = excluded.game_mode, challenge_id = excluded.challenge_id,
+              started_at = excluded.started_at, ended_at = excluded.ended_at, cards = excluded.cards,
+              correct = excluded.correct, xp = excluded.xp, best_combo = excluded.best_combo,
+              new_learned = excluded.new_learned, gender_errors = excluded.gender_errors
+            WHERE rounds.user_id = excluded.user_id`,
       args: [
-        input.id,
+        round.id,
         userId,
-        input.deckId,
-        input.gameMode,
-        input.challengeId,
-        input.startedAt,
+        round.deckId,
+        round.gameMode,
+        round.challengeId,
+        round.startedAt,
         now.toISOString(),
-        input.cards,
-        input.correct,
+        round.cards,
+        round.correct,
         roundXp,
-        input.bestCombo,
-        input.newLearned,
-        input.genderErrors,
+        round.bestCombo,
+        round.newLearned,
+        round.genderErrors,
       ],
     });
     const totalXp = before; // round XP is already in review_logs
@@ -277,14 +288,15 @@ export class ProgressService {
     }));
   }
 
-  /** Results of a class challenge: best round per member. */
+  /** Results of a class challenge: best round per member (members who hide their stats are left out, as in the ranking). */
   async challengeResults(challengeId: string): Promise<RankingRow[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT r.user_id, COALESCE(NULLIF(u.display_name, ''), r.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar, MAX(r.xp) AS xp, MAX(r.correct) AS rounds
             FROM rounds r LEFT JOIN users u ON u.email = r.user_id
-            WHERE r.challenge_id = ? GROUP BY r.user_id ORDER BY xp DESC`,
+            WHERE r.challenge_id = ? AND COALESCE(u.show_stats, 1) = 1
+            GROUP BY r.user_id ORDER BY xp DESC`,
       args: [challengeId],
     });
     return result.rows.map((row) => ({

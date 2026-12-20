@@ -200,7 +200,7 @@ const toolLabels = {
       </p>
     )}
     {added > 0 && <p class="notice notice-ok animate-pop" role="status">{addedText}</p>}
-    <EnrichRunner client:idle deckId={deck.id} pending={pendingEnrich} labels={{ completing: t.card.completing, completed: t.card.completed }} />
+    {canEdit && <EnrichRunner client:idle deckId={deck.id} pending={pendingEnrich} labels={{ completing: t.card.completing, completed: t.card.completed }} />}
     <Notice
       extra={{
         "deck-updated": t.deck.deckUpdated,
