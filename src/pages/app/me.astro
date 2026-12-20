@@ -1,0 +1,101 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import Avatar from "../../components/Avatar.astro";
+import Flag from "../../components/Flag.astro";
+import NavIcon from "../../components/NavIcon.astro";
+import { fmt, getDict, plural } from "../../i18n";
+import { LOCALES } from "../../i18n";
+import { NATIVE_NAMES } from "../../lib/flag";
+import { getProfiles, getSettings, shownName } from "../../lib/profiles";
+import { getProgress } from "../../lib/progress";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const [profile, settings, progress] = await Promise.all([
+  getProfiles().get(email),
+  getSettings(email),
+  getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
+]);
+const name = shownName(profile.displayName, email);
+---
+
+<AppShell title={`${t.shell.me} — Mots`} tab="me" width="3xl">
+  <a href="/app/profile" class="me-card mt-2">
+    <Avatar name={name} seed={email} src={profile.avatar} size={72} />
+    <span class="min-w-0 flex-1">
+      <p class="me-card-name truncate">{name}</p>
+      <p class="me-card-sub">{fmt(t.shell.levelLine, { level: progress.level.name, xp: progress.totalXp })}</p>
+    </span>
+    <NavIcon name="chevron" class="me-row-chevron" />
+  </a>
+
+  <ul class="me-rows">
+    <li>
+      <a href="/app/stats" class="me-row">
+        <span class="me-row-icon"><NavIcon name="stats" size={22} /></span>
+        <span class="me-row-label">{t.nav.stats}</span>
+        {progress.streak > 0 && (
+          <span class="me-row-value"><NavIcon name="flame" size={18} class="nav-icon-flame" />{plural(t.plurals.days, progress.streak)}</span>
+        )}
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+    <li>
+      <a href="/app/read" class="me-row">
+        <span class="me-row-icon"><NavIcon name="read" size={22} /></span>
+        <span class="me-row-label">{t.reading.title}</span>
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+    <li>
+      <a href="/app/profile#preferences" class="me-row">
+        <span class="me-row-icon"><NavIcon name="settings" size={22} /></span>
+        <span class="me-row-label">{t.shell.preferences}</span>
+        <span class="me-row-value">{fmt(t.shell.goalLine, { n: settings.dailyGoal })}</span>
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+  </ul>
+
+  <h2 class="me-heading" id="language">{t.shell.appLanguage}</h2>
+  <form method="post" action="/api/locale" class="lang-tiles" aria-labelledby="language">
+    <input type="hidden" name="redirect" value="/app/me" />
+    {LOCALES.map((code) => (
+      <button
+        type="submit"
+        name="locale"
+        value={code}
+        class:list={["lang-tile", { "is-active": code === locale }]}
+        aria-pressed={code === locale ? "true" : "false"}
+      >
+        <Flag lang={code} size={40} />
+        <span>
+          <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
+          <span class="lang-tile-code">{code.toUpperCase()}</span>
+        </span>
+      </button>
+    ))}
+  </form>
+
+  <ul class="me-rows mt-6">
+    <li>
+      <a href="/about" class="me-row">
+        <span class="me-row-icon"><NavIcon name="info" size={22} /></span>
+        <span class="me-row-label">{t.shell.about}</span>
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+    <li>
+      <form action="/logout" method="post">
+        <button type="submit" class="me-row is-signout">
+          <span class="me-row-icon"><NavIcon name="logout" size={22} /></span>
+          <span class="me-row-label">{t.common.signOut}</span>
+        </button>
+      </form>
+    </li>
+  </ul>
+</AppShell>

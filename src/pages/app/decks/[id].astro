@@ -1,6 +1,5 @@
 ---
-import Layout from "../../../layouts/Base.astro";
-import AppHeader from "../../../components/AppHeader.astro";
+import AppShell from "../../../layouts/AppShell.astro";
 import Avatar from "../../../components/Avatar.astro";
 import ImportPanel from "../../../components/ImportPanel";
 import EnrichRunner from "../../../components/EnrichRunner";
@@ -17,6 +16,7 @@ import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
+import { parentOf } from "../../../lib/nav";
 
 export const prerender = false;
 
@@ -71,13 +71,13 @@ const addedText =
   (skipped > 0 ? ` · ${plural(t.plurals.duplicates, skipped)}` : "") +
   ".";
 const here = Astro.url.pathname;
+const back = parentOf(here)!;
 ---
 
-<Layout title={`${deck.name} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
-    <AppHeader active="decks" />
+<AppShell title={`${deck.name} — Mots`} back={back}>
+  <div>
 
-    <section class="animate-rise-delay-1 mt-10 flex flex-wrap items-end justify-between gap-4">
+    <section class="animate-rise-delay-1 mt-2 flex flex-wrap items-end justify-between gap-4">
       <div class="min-w-0">
         <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{MODE_LABELS[deck.mode]}</p>
         <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{deck.name}</h1>
@@ -452,5 +452,5 @@ const here = Astro.url.pathname;
         )}
       </details>
     </section>
-  </main>
-</Layout>
+  </div>
+</AppShell>

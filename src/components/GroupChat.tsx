@@ -274,7 +274,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
         </div>
       )}
 
-      <form class="mt-3 flex gap-2" onSubmit={send}>
+      <form class="chat-composer flex gap-2" onSubmit={send}>
         <input
           class="input"
           value={body}
@@ -283,7 +283,9 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
           placeholder={t.placeholder}
           aria-label={t.placeholder}
         />
-        <button class="btn-primary btn-sm" type="submit" disabled={!body.trim()}>{t.send}</button>
+        <button class="btn-primary chat-send" type="submit" disabled={!body.trim()} aria-label={t.send} title={t.send}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </button>
       </form>
       {error && <p class="notice notice-error" role="alert">{error}</p>}
     </section>

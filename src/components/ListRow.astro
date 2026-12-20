@@ -1,0 +1,28 @@
+---
+/**
+ * A list row with an identity tile: 80px row on phones, a card with the tile on
+ * top from 768px. The whole row links to `href`; the `action` slot (a form
+ * button) replaces the chevron and sits above the link. Used by Decks and Grupos.
+ */
+import NavIcon from "./NavIcon.astro";
+import { DeckTile, type DeckTileDeck } from "./DeckTile";
+
+interface Props {
+  href: string;
+  tile: DeckTileDeck;
+}
+
+const { href, tile } = Astro.props;
+const hasAction = Astro.slots.has("action");
+---
+
+<div class="deck-row">
+  <a href={href} class="deck-row-link">
+    <DeckTile deck={tile} size={48} />
+    <span class="deck-row-text">
+      <span class="deck-row-name">{tile.name}</span>
+      <slot />
+    </span>
+  </a>
+  {hasAction ? <div class="deck-row-action"><slot name="action" /></div> : <NavIcon name="chevron" class="deck-row-go" />}
+</div>

@@ -1,5 +1,25 @@
 /* Mots service worker: offline shell, cached study queue and queued answers. */
-const VERSION = "mots-v2";
+const VERSION = "mots-v3";
+// The four tab roots. They need a session, so they are not precached at install (that would
+// store the login redirect); they are warmed after the first signed-in page load instead.
+const TAB_ROOTS = ["/app", "/app/study", "/app/groups", "/app/me"];
+let warmed = false;
+
+async function warmTabRoots() {
+  if (warmed) return;
+  warmed = true;
+  const cache = await caches.open(PAGES);
+  for (const path of TAB_ROOTS) {
+    try {
+      if (await cache.match(path)) continue;
+      const response = await fetch(path, { credentials: "same-origin" });
+      if (response.ok && !response.redirected) await cache.put(path, response);
+    } catch {
+      warmed = false; // offline: try again after the next page load
+      return;
+    }
+  }
+}
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const DATA = `${VERSION}-data`;
@@ -9,7 +29,9 @@ const DB = "mots-offline";
 const STORE = "reviews";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(STATIC).then((cache) => cache.addAll(["/offline.html", "/favicon.svg", "/icon-192.png"])));
+  event.waitUntil(
+    caches.open(STATIC).then((cache) => cache.addAll(["/offline.html", "/favicon.svg", "/icon-192.png"])),
+  );
   self.skipWaiting();
 });
 
@@ -183,6 +205,7 @@ self.addEventListener("fetch", (event) => {
           if (response.ok && url.pathname.startsWith("/app")) {
             const copy = response.clone();
             void caches.open(PAGES).then((cache) => cache.put(request, copy));
+            event.waitUntil(warmTabRoots());
           }
           return response;
         })

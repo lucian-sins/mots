@@ -1,10 +1,10 @@
 ---
-import Layout from "../../layouts/Base.astro";
-import AppHeader from "../../components/AppHeader.astro";
+import AppShell from "../../layouts/AppShell.astro";
 import Notice from "../../components/Notice.astro";
 import { aiAvailable } from "../../lib/ai";
 import { getReadings } from "../../lib/readings";
 import { formatDate, getDict } from "../../i18n";
+import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
 
@@ -14,12 +14,12 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const readings = await getReadings().list(email);
 const ai = aiAvailable();
+const back = parentOf(Astro.url.pathname)!;
 ---
 
-<Layout title={`${t.reading.title} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
-    <AppHeader />
-    <section class="animate-rise-delay-1 mt-10">
+<AppShell title={`${t.reading.title} — Mots`} back={back} width="3xl">
+  <div>
+    <section class="animate-rise-delay-1 mt-2">
       <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
       <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
       {ai ? (
@@ -49,5 +49,5 @@ const ai = aiAvailable();
         </article>
       ))}
     </section>
-  </main>
-</Layout>
+  </div>
+</AppShell>

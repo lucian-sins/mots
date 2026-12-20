@@ -1,12 +1,16 @@
 ---
-import Layout from "../../layouts/Base.astro";
-import AppHeader from "../../components/AppHeader.astro";
+import AppShell from "../../layouts/AppShell.astro";
+import StudyPicker from "../../components/StudyPicker";
 import { getDeckRepo } from "../../lib/decks";
-import { GAME_MODES } from "../../lib/games";
+import { autoStudyTarget } from "../../lib/nav";
 import { getStudy } from "../../lib/study";
-import { fmt, getDict } from "../../i18n";
+import { getDict } from "../../i18n";
 
 export const prerender = false;
+
+// /app/study?auto=1 skips the picker and starts the smart mix over all decks.
+const auto = autoStudyTarget(Astro.url.searchParams);
+if (auto) return Astro.redirect(auto);
 
 const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
@@ -17,65 +21,52 @@ const decks = await repo.listStudyDecks(email);
 const selected = deckId ? await repo.getDeck(email, deckId) : null;
 if (deckId && !selected) return Astro.redirect("/app/study");
 const counts = await getStudy().deckCounts(email, new Date(), decks.map((d) => d.id));
-let due = 0;
-let fresh = 0;
-for (const deck of selected ? [selected] : decks) {
-  const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
-  due += c.due;
-  fresh += c.fresh;
-}
+const pickerDecks = decks.map((d) => ({
+  id: d.id,
+  name: d.name,
+  emoji: d.emoji,
+  color: d.color,
+  due: counts.get(d.id)?.due ?? 0,
+  fresh: counts.get(d.id)?.fresh ?? 0,
+}));
+// A deck that is not in the study list (e.g. a shared deck not studied yet) cannot be preselected.
+const initialDeck = selected && decks.some((d) => d.id === selected.id) ? selected.id : "";
 const icons: Record<string, string> = {
   mix: "✨", write: "⌨️", choice: "🔘", pairs: "🧩", gender: "⚥", dictation: "👂", cloze: "📝",
   morph: "♂♀", conjugation: "🔁", flip: "🃏", audio: "🎧", survival: "❤️", speak: "🎙️",
 };
+const hasCards = decks.length > 0;
 ---
 
-<Layout title={`${t.study.pageTitle} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
-    <AppHeader active="study" />
-
-    <section class="animate-rise-delay-1 mt-10">
-      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{selected ? selected.name : t.study.allDecks}</p>
-      <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{t.games.chooseTitle}</h1>
-      <p class="mt-2 text-sm text-ink-soft">{fmt(t.dashboard.dueNew, { due, fresh })}</p>
-    </section>
-
-    <form method="get" action="/app/study/play" class="animate-rise-delay-2 mt-8">
-      <div class="flex flex-wrap items-end gap-4">
-        <label class="block text-sm font-medium">
-          {t.nav.decks}
-          <select class="input mt-1.5" name="deck">
-            <option value="">{t.study.allDecks}</option>
-            {decks.map((d) => <option value={d.id} selected={d.id === deckId}>{d.name}</option>)}
-          </select>
-        </label>
-        <fieldset class="text-sm font-medium">
-          <legend>{t.games.size}</legend>
-          <div class="mt-1.5 flex gap-2">
-            {[5, 10, 20].map((n) => (
-              <label class="size-chip">
-                <input type="radio" name="size" value={n} checked={n === 10} class="sr-only" />
-                <span>{n}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-
-      <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {GAME_MODES.map((mode, i) => (
-          <label class:list={["mode-card", { "mode-card-main": mode === "mix" }]} style={`animation-delay:${i * 35}ms`}>
-            <input type="radio" name="mode" value={mode} checked={mode === "mix"} class="sr-only" />
-            <span class="mode-icon" aria-hidden="true">{icons[mode]}</span>
-            <span class="min-w-0">
-              <span class="block font-display text-lg leading-tight">{t.games.modes[mode].name}</span>
-              <span class="block text-xs text-ink-soft">{t.games.modes[mode].hint}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-
-      <button class="btn-primary mt-8 w-full sm:w-auto" type="submit">{t.games.start} →</button>
-    </form>
-  </main>
-</Layout>
+<AppShell title={`${t.study.pageTitle} — Mots`} tab="study">
+  {hasCards ? (
+    <StudyPicker
+      client:load
+      decks={pickerDecks}
+      initialDeck={initialDeck}
+      icons={icons}
+      modeNames={t.games.modes}
+      labels={{
+        eyebrow: t.shell.studyEyebrow,
+        title: t.shell.studyTitle,
+        deck: t.shell.deck,
+        game: t.shell.game,
+        allShort: t.shell.allShort,
+        changeGame: t.shell.changeGame,
+        chooseGame: t.shell.chooseGame,
+        size: t.games.size,
+        start: t.shell.startCount,
+        close: t.shell.close,
+        groups: t.shell.modeGroups,
+        oneCard: t.plurals.cards.one.replace("{n}", "1"),
+        manyCards: t.plurals.cards.other,
+      }}
+    />
+  ) : (
+    <div class="empty-card mt-6">
+      <h1 class="font-display text-2xl">{t.shell.noWordsTitle}</h1>
+      <p class="text-ink-soft">{t.shell.noWordsHint}</p>
+      <a class="btn-primary" href="/app">{t.shell.toDecks}</a>
+    </div>
+  )}
+</AppShell>

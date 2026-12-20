@@ -13,7 +13,9 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ],
   "shortcuts": [
-    { "name": "Estudiar", "url": "/app/study" },
-    { "name": "Grupos", "url": "/app/groups" }
+    { "name": "Estudiar", "short_name": "Estudiar", "url": "/app/study?auto=1", "description": "Empezar la mezcla inteligente" },
+    { "name": "Decks", "short_name": "Decks", "url": "/app" },
+    { "name": "Grupos", "short_name": "Grupos", "url": "/app/groups" },
+    { "name": "Tú", "short_name": "Tú", "url": "/app/me" }
   ]
 }

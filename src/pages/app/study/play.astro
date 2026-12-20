@@ -1,11 +1,11 @@
 ---
-import Layout from "../../../layouts/Base.astro";
-import AppHeader from "../../../components/AppHeader.astro";
+import AppShell from "../../../layouts/AppShell.astro";
 import Round from "../../../components/play/Round";
 import StudySession from "../../../components/StudySession";
 import { getChallenges } from "../../../lib/challenges";
 import { getDeckRepo } from "../../../lib/decks";
 import { isGameMode } from "../../../lib/games";
+import { sessionExitHref } from "../../../lib/nav";
 import { getDict } from "../../../i18n";
 import { getSettings } from "../../../lib/profiles";
 
@@ -24,43 +24,41 @@ const challengeId = params.get("challenge") ?? "";
 
 const settings = await getSettings(email);
 let title = t.games.modes[mode].name;
+let tile: { id: string; name: string; emoji: string; color: string } | undefined;
+let challengeGroupId = "";
 if (deckId) {
   const deck = await getDeckRepo().getDeck(email, deckId);
   if (!deck) return Astro.redirect("/app/study");
   title = deck.name;
+  tile = { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color };
 }
 if (challengeId) {
   const challenge = await getChallenges().get(email, challengeId);
   if (!challenge) return Astro.redirect("/app/groups");
   title = challenge.title;
+  challengeGroupId = challenge.groupId;
 }
+// ✕ and the end-of-round buttons go to the same place: the picker with this deck selected (a challenge: its group).
+const exitHref = sessionExitHref({ deckId, challengeGroupId });
 ---
 
-<Layout title={`${t.games.modes[mode].name} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
-    <AppHeader active="study" />
-    <section class="mt-8 flex items-center justify-between gap-3">
-      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{t.games.modes[mode].name}</p>
-      <a class="text-sm text-ink-soft underline-offset-4 hover:underline" href={deckId ? `/app/study?deck=${deckId}` : "/app/study"}>
-        ✕ {t.games.exitRound}
-      </a>
-    </section>
-    <div class="mt-4 flex justify-center">
-      {mode === "flip" ? (
-        <StudySession client:load deckId={deckId} title={title} labels={{ ...t.study, gender: t.gender }} />
-      ) : (
-        <Round
-          client:load
-          sounds={settings.soundEffects}
-          deckId={deckId}
-          mode={mode}
-          size={size}
-          cardIds={cardIds}
-          challengeId={challengeId}
-          title={title}
-          labels={{ ...t.games, gender: t.gender }}
-        />
-      )}
-    </div>
-  </main>
-</Layout>
+<AppShell title={`${t.games.modes[mode].name} — Mots`} immersive>
+  {mode === "flip" ? (
+    <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender }} shell={t.shell} />
+  ) : (
+    <Round
+      client:load
+      sounds={settings.soundEffects}
+      deckId={deckId}
+      mode={mode}
+      size={size}
+      cardIds={cardIds}
+      challengeId={challengeId}
+      title={title}
+      tile={tile}
+      exitHref={exitHref}
+      labels={{ ...t.games, gender: t.gender }}
+      shell={t.shell}
+    />
+  )}
+</AppShell>

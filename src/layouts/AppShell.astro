@@ -1,0 +1,122 @@
+---
+/**
+ * The app shell (replaces the old 3-row AppHeader):
+ *  - `tab`       a root screen. Phone: 56px top bar + bottom tab bar. Desktop: one-row top bar.
+ *  - `back`      a depth-2 screen (parent from lib/nav.ts). Phone: `‹ Parent` bar, no tab bar.
+ *                Desktop: the top bar plus a `‹ Parent` row above the title.
+ *  - `immersive` a study session: no bar at all (the page draws its own ✕).
+ *  - none        a bare step (welcome): just the page.
+ * `title` is the document title; `barTitle` an optional centred title in the `‹ Parent` bar.
+ * The `actions` slot lands on the right of the bar.
+ */
+import Base from "./Base.astro";
+import Avatar from "../components/Avatar.astro";
+import LangSwitch from "../components/LangSwitch.astro";
+import NavIcon from "../components/NavIcon.astro";
+import ScreenBar from "../components/ScreenBar.astro";
+import TabBar from "../components/TabBar.astro";
+import { getDict } from "../i18n";
+import type { Parent, TabKey } from "../lib/nav";
+import { getProfiles, shownName } from "../lib/profiles";
+
+interface Props {
+  title: string;
+  description?: string;
+  tab?: TabKey;
+  back?: Parent;
+  immersive?: boolean;
+  barTitle?: string;
+  /** Content column: 5xl (default) or 3xl for reading-width pages. */
+  width?: "3xl" | "5xl";
+  /** Extra classes for <main> (a page that needs a full-height column). */
+  mainClass?: string;
+}
+
+const t = getDict(Astro.locals.locale);
+const { title, description, tab, back, immersive = false, barTitle, width = "5xl", mainClass } = Astro.props;
+const mode = immersive ? "immersive" : tab ? "root" : back ? "depth" : "bare";
+const activeTab: TabKey | null = tab ?? back?.tab ?? null;
+
+const email = Astro.locals.user?.email ?? "";
+const showBar = mode === "root" || mode === "depth";
+const profile = showBar && email ? await getProfiles().get(email) : null;
+const name = profile ? shownName(profile.displayName, email) : "";
+const desktopLinks = [
+  { key: "decks", href: "/app", label: t.nav.decks },
+  { key: "groups", href: "/app/groups", label: t.nav.groups },
+] as const;
+const menu = [
+  { href: "/app/me", label: t.shell.me },
+  { href: "/app/profile", label: t.nav.profile },
+  { href: "/app/stats", label: t.nav.stats },
+  { href: "/app/read", label: t.reading.title },
+] as const;
+---
+
+<Base title={title} description={description}>
+  <div class:list={["app-shell", `app-shell-${mode}`]} data-shell={mode}>
+    {
+      showBar && (
+        <header class:list={["app-bar", { "app-bar-depth": mode === "depth" }]}>
+          <div class="app-bar-inner">
+            <a href="/app" class:list={["app-brand", { "desktop-only": tab === "me" }]} aria-label="Mots">
+              <span class="app-logo" aria-hidden="true">M</span>
+              <span class="app-brand-name">Mots</span>
+            </a>
+            {tab === "me" && <span class="app-bar-title phone-only">{t.shell.me}</span>}
+            <nav class="app-nav" aria-label={t.shell.primaryNav}>
+              {desktopLinks.map((link) => (
+                <a
+                  href={link.href}
+                  class:list={["app-nav-link", { "is-active": activeTab === link.key }]}
+                  aria-current={tab === link.key ? "page" : undefined}
+                  data-tab-link
+                >
+                  {link.label}
+                </a>
+              ))}
+              <a
+                href="/app/study"
+                class:list={["app-nav-study", { "is-active": activeTab === "study" }]}
+                aria-current={tab === "study" ? "page" : undefined}
+                data-tab-link
+              >
+                <NavIcon name="study" size={20} />
+                {t.nav.study}
+              </a>
+            </nav>
+            <div class="app-bar-end">
+              {mode === "root" && <slot name="actions" />}
+              <span class="desktop-only"><LangSwitch compact /></span>
+              {
+                profile && (
+                  <details class="user-menu desktop-only">
+                    <summary class="user-menu-btn" aria-label={t.shell.account}>
+                      <Avatar name={name} seed={email} src={profile.avatar} size={36} />
+                    </summary>
+                    <div class="user-menu-body">
+                      {menu.map((item) => (
+                        <a href={item.href} class="user-menu-item">{item.label}</a>
+                      ))}
+                      <form action="/logout" method="post">
+                        <button type="submit" class="user-menu-item is-signout">{t.common.signOut}</button>
+                      </form>
+                    </div>
+                  </details>
+                )
+              }
+            </div>
+          </div>
+        </header>
+      )
+    }
+    <main id="main" class:list={["app-main", `app-main-${width}`, `app-main-${mode}`, mainClass]}>
+      {mode === "depth" && back && <ScreenBar parent={back} title={barTitle}><slot name="actions" /></ScreenBar>}
+      <slot />
+    </main>
+    {mode === "root" && tab && <TabBar active={tab} />}
+  </div>
+  <script>
+    import "../scripts/nav.ts";
+  </script>
+</Base>

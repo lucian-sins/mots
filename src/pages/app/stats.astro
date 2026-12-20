@@ -1,12 +1,14 @@
 ---
-import Layout from "../../layouts/Base.astro";
-import AppHeader from "../../components/AppHeader.astro";
+import AppShell from "../../layouts/AppShell.astro";
 import { getProgress } from "../../lib/progress";
 import { getStudy } from "../../lib/study";
 import { LEVELS } from "../../lib/xp";
 import { fmt, getDict, plural } from "../../i18n";
+import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
+
+const back = parentOf(Astro.url.pathname)!;
 
 const locale = Astro.locals.locale;
 const t = getDict(locale);
@@ -42,11 +44,9 @@ const gameNames = t.games.modes as Record<string, { name: string }>;
 const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameNames.write.name : g === "discover" ? t.games.discover : g);
 ---
 
-<Layout title={`${t.statsPage.title} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-5xl px-6 py-10">
-    <AppHeader active="stats" />
-
-    <section class="animate-rise-delay-1 mt-10">
+<AppShell title={`${t.statsPage.title} — Mots`} back={back}>
+  <div>
+    <section class="animate-rise-delay-1 mt-2">
       <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{t.statsPage.eyebrow}</p>
       <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{t.statsPage.title}</h1>
     </section>
@@ -204,5 +204,5 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
         ))}
       </div>
     </section>
-  </main>
-</Layout>
+  </div>
+</AppShell>

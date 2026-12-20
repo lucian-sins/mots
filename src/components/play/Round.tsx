@@ -8,6 +8,8 @@ import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer } from "../../lib/grading";
 import type { Gender, Lang } from "../../lib/lang";
 import { play, speakText } from "../../lib/speech";
+import type { DeckTileDeck } from "../DeckTile";
+import { SessionBar, SessionEyebrow } from "./SessionBar";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -63,7 +65,12 @@ interface Props {
   cardIds?: string;
   challengeId?: string;
   title: string;
+  /** The deck's identity tile for the eyebrow (none for a mixed or challenge round). */
+  tile?: DeckTileDeck;
+  /** Where ✕ and the end-of-round buttons go (always the same place). */
+  exitHref: string;
   labels: Labels;
+  shell: Dict["shell"];
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +253,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
   }
 
   return (
+    <form class="game-stage" onSubmit={submit}>
     <div class="game-card card-enter">
       <p class="game-eyebrow">{task.question}</p>
       {item.game === "dictation" ? (
@@ -258,7 +266,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
         </p>
       )}
       {"sub" in task && task.sub && <p class="mt-2 text-sm text-ink-soft">{task.sub}</p>}
-      <form class="mt-6 flex w-full max-w-md flex-col gap-3" onSubmit={submit}>
+      <div class="mt-6 flex w-full max-w-md flex-col gap-3">
         <input
           ref={input}
           class="input text-center text-lg"
@@ -271,16 +279,17 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
           spellcheck={false}
           aria-label={t.typeAnswer}
         />
-        <div class="flex gap-2">
-          <button class="btn-ghost flex-1" type="button" onClick={() => submit(undefined, true)}>
-            {t.dontKnow}
-          </button>
-          <button class="btn-primary flex-1" type="submit" disabled={!typed.trim()}>
-            {t.check}
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
+    <div class="session-controls session-controls-row">
+      <button class="btn-ghost" type="button" onClick={() => submit(undefined, true)}>
+        {t.dontKnow}
+      </button>
+      <button class="btn-primary" type="submit" disabled={!typed.trim()}>
+        {t.check}
+      </button>
+    </div>
+    </form>
   );
 }
 
@@ -314,12 +323,15 @@ function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
   }
 
   return (
+    <div class="game-stage">
     <div class="game-card card-enter">
       <p class="game-eyebrow">{t.whichTranslation}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
       </p>
-      <div class="mt-6 grid w-full max-w-lg gap-2 sm:grid-cols-2">
+    </div>
+    <div class="session-controls">
+      <div class="grid w-full gap-2 sm:grid-cols-2">
         {options.map((option, i) => (
           <button
             key={option}
@@ -334,6 +346,7 @@ function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
           </button>
         ))}
       </div>
+    </div>
     </div>
   );
 }
@@ -352,6 +365,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
   }, [shown]);
   const promptIsFrench = c.sourceLang === "fr";
   return (
+    <div class="game-stage">
     <div class="game-card card-enter">
       <p class="game-eyebrow">✨ {t.discover}</p>
       <p class="game-prompt" lang={c.sourceLang}>
@@ -362,28 +376,23 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
         )}
       </p>
       {!shown ? (
-        <form
-          class="mt-6 flex w-full max-w-md flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setShown(true);
-          }}
-        >
-          <label class="text-sm text-ink-soft">
-            {t.guessPrompt}
-            <input
-              class="input mt-1.5 text-center"
-              value={guess}
-              onInput={(e) => setGuess((e.currentTarget as HTMLInputElement).value)}
-              placeholder={t.guessPlaceholder}
-              autoComplete="off"
-              lang={c.targetLang}
-            />
-          </label>
-          <button class="btn-primary" type="submit">
-            {t.reveal}
-          </button>
-        </form>
+        <label class="mt-6 block w-full max-w-md text-sm text-ink-soft">
+          {t.guessPrompt}
+          <input
+            class="input mt-1.5 text-center"
+            value={guess}
+            onInput={(e) => setGuess((e.currentTarget as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                setShown(true);
+              }
+            }}
+            placeholder={t.guessPlaceholder}
+            autoComplete="off"
+            lang={c.targetLang}
+          />
+        </label>
       ) : (
         <div class="reveal-panel mt-5 w-full max-w-md text-center">
           <p class="font-display text-3xl text-sage-deep" lang={c.targetLang}>
@@ -400,11 +409,20 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
               <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
             </p>
           )}
-          <button class="btn-primary mt-5 w-full" type="button" onClick={onDone} autoFocus>
-            {t.gotIt}
-          </button>
         </div>
       )}
+    </div>
+    <div class="session-controls">
+      {!shown ? (
+        <button class="btn-primary" type="button" onClick={() => setShown(true)}>
+          {t.reveal}
+        </button>
+      ) : (
+        <button class="btn-primary" type="button" onClick={onDone} autoFocus>
+          {t.gotIt}
+        </button>
+      )}
+    </div>
     </div>
   );
 }
@@ -442,6 +460,7 @@ function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
 
   const tint = drag < -20 ? "tint-m" : drag > 20 ? "tint-f" : "";
   return (
+    <div class="game-stage">
     <div class="game-card card-enter">
       <p class="game-eyebrow">{t.genderTitle}</p>
       <div
@@ -466,7 +485,9 @@ function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
         </p>
         <p class="text-sm text-ink-soft">{fr.other}</p>
       </div>
-      <div class="mt-6 grid w-full max-w-sm grid-cols-2 gap-3">
+    </div>
+    <div class="session-controls">
+      <div class="grid w-full grid-cols-2 gap-3">
         <button type="button" class="gender-btn g-m" onClick={() => choose("m")} disabled={!!result}>
           ← {t.genderLeft}
         </button>
@@ -474,6 +495,7 @@ function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
           {t.genderRight} →
         </button>
       </div>
+    </div>
     </div>
   );
 }
@@ -503,11 +525,15 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
   }, [item]);
   if (!Recognition) {
     return (
-      <div class="game-card">
-        <p class="text-ink-soft">{t.speakUnsupported}</p>
-        <button class="btn-primary mt-4" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: 0 })}>
-          {t.next}
-        </button>
+      <div class="game-stage">
+        <div class="game-card">
+          <p class="text-ink-soft">{t.speakUnsupported}</p>
+        </div>
+        <div class="session-controls">
+          <button class="btn-primary" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: 0 })}>
+            {t.next}
+          </button>
+        </div>
       </div>
     );
   }
@@ -529,17 +555,21 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
     recognizer.start();
   }
   return (
-    <div class="game-card card-enter">
-      <p class="game-eyebrow">{t.speakTitle}</p>
-      <p class="game-prompt" lang={item.card.sourceLang === "fr" ? item.card.targetLang : item.card.sourceLang}>
-        {fr.other}
-      </p>
-      <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={listen} disabled={state === "listening"}>
-        🎙️ {state === "listening" ? t.speakListening : t.speakStart}
-      </button>
-      <button class="btn-ghost btn-sm mt-3" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
-        {t.dontKnow}
-      </button>
+    <div class="game-stage">
+      <div class="game-card card-enter">
+        <p class="game-eyebrow">{t.speakTitle}</p>
+        <p class="game-prompt" lang={item.card.sourceLang === "fr" ? item.card.targetLang : item.card.sourceLang}>
+          {fr.other}
+        </p>
+        <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={listen} disabled={state === "listening"}>
+          🎙️ {state === "listening" ? t.speakListening : t.speakStart}
+        </button>
+      </div>
+      <div class="session-controls">
+        <button class="btn-ghost" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
+          {t.dontKnow}
+        </button>
+      </div>
     </div>
   );
 }
@@ -675,18 +705,22 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
   if (!card) return null;
   const fr = frenchSide(card);
   return (
+    <div class="game-stage">
     <div class="game-card card-enter">
       <p class="game-eyebrow">🎧 {t.audioTitle} · {index + 1}/{items.length}</p>
       <p class="text-sm text-ink-soft">{t.audioHint}</p>
       <p class="game-prompt mt-4" lang="fr">{fr.word}</p>
       {stage === "answer" && <p class="mt-2 text-xl text-sage-deep animate-pop">{fr.other}</p>}
-      <div class="mt-6 flex flex-wrap justify-center gap-2">
-        <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
-          {running ? `⏸ ${t.audioPause}` : `▶ ${t.audioStart}`}
-        </button>
+    </div>
+    <div class="session-controls">
+      <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
+        {running ? `⏸ ${t.audioPause}` : `▶ ${t.audioStart}`}
+      </button>
+      <div class="session-controls-row">
         <button class="btn-ghost" type="button" onClick={() => grade(false)}>{t.audioDidnt}</button>
         <button class="btn-primary" type="button" onClick={() => grade(true)}>{t.audioKnew}</button>
       </div>
+    </div>
     </div>
   );
 }
@@ -737,6 +771,7 @@ function Feedback({
   }, [item]);
 
   return (
+    <div class="game-stage">
     <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong shake" : "is-almost"}`}>
       {xp > 0 && <span class="xp-float">+{xp} XP</span>}
       {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
@@ -776,17 +811,17 @@ function Feedback({
           <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
         </p>
       )}
-      <div class="mt-5 flex flex-wrap justify-center gap-2">
-        {!ok && answer.typed && item.game !== "choice" && item.game !== "gender" && (
-          <button class="btn-ghost btn-sm" type="button" onClick={onOverride}>
-            {t.iWasRight}
-          </button>
-        )}
-        <button class="btn-primary" type="button" onClick={onNext} autoFocus>
-          {t.next} →
+    </div>
+    <div class="session-controls">
+      {!ok && answer.typed && item.game !== "choice" && item.game !== "gender" && (
+        <button class="btn-ghost" type="button" onClick={onOverride}>
+          {t.iWasRight}
         </button>
-      </div>
-      <p class="mt-2 text-xs text-ink-soft">{t.nextHint}</p>
+      )}
+      <button class="btn-primary" type="button" onClick={onNext} autoFocus>
+        {t.next} →
+      </button>
+    </div>
     </div>
   );
 }
@@ -834,7 +869,7 @@ function beep(ok: boolean) {
   }
 }
 
-export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", challengeId = "", title, labels: t }: Props) {
+export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", challengeId = "", title, tile, exitHref, labels: t, shell }: Props) {
   const [phase, setPhase] = useState<"loading" | "error" | "empty" | "playing" | "saving" | "summary">("loading");
   const [error, setError] = useState("");
   const [items, setItems] = useState<Item[]>([]);
@@ -988,21 +1023,34 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   // ---- render --------------------------------------------------------------
 
-  const back = deckId ? `/app/decks/${deckId}` : "/app";
+  const back = exitHref;
+  const bar = (progress?: number, extra?: preact.ComponentChildren) => (
+    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} xp={progress === undefined ? undefined : stats.xp} badges={extra} />
+  );
   if (phase === "loading" || phase === "saving") {
-    return <div class="game-card text-ink-soft"><span class="enrich-dot" /> …</div>;
+    return (
+      <div class="session">
+        {bar()}
+        <div class="game-card text-ink-soft"><span class="enrich-dot" /> …</div>
+      </div>
+    );
   }
   if (phase === "error") {
     return (
-      <div class="game-card">
-        <p class="font-display text-2xl">{t.noCards}</p>
-        <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
-        <a class="btn-ghost btn-sm mt-4" href={back}>{t.exitRound}</a>
+      <div class="session">
+        {bar()}
+        <div class="game-card">
+          <p class="font-display text-2xl">{t.noCards}</p>
+          <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
+          <a class="btn-ghost btn-sm mt-4" href={back}>{t.exitRound}</a>
+        </div>
       </div>
     );
   }
   if (phase === "empty") {
     return (
+      <div class="session">
+        {bar()}
       <div class="game-card">
         <p class="font-display text-3xl">{mode === "mix" || mode === "write" || mode === "choice" ? "✓" : ""} {t.noCards}</p>
         <p class="mt-2 max-w-md text-sm text-ink-soft">{t.noCardsHint}</p>
@@ -1012,8 +1060,9 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
               {t.practiceAnyway}
             </button>
           )}
-          <a class="btn-ghost" href="/app/study">{t.chooseTitle}</a>
+          <a class="btn-ghost" href={back}>{t.exitRound}</a>
         </div>
+      </div>
       </div>
     );
   }
@@ -1022,6 +1071,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     const goalDone = summary ? summary.doneToday >= summary.goal : false;
     const celebrate = goalDone || summary?.levelUp || accuracy === 100;
     return (
+      <div class="session">
+        {bar()}
       <div class="relative w-full">
         {celebrate &&
           CONFETTI.map((piece, i) => (
@@ -1073,32 +1124,30 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           </div>
         </div>
       </div>
+      </div>
     );
   }
 
   // playing
   const progress = Math.round((index / Math.max(1, items.length)) * 100);
   const header = (
-    <div class="mb-3 w-full">
-      <div class="flex items-center justify-between text-sm text-ink-soft">
-        <span>{title} · {index + 1}/{items.length}</span>
-        <span class="flex items-center gap-2">
+    <>
+      {bar(
+        progress,
+        <>
           {mode === "survival" && <span class="lives">{"❤️".repeat(Math.max(0, lives))}{"🤍".repeat(Math.max(0, 3 - lives))}</span>}
           {stats.combo >= 3 && <span class="combo-badge static">🔥 {stats.combo}</span>}
-          <span class="chip">{stats.xp} XP</span>
-        </span>
-      </div>
-      <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-cream">
-        <div class="h-full rounded-full bg-terracotta transition-[width] duration-500" style={{ width: `${progress}%` }} />
-      </div>
-    </div>
+        </>,
+      )}
+      <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: Math.min(index + 1, items.length), n: items.length })}`} />
+    </>
   );
 
   if (mode === "pairs") {
     const start = index;
     const batch = items.slice(start, start + 5).map((i) => i.card);
     return (
-      <div class="w-full">
+      <div class="session">
         {header}
         <PairsBoard
           key={start}
@@ -1119,7 +1168,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   if (mode === "audio") {
     return (
-      <div class="w-full">
+      <div class="session">
         {header}
         <AudioLoop
           items={items}
@@ -1136,9 +1185,9 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   if (!item) return null;
   return (
-    <div class="w-full">
+    <div class="session">
       {header}
-      <div key={`${item.card.id}-${index}`}>
+      <div key={`${item.card.id}-${index}`} class="game-stage">
         {answer ? (
           <Feedback
             item={item}

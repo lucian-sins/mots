@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { withArticle } from "../lib/articles";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
+import { SessionBar, SessionEyebrow } from "./play/SessionBar";
+import type { DeckTileDeck } from "./DeckTile";
 
 interface Intervals {
   again: string;
@@ -79,10 +81,14 @@ const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
 interface Props {
   deckId?: string;
   title?: string;
+  tile?: DeckTileDeck;
+  /** Where ✕ and the end-of-session buttons go (always the same place). */
+  exitHref: string;
   labels: Dict["study"] & { gender: Dict["gender"] };
+  shell: Dict["shell"];
 }
 
-export default function StudySession({ deckId = "", title = "", labels: t }: Props) {
+export default function StudySession({ deckId = "", title = "", tile, exitHref, labels: t, shell }: Props) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -218,34 +224,47 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [phase, card, revealed, busy, typed, index, queue.length]);
 
+  const bar = (progress?: number) => (
+    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} />
+  );
+
   if (phase === "loading") {
     return (
-      <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center text-ink-soft shadow-card">
-        Loading your study queue…
+      <div class="session">
+        {bar()}
+        <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center text-ink-soft shadow-card">
+          {t.loading}
+        </div>
       </div>
     );
   }
 
   if (phase === "error") {
     return (
-      <div class="w-full rounded-card border border-terracotta/30 bg-terracotta/5 p-8 text-center shadow-card">
-        <p class="font-display text-2xl">{t.startFailed}</p>
-        <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
-        <a class="btn-ghost btn-sm mt-5" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-          {t.goBack}
-        </a>
+      <div class="session">
+        {bar()}
+        <div class="w-full rounded-card border border-terracotta/30 bg-terracotta/5 p-8 text-center shadow-card">
+          <p class="font-display text-2xl">{t.startFailed}</p>
+          <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
+          <a class="btn-ghost btn-sm mt-5" href={exitHref}>
+            {t.goBack}
+          </a>
+        </div>
       </div>
     );
   }
 
   if (phase === "empty") {
     return (
-      <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center shadow-card">
-        <p class="font-display text-3xl">{t.caughtUp}</p>
-        <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.caughtUpHint}</p>
-        <a class="btn-primary mt-6" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-          {deckId ? t.backToDeck : t.backToDecks}
-        </a>
+      <div class="session">
+        {bar()}
+        <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center shadow-card">
+          <p class="font-display text-3xl">{t.caughtUp}</p>
+          <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.caughtUpHint}</p>
+          <a class="btn-primary mt-6" href={exitHref}>
+            {shell.done}
+          </a>
+        </div>
       </div>
     );
   }
@@ -253,6 +272,8 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
   if (phase === "summary") {
     const total = counts.again + counts.hard + counts.good + counts.easy;
     return (
+      <div class="session">
+      {bar()}
       <div class="relative w-full">
         {CONFETTI.map((piece, i) => (
           <span
@@ -289,14 +310,15 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
               : t.againHint}
           </p>
           <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a class="btn-primary" href={deckId ? `/app/decks/${deckId}` : "/app"}>
-              {deckId ? t.backToDeck : t.backToDecks}
+            <a class="btn-primary" href={exitHref}>
+              {shell.done}
             </a>
             <a class="btn-ghost" href="/app/stats">
               {t.viewStats}
             </a>
           </div>
         </div>
+      </div>
       </div>
     );
   }
@@ -313,28 +335,11 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
   const progress = Math.round((index / queue.length) * 100);
 
   return (
-    <div class="w-full">
-      <div class="mb-3 flex items-center justify-between text-sm text-ink-soft">
-        <span>
-          {fmt(t.cardOf, { title, i: index + 1, n: queue.length })}
-        </span>
-        <span class="flex items-center gap-2 text-xs">
-          <span class="rounded-full bg-terracotta/10 px-2 py-0.5 text-terracotta-deep">
-            {fmt(t.againCount, { n: counts.again })}
-          </span>
-          <span class="rounded-full bg-sage/10 px-2 py-0.5 text-sage-deep">
-            {fmt(t.goodCount, { n: counts.good })}
-          </span>
-        </span>
-      </div>
-      <div class="h-1.5 w-full overflow-hidden rounded-full bg-cream">
-        <div
-          class="h-full rounded-full bg-terracotta transition-[width] duration-500"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+    <div class="session">
+      {bar(progress)}
+      <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: index + 1, n: queue.length })}`} />
 
-      <div class="flip-scene mt-6 h-80 sm:h-96">
+      <div class="flip-scene h-80 sm:h-96">
         <div class={`flip-card h-full w-full ${revealed ? "is-flipped" : ""}`}>
           <div
             class="flip-face rounded-card border border-line bg-white/85 p-8 shadow-card"
@@ -429,12 +434,13 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
         </p>
       )}
 
+      <div class="session-controls">
       {!revealed ? (
-        <button class="btn-primary mt-6 w-full" type="button" onClick={reveal}>
+        <button class="btn-primary w-full" type="button" onClick={reveal}>
           {t.showAnswer}
         </button>
       ) : (
-        <div class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {GRADE_ORDER.map((kind, i) => (
             <button
               key={kind}
@@ -450,6 +456,7 @@ export default function StudySession({ deckId = "", title = "", labels: t }: Pro
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,5 @@
 ---
-import Layout from "../../layouts/Base.astro";
-import AppHeader from "../../components/AppHeader.astro";
+import AppShell from "../../layouts/AppShell.astro";
 import AvatarEditor from "../../components/AvatarEditor";
 import Notice from "../../components/Notice.astro";
 import {
@@ -13,8 +12,11 @@ import {
   getSettings,
 } from "../../lib/profiles";
 import { getDict, translateMessage } from "../../i18n";
+import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
+
+const back = parentOf(Astro.url.pathname)!;
 
 const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
@@ -28,11 +30,9 @@ const nickError = knownNickErrors.includes(rawNickError) ? translateMessage(rawN
 const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0, 60) : profile.displayName;
 ---
 
-<Layout title={`${t.profile.title} — Mots`}>
-  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
-    <AppHeader active="profile" />
-
-    <section class="animate-rise-delay-1 mt-10">
+<AppShell title={`${t.profile.title} — Mots`} back={back} width="3xl">
+  <div>
+    <section class="animate-rise-delay-1 mt-2">
       <h1 class="font-display text-4xl leading-tight tracking-tight">{t.profile.title}</h1>
       <p class="mt-2 text-ink-soft">{t.profile.intro}</p>
     </section>
@@ -76,7 +76,7 @@ const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0
         </div>
       </form>
     </section>
-    <section class="mt-6 panel">
+    <section class="mt-6 panel" id="preferences">
       <h2 class="font-display text-2xl">{t.settings.title}</h2>
       <form method="post" action="/api/settings" class="mt-4 space-y-4">
         <label class="block max-w-xs text-sm font-medium">
@@ -94,5 +94,5 @@ const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
       </form>
     </section>
-  </main>
-</Layout>
+  </div>
+</AppShell>
