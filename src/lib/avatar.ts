@@ -63,30 +63,38 @@ export const BACKGROUNDS: readonly Swatch[] = [
 export const BODIES = [{ key: "f" }, { key: "m" }] as const;
 
 /**
+ * `bodies`: which looks may use the item (hairstyles and facial hair are split by body).
  * `hidesEars`: hair covers the ears.
  * Headwear rules per hairstyle: a beret keeps the front hair (except a `knot` on top); cap and beanie
  * hide the top of the front hair, leaving `sides` (temple locks below the brim) visible.
  * Headphones hide nothing. Hair-back always stays visible.
  */
 export const HAIRS = [
-  { key: "none", hidesEars: false, sides: false, knot: false, first: "fm" },
-  { key: "short", hidesEars: false, sides: true, knot: false, first: "m" },
-  { key: "buzz", hidesEars: false, sides: false, knot: false, first: "m" },
-  { key: "wavy", hidesEars: false, sides: true, knot: false, first: "f" },
-  { key: "curly-short", hidesEars: false, sides: true, knot: false, first: "m" },
-  { key: "bob", hidesEars: true, sides: true, knot: false, first: "f" },
-  { key: "long", hidesEars: true, sides: true, knot: false, first: "f" },
-  { key: "long-curly", hidesEars: true, sides: true, knot: false, first: "f" },
-  { key: "ponytail", hidesEars: false, sides: true, knot: false, first: "f" },
-  { key: "bun", hidesEars: false, sides: true, knot: true, first: "f" },
-  { key: "afro", hidesEars: true, sides: true, knot: false, first: "fm" },
-  { key: "side-swept", hidesEars: false, sides: true, knot: false, first: "fm" },
+  { key: "none", hidesEars: false, sides: false, knot: false, bodies: ["m"] },
+  { key: "short", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "buzz", hidesEars: false, sides: false, knot: false, bodies: ["m"] },
+  { key: "wavy", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "curly-short", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "side-swept", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "bob", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
+  { key: "long", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
+  { key: "long-curly", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
+  { key: "ponytail", hidesEars: false, sides: true, knot: false, bodies: ["f"] },
+  { key: "bun", hidesEars: false, sides: true, knot: true, bodies: ["f"] },
+  { key: "pixie", hidesEars: false, sides: true, knot: false, bodies: ["f"] },
+  { key: "braids", hidesEars: false, sides: true, knot: false, bodies: ["f"] },
+  { key: "afro", hidesEars: true, sides: true, knot: false, bodies: ["f", "m"] },
 ] as const;
 
 export const EYES = [{ key: "dot" }, { key: "happy" }, { key: "wink" }, { key: "big" }] as const;
 export const BROWS = [{ key: "none" }, { key: "soft" }, { key: "bold" }] as const;
 export const MOUTHS = [{ key: "smile" }, { key: "grin" }, { key: "neutral" }, { key: "surprised" }] as const;
-export const FACIALS = [{ key: "none" }, { key: "stubble" }, { key: "moustache" }, { key: "beard" }] as const;
+export const FACIALS = [
+  { key: "none", bodies: ["f", "m"] },
+  { key: "stubble", bodies: ["m"] },
+  { key: "moustache", bodies: ["m"] },
+  { key: "beard", bodies: ["m"] },
+] as const;
 export const EXTRAS = [{ key: "freckles" }, { key: "blush" }] as const;
 export const GLASSES = [{ key: "none" }, { key: "round" }, { key: "square" }] as const;
 export const EARRINGS = [{ key: "none" }, { key: "hoops" }, { key: "studs" }] as const;
@@ -137,13 +145,38 @@ export interface AvatarConfig {
 
 export const MAX_AVATAR_CHARS = 500;
 
+interface ByBody {
+  key: string;
+  bodies: readonly BodyKey[];
+}
+/** Entries of a body-split table that are allowed for `body`. */
+export function forBody<T extends ByBody>(table: readonly T[], body: BodyKey): T[] {
+  return table.filter((t) => t.bodies.includes(body));
+}
+export const hairsFor = (body: BodyKey) => forBody(HAIRS, body);
+export const facialsFor = (body: BodyKey) => forBody(FACIALS, body);
+const DEFAULT_HAIR: Record<BodyKey, HairKey> = { f: "bob", m: "short" };
+
+/**
+ * Change the look, keeping every shared choice. A hairstyle or facial hair the new
+ * body can't have becomes its default hairstyle / none.
+ */
+export function switchBody(c: AvatarConfig, body: BodyKey): AvatarConfig {
+  return {
+    ...c,
+    body,
+    hair: hairsFor(body).some((h) => h.key === c.hair) ? c.hair : DEFAULT_HAIR[body],
+    facial: facialsFor(body).some((f) => f.key === c.facial) ? c.facial : "none",
+  };
+}
+
 export function defaultAvatar(body: BodyKey = "f"): AvatarConfig {
   const f = body === "f";
   return {
     v: 1,
     body,
     skin: 2,
-    hair: f ? "bob" : "short",
+    hair: DEFAULT_HAIR[body],
     hairColor: f ? 2 : 1,
     eyes: "dot",
     brows: "soft",
@@ -183,17 +216,18 @@ function mulberry32(a: number): () => number {
 }
 
 /** Deterministic per seed; without a seed it is random. Always a valid config. */
-export function randomAvatar(seed?: string): AvatarConfig {
+export function randomAvatar(seed?: string, forcedBody?: BodyKey): AvatarConfig {
   const rand = mulberry32(hashSeed(seed ?? `r${Math.random()}${Date.now()}`));
   const int = (n: number) => Math.floor(rand() * n);
   const pick = <T extends { key: string }>(table: readonly T[]) => table[int(table.length)].key as T["key"];
   const chance = (p: number) => rand() < p;
 
-  const body: BodyKey = chance(0.5) ? "f" : "m";
-  // Suggest hair that fits the presentation first, but allow everything.
-  const hairs = HAIRS.filter((h) => h.first.includes(body) || chance(0.25));
-  const hair = hairs[int(hairs.length)].key;
-  const facial: FacialKey = chance(body === "m" ? 0.4 : 0.06) ? pick(FACIALS.slice(1)) : "none";
+  // Body first, then only that body's options.
+  const rolled: BodyKey = chance(0.5) ? "f" : "m";
+  const body = forcedBody ?? rolled;
+  const hair = pick(hairsFor(body));
+  const facials = facialsFor(body).filter((f) => f.key !== "none");
+  const facial: FacialKey = facials.length > 0 && chance(0.4) ? pick(facials) : "none";
   const extras: ExtraKey[] = EXTRAS.filter(() => chance(0.3)).map((e) => e.key);
   return {
     v: 1,
@@ -249,7 +283,7 @@ export function isAvatarJson(raw: string | null | undefined): boolean {
 export function parseAvatar(raw: string | null | undefined): AvatarConfig {
   const obj = parseObject(raw);
   if (!obj) return defaultAvatar("f");
-  const body = oneOf(BODIES, obj.body, "f");
+  const body: BodyKey = oneOf(BODIES, obj.body, "f");
   const d = defaultAvatar(body);
   const extras = Array.isArray(obj.extras)
     ? EXTRAS.filter((e) => (obj.extras as unknown[]).includes(e.key)).map((e) => e.key)
@@ -258,12 +292,12 @@ export function parseAvatar(raw: string | null | undefined): AvatarConfig {
     v: 1,
     body,
     skin: index(SKINS.length, obj.skin, d.skin),
-    hair: oneOf(HAIRS, obj.hair, d.hair),
+    hair: oneOf(hairsFor(body), obj.hair, d.hair),
     hairColor: index(HAIR_COLORS.length, obj.hairColor, d.hairColor),
     eyes: oneOf(EYES, obj.eyes, d.eyes),
     brows: oneOf(BROWS, obj.brows, d.brows),
     mouth: oneOf(MOUTHS, obj.mouth, d.mouth),
-    facial: oneOf(FACIALS, obj.facial, d.facial),
+    facial: oneOf(facialsFor(body), obj.facial, d.facial),
     extras,
     glasses: oneOf(GLASSES, obj.glasses, d.glasses),
     earrings: oneOf(EARRINGS, obj.earrings, d.earrings),

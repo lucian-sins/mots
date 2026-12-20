@@ -119,10 +119,28 @@ export function hairBack(c: AvatarConfig, p: Palette): SvgNode[] {
         path("M22,-36 Q52,-36 47,-4 Q46,18 38,30 Q31,14 35,-2 Q36,-16 20,-24Z", h),
       ];
     case "side-swept":
+    case "pixie":
+    case "braids":
       return [path("M-33,-8 Q-37,-46 0,-46 Q37,-46 33,-8Z", h)];
     default:
       return [];
   }
+}
+
+/** Hair that hangs over the clothes (braids); drawn after the shoulders, before the head. */
+export function hairOver(c: AvatarConfig, p: Palette): SvgNode[] {
+  if (c.hair !== "braids") return [];
+  return [1, -1].flatMap((s) => {
+    const out: SvgNode[] = [];
+    for (let i = 0; i < 6; i++) {
+      const y = 4 + i * 9;
+      const x = s * (35 + (i % 2 ? 1.5 : -1.5));
+      out.push(ellipse(x, y, 6.5, 6, p.hair));
+      out.push(stroke(`M${x - 4},${y - 2.5} L${x + 4},${y + 2.5}`, p.hairDark, 1.3));
+    }
+    out.push(ellipse(s * 35, 58, 4.5, 4, p.accDark));
+    return out;
+  });
 }
 
 export function hairFront(c: AvatarConfig, p: Palette): SvgNode[] {
@@ -162,6 +180,13 @@ function hairTop(c: AvatarConfig, p: Palette): SvgNode[] {
       ];
     case "bob":
       return [path("M-30,-14 Q-28,-40 0,-40 Q28,-40 30,-14 Q15,-24 0,-22 Q-14,-27 -30,-14Z", h)];
+    case "pixie":
+      return [path("M31,-12 Q31,-44 0,-43 Q-31,-44 -31,-6 L-31,5 Q-24,-3 -21,-13 Q-4,-17 12,-30 Q24,-26 31,-12Z", h)];
+    case "braids":
+      return [
+        path("M-31,-12 Q-30,-42 0,-41 Q30,-42 31,-12 Q18,-30 0,-28 Q-18,-30 -31,-12Z", h),
+        stroke("M0,-41 L0,-29", p.hairDark, 1.6),
+      ];
     case "long":
     case "side-swept":
       return [path("M-31,-10 Q-30,-42 0,-41 Q22,-40 31,-16 Q8,-34 -12,-24 Q-22,-20 -31,-10Z", h)];
@@ -306,18 +331,13 @@ export function moustache(c: AvatarConfig, p: Palette): SvgNode[] {
   return [path("M-12,5 Q-6,1 0,4 Q6,1 12,5 Q6,8 0,6 Q-6,8 -12,5Z", p.hairDark)];
 }
 
+/** Soft flat beard shadow over jaw, chin and upper lip (never dots). Drawn under the mouth. */
 export function stubble(c: AvatarConfig, p: Palette): SvgNode[] {
   if (c.facial !== "stubble") return [];
-  let d = "";
-  for (let y = 8, row = 0; y <= 26; y += 4, row++) {
-    for (let x = -24 + (row % 2) * 2; x <= 24; x += 4) {
-      const reach = 25 - Math.max(0, y - 14) * 0.7; // narrows towards the chin
-      if (Math.abs(x) > reach) continue;
-      if (Math.abs(x) < 11 && y < 15) continue; // keep the mouth clear
-      d += `M${x},${y}h.1`;
-    }
-  }
-  return [stroke(d, p.hair, 1.8, { opacity: 0.55 })];
+  const d =
+    "M-27,0 Q-26,18 -9,21 Q0,22.5 9,21 Q26,18 27,0 Q20,9 0,9 Q-20,9 -27,0Z" + // jaw and chin
+    "M-12,3 Q0,-1 12,3 L11,7 Q0,4 -11,7Z"; // upper lip
+  return [path(d, darken(p.hair, 20), { opacity: 0.26 })];
 }
 
 // ---------------------------------------------------------------------------
@@ -397,18 +417,19 @@ export function avatarLayers(c: AvatarConfig): SvgNode[] {
     ...hairBack(c, p),
     ...clothes(c, p),
     ...clothesDetails(c, p),
+    ...hairOver(c, p),
     ...neck(c, p),
     ...ears(c, p),
     ...head(c, p),
     ...hairFront(c, p),
     ...beard(c, p),
+    ...stubble(c, p),
     ...eyes(c),
     ...brows(c, p),
     ...freckles(c, p),
     ...blush(c),
     ...mouth(c, p),
     ...moustache(c, p),
-    ...stubble(c, p),
     ...glasses(c),
     ...earrings(c),
     ...headwear(c, p),

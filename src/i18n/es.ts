@@ -87,7 +87,7 @@ export const es = {
     },
     groups: {
       skin: "Tono de piel",
-      presentation: "Estilo base",
+      look: "Aspecto",
       hairstyle: "Peinado",
       hairColor: "Color de pelo",
       eyes: "Ojos",
@@ -162,6 +162,8 @@ export const es = {
       bun: "Moño",
       afro: "Afro",
       "side-swept": "Flequillo de lado",
+      pixie: "Pixie",
+      braids: "Trenzas",
     },
     eyes: { dot: "Puntos", happy: "Felices", wink: "Guiño", big: "Grandes" },
     brows: { none: "Sin cejas", soft: "Suaves", bold: "Marcadas" },

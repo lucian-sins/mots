@@ -17,17 +17,20 @@ import {
   MOUTHS,
   NECKS,
   TOPS,
-  defaultAvatar,
   EXTRAS,
   HAIR_COLORS,
   HAIRS,
   HEADS,
+  defaultAvatar,
+  facialsFor,
+  hairsFor,
   parseAvatar,
+  switchBody,
   randomAvatar,
   serializeAvatar,
   SKINS,
 } from "../src/lib/avatar";
-import { avatarLayers } from "../src/lib/avatar-parts";
+import { avatarLayers, stubble, paletteOf } from "../src/lib/avatar-parts";
 import { renderAvatarSvg } from "../src/lib/avatar-render";
 
 const VALID = JSON.stringify({
@@ -241,5 +244,61 @@ describe("renderAvatarSvg crop and decorative", () => {
     expect(thumb).toContain('aria-hidden="true"');
     expect(thumb).not.toContain("<title>");
     expect(thumb).not.toContain('role="img"');
+  });
+});
+
+describe("body-specific options", () => {
+  const hairOk = (c: ReturnType<typeof parseAvatar>) => hairsFor(c.body).some((h) => h.key === c.hair);
+  const raw = (o: object) => JSON.stringify({ ...JSON.parse(VALID), ...o });
+
+  it("random avatars are valid for their body", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const c = randomAvatar(`seed-${i}`);
+      expect(hairOk(c), `${c.body} ${c.hair}`).toBe(true);
+      if (c.body === "f") expect(c.facial).toBe("none");
+      expect(facialsFor(c.body).some((f) => f.key === c.facial)).toBe(true);
+      seen.add(`${c.body}:${c.hair}`);
+      const forced = randomAvatar(`seed-${i}`, "m");
+      expect(forced.body).toBe("m");
+      expect(hairOk(forced)).toBe(true);
+    }
+    expect(seen.has("f:pixie") && seen.has("f:braids") && seen.has("m:buzz")).toBe(true);
+    for (const body of ["f", "m"] as const) {
+      const d = defaultAvatar(body);
+      expect(hairOk(d)).toBe(true);
+      expect(parseAvatar(serializeAvatar(d))).toEqual(d);
+    }
+  });
+
+  it("parseAvatar repairs body-invalid combinations", () => {
+    expect(parseAvatar(raw({ body: "f", facial: "beard" })).facial).toBe("none");
+    expect(parseAvatar(raw({ body: "f", hair: "buzz" })).hair).toBe("bob");
+    expect(parseAvatar(raw({ body: "m", hair: "bob" })).hair).toBe("short");
+    expect(parseAvatar(raw({ body: "m", hair: "afro", facial: "stubble" }))).toMatchObject({ hair: "afro", facial: "stubble" });
+    expect(parseAvatar(raw({ body: "f", hair: "pixie" })).hair).toBe("pixie");
+  });
+
+  it("switching body keeps shared choices and maps the rest", () => {
+    const f = { ...defaultAvatar("f"), hair: "braids" as const, glasses: "round" as const, skin: 5 };
+    const m = switchBody(f, "m");
+    expect(m).toMatchObject({ body: "m", hair: "short", glasses: "round", skin: 5, facial: "none" });
+    const bearded = { ...defaultAvatar("m"), hair: "buzz" as const, facial: "beard" as const, head: "cap" as const };
+    expect(switchBody(bearded, "f")).toMatchObject({ body: "f", hair: "bob", facial: "none", head: "cap" });
+    expect(switchBody({ ...bearded, hair: "afro" }, "f").hair).toBe("afro");
+    expect(switchBody(f, "f")).toEqual(f);
+  });
+
+  it("draws stubble as a soft flat shape, not dots", () => {
+    const c = { ...defaultAvatar("m"), facial: "stubble" as const };
+    const nodes = stubble(c, paletteOf(c));
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const n of nodes) {
+      if (n.tag === "circle") expect(Number(n.attrs.r)).toBeGreaterThanOrEqual(1.5);
+      expect(String(n.attrs.d ?? "")).not.toMatch(/h\.\d/);
+      expect(Number(n.attrs.opacity)).toBeLessThanOrEqual(0.3);
+    }
+    expect(nodes.filter((n) => n.tag === "circle")).toHaveLength(0);
+    expect(stubble({ ...c, facial: "none" }, paletteOf(c))).toEqual([]);
   });
 });

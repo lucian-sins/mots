@@ -10,15 +10,16 @@ import {
   EARRINGS,
   EXTRAS,
   EYES,
-  FACIALS,
+  facialsFor,
   GLASSES,
   HAIR_COLORS,
-  HAIRS,
+  hairsFor,
   HEADS,
   MOUTHS,
   NECKS,
   randomAvatar,
   serializeAvatar,
+  switchBody,
   SKINS,
   TOPS,
   type AvatarConfig,
@@ -41,11 +42,6 @@ const MAX_UNDO = 30;
 const THUMB = 56;
 /** Thumbnail crops: the head (with room for hats and afro), or shoulders and neck. */
 const CROPS = { head: "-52 -70 104 104", bust: "-44 4 88 88" } as const;
-
-/** Keys of `table` as a string array, with the ones matching `first` moved to the front. */
-function reorder<T extends { key: string }>(table: readonly T[], first: (item: T) => boolean): T[] {
-  return [...table.filter(first), ...table.filter((item) => !first(item))];
-}
 
 interface Ctx {
   config: AvatarConfig;
@@ -168,8 +164,8 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
     tabRefs.current[TABS[next]]?.focus();
   }
 
-  const hairs = reorder(HAIRS, (h) => h.first.includes(config.body));
-  const facials = config.body === "m" ? [FACIALS[0], FACIALS[3], FACIALS[2], FACIALS[1]] : FACIALS;
+  const hairs = hairsFor(config.body);
+  const facials = facialsFor(config.body);
 
   const panel: Record<TabId, ComponentChildren> = {
     skin: (
@@ -179,17 +175,18 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
     ),
     hair: (
       <>
-        <div class="avatar-editor-group" role="group" aria-labelledby={`${uid}-g-presentation`}>
-          <p class="avatar-editor-group-title" id={`${uid}-g-presentation`}>
-            {t.groups.presentation}
+        <div class="avatar-editor-group" role="group" aria-labelledby={`${uid}-g-look`}>
+          <p class="avatar-editor-group-title" id={`${uid}-g-look`}>
+            {t.groups.look}
           </p>
           <div class="flex flex-wrap gap-2">
             {BODIES.map((body) => (
               <button
                 type="button"
+                key={body.key}
                 class="avatar-editor-chip"
                 aria-pressed={config.body === body.key}
-                onClick={() => set({ body: body.key })}
+                onClick={() => commit(switchBody(config, body.key))}
               >
                 {t.body[body.key]}
               </button>
@@ -223,11 +220,13 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
             <Option key={o.key} label={t.mouths[o.key]} pressed={config.mouth === o.key} patch={{ mouth: o.key }} />
           ))}
         </Group>
-        <Group id="facial" title={t.groups.facial}>
-          {facials.map((o) => (
-            <Option key={o.key} label={t.facials[o.key]} pressed={config.facial === o.key} patch={{ facial: o.key }} />
-          ))}
-        </Group>
+        {facials.length > 1 && (
+          <Group id="facial" title={t.groups.facial}>
+            {facials.map((o) => (
+              <Option key={o.key} label={t.facials[o.key]} pressed={config.facial === o.key} patch={{ facial: o.key }} />
+            ))}
+          </Group>
+        )}
         <Group id="extras" title={t.groups.extras}>
           {EXTRAS.map((o) => {
             const on = config.extras.includes(o.key);
@@ -294,7 +293,7 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
           </div>
         </div>
         <div class="flex flex-wrap justify-center gap-2">
-          <button type="button" class="btn-ghost btn-sm avatar-editor-btn" onClick={() => commit({ ...randomAvatar(), body: config.body })}>
+          <button type="button" class="btn-ghost btn-sm avatar-editor-btn" onClick={() => commit(randomAvatar(undefined, config.body))}>
             {t.random}
           </button>
           <button type="button" class="btn-ghost btn-sm avatar-editor-btn" onClick={undo} disabled={history.length === 0}>

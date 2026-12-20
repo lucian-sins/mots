@@ -85,7 +85,7 @@ export const en: typeof es = {
     },
     groups: {
       skin: "Skin tone",
-      presentation: "Starting style",
+      look: "Look",
       hairstyle: "Hairstyle",
       hairColor: "Hair colour",
       eyes: "Eyes",
@@ -160,6 +160,8 @@ export const en: typeof es = {
       bun: "Bun",
       afro: "Afro",
       "side-swept": "Side-swept",
+      pixie: "Pixie",
+      braids: "Braids",
     },
     eyes: { dot: "Dots", happy: "Happy", wink: "Wink", big: "Big" },
     brows: { none: "No eyebrows", soft: "Soft", bold: "Bold" },
