@@ -1,21 +1,306 @@
-/** Fallback avatars: initials on a colour picked from the user's id. */
+/**
+ * Drawn avatars: config model, option tables, validation and random generation.
+ * Stored in `users.avatar` as compact JSON (v1). Anything else renders as a
+ * random avatar derived from the user id (see `avatarFor`).
+ *
+ * Adding an item = one new entry in the relevant table (and, for a new look,
+ * a case in `avatar-parts.ts`). Palette `nameKey`s map to i18n labels later.
+ */
 
-const PALETTE = ["#c4553d", "#5f7a61", "#d9a441", "#3d6e8f", "#a8487a", "#7a5f9a", "#2f7f7a", "#8a6a3d"];
-
-export function initials(name: string): string {
-  const clean = name.includes("@") ? name.slice(0, name.indexOf("@")) : name;
-  const parts = clean
-    .replace(/[._-]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return "?";
-  const letters = parts.length === 1 ? [...parts[0]].slice(0, 2) : [[...parts[0]][0], [...parts[1]][0]];
-  return letters.join("").toUpperCase();
+export interface Swatch {
+  hex: string;
+  nameKey: string;
 }
 
-export function avatarColor(seed: string): string {
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  return PALETTE[hash % PALETTE.length];
+export const SKINS: readonly Swatch[] = [
+  { hex: "#F5D6C0", nameKey: "skin1" },
+  { hex: "#F2D3BC", nameKey: "skin2" },
+  { hex: "#E8B892", nameKey: "skin3" },
+  { hex: "#D9A07A", nameKey: "skin4" },
+  { hex: "#C68B5E", nameKey: "skin5" },
+  { hex: "#A66E4A", nameKey: "skin6" },
+  { hex: "#8D5A3B", nameKey: "skin7" },
+  { hex: "#5B3A29", nameKey: "skin8" },
+];
+
+/** First 7 are natural; the last 3 are the "fun" colours. */
+export const HAIR_COLORS: readonly Swatch[] = [
+  { hex: "#1F1A17", nameKey: "black" },
+  { hex: "#3B2A20", nameKey: "darkBrown" },
+  { hex: "#6B3F25", nameKey: "brown" },
+  { hex: "#B4472A", nameKey: "auburn" },
+  { hex: "#D8B25A", nameKey: "blond" },
+  { hex: "#E9E1C8", nameKey: "platinum" },
+  { hex: "#9A9A9A", nameKey: "grey" },
+  { hex: "#4A6FA5", nameKey: "blue" },
+  { hex: "#D97BA6", nameKey: "pink" },
+  { hex: "#5F8F6B", nameKey: "green" },
+];
+export const NATURAL_HAIR_COLORS = 7;
+
+export const ACCENT_COLORS: readonly Swatch[] = [
+  { hex: "#C4553D", nameKey: "terracotta" },
+  { hex: "#2E4A6B", nameKey: "navy" },
+  { hex: "#3F7F74", nameKey: "teal" },
+  { hex: "#6E5A9E", nameKey: "violet" },
+  { hex: "#5F7A61", nameKey: "sage" },
+  { hex: "#4A4E57", nameKey: "slate" },
+  { hex: "#8E3B46", nameKey: "wine" },
+  { hex: "#E9C46A", nameKey: "mustard" },
+];
+
+export const BACKGROUNDS: readonly Swatch[] = [
+  { hex: "#F6E3D3", nameKey: "peach" },
+  { hex: "#DCEBE6", nameKey: "mint" },
+  { hex: "#E7E1F2", nameKey: "lilac" },
+  { hex: "#E3ECDD", nameKey: "sage" },
+  { hex: "#F4E6C8", nameKey: "sand" },
+  { hex: "#E2E8F1", nameKey: "sky" },
+  { hex: "#F3DDE4", nameKey: "rose" },
+  { hex: "#E6E6E6", nameKey: "grey" },
+];
+
+export const BODIES = [{ key: "f" }, { key: "m" }] as const;
+
+/**
+ * `hidesEars`: hair covers the ears.
+ * Headwear rules per hairstyle: a beret keeps the front hair (except a `knot` on top); cap and beanie
+ * hide the top of the front hair, leaving `sides` (temple locks below the brim) visible.
+ * Headphones hide nothing. Hair-back always stays visible.
+ */
+export const HAIRS = [
+  { key: "none", hidesEars: false, sides: false, knot: false, first: "fm" },
+  { key: "short", hidesEars: false, sides: true, knot: false, first: "m" },
+  { key: "buzz", hidesEars: false, sides: false, knot: false, first: "m" },
+  { key: "wavy", hidesEars: false, sides: true, knot: false, first: "f" },
+  { key: "curly-short", hidesEars: false, sides: true, knot: false, first: "m" },
+  { key: "bob", hidesEars: true, sides: true, knot: false, first: "f" },
+  { key: "long", hidesEars: true, sides: true, knot: false, first: "f" },
+  { key: "long-curly", hidesEars: true, sides: true, knot: false, first: "f" },
+  { key: "ponytail", hidesEars: false, sides: true, knot: false, first: "f" },
+  { key: "bun", hidesEars: false, sides: true, knot: true, first: "f" },
+  { key: "afro", hidesEars: true, sides: true, knot: false, first: "fm" },
+  { key: "side-swept", hidesEars: false, sides: true, knot: false, first: "fm" },
+] as const;
+
+export const EYES = [{ key: "dot" }, { key: "happy" }, { key: "wink" }, { key: "big" }] as const;
+export const BROWS = [{ key: "none" }, { key: "soft" }, { key: "bold" }] as const;
+export const MOUTHS = [{ key: "smile" }, { key: "grin" }, { key: "neutral" }, { key: "surprised" }] as const;
+export const FACIALS = [{ key: "none" }, { key: "stubble" }, { key: "moustache" }, { key: "beard" }] as const;
+export const EXTRAS = [{ key: "freckles" }, { key: "blush" }] as const;
+export const GLASSES = [{ key: "none" }, { key: "round" }, { key: "square" }] as const;
+export const EARRINGS = [{ key: "none" }, { key: "hoops" }, { key: "studs" }] as const;
+export const HEADS = [
+  { key: "none" },
+  { key: "beret" },
+  { key: "cap" },
+  { key: "beanie" },
+  { key: "headphones" },
+] as const;
+export const NECKS = [{ key: "none" }, { key: "scarf" }, { key: "bowtie" }] as const;
+export const TOPS = [{ key: "tshirt" }, { key: "stripes" }, { key: "hoodie" }, { key: "shirt" }] as const;
+
+type Key<T extends readonly { key: string }[]> = T[number]["key"];
+export type BodyKey = Key<typeof BODIES>;
+export type HairKey = Key<typeof HAIRS>;
+export type EyesKey = Key<typeof EYES>;
+export type BrowsKey = Key<typeof BROWS>;
+export type MouthKey = Key<typeof MOUTHS>;
+export type FacialKey = Key<typeof FACIALS>;
+export type ExtraKey = Key<typeof EXTRAS>;
+export type GlassesKey = Key<typeof GLASSES>;
+export type EarringsKey = Key<typeof EARRINGS>;
+export type HeadKey = Key<typeof HEADS>;
+export type NeckKey = Key<typeof NECKS>;
+export type TopKey = Key<typeof TOPS>;
+
+export interface AvatarConfig {
+  v: 1;
+  body: BodyKey;
+  skin: number;
+  hair: HairKey;
+  hairColor: number;
+  eyes: EyesKey;
+  brows: BrowsKey;
+  mouth: MouthKey;
+  facial: FacialKey;
+  extras: ExtraKey[];
+  glasses: GlassesKey;
+  earrings: EarringsKey;
+  head: HeadKey;
+  neck: NeckKey;
+  top: TopKey;
+  topColor: number;
+  accColor: number;
+  bg: number;
+}
+
+export const MAX_AVATAR_CHARS = 500;
+
+export function defaultAvatar(body: BodyKey = "f"): AvatarConfig {
+  const f = body === "f";
+  return {
+    v: 1,
+    body,
+    skin: 2,
+    hair: f ? "bob" : "short",
+    hairColor: f ? 2 : 1,
+    eyes: "dot",
+    brows: "soft",
+    mouth: "smile",
+    facial: "none",
+    extras: f ? ["blush"] : [],
+    glasses: "none",
+    earrings: "none",
+    head: "none",
+    neck: "none",
+    top: f ? "stripes" : "tshirt",
+    topColor: f ? 1 : 0,
+    accColor: 0,
+    bg: 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Seeded PRNG (FNV-1a hash → mulberry32)
+
+function hashSeed(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(a: number): () => number {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Deterministic per seed; without a seed it is random. Always a valid config. */
+export function randomAvatar(seed?: string): AvatarConfig {
+  const rand = mulberry32(hashSeed(seed ?? `r${Math.random()}${Date.now()}`));
+  const int = (n: number) => Math.floor(rand() * n);
+  const pick = <T extends { key: string }>(table: readonly T[]) => table[int(table.length)].key as T["key"];
+  const chance = (p: number) => rand() < p;
+
+  const body: BodyKey = chance(0.5) ? "f" : "m";
+  // Suggest hair that fits the presentation first, but allow everything.
+  const hairs = HAIRS.filter((h) => h.first.includes(body) || chance(0.25));
+  const hair = hairs[int(hairs.length)].key;
+  const facial: FacialKey = chance(body === "m" ? 0.4 : 0.06) ? pick(FACIALS.slice(1)) : "none";
+  const extras: ExtraKey[] = EXTRAS.filter(() => chance(0.3)).map((e) => e.key);
+  return {
+    v: 1,
+    body,
+    skin: int(SKINS.length),
+    hair,
+    hairColor: chance(0.12) ? NATURAL_HAIR_COLORS + int(HAIR_COLORS.length - NATURAL_HAIR_COLORS) : int(NATURAL_HAIR_COLORS),
+    eyes: pick(EYES),
+    brows: pick(BROWS),
+    mouth: pick(MOUTHS),
+    facial,
+    extras,
+    glasses: chance(0.25) ? pick(GLASSES.slice(1)) : "none",
+    earrings: chance(0.25) ? pick(EARRINGS.slice(1)) : "none",
+    head: chance(0.3) ? pick(HEADS.slice(1)) : "none",
+    neck: chance(0.2) ? pick(NECKS.slice(1)) : "none",
+    top: pick(TOPS),
+    topColor: int(ACCENT_COLORS.length),
+    accColor: int(ACCENT_COLORS.length),
+    bg: int(BACKGROUNDS.length),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Parsing and serialising
+
+function oneOf<T extends { key: string }>(table: readonly T[], value: unknown, fallback: T["key"]): T["key"] {
+  return typeof value === "string" && table.some((t) => t.key === value) ? (value as T["key"]) : fallback;
+}
+
+function index(max: number, value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < max ? value : fallback;
+}
+
+function parseObject(raw: string | null | undefined): Record<string, unknown> | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_AVATAR_CHARS) return null;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+    const obj = data as Record<string, unknown>;
+    return obj.v === 1 ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when `raw` is a v1 JSON avatar object (individual fields may still be repaired). */
+export function isAvatarJson(raw: string | null | undefined): boolean {
+  return parseObject(raw) !== null;
+}
+
+/** Never throws: bad input gives the default avatar, bad fields fall back one by one. */
+export function parseAvatar(raw: string | null | undefined): AvatarConfig {
+  const obj = parseObject(raw);
+  if (!obj) return defaultAvatar("f");
+  const body = oneOf(BODIES, obj.body, "f");
+  const d = defaultAvatar(body);
+  const extras = Array.isArray(obj.extras)
+    ? EXTRAS.filter((e) => (obj.extras as unknown[]).includes(e.key)).map((e) => e.key)
+    : d.extras;
+  return {
+    v: 1,
+    body,
+    skin: index(SKINS.length, obj.skin, d.skin),
+    hair: oneOf(HAIRS, obj.hair, d.hair),
+    hairColor: index(HAIR_COLORS.length, obj.hairColor, d.hairColor),
+    eyes: oneOf(EYES, obj.eyes, d.eyes),
+    brows: oneOf(BROWS, obj.brows, d.brows),
+    mouth: oneOf(MOUTHS, obj.mouth, d.mouth),
+    facial: oneOf(FACIALS, obj.facial, d.facial),
+    extras,
+    glasses: oneOf(GLASSES, obj.glasses, d.glasses),
+    earrings: oneOf(EARRINGS, obj.earrings, d.earrings),
+    head: oneOf(HEADS, obj.head, d.head),
+    neck: oneOf(NECKS, obj.neck, d.neck),
+    top: oneOf(TOPS, obj.top, d.top),
+    topColor: index(ACCENT_COLORS.length, obj.topColor, d.topColor),
+    accColor: index(ACCENT_COLORS.length, obj.accColor, d.accColor),
+    bg: index(BACKGROUNDS.length, obj.bg, d.bg),
+  };
+}
+
+/** Compact JSON with a stable key order. */
+export function serializeAvatar(c: AvatarConfig): string {
+  return JSON.stringify({
+    v: 1,
+    body: c.body,
+    skin: c.skin,
+    hair: c.hair,
+    hairColor: c.hairColor,
+    eyes: c.eyes,
+    brows: c.brows,
+    mouth: c.mouth,
+    facial: c.facial,
+    extras: c.extras,
+    glasses: c.glasses,
+    earrings: c.earrings,
+    head: c.head,
+    neck: c.neck,
+    top: c.top,
+    topColor: c.topColor,
+    accColor: c.accColor,
+    bg: c.bg,
+  });
+}
+
+/** The stored avatar if it is a v1 JSON object; otherwise a varied one derived from `seed`. */
+export function avatarFor(raw: string | null | undefined, seed: string): AvatarConfig {
+  return isAvatarJson(raw) ? parseAvatar(raw) : randomAvatar(seed);
 }

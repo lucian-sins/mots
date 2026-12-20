@@ -6,6 +6,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { IS_PROD, SESSION_COOKIE } from "./lib/config";
 import { isSameOrigin } from "./lib/csrf";
+import { profileStepRedirect } from "./lib/profile-gate";
 import { hashSessionToken, parseCookies } from "./lib/session";
 import { getStore } from "./lib/store";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, translateMessage } from "./i18n";
@@ -112,7 +113,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
         ? jsonError(401, translateMessage("Not signed in.", context.locals.locale))
         : context.redirect("/login");
     }
-    context.locals.user = { email: session.userId, createdAt: session.createdAt };
+    const profileDone = session.profileDone === true;
+    context.locals.user = { email: session.userId, createdAt: session.createdAt, profileDone };
+    // First visit after sign-up (or for pre-existing users): "Tu perfil" step.
+    const gate = profileStepRedirect(url.pathname, profileDone);
+    if (gate) return context.redirect(gate);
   }
 
   let response = await next();

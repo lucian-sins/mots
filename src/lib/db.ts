@@ -249,6 +249,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE users ADD COLUMN daily_goal INTEGER NOT NULL DEFAULT 20",
   "ALTER TABLE users ADD COLUMN show_stats INTEGER NOT NULL DEFAULT 1",
   "ALTER TABLE users ADD COLUMN sound_effects INTEGER NOT NULL DEFAULT 1",
+  // "Tu perfil" step: NULL = the user still has to see /app/welcome once
+  "ALTER TABLE users ADD COLUMN profile_done_at TEXT",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

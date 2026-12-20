@@ -33,6 +33,8 @@ export interface SessionRecord {
   userId: string;
   createdAt: string;
   expiresAt: string;
+  /** False while the user has not completed the "Tu perfil" step (set by getSession). */
+  profileDone?: boolean;
 }
 
 /** Key for a login rate-limit window: one counter per email per 15-minute window. */

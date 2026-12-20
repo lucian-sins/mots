@@ -3,6 +3,8 @@
 interface SessionUser {
   email: string;
   createdAt: string;
+  /** False until the "Tu perfil" step (/app/welcome) is completed. */
+  profileDone: boolean;
 }
 
 declare global {

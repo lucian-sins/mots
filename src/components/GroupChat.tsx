@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
-import { avatarColor, initials } from "../lib/avatar";
+import { avatarFor } from "../lib/avatar";
+import AvatarSvg from "./AvatarSvg";
 import { guessLanguage, isStopword, tokenize } from "../lib/french";
 
 interface Message {
@@ -45,12 +46,14 @@ interface Popover {
 
 function Avatar({ id, member }: { id: string; member?: Member }) {
   const name = member?.name ?? id;
-  if (member?.avatar) return <img class="avatar" src={member.avatar} alt={name} width={30} height={30} style={{ width: 30, height: 30 }} />;
-  return (
-    <span class="avatar avatar-initials" style={{ width: 30, height: 30, fontSize: 12, background: id === "mots" ? "#1e1b16" : avatarColor(id) }} title={name}>
-      {id === "mots" ? "M" : initials(name)}
-    </span>
-  );
+  if (id === "mots") {
+    return (
+      <span class="avatar avatar-initials" style={{ width: 30, height: 30, fontSize: 12, background: "#1e1b16" }} title={name}>
+        M
+      </span>
+    );
+  }
+  return <AvatarSvg config={avatarFor(member?.avatar, id)} size={30} title={name} class="avatar" />;
 }
 
 export default function GroupChat({ groupId, me, canModerate, members, myWords, groupWords, decks, labels: t, locale }: Props) {

@@ -1,6 +1,7 @@
 ---
-/** Round avatar: the uploaded picture, or initials on a stable colour. */
-import { avatarColor, initials } from "../lib/avatar";
+/** Round avatar: the user's drawn avatar, or a varied one derived from `seed` for legacy values. */
+import { avatarFor } from "../lib/avatar";
+import { renderAvatarSvg } from "../lib/avatar-render";
 
 interface Props {
   name: string;
@@ -11,19 +12,10 @@ interface Props {
 }
 
 const { name, seed, src = "", size = 32, class: className } = Astro.props;
-const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;`;
+const svg = renderAvatarSvg(avatarFor(src, seed), {
+  size,
+  title: name,
+  className: ["avatar", className].filter(Boolean).join(" "),
+});
 ---
-{
-  src ? (
-    <img class:list={["avatar", className]} src={src} alt={name} title={name} width={size} height={size} style={style} />
-  ) : (
-    <span
-      class:list={["avatar avatar-initials", className]}
-      style={`${style}background:${avatarColor(seed)};`}
-      title={name}
-      aria-label={name}
-    >
-      {initials(name)}
-    </span>
-  )
-}
+<Fragment set:html={svg} />

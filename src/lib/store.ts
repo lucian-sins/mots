@@ -92,7 +92,10 @@ export class SqlAuthStore implements AuthStore {
   async getSession(tokenHash: string): Promise<SessionRecord | null> {
     await this.ready();
     const result = await this.client.execute({
-      sql: "SELECT token_hash, user_id, created_at, expires_at FROM sessions WHERE token_hash = ?",
+      // LEFT JOIN: the profile-step flag rides on the lookup the middleware already does.
+      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at
+            FROM sessions s LEFT JOIN users u ON u.email = s.user_id
+            WHERE s.token_hash = ?`,
       args: [tokenHash],
     });
     const row = result.rows[0];
@@ -102,6 +105,7 @@ export class SqlAuthStore implements AuthStore {
       userId: String(row.user_id),
       createdAt: String(row.created_at),
       expiresAt: String(row.expires_at),
+      profileDone: row.profile_done_at != null && String(row.profile_done_at) !== "",
     };
     if (Date.parse(session.expiresAt) < Date.now()) {
       await this.deleteSession(tokenHash);
@@ -159,6 +163,12 @@ export class MemoryAuthStore implements AuthStore {
   private readonly allow = new Set<string>();
   private readonly sessions = new Map<string, SessionRecord>();
   private readonly attempts = new Map<string, number>();
+  private readonly profileDone = new Set<string>();
+
+  /** Test helper: mark the "Tu perfil" step as completed for a user. */
+  markProfileDone(email: string): void {
+    this.profileDone.add(email);
+  }
 
   /** Test helper: grant access to an email. */
   addAllowed(email: string): void {
@@ -193,7 +203,7 @@ export class MemoryAuthStore implements AuthStore {
       this.sessions.delete(tokenHash);
       return null;
     }
-    return session;
+    return session ? { ...session, profileDone: this.profileDone.has(session.userId) } : null;
   }
 
   async deleteSession(tokenHash: string): Promise<void> {

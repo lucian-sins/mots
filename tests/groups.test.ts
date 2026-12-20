@@ -1,6 +1,7 @@
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
+import { defaultAvatar, serializeAvatar } from "../src/lib/avatar";
 import { ensureSchema } from "../src/lib/db";
 import { DeckRepo } from "../src/lib/decks";
 import { GroupRepo } from "../src/lib/groups";
@@ -225,14 +226,18 @@ describe("shared decks", () => {
 });
 
 describe("profiles", () => {
-  it("stores name, level and a small avatar", async () => {
+  it("stores name, level and a drawn avatar (never a photo)", async () => {
     const { profiles } = await setup();
     expect(await profiles.update(ANA, { displayName: "  Ana  ", level: "B1" })).toBeNull();
-    const avatar = "data:image/webp;base64,UklGRhIAAABXRUJQVlA4IAYAAAAwAQCdASo=";
+    const avatar = serializeAvatar({ ...defaultAvatar("m"), hair: "afro", skin: 6 });
     expect(await profiles.update(ANA, { avatar })).toBeNull();
     expect(await profiles.get(ANA)).toMatchObject({ displayName: "Ana", level: "B1", avatar });
     expect(await profiles.update(ANA, { level: "Z9" })).toContain("level");
-    expect(await profiles.update(ANA, { avatar: "javascript:alert(1)" })).toContain("picture");
-    expect(await profiles.update(ANA, { avatar: "data:image/svg+xml;base64,AAAA" })).toContain("picture");
+    // A photo, script or junk is never stored: it becomes a valid default avatar.
+    for (const bad of ["data:image/webp;base64,UklGRhIAAABXRUJQ", "javascript:alert(1)", "", "{"]) {
+      expect(await profiles.update(ANA, { avatar: bad })).toBeNull();
+      const stored = (await profiles.get(ANA)).avatar;
+      expect(stored).toBe(serializeAvatar(defaultAvatar("f")));
+    }
   });
 });

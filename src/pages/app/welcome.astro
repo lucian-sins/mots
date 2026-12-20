@@ -1,0 +1,93 @@
+---
+import Layout from "../../layouts/Base.astro";
+import AvatarEditor from "../../components/AvatarEditor";
+import { isSameOrigin } from "../../lib/csrf";
+import { avatarFor, serializeAvatar } from "../../lib/avatar";
+import {
+  NICKNAME_MAX,
+  NICKNAME_MIN,
+  NICKNAME_PATTERN,
+  getProfiles,
+  nicknameProblem,
+  normalizeNickname,
+} from "../../lib/profiles";
+import { getDict, translateMessage } from "../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+
+const profiles = getProfiles();
+if (!(await profiles.needsProfileStep(email))) return Astro.redirect("/app");
+const profile = await profiles.get(email);
+
+let nickname = nicknameProblem(profile.displayName) ? "" : normalizeNickname(profile.displayName);
+let avatar = serializeAvatar(avatarFor(profile.avatar, email));
+let error = "";
+
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) {
+    error = "Invalid request origin. Please try again.";
+  } else {
+    const form = await Astro.request.formData();
+    const submittedNickname = String(form.get("nickname") ?? "");
+    const submittedAvatar = String(form.get("avatar") ?? "");
+    const skip = form.get("action") === "skip";
+    if (!skip) nickname = submittedNickname;
+    avatar = serializeAvatar(avatarFor(submittedAvatar, email));
+    const result = await profiles.completeProfileStep(email, { nickname: submittedNickname, avatar, skip });
+    if (result === null) return Astro.redirect("/app", 303);
+    error = result;
+  }
+}
+const errorText = translateMessage(error, locale);
+---
+
+<Layout title={`${t.welcome.title} — Mots`}>
+  <main class="mx-auto min-h-screen max-w-3xl px-6 py-10">
+    <section class="animate-rise-delay-1">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">{t.welcome.title}</h1>
+      <p class="mt-2 text-ink-soft">{t.welcome.intro}</p>
+    </section>
+
+    <section class="animate-rise-delay-2 mt-8 panel">
+      <form method="post" action="/app/welcome" class="grid gap-5">
+        <div>
+          <label class="block text-sm font-medium" for="nickname">{t.welcome.nickname}</label>
+          <input
+            id="nickname"
+            class="input mt-1.5"
+            name="nickname"
+            value={nickname}
+            required
+            minlength={NICKNAME_MIN}
+            maxlength={NICKNAME_MAX}
+            pattern={NICKNAME_PATTERN}
+            autocomplete="nickname"
+            placeholder={t.welcome.nicknamePlaceholder}
+            aria-invalid={errorText ? "true" : undefined}
+            aria-describedby={errorText ? "nickname-error nickname-help" : "nickname-help"}
+          />
+          <p id="nickname-help" class="mt-1.5 text-sm text-ink-soft">{t.welcome.nicknameHelp}</p>
+          <p id="nickname-error" role="alert" class="mt-1.5 text-sm text-terracotta-deep" hidden={!errorText}>{errorText}</p>
+        </div>
+
+        <div>
+          <h2 class="font-display text-2xl">{t.profile.avatar}</h2>
+          <div class="mt-4">
+            <AvatarEditor client:load initial={avatar} seed={email} labels={t.avatar} />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button class="btn-primary" type="submit" name="action" value="start">{t.welcome.start}</button>
+          <button class="btn-ghost" type="submit" name="action" value="skip" formnovalidate>{t.welcome.skip}</button>
+        </div>
+        <p class="text-sm text-ink-soft">{t.welcome.skipHelp}</p>
+      </form>
+    </section>
+  </main>
+</Layout>
