@@ -19,6 +19,8 @@ export interface UserRecord {
   passwordHash: string;
   role: Role;
   createdAt: string; // ISO-8601
+  /** ISO time the user was blocked by an admin; absent/null = active. */
+  blockedAt?: string | null;
 }
 
 export interface AllowRecord {
@@ -35,6 +37,8 @@ export interface SessionRecord {
   expiresAt: string;
   /** False while the user has not completed the "Tu perfil" step (set by getSession). */
   profileDone?: boolean;
+  /** The account's role at lookup time (set by getSession; a missing account counts as member). */
+  role?: Role;
 }
 
 /** Key for a login rate-limit window: one counter per email per 15-minute window. */

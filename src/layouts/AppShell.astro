@@ -10,6 +10,7 @@
  * The `actions` slot lands on the right of the bar.
  */
 import Base from "./Base.astro";
+import AnnouncementBanner from "../components/AnnouncementBanner.astro";
 import Avatar from "../components/Avatar.astro";
 import LangSwitch from "../components/LangSwitch.astro";
 import NavIcon from "../components/NavIcon.astro";
@@ -17,6 +18,7 @@ import ScreenBar from "../components/ScreenBar.astro";
 import TabBar from "../components/TabBar.astro";
 import { getDict } from "../i18n";
 import type { Parent, TabKey } from "../lib/nav";
+import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
 
 interface Props {
@@ -41,6 +43,7 @@ const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
 const profile = showBar && email ? await getProfiles().get(email) : null;
 const name = profile ? shownName(profile.displayName, email) : "";
+const announcement = showBar ? (await getAppSettings()).announcement : "";
 const desktopLinks = [
   { key: "decks", href: "/app", label: t.nav.decks },
   { key: "groups", href: "/app/groups", label: t.nav.groups },
@@ -110,6 +113,7 @@ const menu = [
         </header>
       )
     }
+    {announcement && <AnnouncementBanner text={announcement} />}
     <main id="main" class:list={["app-main", `app-main-${width}`, `app-main-${mode}`, mainClass]}>
       {mode === "depth" && back && <ScreenBar parent={back} title={barTitle}><slot name="actions" /></ScreenBar>}
       <slot />

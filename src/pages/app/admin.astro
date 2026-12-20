@@ -1,0 +1,140 @@
+---
+import AppShell from "../../layouts/AppShell.astro";
+import AdminAllowlist from "../../components/admin/AdminAllowlist";
+import AdminSettings from "../../components/admin/AdminSettings";
+import AdminUsers from "../../components/admin/AdminUsers";
+import { actorFor, canManage, listAllowlist, listUsers, LOG_LIMIT, recentLog } from "../../lib/admin";
+import { getAppSettings, getTtsUsage } from "../../lib/app-settings";
+import { getDb } from "../../lib/db";
+import { fmt, getDict } from "../../i18n";
+import { parentOf } from "../../lib/nav";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const user = Astro.locals.user;
+if (!user) return Astro.redirect("/login");
+// The middleware already answers 403 to everyone else; this is the second lock.
+const actor = actorFor(user.email, user.role);
+if (!canManage(actor)) return new Response(null, { status: 403 });
+
+const back = parentOf(Astro.url.pathname)!;
+const TABS = [
+  { key: "allow", label: t.admin.tabAllow },
+  { key: "users", label: t.admin.tabUsers },
+  { key: "settings", label: t.admin.tabSettings },
+  { key: "log", label: t.admin.tabLog },
+] as const;
+const requested = Astro.url.searchParams.get("tab");
+const tab = TABS.find((entry) => entry.key === requested)?.key ?? "allow";
+
+const client = getDb();
+const when = new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: Astro.locals.timeZone,
+});
+const SETTING_NAMES: Record<string, string> = {
+  signups_open: t.admin.settings.signupsLabel,
+  announcement: t.admin.settings.announcementLabel,
+  tts_enabled: t.admin.settings.ttsLabel,
+  tts_monthly_chars: t.admin.settings.capLabel,
+};
+/** What a log row says after the action: the person, the role, the emails or the settings changed. */
+function logWhat(row: { action: string; target: string; detail: string }): string {
+  if (row.action === "settings.update") {
+    try {
+      return Object.keys(JSON.parse(row.detail) as object).map((key) => SETTING_NAMES[key] ?? key).join(", ");
+    } catch {
+      return "";
+    }
+  }
+  // allowlist rows keep "3: a@x, b@x" as detail; show the emails without the count
+  return [row.target, row.detail.replace(/^\d+: /, "")].filter(Boolean).join(" · ");
+}
+---
+
+<AppShell title={`${t.admin.title} — Mots`} back={back} barTitle={t.admin.title} width="3xl">
+  <h1 class="section-title admin-title">{t.admin.title}</h1>
+  <nav class="segmented admin-tabs" aria-label={t.admin.tabsLabel}>
+    {
+      TABS.map((entry) => (
+        <a
+          href={`?tab=${entry.key}`}
+          class="segmented-item"
+          aria-current={tab === entry.key ? "page" : undefined}
+        >
+          {entry.label}
+        </a>
+      ))
+    }
+  </nav>
+
+  {
+    tab === "allow" && (
+      <AdminAllowlist
+        client:load
+        items={await listAllowlist(client)}
+        me={actor.email}
+        locale={locale}
+        labels={t.admin.allow}
+        ui={t.ui}
+        networkError={t.common.networkError}
+      />
+    )
+  }
+  {
+    tab === "users" && (
+      <AdminUsers
+        client:load
+        users={await listUsers(client)}
+        actor={actor}
+        locale={locale}
+        labels={t.admin.users}
+        ui={t.ui}
+        networkError={t.common.networkError}
+      />
+    )
+  }
+  {
+    tab === "settings" && (
+      <AdminSettings
+        client:load
+        settings={await getAppSettings(client)}
+        ttsUsed={await getTtsUsage(client)}
+        locale={locale}
+        labels={t.admin.settings}
+        networkError={t.common.networkError}
+      />
+    )
+  }
+  {
+    tab === "log" && (
+      <div class="admin-pane">
+        {await (async () => {
+          const rows = await recentLog(client, LOG_LIMIT);
+          return rows.length === 0 ? (
+            <p class="empty-card">{t.admin.log.empty}</p>
+          ) : (
+            <>
+              <p class="admin-hint">{fmt(t.admin.log.intro, { n: LOG_LIMIT })}</p>
+              <ol class="admin-log">
+                {rows.map((row) => (
+                  <li class="admin-log-row">
+                    <time datetime={row.at} class="admin-log-when">{when.format(new Date(row.at))}</time>
+                    <span class="admin-log-text">
+                      <strong>{row.actor}</strong>{" "}
+                      {(t.admin.log.actions as Record<string, string>)[row.action] ?? row.action}
+                      {logWhat(row) ? <span class="admin-log-what"> {logWhat(row)}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          );
+        })()}
+      </div>
+    )
+  }
+</AppShell>

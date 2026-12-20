@@ -59,7 +59,17 @@ function dummyHash(): Promise<string> {
   return dummyHashPromise;
 }
 
-export async function processAuth(store: AuthStore, input: AuthInput): Promise<AuthResult> {
+export interface AuthOptions {
+  /** Admin setting "signups_open": false = existing accounts may sign in, nobody new may register. */
+  signupsOpen?: boolean;
+}
+
+export async function processAuth(
+  store: AuthStore,
+  input: AuthInput,
+  options: AuthOptions = {},
+): Promise<AuthResult> {
+  const signupsOpen = options.signupsOpen ?? true;
   const email = normalizeEmail(input.email);
   if (!isEmail(email)) {
     return view({ step: "email", error: "That does not look like a valid email address." });
@@ -79,12 +89,16 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
 
   if (input.stage === "email") {
     const user = await store.getUser(email);
+    // Sign-ups closed: an email without an account gets the same answer as one that is not
+    // on the list, so the closed setting does not reveal who is on the list.
+    if (!user && !signupsOpen) return view({ error: "This email is not on the access list yet." });
     return view({ step: user ? "login" : "register", email });
   }
 
   const user = await store.getUser(email);
 
   if (input.stage === "register") {
+    if (!user && !signupsOpen) return view({ error: "This email is not on the access list yet." });
     if (user) {
       return view({
         step: "login",
@@ -129,6 +143,11 @@ export async function processAuth(store: AuthStore, input: AuthInput): Promise<A
   if (!ok) {
     await recordLoginFailure(store, email);
     return view({ step: "login", email, error: "Incorrect email or password." });
+  }
+  // Blocked by an admin. Only someone who knows the password learns this, so it does not
+  // reveal which accounts exist; no session is created.
+  if (user.blockedAt) {
+    return view({ step: "login", email, error: "This account cannot sign in right now." });
   }
   return finish(store, email);
 }

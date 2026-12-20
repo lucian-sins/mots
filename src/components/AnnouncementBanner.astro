@@ -1,0 +1,44 @@
+---
+/**
+ * The admin announcement (setting `announcement`): a strip under the top bar. Each person can
+ * dismiss it; the dismissal is remembered for the browser session and tied to the text, so a new
+ * announcement shows again. Plain text only (Astro escapes it).
+ */
+import { getDict } from "../i18n";
+
+interface Props {
+  text: string;
+}
+
+const t = getDict(Astro.locals.locale);
+const { text } = Astro.props;
+---
+
+<div class="announce" role="region" aria-label={t.admin.banner} data-announcement={text}>
+  <p class="announce-text">{text}</p>
+  <button type="button" class="announce-close" aria-label={t.admin.dismissBanner} data-announcement-close>
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+  </button>
+</div>
+
+<script>
+  const KEY = "mots:announcement-dismissed";
+  const read = () => {
+    try {
+      return window.sessionStorage.getItem(KEY);
+    } catch {
+      return null;
+    }
+  };
+  for (const banner of document.querySelectorAll<HTMLElement>("[data-announcement]")) {
+    if (read() === banner.dataset.announcement) banner.hidden = true;
+    banner.querySelector("[data-announcement-close]")?.addEventListener("click", () => {
+      banner.hidden = true;
+      try {
+        window.sessionStorage.setItem(KEY, banner.dataset.announcement ?? "");
+      } catch {
+        // best-effort: it comes back on the next page
+      }
+    });
+  }
+</script>

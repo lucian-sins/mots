@@ -5,6 +5,10 @@ interface SessionUser {
   createdAt: string;
   /** False until the "Tu perfil" step (/app/welcome) is completed. */
   profileDone: boolean;
+  /** From the database at every request. */
+  role: "member" | "admin";
+  /** The account matches env MOTS_SUPERUSER_EMAIL (computed, never stored). */
+  isSuperuser: boolean;
 }
 
 declare global {
