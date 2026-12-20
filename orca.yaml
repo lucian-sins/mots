@@ -1,0 +1,4 @@
+# Orca project settings for Mots. See docs/agents/orchestration.md.
+scripts:
+  # New worktrees (parallel workers) start without node_modules.
+  setup: npm ci
