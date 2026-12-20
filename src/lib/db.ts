@@ -263,6 +263,13 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE users ADD COLUMN sound_effects INTEGER NOT NULL DEFAULT 1",
   // "Tu perfil" step: NULL = the user still has to see /app/welcome once
   "ALTER TABLE users ADD COLUMN profile_done_at TEXT",
+  // Deck identity (emoji, colour key, description) and organisation (pin, archive).
+  // Existing decks keep the defaults: no emoji, auto colour, not pinned, not archived.
+  "ALTER TABLE decks ADD COLUMN emoji TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE decks ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE decks ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE decks ADD COLUMN pinned_at TEXT",
+  "ALTER TABLE decks ADD COLUMN archived_at TEXT",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

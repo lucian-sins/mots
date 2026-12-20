@@ -169,7 +169,7 @@ export class ProgressService {
             JOIN decks d ON d.id = c.deck_id
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
             LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
-            WHERE d.user_id = ? OR ud.deck_id IS NOT NULL`,
+            WHERE (d.user_id = ? AND d.archived_at IS NULL) OR ud.deck_id IS NOT NULL`,
       args: [userId, userId, userId],
     });
     const m = mastery.rows[0];

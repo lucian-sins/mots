@@ -106,6 +106,15 @@ const ES_RULES: Rule[] = [
   [/^The owner cannot be removed\.$/, () => "No se puede quitar al dueño."],
   [/^You already own this group\.$/, () => "Ya eres el dueño de este grupo."],
   [/^Unknown action\.$/, () => "Acción desconocida."],
+  // deck identity and bulk actions
+  [/^Choose a single emoji\.$/, () => "Elige un solo emoji."],
+  [/^Nothing selected\.$/, () => "No hay nada seleccionado."],
+  [
+    /^Select at most (\d+) items at once\.$/,
+    (m) => `Selecciona como máximo ${m[1]} elementos a la vez.`,
+  ],
+  [/^Choose a target deck\.$/, () => "Elige un deck de destino."],
+  [/^Choose a group\.$/, () => "Elige un grupo."],
   [
     /^The picture must be a small PNG, JPEG or WebP image\.$/,
     () => "La imagen debe ser un PNG, JPEG o WebP pequeño.",

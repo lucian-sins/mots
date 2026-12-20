@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
+import { normalizeDeckIdentity } from "../../../../lib/deck-colors";
 import { getDeckRepo, type DeckPatch } from "../../../../lib/decks";
 import { isArticleMode } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
@@ -12,7 +13,11 @@ function toInt(value: unknown, fallback: number, min: number, max: number): numb
   return Math.min(max, Math.max(min, n));
 }
 
-/** POST /api/decks/[id]/update  { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode? } */
+/**
+ * POST /api/decks/[id]/update
+ *   { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode?, emoji?, color?, description? }
+ * Identity fields (emoji, color, description) only change when present; the owner is the only one they apply to.
+ */
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
@@ -40,6 +45,13 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (data.reviewsPerDay !== undefined) {
     patch.reviewsPerDay = toInt(data.reviewsPerDay, deck.reviewsPerDay, 0, 9999);
   }
+  const identity = normalizeDeckIdentity({
+    emoji: data.emoji,
+    color: data.color,
+    description: data.description,
+  });
+  if (identity.error) return errorResponse("Choose a single emoji.", 400);
+  Object.assign(patch, identity.value);
   if (isJson) {
     if (data.typingMode !== undefined) {
       patch.typingMode =

@@ -9,6 +9,7 @@
 
 import type { Client, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
 
 export type GroupRole = "owner" | "moderator" | "member";
@@ -48,6 +49,10 @@ export interface GroupDeck {
   deckId: string;
   name: string;
   mode: string;
+  /** The deck owner's identity (shared decks keep one look for everybody). */
+  emoji: string;
+  color: DeckColorKey | "";
+  description: string;
   ownerId: string;
   ownerName: string;
   ownerAvatar: string;
@@ -485,7 +490,7 @@ export class GroupRepo {
   async listGroupDecks(userId: string, groupId: string): Promise<GroupDeck[]> {
     if (!(await this.getGroup(userId, groupId))) return [];
     const result = await this.client.execute({
-      sql: `SELECT d.id, d.name, d.mode, d.user_id, s.permission, s.shared_at,
+      sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at,
                    COALESCE(NULLIF(u.display_name, ''), d.user_id) AS owner_name,
                    COALESCE(u.avatar, '') AS owner_avatar,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
@@ -502,6 +507,9 @@ export class GroupRepo {
       deckId: String(row.id),
       name: String(row.name),
       mode: String(row.mode),
+      emoji: String(row.emoji ?? ""),
+      color: isDeckColor(row.color) ? row.color : "",
+      description: String(row.description ?? ""),
       ownerId: String(row.user_id),
       ownerName: String(row.owner_name),
       ownerAvatar: String(row.owner_avatar),

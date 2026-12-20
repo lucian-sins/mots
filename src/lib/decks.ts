@@ -14,6 +14,8 @@
 
 import type { Client, InStatement, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import type { BulkResult } from "./bulk";
+import { type DeckColorKey, isDeckColor, normalizeDeckIdentity } from "./deck-colors";
 import {
   type ArticleMode,
   type Gender,
@@ -36,6 +38,15 @@ export interface Deck {
   /** 0 = no daily cap */
   reviewsPerDay: number;
   typingMode: boolean;
+  /** One emoji, or '' (the tile then shows the name's initial). Always the owner's. */
+  emoji: string;
+  /** A palette key, or '' = auto (see deckColorFor). Always the owner's. */
+  color: DeckColorKey | "";
+  description: string;
+  /** When the owner pinned the deck (null = not pinned; always null for non-owners). */
+  pinnedAt: string | null;
+  /** When the owner archived the deck (null = visible; always null for non-owners). */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** The current user's access level (owner for their own decks). */
@@ -101,6 +112,9 @@ export interface NewCard {
 
 export interface DeckPatch {
   name?: string;
+  emoji?: string;
+  color?: string;
+  description?: string;
   articleMode?: ArticleMode;
   newPerDay?: number;
   reviewsPerDay?: number;
@@ -152,6 +166,13 @@ function toDeck(row: Row): Deck {
     newPerDay: Number(pick(row.my_new_per_day, row.new_per_day) ?? 20),
     reviewsPerDay: Number(pick(row.my_reviews_per_day, row.reviews_per_day) ?? 200),
     typingMode: Number(pick(row.my_typing_mode, row.typing_mode) ?? 0) !== 0,
+    emoji: String(row.emoji ?? ""),
+    color: isDeckColor(row.color) ? row.color : "",
+    description: String(row.description ?? ""),
+    // Pin and archive are the owner's own organisation: they never leak to
+    // the people a deck is shared with.
+    pinnedAt: own && row.pinned_at ? String(row.pinned_at) : null,
+    archivedAt: own && row.archived_at ? String(row.archived_at) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     access,
@@ -200,7 +221,8 @@ const VISIBLE_SQL = `(d.user_id = ? OR EXISTS (
     WHERE s.deck_id = d.id AND m.user_id = ?))`;
 
 const DECK_SELECT = `d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_day,
-  d.reviews_per_day, d.typing_mode, d.created_at, d.updated_at,
+  d.reviews_per_day, d.typing_mode, d.emoji, d.color, d.description, d.pinned_at,
+  d.archived_at, d.created_at, d.updated_at,
   ud.new_per_day AS my_new_per_day, ud.reviews_per_day AS my_reviews_per_day,
   ud.typing_mode AS my_typing_mode, CASE WHEN ud.deck_id IS NULL THEN 0 ELSE 1 END AS studying`;
 
@@ -230,16 +252,22 @@ export class DeckRepo {
 
   // -- decks -------------------------------------------------------------
 
-  /** The user's own decks. */
-  async listDecks(userId: string): Promise<DeckSummary[]> {
+  /**
+   * The user's own decks: pinned first (most recently pinned on top), then
+   * newest first. Archived decks are left out unless `includeArchived`.
+   */
+  async listDecks(
+    userId: string,
+    options: { includeArchived?: boolean } = {},
+  ): Promise<DeckSummary[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT ${DECK_SELECT}, 'owner' AS access,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count
             FROM decks d
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
-            WHERE d.user_id = ?
-            ORDER BY d.created_at DESC`,
+            WHERE d.user_id = ?${options.includeArchived ? "" : " AND d.archived_at IS NULL"}
+            ORDER BY d.pinned_at IS NULL, d.pinned_at DESC, d.created_at DESC`,
       args: [userId, userId],
     });
     return result.rows.map((row) => ({ ...toDeck(row), cardCount: Number(row.card_count ?? 0) }));
@@ -282,14 +310,19 @@ export class DeckRepo {
     });
   }
 
-  /** Decks the user studies: their own plus shared decks they chose to study. */
+  /**
+   * Decks the user studies: their own (not archived) plus shared decks they
+   * chose to study. The owner archiving a deck does not stop the people it is
+   * shared with from studying it.
+   */
   async listStudyDecks(userId: string): Promise<Deck[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT ${DECK_SELECT}, ${ACCESS_SQL} AS access
             FROM decks d
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
-            WHERE d.user_id = ? OR (ud.deck_id IS NOT NULL AND ${VISIBLE_SQL})
+            WHERE (d.user_id = ? AND d.archived_at IS NULL)
+               OR (ud.deck_id IS NOT NULL AND ${VISIBLE_SQL})
             ORDER BY d.created_at DESC`,
       args: [userId, userId, userId, userId, userId, userId],
     });
@@ -319,10 +352,14 @@ export class DeckRepo {
       newPerDay?: number;
       reviewsPerDay?: number;
       typingMode?: boolean;
+      emoji?: string;
+      color?: string;
+      description?: string;
     },
   ): Promise<Deck> {
     await this.schema;
     const now = new Date().toISOString();
+    const identity = normalizeDeckIdentity(input).value;
     const deck: Deck = {
       id: crypto.randomUUID(),
       userId,
@@ -332,6 +369,11 @@ export class DeckRepo {
       newPerDay: input.newPerDay ?? 20,
       reviewsPerDay: input.reviewsPerDay ?? 200,
       typingMode: input.typingMode ?? false,
+      emoji: identity.emoji ?? "",
+      color: identity.color ?? "",
+      description: identity.description ?? "",
+      pinnedAt: null,
+      archivedAt: null,
       createdAt: now,
       updatedAt: now,
       access: "owner",
@@ -339,8 +381,8 @@ export class DeckRepo {
     };
     await this.client.execute({
       sql: `INSERT INTO decks (id, user_id, name, mode, article_mode, new_per_day,
-              reviews_per_day, typing_mode, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              reviews_per_day, typing_mode, emoji, color, description, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         deck.id,
         deck.userId,
@@ -350,6 +392,9 @@ export class DeckRepo {
         deck.newPerDay,
         deck.reviewsPerDay,
         deck.typingMode ? 1 : 0,
+        deck.emoji,
+        deck.color,
+        deck.description,
         now,
         now,
       ],
@@ -381,10 +426,12 @@ export class DeckRepo {
       });
       return true;
     }
+    // Identity fields are validated here too; an invalid emoji keeps the current one.
+    const identity = normalizeDeckIdentity(patch).value;
     await this.client.execute({
       sql: `UPDATE decks
             SET name = ?, article_mode = ?, new_per_day = ?, reviews_per_day = ?,
-                typing_mode = ?, updated_at = ?
+                typing_mode = ?, emoji = ?, color = ?, description = ?, updated_at = ?
             WHERE id = ? AND user_id = ?`,
       args: [
         patch.name ?? deck.name,
@@ -392,6 +439,9 @@ export class DeckRepo {
         newPerDay,
         reviewsPerDay,
         typingMode ? 1 : 0,
+        identity.emoji ?? deck.emoji,
+        identity.color ?? deck.color,
+        identity.description ?? deck.description,
         now,
         deckId,
         userId,
@@ -418,6 +468,49 @@ export class DeckRepo {
       "write",
     );
     return true;
+  }
+
+  /** Pin or unpin one of the user's own decks (pinned decks are listed first). Owner only. */
+  async setPinned(userId: string, deckId: string, pinned: boolean): Promise<boolean> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: pinned
+        ? "UPDATE decks SET pinned_at = COALESCE(pinned_at, ?) WHERE id = ? AND user_id = ?"
+        : "UPDATE decks SET pinned_at = NULL WHERE id = ? AND user_id = ?",
+      args: pinned ? [new Date().toISOString(), deckId, userId] : [deckId, userId],
+    });
+    return Number(result.rowsAffected ?? 0) > 0;
+  }
+
+  /**
+   * Archive or restore one of the user's own decks. An archived deck is hidden
+   * from the deck list and from "study everything", but keeps its cards,
+   * progress and shares (the people it is shared with are not affected). Owner only.
+   */
+  async setArchived(userId: string, deckId: string, archived: boolean): Promise<boolean> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: archived
+        ? "UPDATE decks SET archived_at = COALESCE(archived_at, ?) WHERE id = ? AND user_id = ?"
+        : "UPDATE decks SET archived_at = NULL WHERE id = ? AND user_id = ?",
+      args: archived ? [new Date().toISOString(), deckId, userId] : [deckId, userId],
+    });
+    return Number(result.rowsAffected ?? 0) > 0;
+  }
+
+  /** The user's access level to each of the given decks; decks they cannot see are absent. */
+  async deckAccessMap(userId: string, deckIds: string[]): Promise<Map<string, DeckAccess>> {
+    await this.schema;
+    const out = new Map<string, DeckAccess>();
+    if (deckIds.length === 0) return out;
+    const result = await this.client.execute({
+      sql: `SELECT d.id, ${ACCESS_SQL} AS access
+            FROM decks d
+            WHERE d.id IN (${deckIds.map(() => "?").join(", ")}) AND ${VISIBLE_SQL}`,
+      args: [userId, userId, ...deckIds, userId, userId],
+    });
+    for (const row of result.rows) out.set(String(row.id), toAccess(row.access));
+    return out;
   }
 
   /** Start or stop studying a deck shared with the user. */
@@ -448,6 +541,9 @@ export class DeckRepo {
       name: (name ?? source.name).slice(0, 80),
       mode: source.mode,
       articleMode: source.articleMode,
+      emoji: source.emoji,
+      color: source.color,
+      description: source.description,
     });
     const cards = await this.listCards(userId, deckId);
     await this.addCards(userId, copy.id, cards.map((card) => ({ ...card })));
@@ -498,17 +594,20 @@ export class DeckRepo {
 
   /**
    * Insert cards; duplicates (same deck + text + answer) are skipped.
-   * Requires owner or edit access; returns zeros otherwise.
+   * Requires owner or edit access; returns zeros otherwise. `results` has one
+   * entry per input: the new card id, or null when it was skipped.
    */
   async addCards(
     userId: string,
     deckId: string,
     inputs: NewCard[],
-  ): Promise<{ added: number; skipped: number; ids: string[] }> {
+  ): Promise<{ added: number; skipped: number; ids: string[]; results: (string | null)[] }> {
     await this.schema;
-    if (inputs.length === 0) return { added: 0, skipped: 0, ids: [] };
+    if (inputs.length === 0) return { added: 0, skipped: 0, ids: [], results: [] };
     const deck = await this.getDeck(userId, deckId);
-    if (!deck || deck.access === "view") return { added: 0, skipped: inputs.length, ids: [] };
+    if (!deck || deck.access === "view") {
+      return { added: 0, skipped: inputs.length, ids: [], results: inputs.map(() => null) };
+    }
     const now = new Date().toISOString();
     const ids = inputs.map(() => crypto.randomUUID());
     const statements: InStatement[] = inputs.map((input, index) => ({
@@ -544,13 +643,17 @@ export class DeckRepo {
     const results = await this.client.batch(statements, "write");
     let added = 0;
     const addedIds: string[] = [];
+    const perInput: (string | null)[] = [];
     results.slice(0, inputs.length).forEach((result, index) => {
       if (Number(result.rowsAffected ?? 0) > 0) {
         added++;
         addedIds.push(ids[index]);
+        perInput.push(ids[index]);
+      } else {
+        perInput.push(null);
       }
     });
-    return { added, skipped: inputs.length - added, ids: addedIds };
+    return { added, skipped: inputs.length - added, ids: addedIds, results: perInput };
   }
 
   /** Edit a card's content. Requires owner or edit access to its deck. */
@@ -614,6 +717,238 @@ export class DeckRepo {
       "write",
     );
     return card;
+  }
+
+  // -- bulk card operations ---------------------------------------------------
+  // Each id is checked on its own with the rules of the single-item routes:
+  // delete / move need owner or edit access to the card's deck, copy and
+  // reset-progress only need to see it. Items that do not pass are reported
+  // as skipped, never as errors.
+
+  /** The visible cards among `ids`, with the user's access to their deck and the deck's direction. */
+  private async visibleCards(
+    userId: string,
+    ids: string[],
+  ): Promise<Map<string, { card: Card; access: DeckAccess; mode: Mode }>> {
+    const out = new Map<string, { card: Card; access: DeckAccess; mode: Mode }>();
+    if (ids.length === 0) return out;
+    const result = await this.client.execute({
+      sql: `SELECT ${CARD_SELECT}, d.mode AS deck_mode, ${ACCESS_SQL} AS access
+            FROM cards c
+            JOIN decks d ON d.id = c.deck_id
+            LEFT JOIN card_progress p ON 0
+            WHERE c.id IN (${ids.map(() => "?").join(", ")}) AND ${VISIBLE_SQL}`,
+      args: [userId, userId, ...ids, userId, userId],
+    });
+    for (const row of result.rows) {
+      const card = toCard(row);
+      out.set(card.id, {
+        card,
+        access: toAccess(row.access),
+        mode: isMode(row.deck_mode) ? row.deck_mode : "esfr",
+      });
+    }
+    return out;
+  }
+
+  /** Delete cards (and everyone's progress on them), exactly like `deleteCard`. Owner or edit access. */
+  async deleteCards(userId: string, ids: string[]): Promise<BulkResult> {
+    await this.schema;
+    const unique = [...new Set(ids)];
+    const visible = await this.visibleCards(userId, unique);
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of unique) {
+      const found = visible.get(id);
+      if (!found) result.skipped.push({ id, reason: "not-found" });
+      else if (found.access === "view") result.skipped.push({ id, reason: "forbidden" });
+      else result.done.push(id);
+    }
+    if (result.done.length > 0) {
+      const marks = result.done.map(() => "?").join(", ");
+      await this.client.batch(
+        [
+          { sql: `DELETE FROM card_progress WHERE card_id IN (${marks})`, args: result.done },
+          { sql: `DELETE FROM user_card_extras WHERE card_id IN (${marks})`, args: result.done },
+          { sql: `DELETE FROM cards WHERE id IN (${marks})`, args: result.done },
+        ],
+        "write",
+      );
+    }
+    return result;
+  }
+
+  /** Check the target of a move / copy: a deck the user can edit. Returns skip reasons for every id otherwise. */
+  private async editableTarget(
+    userId: string,
+    targetDeckId: string,
+  ): Promise<{ deck: Deck } | { reason: "not-found" | "forbidden" }> {
+    const deck = await this.getDeck(userId, targetDeckId);
+    if (!deck) return { reason: "not-found" };
+    if (deck.access === "view") return { reason: "forbidden" };
+    return { deck };
+  }
+
+  /**
+   * Move cards to another deck, keeping every user's progress (it hangs on the
+   * card id). Needs edit access to both decks; cards that already exist in the
+   * target (same text and answer) stay where they are and are reported as
+   * duplicates. Decks with a different direction are refused.
+   */
+  async moveCards(userId: string, ids: string[], targetDeckId: string): Promise<BulkResult> {
+    await this.schema;
+    const unique = [...new Set(ids)];
+    const result: BulkResult = { done: [], skipped: [] };
+    const target = await this.editableTarget(userId, targetDeckId);
+    if ("reason" in target) {
+      result.skipped = unique.map((id) => ({ id, reason: target.reason }));
+      return result;
+    }
+    const visible = await this.visibleCards(userId, unique);
+    const candidates: { id: string; fromDeck: string }[] = [];
+    for (const id of unique) {
+      const found = visible.get(id);
+      if (!found) result.skipped.push({ id, reason: "not-found" });
+      else if (found.access === "view") result.skipped.push({ id, reason: "forbidden" });
+      else if (found.card.deckId === targetDeckId) result.skipped.push({ id, reason: "same-deck" });
+      else if (found.mode !== target.deck.mode) result.skipped.push({ id, reason: "mode-mismatch" });
+      else candidates.push({ id, fromDeck: found.card.deckId });
+    }
+    if (candidates.length === 0) return result;
+
+    const now = new Date().toISOString();
+    const touched = [...new Set([targetDeckId, ...candidates.map((c) => c.fromDeck)])];
+    const results = await this.client.batch(
+      [
+        ...candidates.map((c) => ({
+          sql: "UPDATE OR IGNORE cards SET deck_id = ? WHERE id = ?",
+          args: [targetDeckId, c.id],
+        })),
+        {
+          sql: `UPDATE decks SET updated_at = ? WHERE id IN (${touched.map(() => "?").join(", ")})`,
+          args: [now, ...touched],
+        },
+      ],
+      "write",
+    );
+    candidates.forEach((c, index) => {
+      if (Number(results[index].rowsAffected ?? 0) > 0) result.done.push(c.id);
+      else result.skipped.push({ id: c.id, reason: "duplicate" });
+    });
+    return result;
+  }
+
+  /**
+   * Copy cards (content only, no progress) into a deck the user can edit.
+   * The source cards only need to be visible. Duplicates are reported as skipped.
+   */
+  async copyCards(userId: string, ids: string[], targetDeckId: string): Promise<BulkResult> {
+    await this.schema;
+    const unique = [...new Set(ids)];
+    const result: BulkResult = { done: [], skipped: [] };
+    const target = await this.editableTarget(userId, targetDeckId);
+    if ("reason" in target) {
+      result.skipped = unique.map((id) => ({ id, reason: target.reason }));
+      return result;
+    }
+    const visible = await this.visibleCards(userId, unique);
+    const sources: Card[] = [];
+    for (const id of unique) {
+      const found = visible.get(id);
+      if (!found) result.skipped.push({ id, reason: "not-found" });
+      else if (found.mode !== target.deck.mode) result.skipped.push({ id, reason: "mode-mismatch" });
+      else sources.push(found.card);
+    }
+    if (sources.length === 0) return result;
+
+    const added = await this.addCards(
+      userId,
+      targetDeckId,
+      sources.map((card) => ({ ...card })),
+    );
+    const created: { from: string; id: string }[] = [];
+    sources.forEach((card, index) => {
+      const newId = added.results[index];
+      if (newId) {
+        result.done.push(card.id);
+        created.push({ from: card.id, id: newId });
+      } else {
+        result.skipped.push({ id: card.id, reason: "duplicate" });
+      }
+    });
+    if (created.length > 0) result.created = created;
+    return result;
+  }
+
+  /** Forget the user's own progress on cards they can see (other people's progress is untouched). */
+  async resetMyProgress(userId: string, ids: string[]): Promise<BulkResult> {
+    await this.schema;
+    const unique = [...new Set(ids)];
+    const visible = await this.visibleCards(userId, unique);
+    const result: BulkResult = { done: [], skipped: [] };
+    for (const id of unique) {
+      if (visible.has(id)) result.done.push(id);
+      else result.skipped.push({ id, reason: "not-found" });
+    }
+    if (result.done.length > 0) {
+      await this.client.execute({
+        sql: `DELETE FROM card_progress WHERE user_id = ? AND card_id IN (${result.done.map(() => "?").join(", ")})`,
+        args: [userId, ...result.done],
+      });
+    }
+    return result;
+  }
+
+  /**
+   * What deleting would cost other people, for the confirm sheet. With
+   * `deckIds`: the user's own decks among them (only owners can delete a deck);
+   * with `cardIds`: the cards among them the user may delete. Returns how many
+   * decks and cards that is and how many *other* users have progress on them.
+   */
+  async learnersAffected(
+    userId: string,
+    scope: { deckIds?: string[]; cardIds?: string[] },
+  ): Promise<{ decks: number; cards: number; learners: number }> {
+    await this.schema;
+    const empty = { decks: 0, cards: 0, learners: 0 };
+    if (scope.deckIds) {
+      const wanted = [...new Set(scope.deckIds)];
+      if (wanted.length === 0) return empty;
+      const marks = wanted.map(() => "?").join(", ");
+      const owned = await this.client.execute({
+        sql: `SELECT id FROM decks WHERE user_id = ? AND id IN (${marks})`,
+        args: [userId, ...wanted],
+      });
+      const deckIds = owned.rows.map((row) => String(row.id));
+      if (deckIds.length === 0) return empty;
+      const inDecks = deckIds.map(() => "?").join(", ");
+      const counts = await this.client.execute({
+        sql: `SELECT (SELECT COUNT(*) FROM cards WHERE deck_id IN (${inDecks})) AS cards,
+                     (SELECT COUNT(DISTINCT p.user_id) FROM card_progress p
+                        JOIN cards c ON c.id = p.card_id
+                       WHERE c.deck_id IN (${inDecks}) AND p.user_id != ?) AS learners`,
+        args: [...deckIds, ...deckIds, userId],
+      });
+      return {
+        decks: deckIds.length,
+        cards: Number(counts.rows[0]?.cards ?? 0),
+        learners: Number(counts.rows[0]?.learners ?? 0),
+      };
+    }
+    const wanted = [...new Set(scope.cardIds ?? [])];
+    const visible = await this.visibleCards(userId, wanted);
+    const editable = [...visible.values()].filter((entry) => entry.access !== "view");
+    if (editable.length === 0) return empty;
+    const cardIds = editable.map((entry) => entry.card.id);
+    const learners = await this.client.execute({
+      sql: `SELECT COUNT(DISTINCT user_id) AS n FROM card_progress
+            WHERE user_id != ? AND card_id IN (${cardIds.map(() => "?").join(", ")})`,
+      args: [userId, ...cardIds],
+    });
+    return {
+      decks: new Set(editable.map((entry) => entry.card.deckId)).size,
+      cards: cardIds.length,
+      learners: Number(learners.rows[0]?.n ?? 0),
+    };
   }
 
   // -- enrichment (system writes, no access check: callers check access) ----
