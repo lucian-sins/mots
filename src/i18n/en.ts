@@ -20,6 +20,20 @@ export const en: typeof es = {
     language: "Language",
     networkError: "Check your connection and try again.",
   },
+  // Shared UI primitives (flags, sheets, snackbar, selection): src/components/ui
+  ui: {
+    flags: { fr: "French", es: "Spanish", en: "English" },
+    close: "Close",
+    cancel: "Cancel",
+    undo: "Undo",
+    select: "Select",
+    selectAll: "All",
+    exitSelection: "Exit selection",
+    selected: { one: "{n} selected", other: "{n} selected" },
+    holdToSelect: "Press and hold to select",
+    actions: "Actions",
+    more: "More",
+  },
   lang: {
     es: "Spanish",
     fr: "French",
@@ -468,6 +482,7 @@ export const en: typeof es = {
     introLogin: "Welcome back, {email}. Enter your password to continue.",
     introRegister: "Access granted for {email}. Choose the password you will use from now on.",
     email: "Email",
+    emailPlaceholder: "name@example.com",
     password: "Password",
     confirm: "Confirm password",
     passwordHint: "At least 12 characters. Stored only as an Argon2id hash.",

@@ -1,0 +1,20 @@
+---
+/**
+ * Inline flag from the shared SVG sprite in Base.astro. Decorative by default:
+ * put it next to a text label. Pass `name` only if it has no text beside it.
+ */
+import { flagA11y, flagClass, flagSymbolId, type FlagLang } from "../lib/flag";
+
+interface Props {
+  lang: FlagLang;
+  size?: number;
+  name?: string;
+  class?: string;
+}
+
+const { lang, size, name, class: extra } = Astro.props;
+---
+
+<span class={flagClass(size, extra)} {...flagA11y(name)}>
+  <svg viewBox="0 0 30 20" focusable="false" aria-hidden="true"><use href={`#${flagSymbolId(lang)}`}></use></svg>
+</span>

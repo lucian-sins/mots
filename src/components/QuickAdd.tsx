@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { type Dict, fmt, plural } from "../i18n";
 import { isList, parseEntries } from "../lib/quickadd";
 import { articleFor } from "../lib/articles";
+import { Flag } from "./Flag";
 import type { Gender, Lang, Mode } from "../lib/lang";
 
 interface Props {
@@ -176,7 +177,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
               class={typed === lang ? "seg-on" : ""}
               onClick={() => chooseLang(lang)}
             >
-              {lang === "fr" ? "🇫🇷 " : "🇪🇸 "}
+              <Flag lang={lang} size={20} />
               {langNames[lang]}
             </button>
           ))}

@@ -22,6 +22,20 @@ export const es = {
     language: "Idioma",
     networkError: "Revisa tu conexión e inténtalo de nuevo.",
   },
+  // Shared UI primitives (flags, sheets, snackbar, selection): src/components/ui
+  ui: {
+    flags: { fr: "Francés", es: "Español", en: "Inglés" },
+    close: "Cerrar",
+    cancel: "Cancelar",
+    undo: "Deshacer",
+    select: "Seleccionar",
+    selectAll: "Todas",
+    exitSelection: "Salir de la selección",
+    selected: { one: "{n} seleccionada", other: "{n} seleccionadas" },
+    holdToSelect: "Mantén pulsado para seleccionar",
+    actions: "Acciones",
+    more: "Más",
+  },
   lang: {
     es: "español",
     fr: "francés",
@@ -470,6 +484,7 @@ export const es = {
     introLogin: "Hola de nuevo, {email}. Escribe tu contraseña para continuar.",
     introRegister: "Acceso concedido para {email}. Elige la contraseña que usarás a partir de ahora.",
     email: "Email",
+    emailPlaceholder: "nombre@ejemplo.com",
     password: "Contraseña",
     confirm: "Repite la contraseña",
     passwordHint: "Al menos 12 caracteres. Solo se guarda como hash Argon2id.",

@@ -1,0 +1,34 @@
+/** Line icons for the shared UI kit: one 24px grid, 1.75 stroke, round caps. */
+
+export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download";
+
+const PATHS: Record<IconName, string> = {
+  close: "M6 6l12 12M18 6L6 18",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  trash: "M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5",
+  archive: "M4 5h16v4H4zM5.5 9v10h13V9M10 13h4",
+  move: "M4 12h11M11 8l4 4-4 4M20 6v12",
+  copy: "M9 9h11v11H9zM5 15V6a2 2 0 0 1 2-2h8",
+  download: "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19h14",
+};
+
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      class="ui-icon"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      stroke-width={name === "more" || name === "check" ? 2.6 : 1.75}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
