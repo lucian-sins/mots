@@ -883,6 +883,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const [summary, setSummary] = useState<Summary | null>(null);
   const [practice, setPractice] = useState(false);
   const roundId = useRef(newRoundId());
+  // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
+  const pendingSaves = useRef<Promise<unknown>[]>([]);
   const startedAt = useRef(new Date().toISOString());
 
   useEffect(() => {
@@ -925,7 +927,13 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   const item = items[index];
 
-  async function submit(card: QueueCard, game: string, a: Answer, combo: number) {
+  function submit(card: QueueCard, game: string, a: Answer, combo: number) {
+    const saving = postAnswer(card, game, a, combo);
+    pendingSaves.current.push(saving);
+    return saving;
+  }
+
+  async function postAnswer(card: QueueCard, game: string, a: Answer, combo: number) {
     try {
       await fetch("/api/study/review", {
         method: "POST",
@@ -997,6 +1005,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   async function finish() {
     setPhase("saving");
+    // The server sums the round's XP from its answer log: wait until every answer is in it.
+    await Promise.allSettled(pendingSaves.current);
     try {
       const response = await fetch("/api/rounds", {
         method: "POST",
@@ -1014,7 +1024,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           genderErrors: statsRef.current.genderErrors,
         }),
       });
-      if (response.ok) setSummary((await response.json()) as Summary);
+      // Offline the service worker keeps the round and answers 202 { queued }: keep the local summary.
+      if (response.ok) {
+        const data = (await response.json()) as Summary & { queued?: boolean };
+        if (!data.queued) setSummary(data);
+      }
     } catch {
       // keep the local summary
     }

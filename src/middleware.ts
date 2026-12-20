@@ -10,6 +10,8 @@ import { isSameOrigin } from "./lib/csrf";
 import { profileStepRedirect } from "./lib/profile-gate";
 import { hashSessionToken, parseCookies } from "./lib/session";
 import { getStore } from "./lib/store";
+import { BodyTooLargeError } from "./lib/api";
+import { USER_KEY_HEADER, userKey } from "./lib/user-key";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, getDict, isLocale, translateMessage } from "./i18n";
 import { DEFAULT_TIME_ZONE, TZ_COOKIE, isValidTimeZone } from "./lib/time";
 
@@ -134,6 +136,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       role: actor.role,
       isSuperuser: actor.superuser,
     };
+    context.locals.userKey = userKey(session.userId);
     // The admin panel and its API: admins and the superuser only.
     const adminArea = url.pathname.startsWith("/app/admin") || url.pathname === "/api/admin" || url.pathname.startsWith("/api/admin/");
     if (adminArea && !canManage(actor)) {
@@ -144,11 +147,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (gate) return context.redirect(gate);
   }
 
-  let response = await next();
+  let response: Response;
+  try {
+    response = await next();
+  } catch (error) {
+    // readBody refuses oversized request bodies; every other error keeps its normal handling.
+    if (!(error instanceof BodyTooLargeError)) throw error;
+    response = jsonError(413, translateMessage("Request body too large.", context.locals.locale));
+  }
   response = await localizeApiError(response, context.locals.locale, url.pathname);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     response.headers.set(name, value);
   }
+  // Tells the service worker whose private data this response belongs to (see lib/user-key.ts).
+  if (context.locals.userKey) response.headers.set(USER_KEY_HEADER, context.locals.userKey);
   if (IS_PROD || process.env.FORCE_CSP === "1") {
     let hashes: string[] = [];
     if ((response.headers.get("content-type") ?? "").includes("text/html")) {

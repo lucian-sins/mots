@@ -11,7 +11,7 @@ import type { Client, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
-import { removalBlock } from "./member-rules";
+import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -197,16 +197,20 @@ export class GroupRepo {
     const group = await this.getGroup(userId, groupId);
     if (!group) return fail(404, "Group not found.");
     if (group.myRole !== "owner") return fail(403, "Only the group owner can do that.");
+    const pending = await this.invitesOf(groupId);
     await this.client.batch(
       [
         { sql: "DELETE FROM group_members WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_invites WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM deck_shares WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_activity WHERE group_id = ?", args: [groupId] },
+        { sql: "DELETE FROM group_messages WHERE group_id = ?", args: [groupId] },
+        { sql: "DELETE FROM group_challenges WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM groups WHERE id = ?", args: [groupId] },
       ],
       "write",
     );
+    await this.releaseInviteAllowlist(pending);
     return { ok: true };
   }
 
@@ -236,6 +240,10 @@ export class GroupRepo {
 
   async listInvites(userId: string, groupId: string): Promise<Invite[]> {
     if (!(await this.getGroup(userId, groupId))) return [];
+    return this.invitesOf(groupId);
+  }
+
+  private async invitesOf(groupId: string): Promise<Invite[]> {
     const result = await this.client.execute({
       sql: "SELECT email, invited_by, created_at FROM group_invites WHERE group_id = ? ORDER BY created_at DESC",
       args: [groupId],
@@ -245,6 +253,28 @@ export class GroupRepo {
       invitedBy: String(row.invited_by),
       createdAt: String(row.created_at),
     }));
+  }
+
+  /**
+   * After invites are gone (cancelled, or their group deleted): take the invited address off the
+   * access list again when the invite created that entry and nothing else needs it.
+   */
+  private async releaseInviteAllowlist(invites: Invite[]): Promise<void> {
+    for (const invite of invites) {
+      const entryRow = (
+        await this.client.execute({ sql: "SELECT added_by FROM allowed_emails WHERE email = ?", args: [invite.email] })
+      ).rows[0];
+      const hasAccount = (await this.client.execute({ sql: "SELECT 1 FROM users WHERE email = ?", args: [invite.email] })).rows.length > 0;
+      const otherInvites = Number(
+        (await this.client.execute({ sql: "SELECT COUNT(*) AS n FROM group_invites WHERE email = ?", args: [invite.email] })).rows[0]?.n ?? 0,
+      );
+      const entry = entryRow ? { addedBy: String(entryRow.added_by) } : null;
+      if (!inviteAllowlistRemovable({ hasAccount, otherInvites, entry, invite })) continue;
+      await this.client.execute({
+        sql: "DELETE FROM allowed_emails WHERE email = ? AND added_by = ?",
+        args: [invite.email, invite.invitedBy],
+      });
+    }
   }
 
   /**
@@ -305,10 +335,13 @@ export class GroupRepo {
     const group = await this.getGroup(userId, groupId);
     if (!group) return fail(404, "Group not found.");
     if (group.myRole === "member") return fail(403, "Only the owner or a moderator can invite.");
+    const target = normalizeEmail(email);
+    const invite = (await this.invitesOf(groupId)).find((row) => row.email === target);
     await this.client.execute({
       sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?",
-      args: [groupId, normalizeEmail(email)],
+      args: [groupId, target],
     });
+    if (invite) await this.releaseInviteAllowlist([invite]);
     return { ok: true };
   }
 
@@ -402,11 +435,12 @@ export class GroupRepo {
     const group = await this.getGroup(userId, groupId);
     if (!group) return fail(404, "Group not found.");
     if (group.myRole === "member") return fail(403, "Only the owner or a moderator can invite.");
-    const pending = new Set((await this.listInvites(userId, groupId)).map((invite) => invite.email));
+    const pending = new Map((await this.invitesOf(groupId)).map((invite) => [invite.email, invite]));
     const value: MemberBulkResult = { done: [], skipped: [] };
     for (const raw of emails) {
       const email = normalizeEmail(raw);
-      if (!pending.has(email)) {
+      const invite = pending.get(email);
+      if (!invite) {
         value.skipped.push({ id: raw, reason: "not-found" });
         continue;
       }
@@ -414,6 +448,7 @@ export class GroupRepo {
         sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?",
         args: [groupId, email],
       });
+      await this.releaseInviteAllowlist([invite]);
       value.done.push(raw);
     }
     return { ok: true, value };

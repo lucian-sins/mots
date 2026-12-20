@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+// public/sw-rules.js is a plain browser script: run it the way the service worker does.
+const sandbox: Record<string, unknown> = {};
+runInNewContext(readFileSync(new URL("../public/sw-rules.js", import.meta.url), "utf8"), sandbox);
+const rules = sandbox.MotsRules as {
+  QUEUED_PATHS: string[];
+  ownerAction(stored: string, seen: string): "none" | "same" | "purge";
+  mayServePrivate(stored: string): boolean;
+  mayStore(stored: string, seen: string): boolean;
+  makeQueueItem(path: string, body: string, userId: string, idem: string, now: number): Record<string, unknown>;
+  flushableItems(items: { key: number; value: Record<string, unknown> }[], userId: string): { key: number }[];
+  flushDecision(status: number): "done" | "drop" | "stop";
+  singleFlight<T>(fn: () => Promise<T>): () => Promise<T>;
+};
+
+const item = (key: number, userId: string, url = "/api/study/review", body = "{}") => ({
+  key,
+  value: rules.makeQueueItem(url, body, userId, `idem-${key}`, 1),
+});
+
+describe("service worker: whose data is cached", () => {
+  it("purges private caches when a different account shows up, keeps them for the same one", () => {
+    expect(rules.ownerAction("user-a", "user-a")).toBe("same");
+    expect(rules.ownerAction("user-a", "user-b")).toBe("purge");
+    // First account seen on this worker: nothing is trusted, start clean.
+    expect(rules.ownerAction("", "user-a")).toBe("purge");
+    // A response that names nobody (login page, offline page) never changes anything.
+    expect(rules.ownerAction("user-a", "")).toBe("none");
+  });
+
+  it("serves cached private pages only while the owner is known", () => {
+    expect(rules.mayServePrivate("user-a")).toBe(true);
+    expect(rules.mayServePrivate("")).toBe(false); // after logout
+  });
+
+  it("stores a response only for the current owner", () => {
+    expect(rules.mayStore("user-a", "user-a")).toBe(true);
+    expect(rules.mayStore("user-b", "user-a")).toBe(false);
+    expect(rules.mayStore("user-a", "")).toBe(false);
+  });
+});
+
+describe("service worker: offline queue", () => {
+  it("records the account on every queued item", () => {
+    expect(rules.makeQueueItem("/api/rounds", "{}", "user-a", "k1", 5)).toEqual({
+      url: "/api/rounds",
+      body: "{}",
+      userId: "user-a",
+      idem: "k1",
+      at: 5,
+    });
+  });
+
+  it("flushes only the items of the current account", () => {
+    const queue = [item(1, "user-a"), item(2, "user-b"), item(3, "user-a", "/api/rounds")];
+    expect(rules.flushableItems(queue, "user-b").map((i) => i.key)).toEqual([2]);
+    expect(rules.flushableItems(queue, "user-a").map((i) => i.key)).toEqual([1, 3]);
+    expect(rules.flushableItems(queue, "user-c")).toEqual([]);
+    expect(rules.flushableItems(queue, "")).toEqual([]);
+  });
+
+  it("never sends items of unknown origin or for other paths", () => {
+    const legacy = { key: 9, value: { body: "{}", at: 1 } }; // queued by the old worker, no account
+    const unattributed = item(10, "");
+    const elsewhere = item(11, "user-a", "/api/admin/users");
+    expect(rules.flushableItems([legacy, unattributed, elsewhere], "user-a")).toEqual([]);
+    expect(rules.flushableItems([unattributed], "")).toEqual([]);
+  });
+
+  it("deletes on success and on answers that can never work, but keeps on 401/403/409/429/5xx", () => {
+    for (const status of [200, 201, 202]) expect(rules.flushDecision(status)).toBe("done");
+    for (const status of [400, 404, 410, 413, 422]) expect(rules.flushDecision(status)).toBe("drop");
+    for (const status of [401, 403, 409, 429, 500, 502, 503]) expect(rules.flushDecision(status)).toBe("stop");
+  });
+
+  it("runs one flush at a time and shares its result with concurrent callers", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    let runs = 0;
+    const flush = rules.singleFlight(async () => {
+      running++;
+      runs++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      running--;
+      return runs;
+    });
+    const results = await Promise.all([flush(), flush(), flush()]);
+    expect(runs).toBe(1);
+    expect(maxRunning).toBe(1);
+    expect(results).toEqual([1, 1, 1]);
+    // Once it is done the next call starts a new run.
+    expect(await flush()).toBe(2);
+  });
+
+  it("lets the next flush run after a failure", async () => {
+    let calls = 0;
+    const flush = rules.singleFlight(async () => {
+      calls++;
+      if (calls === 1) throw new Error("offline");
+      return calls;
+    });
+    await expect(flush()).rejects.toThrow("offline");
+    expect(await flush()).toBe(2);
+  });
+});

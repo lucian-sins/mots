@@ -16,6 +16,8 @@ declare global {
     interface Locals {
       /** Set by src/middleware.ts for authenticated requests under /app. */
       user?: SessionUser;
+      /** Opaque one-way id of `user`, shown to their own browser (service worker data ownership). */
+      userKey?: string;
       /** UI language, resolved by src/middleware.ts for every request. */
       locale: import("./i18n").Locale;
       /** IANA time zone of the browser (cookie), used for day boundaries. */

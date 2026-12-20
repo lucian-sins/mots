@@ -1,12 +1,11 @@
 /** Helpers for HTML-form API routes: redirect back with a notice or an error. */
 
 import { json, seeOther } from "./api";
+import { safeLocalPath } from "./safe-path";
 
 /** Only same-site relative paths are accepted as return addresses. */
 export function safeReturn(value: unknown, fallback: string): string {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//")
-    ? value
-    : fallback;
+  return safeLocalPath(value, fallback);
 }
 
 function withParam(path: string, key: string, value: string): string {

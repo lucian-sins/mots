@@ -65,8 +65,35 @@ document.addEventListener("click", async (event) => {
 // Service worker for the installable, offline-friendly app (Fase 5).
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  // Send answers that were saved while offline.
-  const flush = () => navigator.serviceWorker.controller?.postMessage("flush");
-  window.addEventListener("online", flush);
-  navigator.serviceWorker.ready.then(flush).catch(() => undefined);
+  // Tell the worker whose account this page shows: it keeps offline data per account, wipes it when
+  // another account signs in, and sends the answers that were saved while offline for this account.
+  const uid = document.body.dataset.uid;
+  if (uid) {
+    const flush = () => navigator.serviceWorker.controller?.postMessage("flush");
+    window.addEventListener("online", flush);
+    navigator.serviceWorker.ready
+      .then((registration) => registration.active?.postMessage({ type: "user", id: uid }))
+      .catch(() => undefined);
+  }
 }
+
+// Logout: before the form is sent, the worker sends what it still can, then wipes this device's
+// cached pages, study data, audio and queued answers. The server also sends Clear-Site-Data, but
+// not every browser honours it. Never blocks the logout for more than a few seconds.
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.getAttribute("action") !== "/logout") return;
+  if (!("serviceWorker" in navigator)) return;
+  event.preventDefault();
+  const wipe = navigator.serviceWorker.getRegistration().then(
+    (registration) =>
+      new Promise<void>((resolve) => {
+        const worker = registration?.active;
+        if (!worker) return resolve();
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        worker.postMessage({ type: "logout" }, [channel.port2]);
+      }),
+  );
+  void Promise.race([wipe.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 4500))]).finally(() => form.submit());
+});

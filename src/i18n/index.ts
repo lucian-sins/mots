@@ -128,6 +128,9 @@ const ES_RULES: Rule[] = [
   [/^The AI did not answer\. Try again later\.$/, () => "La IA no respondió. Inténtalo más tarde."],
   [/^Challenge not found\.$/, () => "Reto no encontrado."],
   [/^Too many messages\. Wait a moment\.$/, () => "Demasiados mensajes. Espera un momento."],
+  [/^Too many requests\. Wait a moment\.$/, () => "Demasiadas peticiones. Espera un momento."],
+  [/^Request body too large\.$/, () => "La petición es demasiado grande."],
+  [/^This was saved for another account\.$/, () => "Esto se guardó para otra cuenta."],
   [
     /^Only the owner or a moderator can start a challenge, and the group needs shared words\.$/,
     () => "Solo el dueño o un moderador puede lanzar un reto, y el grupo necesita palabras compartidas.",

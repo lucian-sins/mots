@@ -30,7 +30,7 @@ const { title, description = dict.meta.tagline } = Astro.props;
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="generator" content={Astro.generator} />
   </head>
-  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs}>
+  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-uid={Astro.locals.userKey}>
     <!--
       Flag sprite: the only place the flag artwork lives (Flag.astro and Flag.tsx
       point at it with <use href="#flag-xx">, so there is no clipPath id clash).
