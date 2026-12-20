@@ -147,12 +147,12 @@ const toolLabels = {
           <h1 class="deck-band-name">{deck.name}</h1>
           <p class="deck-band-meta">
             <DeckLangs mode={deck.mode} size={20} />
-            <span>{plural(t.plurals.cards, cards.length)}</span>
+            <span data-deck-live="count">{plural(t.plurals.cards, cards.length)}</span>
           </p>
         </div>
       </div>
       {deck.description && <p class="deck-band-desc">{deck.description}</p>}
-      <p class="deck-chips-row">
+      <p class="deck-chips-row" data-deck-live="chips">
         {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{fmt(t.deckUi.chipDue, { n: deckCounts.due })}</span>}
         {deck.studying && deckCounts.fresh > 0 && <span class="chip">{fmt(t.deckUi.chipFresh, { n: deckCounts.fresh })}</span>}
         {sharedNames && <span class="chip">{fmt(t.deckUi.chipShared, { groups: sharedNames })}</span>}
@@ -168,7 +168,7 @@ const toolLabels = {
       )}
       <div class="deck-actions">
         {deck.studying ? (
-          <a class="btn-primary" href={`/app/study?deck=${deck.id}`}>
+          <a class="btn-primary" data-deck-live="study" href={`/app/study?deck=${deck.id}`}>
             {studyTotal > 0 ? fmt(t.deckUi.studyCount, { n: studyTotal }) : t.deckUi.study}
           </a>
         ) : (
@@ -394,5 +394,6 @@ const toolLabels = {
   </div>
   <script>
     import "../../../scripts/card-sheet.ts";
+    import "../../../scripts/deck-live.ts";
   </script>
 </AppShell>

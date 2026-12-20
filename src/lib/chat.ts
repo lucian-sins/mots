@@ -18,6 +18,11 @@ export interface Message {
   createdAt: string;
 }
 
+export interface ChatBulkResult {
+  done: string[];
+  skipped: { id: string; reason: "not-found" | "forbidden" }[];
+}
+
 export type ChatResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
 
 export class ChatRepo {
@@ -98,6 +103,38 @@ export class ChatRepo {
       args: [new Date().toISOString(), messageId],
     });
     return { ok: true, value: null };
+  }
+
+  /**
+   * Delete several messages at once (the chat selection). Same rule as `remove`
+   * for each one: authors delete their own, the owner and moderators any.
+   */
+  async removeMany(userId: string, groupId: string, messageIds: string[]): Promise<ChatResult<ChatBulkResult>> {
+    await this.schema;
+    const group = await this.groups.getGroup(userId, groupId);
+    if (!group) return { ok: false, status: 404, error: "Group not found." };
+    const wanted = [...new Set(messageIds)];
+    const value: ChatBulkResult = { done: [], skipped: [] };
+    if (wanted.length === 0) return { ok: true, value };
+    const found = await this.client.execute({
+      sql: `SELECT id, user_id FROM group_messages
+            WHERE group_id = ? AND deleted_at = '' AND id IN (${wanted.map(() => "?").join(", ")})`,
+      args: [groupId, ...wanted],
+    });
+    const authorOf = new Map(found.rows.map((row) => [String(row.id), String(row.user_id)]));
+    for (const id of wanted) {
+      const author = authorOf.get(id);
+      if (author === undefined) value.skipped.push({ id, reason: "not-found" });
+      else if (author !== userId && group.myRole === "member") value.skipped.push({ id, reason: "forbidden" });
+      else value.done.push(id);
+    }
+    if (value.done.length > 0) {
+      await this.client.execute({
+        sql: `UPDATE group_messages SET deleted_at = ? WHERE group_id = ? AND id IN (${value.done.map(() => "?").join(", ")})`,
+        args: [new Date().toISOString(), groupId, ...value.done],
+      });
+    }
+    return { ok: true, value };
   }
 
   private async insert(groupId: string, userId: string, body: string, kind: Message["kind"], refId: string): Promise<ChatResult<Message>> {

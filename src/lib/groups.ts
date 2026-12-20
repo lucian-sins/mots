@@ -11,6 +11,7 @@ import type { Client, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
+import { removalBlock } from "./member-rules";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -76,6 +77,12 @@ export interface Activity {
 export type GroupResult<T = void> =
   | ({ ok: true } & (T extends void ? object : { value: T }))
   | { ok: false; status: number; error: string };
+
+/** Result of removing members / cancelling invitations in bulk. */
+export interface MemberBulkResult {
+  done: string[];
+  skipped: { id: string; reason: "not-found" | "forbidden" | "self" | "owner" }[];
+}
 
 function isRole(value: unknown): value is GroupRole {
   return value === "owner" || value === "moderator" || value === "member";
@@ -357,6 +364,59 @@ export class GroupRepo {
     }
     await this.removeMembership(groupId, memberId);
     return { ok: true };
+  }
+
+  /**
+   * Remove several members at once (the Personas selection). Every id is
+   * checked on its own with the rules of `removeMember`; the caller themself
+   * and the owner are never removed. Members cannot remove anybody.
+   */
+  async removeMembers(userId: string, groupId: string, memberIds: string[]): Promise<GroupResult<MemberBulkResult>> {
+    const group = await this.getGroup(userId, groupId);
+    if (!group) return fail(404, "Group not found.");
+    if (group.myRole === "member") return fail(403, "Only the owner or a moderator can do that.");
+    const roles = await this.client.execute({
+      sql: "SELECT user_id, role FROM group_members WHERE group_id = ?",
+      args: [groupId],
+    });
+    const roleOf = new Map(roles.rows.map((row) => [String(row.user_id), String(row.role)]));
+    const value: MemberBulkResult = { done: [], skipped: [] };
+    for (const id of memberIds) {
+      const role = roleOf.get(id);
+      if (!role || !isRole(role)) {
+        value.skipped.push({ id, reason: id === userId ? "self" : "not-found" });
+        continue;
+      }
+      const block = removalBlock(group.myRole, role, id === userId);
+      if (block) value.skipped.push({ id, reason: block });
+      else {
+        await this.removeMembership(groupId, id);
+        value.done.push(id);
+      }
+    }
+    return { ok: true, value };
+  }
+
+  /** Cancel several pending invitations (by email). Owner or moderator only. */
+  async cancelInvites(userId: string, groupId: string, emails: string[]): Promise<GroupResult<MemberBulkResult>> {
+    const group = await this.getGroup(userId, groupId);
+    if (!group) return fail(404, "Group not found.");
+    if (group.myRole === "member") return fail(403, "Only the owner or a moderator can invite.");
+    const pending = new Set((await this.listInvites(userId, groupId)).map((invite) => invite.email));
+    const value: MemberBulkResult = { done: [], skipped: [] };
+    for (const raw of emails) {
+      const email = normalizeEmail(raw);
+      if (!pending.has(email)) {
+        value.skipped.push({ id: raw, reason: "not-found" });
+        continue;
+      }
+      await this.client.execute({
+        sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?",
+        args: [groupId, email],
+      });
+      value.done.push(raw);
+    }
+    return { ok: true, value };
   }
 
   /** Owner only: promote/demote moderators, or hand the group over. */

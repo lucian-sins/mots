@@ -4,6 +4,8 @@ import { DeckTile } from "../../../components/DeckTile";
 import Avatar from "../../../components/Avatar.astro";
 import Notice from "../../../components/Notice.astro";
 import GroupChat from "../../../components/GroupChat";
+import MembersPanel from "../../../components/MembersPanel";
+import GroupDanger from "../../../components/GroupDanger";
 import { getChallenges } from "../../../lib/challenges";
 import { getProgress } from "../../../lib/progress";
 import { MODE_LANGS } from "../../../lib/lang";
@@ -119,6 +121,8 @@ function activityText(kind: string, name: string, detail: string): string {
           groupWords={groupWords}
           decks={editableDecks}
           labels={t.chat}
+          bulk={t.bulk.chat}
+          ui={t.ui}
           locale={locale}
         />
   </div>
@@ -263,82 +267,15 @@ function activityText(kind: string, name: string, detail: string): string {
   </div>
 
   <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" data-panel="people" class="space-y-6" hidden>
-        <section class="panel">
-          <h2 class="font-display text-2xl">{t.groups.tabsMembers}</h2>
-          <ul class="mt-4 space-y-3">
-            {members.map((m) => (
-              <li class="flex items-center gap-3">
-                <Avatar name={nameOf(m.displayName, m.userId)} seed={m.userId} src={m.avatar} size={36} />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium">
-                    {nameOf(m.displayName, m.userId)}{m.userId === email && ` (${t.groups.you})`}
-                  </span>
-                  <span class="text-xs text-ink-soft">
-                    {t.groups.roles[m.role]}{m.level && ` · ${m.level}`}
-                  </span>
-                </span>
-                {canManage && m.userId !== email && m.role !== "owner" && (
-                  <details class="member-menu">
-                    <summary class="btn-ghost btn-sm px-2!" aria-label="…">⋯</summary>
-                    <div class="member-menu-body">
-                      {isOwner && (
-                        <form method="post" action={`/api/groups/${group.id}/member`}>
-                          <input type="hidden" name="memberId" value={m.userId} />
-                          <input type="hidden" name="op" value={m.role === "moderator" ? "member" : "moderator"} />
-                          <button type="submit">{m.role === "moderator" ? t.groups.makeMember : t.groups.makeModerator}</button>
-                        </form>
-                      )}
-                      {isOwner && (
-                        <form method="post" action={`/api/groups/${group.id}/member`}>
-                          <input type="hidden" name="memberId" value={m.userId} />
-                          <input type="hidden" name="op" value="owner" />
-                          <button type="submit">{t.groups.makeOwner}</button>
-                        </form>
-                      )}
-                      {(isOwner || m.role === "member") && (
-                        <form method="post" action={`/api/groups/${group.id}/member`}>
-                          <input type="hidden" name="memberId" value={m.userId} />
-                          <input type="hidden" name="op" value="remove" />
-                          <button type="submit" class="text-terracotta-deep">{t.groups.remove}</button>
-                        </form>
-                      )}
-                    </div>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          {canManage && (
-            <form method="post" action={`/api/groups/${group.id}/invite`} class="mt-6 border-t border-line pt-5">
-              <label class="block text-sm font-medium">
-                {t.groups.inviteLabel}
-                <span class="mt-1.5 flex gap-2">
-                  <input class="input" type="email" name="email" required placeholder="nombre@ejemplo.com" />
-                  <button class="btn-primary btn-sm" type="submit">{t.groups.invite}</button>
-                </span>
-              </label>
-              <p class="mt-2 text-xs text-ink-soft">{t.groups.inviteHint}</p>
-            </form>
-          )}
-
-          {canManage && invites.length > 0 && (
-            <div class="mt-5">
-              <h3 class="text-sm font-semibold">{t.groups.pending}</h3>
-              <ul class="mt-2 space-y-2 text-sm">
-                {invites.map((invite) => (
-                  <li class="flex items-center justify-between gap-2">
-                    <span class="truncate text-ink-soft">{invite.email}</span>
-                    <form method="post" action={`/api/groups/${group.id}/cancel-invite`}>
-                      <input type="hidden" name="email" value={invite.email} />
-                      <button class="btn-ghost btn-sm" type="submit">{t.groups.cancel}</button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
+        <MembersPanel
+          client:load
+          groupId={group.id}
+          me={email}
+          myRole={group.myRole}
+          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), avatar: m.avatar, role: m.role, level: m.level }))}
+          invites={invites.map((i) => i.email)}
+          labels={{ ui: t.ui, b: t.bulk.members, g: t.groups }}
+        />
 
         <details class="panel">
           <summary class="cursor-pointer font-medium">{t.groups.settings}</summary>
@@ -356,16 +293,15 @@ function activityText(kind: string, name: string, detail: string): string {
             </form>
           )}
           <div class="mt-5 border-t border-line pt-4">
-            {isOwner ? (
-              <form method="post" action={`/api/groups/${group.id}/delete`}>
-                <button class="btn-ghost btn-sm btn-delete" type="submit">{t.groups.delete}</button>
-                <p class="mt-2 text-xs text-ink-soft">{t.groups.deleteHint}</p>
-              </form>
-            ) : (
-              <form method="post" action={`/api/groups/${group.id}/leave`}>
-                <button class="btn-ghost btn-sm btn-delete" type="submit">{t.groups.leave}</button>
-              </form>
-            )}
+            <GroupDanger
+              client:load
+              groupId={group.id}
+              name={group.name}
+              isOwner={isOwner}
+              memberCount={group.memberCount}
+              deckCount={group.deckCount}
+              labels={{ ui: t.ui, b: t.bulk.group, g: t.groups }}
+            />
           </div>
         </details>
   </div>

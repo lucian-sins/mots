@@ -10,7 +10,7 @@
 
 import type { DeckRepo } from "./decks";
 import type { GroupRepo } from "./groups";
-import { isSharePermission } from "./groups";
+import { isSharePermission, type MemberBulkResult } from "./groups";
 
 export const MAX_BULK_IDS = 200;
 
@@ -186,4 +186,29 @@ export async function runDeckBulk(
 
   if (created.length > 0) result.created = created;
   return { ok: true, result };
+}
+
+export const MEMBER_BULK_OPS = ["remove", "cancel-invite"] as const;
+
+/**
+ * POST /api/groups/[id]/members-bulk  { op: remove | cancel-invite, ids }
+ * `ids` are user ids (remove) or invited emails (cancel-invite). Each one is
+ * checked on its own in the group repo; the caller and the owner are skipped.
+ */
+export async function runMemberBulk(
+  groups: GroupRepo,
+  userId: string,
+  groupId: string,
+  data: Record<string, unknown>,
+): Promise<{ ok: true; result: MemberBulkResult } | { ok: false; status: number; error: string }> {
+  const op = text(data.op);
+  if (!(MEMBER_BULK_OPS as readonly string[]).includes(op)) return { ok: false, status: 400, error: "Unknown action." };
+  const parsed = parseBulkIds(data.ids);
+  if (!parsed.ok) return parsed;
+  const outcome =
+    op === "remove"
+      ? await groups.removeMembers(userId, groupId, parsed.ids)
+      : await groups.cancelInvites(userId, groupId, parsed.ids);
+  if (!outcome.ok) return outcome;
+  return { ok: true, result: outcome.value };
 }

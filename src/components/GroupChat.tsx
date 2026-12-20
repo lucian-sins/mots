@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { plural } from "../i18n";
+import { PendingDeletes } from "../lib/undo-delete";
+import { ActionBar } from "./ui/ActionBar";
+import { Icon } from "./ui/icons";
+import { SelectionBar } from "./ui/SelectionBar";
+import { postJson } from "./ui/api";
+import { toast } from "./ui/toast";
+import { useSelection } from "./ui/useSelection";
 import { type Dict, fmt } from "../i18n";
 import { avatarFor } from "../lib/avatar";
 import AvatarSvg from "./AvatarSvg";
@@ -33,6 +41,8 @@ interface Props {
   groupWords: string[];
   decks: DeckOption[];
   labels: Dict["chat"];
+  bulk: Dict["bulk"]["chat"];
+  ui: Dict["ui"];
   locale: string;
 }
 
@@ -56,7 +66,7 @@ function Avatar({ id, member }: { id: string; member?: Member }) {
   return <AvatarSvg config={avatarFor(member?.avatar, id)} size={30} title={name} class="avatar" />;
 }
 
-export default function GroupChat({ groupId, me, canModerate, members, myWords, groupWords, decks, labels: t, locale }: Props) {
+export default function GroupChat({ groupId, me, canModerate, members, myWords, groupWords, decks, labels: t, bulk, ui, locale }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
@@ -67,6 +77,15 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
   const [added, setAdded] = useState<string[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const last = useRef("");
+  const pending = useRef(new PendingDeletes()).current;
+  const inflight = useRef(new Set<string>());
+  const [, bump] = useState(0);
+  const refresh = () => bump((n) => n + 1);
+  const hidden = new Set([...pending.hidden(), ...inflight.current]);
+  const shown = messages.filter((m) => !hidden.has(m.id));
+  // Authors select their own messages; the owner and moderators any (system posts included).
+  const selectable = (m: Message) => canModerate || m.userId === me;
+  const sel = useSelection({ ids: shown.filter(selectable).map((m) => m.id), label: bulk.list, longPressMs: 500 });
 
   async function load(initial = false) {
     try {
@@ -121,13 +140,52 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
     }
   }
 
-  async function remove(id: string) {
-    await fetch(`/api/groups/${groupId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "delete", messageId: id }),
+  /** Send a delete batch. Messages leave the list only when the server says so; on failure they come back. */
+  async function sendDelete(ids: string[], keepalive = false) {
+    if (ids.length === 0) return;
+    ids.forEach((id) => inflight.current.add(id));
+    refresh();
+    try {
+      const result = await postJson<{ done: string[] }>(
+        `/api/groups/${groupId}/messages`,
+        { op: "delete", messageIds: ids },
+        bulk.deleteFailed,
+        keepalive,
+      );
+      const gone = new Set(result.done);
+      setMessages((current) => current.filter((m) => !gone.has(m.id)));
+    } catch {
+      toast(bulk.deleteFailed);
+    } finally {
+      ids.forEach((id) => inflight.current.delete(id));
+      refresh();
+    }
+  }
+
+  // Closing the page flushes the waiting deletes (the request outlives the page).
+  useEffect(() => {
+    const flush = () => void sendDelete(pending.takeAll(), true);
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
+
+  function deleteSelected() {
+    const ids = [...sel.selected];
+    if (ids.length === 0) return;
+    sel.clear();
+    const token = pending.stage(ids);
+    refresh();
+    toast(plural(bulk.deleted, ids.length), {
+      actionLabel: ui.undo,
+      timeoutMs: 6000,
+      onAction: () => {
+        pending.undo(token);
+        refresh();
+      },
+      onClose: (reason) => {
+        if (reason !== "action") void sendDelete(pending.take(token));
+      },
     });
-    setMessages((current) => current.filter((m) => m.id !== id));
   }
 
   async function openWord(word: string, sentence: string) {
@@ -168,7 +226,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
     }
   }
 
-  function renderBody(message: Message) {
+  function renderBody(message: Message, plain = false) {
     const french = guessLanguage(message.body) === "fr";
     return tokenize(message.body).map((token, i) => {
       if (!token.isWord) return <span key={i}>{token.text}</span>;
@@ -180,7 +238,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
           : french && word.length > 2 && !isStopword(word)
             ? "w-new"
             : "";
-      if (!kind) return <span key={i}>{token.text}</span>;
+      if (!kind || plain) return <span key={i}>{token.text}</span>;
       return (
         <button key={i} type="button" class={`chat-word ${kind}`} onClick={() => void openWord(word, message.body)} lang="fr">
           {token.text}
@@ -193,47 +251,70 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
 
   return (
     <section class="panel chat-panel">
-      <h2 class="font-display text-2xl">{t.title}</h2>
+      {sel.active ? (
+        <div class="card-select-bar">
+          <SelectionBar count={sel.count} onExit={sel.clear} onSelectAll={sel.selectAll} allSelected={sel.allSelected} labels={ui} />
+        </div>
+      ) : null}
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="font-display text-2xl">{t.title}</h2>
+        {!sel.active && shown.some(selectable) ? (
+          <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+            {ui.select}
+          </button>
+        ) : null}
+      </div>
       <p class="mt-1 text-xs text-ink-soft">{t.legend}</p>
-      <div ref={list} class="chat-list" aria-live="polite">
-        {messages.length === 0 && <p class="py-6 text-center text-sm text-ink-soft">{t.empty}</p>}
-        {messages.map((m) => {
+      {sel.active && !canModerate ? <p class="card-select-note mt-2">{bulk.ownOnly}</p> : null}
+      <div ref={list} {...sel.containerProps} class={`chat-list ${sel.containerProps.class}`} aria-live={sel.active ? undefined : "polite"}>
+        {shown.length === 0 && <p class="py-6 text-center text-sm text-ink-soft">{t.empty}</p>}
+        {shown.map((m) => {
+          const rp = selectable(m) ? sel.rowProps(m.id) : null;
+          const check =
+            rp && sel.active ? (
+              <span class={sel.isSelected(m.id) ? "chat-check is-on" : "chat-check"} aria-hidden="true">
+                {sel.isSelected(m.id) ? <Icon name="check" size={16} /> : null}
+              </span>
+            ) : null;
           const member = members[m.userId];
           const own = m.userId === me;
           if (m.kind === "word") {
             return (
-              <div key={m.id} class="chat-system animate-pop">
-                <span class="chip">⭐ {t.wordOfDay}</span> <span lang="fr">{renderBody(m)}</span>
+              <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
+                {check}
+                <span class="chip">⭐ {t.wordOfDay}</span> <span lang="fr">{renderBody(m, sel.active)}</span>
               </div>
             );
           }
           if (m.kind === "challenge") {
             return (
-              <div key={m.id} class="chat-system animate-pop">
+              <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
+                {check}
                 🏆 {fmt(t.challenge, { title: m.body })}{" "}
-                <a class="btn-primary btn-sm ml-2" href={`/app/study/play?challenge=${m.refId}`}>{t.play}</a>
+                <a class="btn-primary btn-sm ml-2 sel-hide" href={`/app/study/play?challenge=${m.refId}`}>{t.play}</a>
               </div>
             );
           }
           return (
-            <div key={m.id} class={`chat-msg ${own ? "is-own" : ""} animate-pop`}>
+            <div key={m.id} {...(rp ?? {})} class={`chat-msg ${own ? "is-own" : ""} animate-pop ${rp?.class ?? ""}`}>
+              {check}
               {!own && <Avatar id={m.userId} member={member} />}
               <div class="chat-bubble">
                 {!own && <p class="chat-author">{member?.name ?? m.userId}</p>}
-                <p class="whitespace-pre-wrap break-words">{renderBody(m)}</p>
-                <p class="chat-time">
-                  {time(m.createdAt)}
-                  {(own || canModerate) && (
-                    <button type="button" class="ml-2 underline-offset-2 hover:underline" onClick={() => void remove(m.id)}>
-                      {t.delete}
-                    </button>
-                  )}
-                </p>
+                <p class="whitespace-pre-wrap break-words">{renderBody(m, sel.active)}</p>
+                <p class="chat-time">{time(m.createdAt)}</p>
               </div>
             </div>
           );
         })}
       </div>
+
+      {sel.active ? (
+        <ActionBar
+          actions={[{ id: "delete", label: bulk.delete, icon: <Icon name="trash" />, onSelect: deleteSelected, destructive: true, disabled: sel.count === 0 }]}
+          labels={ui}
+        />
+      ) : null}
 
       {popover && (
         <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })}>

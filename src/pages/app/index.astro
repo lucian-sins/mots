@@ -1,8 +1,6 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
-import DeckLangs from "../../components/DeckLangs.astro";
-import NewDeckSheet from "../../components/NewDeckSheet";
-import ListRow from "../../components/ListRow.astro";
+import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
 import { getDeckRepo } from "../../lib/decks";
@@ -23,12 +21,14 @@ if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 
 const repo = getDeckRepo();
-const [decks, shared, groups, profile] = await Promise.all([
+const [decks, shared, groups, profile, allOwn] = await Promise.all([
   repo.listDecks(email),
   repo.listSharedDecks(email),
   getGroups().listGroups(email),
   getProfiles().get(email),
+  repo.listDecks(email, { includeArchived: true }),
 ]);
+const archived = allOwn.filter((d) => d.archivedAt !== null);
 const counts = await getStudy().deckCounts(email, new Date(), [
   ...decks.map((d) => d.id),
   ...shared.map((d) => d.id),
@@ -48,6 +48,21 @@ const hasWork = totalDue + totalFresh > 0;
 // New-deck defaults: the direction of the latest deck, the first palette colour not yet in use.
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
 const used = new Set(decks.map((d) => deckColorFor(d)));
+const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
+  const c = counts.get(d.id) ?? { due: 0, fresh: 0 };
+  return {
+    id: d.id,
+    name: d.name,
+    emoji: d.emoji,
+    color: d.color,
+    mode: d.mode,
+    cardCount: d.cardCount,
+    createdAt: d.createdAt,
+    pinnedAt: d.pinnedAt,
+    due: c.due,
+    fresh: c.fresh,
+  };
+};
 const newDeck = {
   defaultMode: latest?.mode ?? "fres",
   defaultColor: DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0],
@@ -56,6 +71,7 @@ const newDeck = {
   articleLabels: t.articles,
   articlesLabel: t.dashboard.articles,
   closeLabel: t.shell.close,
+  openLabel: t.shell.newShort,
 };
 ---
 
@@ -99,70 +115,26 @@ const newDeck = {
 
   <Notice extra={{ "deck-deleted": t.dashboard.deckDeleted }} />
 
-  <div class="section-head">
-    <h2 class="section-title">{t.dashboard.yourDecks}</h2>
-    {decks.length > 0 && <NewDeckSheet client:load {...newDeck} openLabel={t.shell.newShort} />}
-  </div>
-  {decks.length === 0 ? (
-    <div class="empty-card">
-      <p class="font-display text-2xl">{t.deckUi.emptyTitle}</p>
-      <p class="text-ink-soft">{t.shell.firstDeckHint}</p>
-      <NewDeckSheet client:load variant="primary" {...newDeck} openLabel={t.dashboard.createDeck} />
-      {groups.length > 0 && <p class="text-sm text-ink-soft">{t.shell.askTeacher}</p>}
-    </div>
-  ) : (
-    <div class="deck-list">
-      {decks.map((deck) => {
-        const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
-        return (
-          <ListRow href={`/app/decks/${deck.id}`} tile={deck} pinned={deck.pinnedAt !== null}>
-            <span class="deck-row-meta">
-              <DeckLangs mode={deck.mode} />
-              <span>{plural(t.plurals.cards, deck.cardCount)}</span>
-              {c.due > 0 ? (
-                <span class="deck-row-due deck-row-status">{fmt(t.shell.due, { n: c.due })}</span>
-              ) : c.fresh > 0 ? (
-                <span class="deck-row-status">{fmt(t.shell.fresh, { n: c.fresh })}</span>
-              ) : null}
-            </span>
-          </ListRow>
-        );
-      })}
-    </div>
-  )}
-
-  {shared.length > 0 && (
-    <>
-      <div class="section-head">
-        <h2 class="section-title">{t.sharing.sharedWithYou}</h2>
-      </div>
-      <div class="deck-list">
-        {shared.map((deck) => {
-          const c = counts.get(deck.id) ?? { due: 0, fresh: 0 };
-          return (
-            <ListRow href={`/app/decks/${deck.id}`} tile={deck} pinned={deck.pinnedAt !== null}>
-              <span class="deck-row-meta">
-                <DeckLangs mode={deck.mode} />
-                <span>{plural(t.plurals.cards, deck.cardCount)}</span>
-                {deck.studying && c.due > 0 && <span class="deck-row-due deck-row-status">{fmt(t.shell.due, { n: c.due })}</span>}
-                {deck.studying && c.due === 0 && c.fresh > 0 && <span class="deck-row-status">{fmt(t.shell.fresh, { n: c.fresh })}</span>}
-              </span>
-              <span class="deck-row-meta">
-                {fmt(t.sharing.sharedBy, { name: deck.ownerName })}
-                {deck.groups.length > 0 && ` · ${deck.groups.map((g) => g.name).join(", ")}`}
-              </span>
-              {!deck.studying && (
-                <form slot="action" method="post" action={`/api/decks/${deck.id}/sharing`}>
-                  <input type="hidden" name="op" value="study" />
-                  <input type="hidden" name="redirect" value={here} />
-                  <input type="hidden" name="studying" value="on" />
-                  <button class="btn-ghost btn-sm" type="submit">{t.nav.study}</button>
-                </form>
-              )}
-            </ListRow>
-          );
-        })}
-      </div>
-    </>
-  )}
+  <DeckList
+    client:load
+    decks={decks.map(toRow)}
+    shared={shared.map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName, groups: d.groups.map((g) => g.name).join(", ") }))}
+    archived={archived.map(toRow)}
+    groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }))}
+    here={here}
+    newDeck={newDeck}
+    labels={{
+      ui: t.ui,
+      b: t.bulk.decks,
+      deckUi: t.deckUi,
+      sharing: t.sharing,
+      plurals: t.plurals,
+      shell: t.shell,
+      yourDecks: t.dashboard.yourDecks,
+      study: t.nav.study,
+      createDeck: t.dashboard.createDeck,
+      askTeacher: t.shell.askTeacher,
+      hasGroups: groups.length > 0,
+    }}
+  />
 </AppShell>

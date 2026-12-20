@@ -4250,3 +4250,87 @@ body {
 .announce-close:hover {
   background: rgb(30 27 22 / 0.08);
 }
+
+/* ---- Home: archived decks row and selection --------------------------------- */
+.archived-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 1.5rem;
+  padding: 0 1rem;
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.archived-row > span {
+  flex: 1;
+}
+.archived-row:hover {
+  background: rgb(255 255 255 / 0.6);
+}
+.deck-row .sel-check {
+  flex: none;
+}
+@media (min-width: 768px) {
+  .deck-row .sel-check {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: 2;
+  }
+}
+
+/* ---- Group members selection (Personas) ------------------------------------- */
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+}
+.member-row.is-locked {
+  opacity: 0.5;
+}
+
+/* ---- Chat message selection --------------------------------------------------- */
+.chat-list.is-selecting .chat-msg,
+.chat-list.is-selecting .chat-system {
+  cursor: pointer;
+  user-select: none;
+}
+.chat-msg.is-selected .chat-bubble,
+.chat-system.is-selected {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 2px;
+}
+.chat-msg.is-selected,
+.chat-system.is-selected {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+.chat-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 0.5rem;
+  border: 2px solid #8f8574;
+  border-radius: 999px;
+  background: #fff;
+  color: #fff;
+}
+.chat-check.is-on {
+  background: var(--color-terracotta);
+  border-color: var(--color-terracotta);
+}

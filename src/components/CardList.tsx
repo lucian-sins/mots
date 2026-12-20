@@ -67,6 +67,11 @@ function Term({ word, lang, gender, mode, class: cls }: { word: string; lang: "f
   );
 }
 
+/** The deck header (count, chips, "Estudiar (N)") refreshes itself: see scripts/deck-live.ts. */
+function announceChange() {
+  window.dispatchEvent(new CustomEvent("mots:cards-changed"));
+}
+
 function downloadTsv(name: string, rows: CardRow[]) {
   const blob = new Blob([cardsToTsv(rows)], { type: "text/tab-separated-values;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -105,6 +110,7 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
       const result = await postJson<BulkResult>(BULK_URL, { op: "delete", ids }, cs.deleteFailed, keepalive);
       const gone = new Set(result.done);
       setRows((current) => current.filter((row) => !gone.has(row.id)));
+      if (gone.size > 0) announceChange();
     } catch {
       toast(cs.deleteFailed);
     } finally {
@@ -147,7 +153,10 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
       const result = await postJson<BulkResult>(BULK_URL, { op, ids, targetDeckId: target.id }, cs.failed);
       const done = new Set(result.done);
       const duplicates = result.skipped.filter((s) => s.reason === "duplicate").length;
-      if (op === "move" && done.size > 0) setRows((current) => current.filter((row) => !done.has(row.id)));
+      if (op === "move" && done.size > 0) {
+        setRows((current) => current.filter((row) => !done.has(row.id)));
+        announceChange();
+      }
       const head =
         done.size > 0
           ? fmt(plural(op === "move" ? cs.moved : cs.copied, done.size), { deck: target.name })
@@ -167,6 +176,7 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
     try {
       const result = await postJson<BulkResult>(BULK_URL, { op: "reset-progress", ids }, cs.failed);
       toast(fmt(cs.resetDone, { cards: plural(plurals.cards, result.done.length) }));
+      announceChange();
       sel.clear();
     } catch (error) {
       toast(error instanceof Error ? error.message : cs.failed);

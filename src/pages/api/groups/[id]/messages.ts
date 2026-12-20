@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../../lib/api";
+import { parseBulkIds } from "../../../../lib/bulk";
 import { getChat } from "../../../../lib/chat";
 
 export const prerender = false;
@@ -19,6 +20,13 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (!email) return errorResponse("Not signed in.", 401);
   const { data } = await readBody(request);
   const chat = getChat();
+  if (str(data.op) === "delete" && Array.isArray(data.messageIds)) {
+    const parsed = parseBulkIds(data.messageIds);
+    if (!parsed.ok) return errorResponse(parsed.error, parsed.status);
+    const result = await chat.removeMany(email, params.id ?? "", parsed.ids);
+    if (!result.ok) return errorResponse(result.error, result.status);
+    return json(result.value);
+  }
   if (str(data.op) === "delete") {
     const result = await chat.remove(email, params.id ?? "", str(data.messageId));
     if (!result.ok) return errorResponse(result.error, result.status);
