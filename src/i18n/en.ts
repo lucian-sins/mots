@@ -281,6 +281,7 @@ export const en: typeof es = {
     family: "Family: {words}",
     listen: "Listen",
     nativeAudio: "Native recording",
+    recordingCredit: "Recording: Wikimedia Commons (CC BY-SA)",
     completing: "Completing cards with Wiktionary and Tatoeba… {n} left",
     completed: "Cards completed.",
     note: "Note",
@@ -678,6 +679,8 @@ export const en: typeof es = {
     data: "Data",
     dataBody:
       "Wiktionary: dictionary content © Wiktionary contributors, licensed CC BY-SA 3.0/4.0, extracted by wiktextract and published at kaikki.org. Word meanings, IPA and gender data come from there. If you share exported decks, keep the CC BY-SA attribution.",
+    recordingsBody:
+      "Recordings: the human pronunciations on word cards come from Wikimedia Commons (mostly Lingua Libre and Wiktionary contributors) and are licensed CC BY-SA. Each card links to the file's page, with the speaker and the exact licence.",
     algorithms: "Algorithms",
     fsrs: "FSRS (Free Spaced Repetition Scheduler) by the open-spaced-repetition community; TypeScript implementation ts-fsrs (MIT).",
     argon: "Argon2 password hashing by A. Biryukov, D. Dinu and D. Khovratovich, via @node-rs/argon2 (MIT).",

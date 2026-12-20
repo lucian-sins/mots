@@ -2,16 +2,17 @@
  * Pronunciation in the browser. The rule: audio never plays in a language that was not checked.
  *
  * A request goes through a list of sources, tried in order (see SOURCES): a native
- * Wikimedia recording for a single word, then a French/Spanish browser voice. Each source
- * either plays ("played"), has nothing to offer ("skip": try the next one) or reports why
- * nothing can be played. Adding a source (e.g. a server neural voice) is one line in SOURCES.
+ * Wikimedia recording for a single word, then the server neural voice (generated once and
+ * cached by /api/audio, only when the server has one configured), then a French/Spanish
+ * browser voice. Each source either plays ("played"), has nothing to offer ("skip": try the
+ * next one) or reports why nothing can be played.
  *
  * The browser voice is strict: it only speaks with an installed voice whose language is
  * French/Spanish. Without one, nothing is spoken and the result is "no-voice": the default
  * (English) voice is never used.
  */
 
-import { normaliseSpoken, type SpeechLang } from "./spoken";
+import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } from "./spoken";
 
 export { normaliseSpoken } from "./spoken";
 export type { SpeechLang } from "./spoken";
@@ -145,18 +146,26 @@ function announceNoVoice(lang: SpeechLang): void {
 // ---------------------------------------------------------------------------
 
 type Outcome = SpeakResult | "skip";
-type Source = (req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string }, parts: string[]) => Outcome | Promise<Outcome>;
+type Source = (
+  req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string; text: string },
+  parts: string[],
+) => Outcome | Promise<Outcome>;
 
 let current: HTMLAudioElement | null = null;
 let generation = 0;
 
-/** A native recording says one word, so it only serves a single-part word. */
-const recordingSource: Source = (req, parts) => {
-  if (!req.src || req.kind !== "word" || parts.length !== 1 || typeof Audio === "undefined") return "skip";
-  if (!req.src.startsWith(RECORDING_ORIGIN)) return "skip";
+/**
+ * Play one audio file. Resolves "played" when it ended or was stopped by the next request,
+ * "skip" when it could not start (the next source takes over). `onFail` runs on that failure.
+ */
+function playFile(src: string, onFail?: () => void): Promise<Outcome> {
   return new Promise<Outcome>((resolve) => {
+    const fail = (): Outcome => {
+      onFail?.();
+      return "skip";
+    };
     try {
-      const audio = new Audio(req.src);
+      const audio = new Audio(src);
       current = audio;
       let started = false;
       audio.onplaying = () => {
@@ -167,12 +176,94 @@ const recordingSource: Source = (req, parts) => {
       audio.onpause = () => {
         if (current !== audio) resolve("played");
       };
-      audio.onerror = () => resolve(started ? "played" : "skip");
+      audio.onerror = () => resolve(started ? "played" : fail());
       // A rejected play() (autoplay policy, bad file) falls through to the next source.
-      audio.play().catch(() => resolve(current === audio ? "skip" : "played"));
+      audio.play().catch(() => resolve(current === audio ? fail() : "played"));
     } catch {
-      resolve("skip");
+      resolve(fail());
     }
+  });
+}
+
+/** A native recording says one word, so it only serves a single-part word. */
+const recordingSource: Source = (req, parts) => {
+  if (!req.src || req.kind !== "word" || parts.length !== 1 || typeof Audio === "undefined") return "skip";
+  if (!req.src.startsWith(RECORDING_ORIGIN)) return "skip";
+  return playFile(req.src);
+};
+
+// ---------------------------------------------------------------------------
+// Server neural voice (/api/audio)
+// ---------------------------------------------------------------------------
+
+const AUDIO_ENDPOINT = "/api/audio";
+const SERVER_STATE_KEY = "mots:server-voice";
+
+/** "off": the server answered 404 (no voice configured), remembered for the session. */
+let serverVoice: "unknown" | "on" | "off" = "unknown";
+let probing = false;
+
+try {
+  if (typeof window !== "undefined") {
+    const saved = window.sessionStorage.getItem(SERVER_STATE_KEY);
+    if (saved === "on" || saved === "off") serverVoice = saved;
+  }
+} catch {
+  // sessionStorage can be unavailable: the state then lasts for this page only
+}
+
+function rememberServerVoice(state: "on" | "off"): void {
+  serverVoice = state;
+  try {
+    window.sessionStorage.setItem(SERVER_STATE_KEY, state);
+  } catch {
+    // best-effort
+  }
+}
+
+/**
+ * Ask the server, without synthesising anything, whether it has a voice. 204 = yes, 404 = no.
+ * Anything else (signed out, offline, server error) leaves the state unknown to be asked again.
+ */
+function probeServerVoice(): void {
+  if (probing || serverVoice !== "unknown" || typeof fetch === "undefined" || typeof window === "undefined") return;
+  probing = true;
+  fetch(`${AUDIO_ENDPOINT}?probe=1`, { credentials: "same-origin" })
+    .then((response) => {
+      if (response.status === 204) rememberServerVoice("on");
+      else if (response.status === 404) rememberServerVoice("off");
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      probing = false;
+    });
+}
+
+/** Test hook: set or forget what the session knows about the server voice. */
+export function setServerVoiceState(state: "unknown" | "on" | "off"): void {
+  serverVoice = state;
+  probing = false;
+}
+
+/** URL of the cached neural voice for a request, or "" when it is not worth asking. */
+export function serverVoiceUrl(req: { text: string; lang: SpeechLang; kind: "word" | "sentence" }, parts: string[]): string {
+  const text = spokenText(parts, req.kind === "sentence");
+  if (!text || text.length > MAX_SERVER_TTS_CHARS) return "";
+  const query = new URLSearchParams({ lang: req.lang, kind: req.kind, text: req.text });
+  return `${AUDIO_ENDPOINT}?${query.toString()}`;
+}
+
+/**
+ * The server neural voice. `new Audio(url)` and `play()` run right here, inside the click
+ * (gesture-safe). Any failure (404 not configured, 429, 502, offline) goes to the next source.
+ */
+const serverSource: Source = (req, parts) => {
+  if (serverVoice === "off" || typeof Audio === "undefined") return "skip";
+  const url = serverVoiceUrl(req, parts);
+  if (!url) return "skip";
+  return playFile(url, () => {
+    // A 404 means "not configured": find out once, so the next clicks skip this source at once.
+    if (serverVoice === "unknown") probeServerVoice();
   });
 };
 
@@ -191,8 +282,8 @@ const browserVoiceSource: Source = (req, parts) => {
   return waitForVoices(VOICE_WAIT_MS).then(run);
 };
 
-/** In order of preference. A server neural voice would go between the two. */
-const SOURCES: Source[] = [recordingSource, browserVoiceSource];
+/** In order of preference. */
+const SOURCES: Source[] = [recordingSource, serverSource, browserVoiceSource];
 
 function speakParts(synth: SpeechSynthesis, voice: SpeechSynthesisVoice, parts: string[], rate: number): Promise<Outcome> {
   return new Promise((resolve) => {
@@ -245,7 +336,7 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
   current?.pause();
   current = null;
 
-  const req = { lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "" };
+  const req = { lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "", text: request.text };
   const finish = (result: Outcome): SpeakResult => {
     // Every source passed: nothing playable and nobody to say it.
     const final: SpeakResult = result === "skip" ? "no-voice" : result;
@@ -282,4 +373,9 @@ export function play(src: string, fallbackText: string, lang: SpeechLang, kind: 
 }
 
 // Start loading the voice list as soon as the page runs, so the first click can speak synchronously.
-if (typeof window !== "undefined") primeVoices();
+// Also find out (once per session) whether the server has a neural voice, so that without one
+// the very first click already goes straight to the browser voice.
+if (typeof window !== "undefined") {
+  primeVoices();
+  probeServerVoice();
+}

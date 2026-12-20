@@ -238,6 +238,9 @@ function fakeBrowser(voices: Array<{ lang: string; name: string; localService: b
     sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
   });
   vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
+  // The page asks /api/audio?probe=1 once; the default fake server has no neural voice (404).
+  const fetchMock = vi.fn(async (_url: string) => new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("CustomEvent", class extends Event {
     detail: unknown;
     constructor(type: string, init?: { detail?: unknown }) {
@@ -245,7 +248,7 @@ function fakeBrowser(voices: Array<{ lang: string; name: string; localService: b
       this.detail = init?.detail;
     }
   });
-  return { synth, spoken, dispatched };
+  return { synth, spoken, dispatched, fetchMock };
 }
 
 describe("speak (strict voice)", () => {
@@ -372,10 +375,126 @@ describe("speak (strict voice)", () => {
         created.push(src);
       }
     });
-    const { play } = await import("../src/lib/speech");
+    const { play, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("off");
     expect(await play("https://evil.example/chat.mp3", "chat", "fr")).toBe("played");
     expect(created).toEqual([]);
     expect(synth.speak).toHaveBeenCalledTimes(1);
     expect(spoken[0].text).toBe("chat");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Server neural voice source
+// ---------------------------------------------------------------------------
+
+interface FakeAudioEl {
+  src: string;
+  onended?: () => void;
+  onerror?: () => void;
+  onplaying?: () => void;
+  onpause?: () => void;
+}
+
+/** An <audio> that either plays to the end or fails to load, per URL. */
+function fakeAudio(fails: (src: string) => boolean) {
+  const created: FakeAudioEl[] = [];
+  vi.stubGlobal("Audio", class {
+    onended?: () => void;
+    onerror?: () => void;
+    onplaying?: () => void;
+    onpause?: () => void;
+    constructor(public src: string) {
+      created.push(this);
+    }
+    play() {
+      queueMicrotask(() => (fails(this.src) ? this.onerror?.() : this.onended?.()));
+      return Promise.resolve();
+    }
+    pause() {}
+  });
+  return created;
+}
+
+describe("speak (server neural voice)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const FR = [{ lang: "fr-FR", name: "Microsoft Denise Online (Natural)", localService: false }];
+
+  it("plays the cached server clip for text without a recording, and not the browser voice", async () => {
+    const { synth } = fakeBrowser(FR);
+    const created = fakeAudio(() => false);
+    const { speak, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    expect(await speak({ text: "le/la chat", lang: "fr" })).toBe("played");
+    expect(created).toHaveLength(1);
+    const url = new URL(created[0].src, "https://mots.test");
+    expect(url.pathname).toBe("/api/audio");
+    expect(url.searchParams.get("lang")).toBe("fr");
+    expect(url.searchParams.get("kind")).toBe("word");
+    expect(url.searchParams.get("text")).toBe("le/la chat");
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
+
+  it("creates the Audio synchronously inside the call (the click)", async () => {
+    fakeBrowser(FR);
+    const created = fakeAudio(() => false);
+    const { speakText, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    const result = speakText("bonjour", "es");
+    expect(created).toHaveLength(1);
+    expect(created[0].src).toContain("lang=es");
+    await result;
+  });
+
+  it("a recording still goes first, and the server clip comes only if it fails", async () => {
+    const { synth } = fakeBrowser(FR);
+    const created = fakeAudio((src) => src.startsWith("https://upload.wikimedia.org/"));
+    const { play, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    expect(await play("https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg", "chat", "fr")).toBe("played");
+    expect(created.map((a) => a.src.split("?")[0])).toEqual(["https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg", "/api/audio"]);
+    expect(synth.speak).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the browser voice when the server clip fails", async () => {
+    const { synth, spoken } = fakeBrowser(FR);
+    const created = fakeAudio((src) => src.startsWith("/api/audio"));
+    const { speakText, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    expect(await speakText("le chat", "fr")).toBe("played");
+    expect(created).toHaveLength(1);
+    expect(synth.speak).toHaveBeenCalledTimes(1);
+    expect(spoken[0].text).toBe("le chat");
+  });
+
+  it("remembers a 404 (not configured) for the session: no more requests to the route", async () => {
+    const { synth, fetchMock } = fakeBrowser(FR);
+    const created = fakeAudio((src) => src.startsWith("/api/audio"));
+    const { speakText, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("unknown");
+    expect(await speakText("le chat", "fr")).toBe("played"); // the browser voice answered
+    expect(created).toHaveLength(1); // one try, before we knew
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes("probe=1"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await speakText("le chien", "fr")).toBe("played");
+    expect(created).toHaveLength(1); // not asked again
+    expect(synth.speak).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask the server for text longer than 300 characters", async () => {
+    const { synth } = fakeBrowser(FR);
+    const created = fakeAudio(() => false);
+    const { speak, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    const long = "Il fait beau aujourd'hui, ".repeat(15).trim();
+    expect(await speak({ text: long, lang: "fr", kind: "sentence" })).toBe("played");
+    expect(created).toHaveLength(0);
+    expect(synth.speak).toHaveBeenCalled();
   });
 });

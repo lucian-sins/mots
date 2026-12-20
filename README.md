@@ -195,6 +195,8 @@ The web app has no admin endpoint.
      - `TURSO_AUTH_TOKEN` — mark as *Sensitive*
      - optional: `GEMINI_API_KEY` (free key from Google AI Studio, no card) or
        `GROQ_API_KEY`, marked *Sensitive*
+     - optional: `AZURE_SPEECH_KEY` (*Sensitive*) and `AZURE_SPEECH_REGION`, see
+       [Voz neural (Azure)](#voz-neural-azure)
 4. **Deploy**, then allow yourself against the production database:
 
    ```powershell
@@ -207,6 +209,42 @@ The web app has no admin endpoint.
 The GitHub repository is fully independent of the production build: it contains
 no environment values, no keys and no account data. Note: **Vercel Hobby** is
 for personal, non-commercial projects; commercial use needs the Pro plan.
+
+## Voz neural (Azure)
+
+Text without a human recording (words with their article, examples, readings) can be
+spoken by Azure AI Speech neural voices (`fr-FR` / `es-ES`). Each text is synthesised
+**once**, stored in the `audio_cache` table and served from the app's own origin
+(`GET /api/audio`), so the Content-Security-Policy does not change and the service worker
+keeps the clips for offline use. Order of sources: human recording → neural voice →
+the browser's own French/Spanish voice → "no voice" message.
+
+**Without a key nothing changes**: the route answers 404 and the app behaves as before.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `AZURE_SPEECH_KEY` | yes | KEY 1 of the Speech resource. Mark it *Sensitive*. |
+| `AZURE_SPEECH_REGION` | yes | Location/Region of the resource, e.g. `westeurope`. |
+| `AZURE_TTS_VOICE_FR` | no | Default `fr-FR-DeniseNeural`. |
+| `AZURE_TTS_VOICE_ES` | no | Default `es-ES-ElviraNeural`. |
+
+How to turn it on (free tier, 0.5 M neural characters per month):
+
+1. Azure portal → *Create a resource* → **Speech service** (Azure AI Speech).
+2. Pricing tier: **Free F0**. Pick a region (e.g. West Europe) and create it.
+3. Open the resource → *Keys and Endpoint* → copy **KEY 1** and **Location/Region**.
+4. Vercel → your project → *Settings → Environment Variables* → add
+   `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` for **Production** (and Preview if you want).
+5. **Redeploy**: variables only apply to new deployments.
+
+**The key must never be committed to the repository or pasted into a chat, an issue or a
+log.** Keep it only in the Vercel settings (and in your own untracked `.env` if you want
+to try it locally).
+
+Limits: text over 300 characters (after clean-up) is not sent to Azure (the browser voice
+takes over); each user gets at most 60 new syntheses per 10 minutes, and clips already in
+the cache are free and unlimited. Azure errors answer 502 and the client falls back to the
+browser voice. Wikimedia recordings are credited (CC BY-SA) on each card and on the About page.
 
 ## How auth works
 

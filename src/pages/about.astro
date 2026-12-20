@@ -6,7 +6,7 @@ import { APP_NAME, VERSION } from "../lib/version";
 
 const t = getDict(Astro.locals.locale);
 const sections = [
-  { title: t.about.data, body: [t.about.dataBody] },
+  { title: t.about.data, body: [t.about.dataBody, t.about.recordingsBody] },
   { title: t.about.algorithms, body: [t.about.fsrs, t.about.argon] },
   { title: t.about.software, body: [t.about.softwareBody] },
   { title: t.about.fonts, body: [t.about.fontsBody] },

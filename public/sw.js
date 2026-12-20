@@ -1,8 +1,10 @@
 /* Mots service worker: offline shell, cached study queue and queued answers. */
-const VERSION = "mots-v1";
+const VERSION = "mots-v2";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const DATA = `${VERSION}-data`;
+const AUDIO = `${VERSION}-audio`;
+const AUDIO_MAX_ENTRIES = 400;
 const DB = "mots-offline";
 const STORE = "reviews";
 
@@ -73,6 +75,12 @@ async function flushReviews() {
   }
 }
 
+/** Keep the clip cache bounded: drop the oldest entries first. */
+async function trimAudio(cache) {
+  const keys = await cache.keys();
+  for (const key of keys.slice(0, Math.max(0, keys.length - AUDIO_MAX_ENTRIES))) await cache.delete(key);
+}
+
 self.addEventListener("message", (event) => {
   if (event.data === "flush") event.waitUntil(flushReviews());
 });
@@ -127,6 +135,25 @@ self.addEventListener("fetch", (event) => {
             }
             return response;
           }),
+      ),
+    );
+    return;
+  }
+
+  // Neural voice clips (same origin, immutable per text): cache first, only real audio (200).
+  if (url.pathname === "/api/audio" && !url.searchParams.has("probe")) {
+    event.respondWith(
+      caches.open(AUDIO).then((cache) =>
+        cache.match(request).then(
+          (hit) =>
+            hit ||
+            fetch(request).then((response) => {
+              if (response.status === 200 && (response.headers.get("content-type") || "").startsWith("audio/")) {
+                void cache.put(request, response.clone()).then(() => trimAudio(cache));
+              }
+              return response;
+            }),
+        ),
       ),
     );
     return;

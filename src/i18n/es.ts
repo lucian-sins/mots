@@ -283,6 +283,7 @@ export const es = {
     family: "Familia: {words}",
     listen: "Escuchar",
     nativeAudio: "Grabación nativa",
+    recordingCredit: "Grabación: Wikimedia Commons (CC BY-SA)",
     completing: "Completando fichas con Wiktionary y Tatoeba… quedan {n}",
     completed: "Fichas completadas.",
     note: "Nota",
@@ -680,6 +681,8 @@ export const es = {
     data: "Datos",
     dataBody:
       "Wiktionary: contenido © colaboradores de Wiktionary, con licencia CC BY-SA 3.0/4.0, extraído por wiktextract y publicado en kaikki.org. De ahí vienen los significados, la IPA y el género. Si compartes decks exportados, conserva la atribución CC BY-SA.",
+    recordingsBody:
+      "Grabaciones: las pronunciaciones humanas de las fichas vienen de Wikimedia Commons (sobre todo de colaboradores de Lingua Libre y Wiktionary) y tienen licencia CC BY-SA. Cada ficha enlaza con la página del archivo, con el locutor y la licencia exacta.",
     algorithms: "Algoritmos",
     fsrs: "FSRS (Free Spaced Repetition Scheduler), de la comunidad open-spaced-repetition; implementación TypeScript ts-fsrs (MIT).",
     argon: "Hash de contraseñas Argon2, de A. Biryukov, D. Dinu y D. Khovratovich, mediante @node-rs/argon2 (MIT).",

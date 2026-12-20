@@ -15,6 +15,7 @@ import { getGroups } from "../../../lib/groups";
 import { ARTICLE_MODES, MODE_LABELS, MODE_LANGS } from "../../../lib/lang";
 import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
+import { recordingPage } from "../../../lib/attribution";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 
 export const prerender = false;
@@ -264,6 +265,14 @@ const here = Astro.url.pathname;
                     </p>
                     <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
                       {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
+                      {card.audioUrl && recordingPage(card.audioUrl) && (
+                        <a
+                          class="underline underline-offset-2"
+                          href={recordingPage(card.audioUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >{t.card.recordingCredit}</a>
+                      )}
                       {card.sourceGender && (
                         <span class={`gender-chip ${genderClass(card.sourceGender)}`}>
                           {fmt(t.deck.frontGenderShort, { g: t.gender[card.sourceGender] })}

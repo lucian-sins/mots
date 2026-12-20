@@ -233,3 +233,16 @@ export function normaliseSpoken(text: string, lang: SpeechLang, options: Normali
   }
   return parts;
 }
+
+/** Longest text (after normalisation) the server voice will synthesise. */
+export const MAX_SERVER_TTS_CHARS = 300;
+
+/**
+ * The single text the server voice says for a list of parts, and the text its audio cache
+ * is keyed on. Client and server both build it from `normaliseSpoken`, so the keys match.
+ * Alternatives of a word card ("le", "la") become "le, la" (a short pause); the parts of a
+ * sentence stay in order.
+ */
+export function spokenText(parts: readonly string[], sentence: boolean): string {
+  return parts.join(sentence ? " " : ", ");
+}

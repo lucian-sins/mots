@@ -211,6 +211,18 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_readings_user ON readings (user_id, created_at)`,
+
+  // Neural voice audio, generated once per (lang, voice, text) and served from our own origin.
+  // hash = sha256 of "lang|voice|normalised text".
+  `CREATE TABLE IF NOT EXISTS audio_cache (
+    hash TEXT PRIMARY KEY,
+    lang TEXT NOT NULL,
+    voice TEXT NOT NULL,
+    text TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */
