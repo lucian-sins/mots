@@ -85,7 +85,9 @@ npx astro check; npx vitest run; npm run build
   Runner (OpenCode) tasks always use an existing worktree: OpenCode cannot
   pick its model in a brand-new one.
 - Independent Builder tasks on different files: `--worktree new-child --name
-  <short> --setup run`, at most 3 workers at once. The spec still says: "if
+  <short> --setup run --base-branch main`, at most 3 workers at once
+  (without `--base-branch` Orca starts from the last fetched `origin/main`,
+  which misses unpushed local commits). The spec still says: "if
   `node_modules` is missing run `npm ci`; copy `local.db` from the main
   checkout". Merge each branch after review, one at a time.
 - Tasks that must wait for another: create them with `task-create --deps`, so
@@ -189,7 +191,7 @@ ORCA orchestration worker-start --environment local --spec-file <spec.md> --work
 ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree current --agent claude --model claude-sonnet-5-5 --effort medium
 
 # parallel Builder, separate checkout
-ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree new-child --name <short> --setup run --agent claude --model claude-sonnet-5-5 --effort medium
+ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree new-child --name <short> --setup run --base-branch main --agent claude --model claude-sonnet-5-5 --effort medium
 
 # ordered tasks: create with deps, then start each one by its task id
 ORCA orchestration task-create --spec-file <spec.md> --task-title "<title>" --deps '["<task_id>"]'
