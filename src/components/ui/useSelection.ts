@@ -40,6 +40,18 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
     return () => layer.release();
   }, [active]);
 
+  // Focus: the trigger button unmounts when the mode starts, so keyboard and screen-reader users
+  // land on the bar's ✕ ; when it ends they land back on the trigger instead of the page top.
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (wasActive.current === active) return;
+    wasActive.current = active;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!lost) return;
+    const target = active ? ".selection-bar-exit" : "[data-sel-trigger]";
+    document.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+  }, [active]);
+
   // Esc and Ctrl/⌘+A.
   useEffect(() => {
     if (!active) return;

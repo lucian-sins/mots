@@ -169,7 +169,7 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
             onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
           />
           {items.length > 0 ? (
-            <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+            <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
               {ui.select}
             </button>
           ) : null}
@@ -195,11 +195,11 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
                 <span class="admin-row-main">
                   <span class="admin-row-title">{item.email}</span>
                   <span class="admin-row-meta">
+                    <span class={item.registered ? "admin-badge is-ok" : "admin-badge"}>
+                      {item.registered ? labels.registered : labels.pending}
+                    </span>
                     {fmt(labels.addedBy, { name: shortName(item.addedBy) })} · {formatDate(item.createdAt, locale)}
                   </span>
-                </span>
-                <span class={item.registered ? "admin-badge is-ok" : "admin-badge"}>
-                  {item.registered ? labels.registered : labels.pending}
                 </span>
               </li>
             );

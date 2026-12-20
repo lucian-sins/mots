@@ -940,7 +940,7 @@ export const es = {
     forbiddenBody: "Esta zona es solo para administradores.",
     forbiddenBack: "Volver a Mots",
     tabsLabel: "Secciones de administración",
-    tabAllow: "Lista de acceso",
+    tabAllow: "Acceso",
     tabUsers: "Usuarios",
     tabSettings: "Ajustes",
     tabLog: "Registro",

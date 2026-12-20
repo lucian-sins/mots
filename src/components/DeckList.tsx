@@ -250,7 +250,7 @@ export default function DeckList({ decks, shared, archived, groups, here, newDec
 
   const selectButton =
     !sel.active && rows.length > 0 ? (
-      <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+      <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
         {ui.select}
       </button>
     ) : null;

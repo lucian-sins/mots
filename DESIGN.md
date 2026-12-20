@@ -194,7 +194,7 @@ Generously rounded and friendly: cards and panels 1.25rem (`--radius-card`), but
 
 ### Buttons
 - **Primary:** terracotta vertical gradient into terracotta deep, paper-coloured 600-weight text, 0.9rem corners, `0.8rem 1.5rem` padding, card shadow. Hover brightens and deepens the shadow; active scales to 0.985.
-- **Small (`btn-sm`):** same colours, `0.5rem 0.9rem`, 0.875rem text, 0.7rem corners. Used for header and row actions; at roughly 36px tall it is under the 44px phone target.
+- **Small (`btn-sm`):** same colours, `0.5rem 0.9rem`, 0.875rem text, 0.7rem corners. Used for header and row actions; 36px tall on desktop; on phones and touch screens it grows to 44px (`min-height`).
 - **Ghost:** transparent with a 1px `line` border; hover fills cream. Secondary actions.
 - **Delete (`btn-delete`):** a ghost button with terracotta-deep text; hover tints terracotta 10%. Currently used inline on every destructive row.
 
@@ -208,10 +208,10 @@ White 70% sheets with a 1px line border, 1.25rem corners, 1.5rem padding and the
 Cream pills with 0.72rem `ink-soft` text. Gender chips use the blue or plum hue on a tinted fill. The false-friend badge is gold.
 
 ### Language switch
-A two-segment pill: 1px line border, 60% white fill, each segment a flag (24px, Spain for `ES`, the UK for `EN`) plus the code in 0.8125rem 600 uppercase text; the active segment is filled ink with paper text. Segments are 40px tall on login and phones, 32px in the desktop bar (`compact`). Still a `<form method="post" action="/api/locale">` with `aria-pressed`; each button's accessible name is the language in its own language ("Español", "English").
+A two-segment pill: 1px line border, 60% white fill, each segment a flag (24px, Spain for `ES`, the UK for `EN`) plus the code in 0.8125rem 600 uppercase text; the active segment is filled ink with paper text. Segments are 44px tall on phones and 32px in the desktop bar (`compact`). Still a `<form method="post" action="/api/locale">` with `aria-pressed`; each button's accessible name is the language in its own language ("Español", "English").
 
 ### Sheet
-A native `<dialog>` opened with `showModal()`: a bottom sheet on phones (full width, 1.625rem top corners, a 40×4 grabber, `max-height: 92dvh`, safe-area padding) and a centred 30rem dialog from 768px. Paper surface, 45% ink scrim, a Fraunces 1.5rem title and a 44px ✕. It pushes one history entry, so system Back, Esc and the scrim all close it, and the focus trap and return-focus are the browser's. It is for tasks that need protected focus: forms, pickers, "Más", confirmations. Content scrolls inside; the footer stays put.
+A native `<dialog>` opened with `showModal()`: a bottom sheet on phones (full width, 1.625rem top corners, a 40×4 grabber, `max-height: 92dvh`, safe-area padding) and a centred 30rem dialog from 768px. Paper surface, 45% ink scrim, a Fraunces 1.5rem title and a 44px ✕. It pushes one history entry, so system Back, Esc and the scrim all close it, and the focus trap and return-focus are the browser's. It is for tasks that need protected focus: forms, pickers, "Más", confirmations. Content scrolls inside; the footer stays put. Esc and Back close only the top layer (a sheet over selection mode closes first and leaves the selection), and focus returns to whatever opened it.
 
 ### Confirmation
 A sheet whose body names the consequence with real numbers (cards, classmates) and whose focus starts on Cancelar. The destructive button is a ghost with terracotta-deep text and a terracotta border, never a filled button (One Pen Rule); a reversible alternative ("Archivar en su lugar") sits above it.
@@ -219,8 +219,11 @@ A sheet whose body names the consequence with real numbers (cards, classmates) a
 ### Snackbar
 One at a time, bottom of the screen above any fixed bar: an ink bar with paper text and an optional single action in warm gold (`#f3c26a`, 10:1 on ink), e.g. "3 tarjetas eliminadas · Deshacer". 8 seconds by default, paused while hovered or focused, click the text to dismiss. It is the feedback for every reversible action. `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` from Astro scripts.
 
+### Deck tile and rows
+A deck is a 48px rounded tile (30% corners) in the deck's tint, showing its emoji or, when it has none, its initial in Fraunces, with a pin badge when pinned plus the name in Fraunces 1.25rem, flags with the direction, and a `ink-soft` meta line (cards, new) where "due" is terracotta-deep. `ListRow` is that row at 80px on phones; from 768px it becomes a card with the tile on top in a three-column grid. The whole row is the link (a `::after` overlay), an optional action button sits above it, and rows are `sel-row`s so long-press selects. The admin lists (`admin-row`) use the same density: 56px minimum, 0.75rem padding, circle or avatar at the start, email or name on one line, the badge and meta underneath.
+
 ### Selection bar and action bar
-Selection replaces the top bar with a terracotta-9% bar: ✕, "3 seleccionadas" in Fraunces (announced politely), "Todas". Rows get a 26px check circle (44px target) and selected rows a terracotta border, 6% tint and a 3px halo. The tab bar gives way to a dark ink action bar, 72px, at most four actions with icon and label, the destructive one last in `#ffb4a3`, overflow in a fifth "Más" that opens a sheet; on desktop it is a sticky toolbar above the grid. Actions that do not apply are disabled with a reason under the bar. Entering selection pushes a history entry; ✕, Back, Esc, finishing an action or deselecting the last item leaves it.
+Selection replaces the top bar with a terracotta-9% bar: ✕, "3 seleccionadas" in Fraunces (announced politely), "Todas". Rows get a 26px check circle (44px target) and selected rows a terracotta border, 6% tint and a 3px halo. The tab bar gives way to a dark ink action bar, 72px, at most four actions with icon and label, the destructive one last in `#ffb4a3`, overflow in a fifth "Más" that opens a sheet; on desktop it is a sticky toolbar above the grid. Actions that do not apply are disabled with a reason under the bar. Entering selection pushes a history entry; ✕, Back, Esc, finishing an action or deselecting the last item leaves it. Focus moves to ✕ on entry and back to the Select button on exit. The list is a `listbox` (`aria-multiselectable`) with `aria-selected` rows, and the count is a polite live region. The check circle is always visible on touch and appears on hover or focus only for mouse users.
 
 ### Navigation
 Text links (`nav-link`, 0.875rem `ink-soft`, active = ink 600 with underline on hover) plus one primary button. A today-strip of four stat tiles (goal ring, streak, level, readings) sits under the home greeting.
@@ -238,7 +241,7 @@ Layered inline-SVG characters (skin, hair, face, accessories) shown round, 16–
 - **Do** set page and section titles in Fraunces and everything interactive in Inter.
 - **Do** colour articles and gender chips with `masculine-blue` / `feminine-plum`, and nothing else.
 - **Do** keep surfaces to `rgb(255 255 255 / .7)` panels with a 1px `line` border, 1.25rem corners and the card shadow.
-- **Do** animate with `--ease-out-soft` (`cubic-bezier(0.22, 1, 0.36, 1)`, 160–480ms) and the spring (`cubic-bezier(0.34, 1.56, 0.64, 1)`) only for card entrances; honour `prefers-reduced-motion`.
+- **Do** animate with `--ease-out-soft` (`cubic-bezier(0.22, 1, 0.36, 1)`, 160–480ms) and the spring (`cubic-bezier(0.34, 1.56, 0.64, 1)`) only for card entrances; honour `prefers-reduced-motion` (a single block at the end of `global.css` shortens every animation and transition to nothing).
 - **Do** write every string in both `es.ts` and `en.ts`, Spanish voice informal ("tú").
 
 ### Don't:

@@ -222,7 +222,7 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
           {deckUi.cardsHead} <span class="section-count">{visible.length}</span>
         </h2>
         {visible.length > 0 && !sel.active ? (
-          <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+          <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
             {cs.select}
           </button>
         ) : null}

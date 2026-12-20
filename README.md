@@ -7,7 +7,22 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 
 ## Features
 
-- **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, rename/delete.
+- **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, and an identity
+  of their own: emoji or initial, one of eight colours, a short description, pin
+  to the top and archive.
+- **Select many, undo mistakes** — long-press (or the Select button) on decks,
+  cards, group members, chat messages or access-list emails: move, copy, pin,
+  archive, share, export or delete in one go. Destructive actions show a
+  snackbar with Undo; the consequences are counted, not guessed.
+- **Phone-first shell** — four tabs (Decks, Study, Groups, You), `‹ Parent` bars,
+  bottom sheets instead of inline forms, Spanish/English with flags, and Back/Esc
+  that close the top layer first.
+- **Admin panel** (`/app/admin`, admins only) — access list, users (block, sign
+  out everywhere, temporary password, roles), settings (open/closed sign-ups,
+  announcement banner, neural-voice switch and monthly cap) and an activity log.
+- **Neural voice** — optional server-side Azure voices for words and sentences,
+  cached and capped per month; the browser voice is the fallback
+  (see [Voz neural](#voz-neural-azure)).
 - **Add cards three ways** — Wiktionary lookup with selectable meanings (gender
   and IPA for the answer filled in automatically), manual entry, or TSV import
   (simple `text → answer` format or the legacy CLI `text/type/mode/translation`

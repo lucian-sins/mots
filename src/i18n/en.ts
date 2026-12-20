@@ -938,7 +938,7 @@ export const en: typeof es = {
     forbiddenBody: "This area is for administrators only.",
     forbiddenBack: "Back to Mots",
     tabsLabel: "Administration sections",
-    tabAllow: "Access list",
+    tabAllow: "Access",
     tabUsers: "Users",
     tabSettings: "Settings",
     tabLog: "Log",

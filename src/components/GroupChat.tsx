@@ -259,7 +259,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
       <div class="flex items-center justify-between gap-3">
         <h2 class="font-display text-2xl">{t.title}</h2>
         {!sel.active && shown.some(selectable) ? (
-          <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+          <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
             {ui.select}
           </button>
         ) : null}

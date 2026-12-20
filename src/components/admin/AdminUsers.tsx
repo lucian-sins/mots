@@ -156,7 +156,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
           {visible.map((user) => (
             <li key={user.email}>
               <button type="button" class={user.blocked ? "admin-row admin-row-btn is-blocked" : "admin-row admin-row-btn"} onClick={() => setOpenEmail(user.email)}>
-                <AvatarSvg config={avatarFor(user.avatar, user.email)} size={44} decorative />
+                <AvatarSvg config={avatarFor(user.avatar, user.email)} size={40} decorative />
                 <span class="admin-row-main">
                   <span class="admin-row-title">
                     {nameOf(user)}
