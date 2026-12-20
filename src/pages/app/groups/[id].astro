@@ -9,7 +9,8 @@ import { getProgress } from "../../../lib/progress";
 import { MODE_LANGS } from "../../../lib/lang";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import { MODE_LABELS, isMode } from "../../../lib/lang";
+import { isMode } from "../../../lib/lang";
+import DeckLangs from "../../../components/DeckLangs.astro";
 import { shownName } from "../../../lib/profiles";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
@@ -136,15 +137,13 @@ function activityText(kind: string, name: string, detail: string): string {
               return (
                 <article class="panel p-5!">
                   <div class="flex flex-wrap items-start gap-3">
-                    <Avatar name={nameOf(deck.ownerName, deck.ownerId)} seed={deck.ownerId} src={deck.ownerAvatar} size={36} />
+                    <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color }} size={48} />
                     <div class="min-w-0 flex-1">
                       <a href={`/app/decks/${deck.deckId}`} class="font-display text-xl no-underline hover:text-terracotta">{deck.name}</a>
-                      <p class="text-xs text-ink-soft">
-                        {[
-                          isMode(deck.mode) ? MODE_LABELS[deck.mode] : "",
-                          plural(t.plurals.cards, deck.cardCount),
-                          fmt(t.groups.by, { name: mine ? t.groups.you : nameOf(deck.ownerName, deck.ownerId) }),
-                        ].filter(Boolean).join(" · ")}
+                      <p class="deck-row-meta">
+                        {isMode(deck.mode) && <DeckLangs mode={deck.mode} />}
+                        <span>{plural(t.plurals.cards, deck.cardCount)}</span>
+                        <span>{fmt(t.groups.by, { name: mine ? t.groups.you : nameOf(deck.ownerName, deck.ownerId) })}</span>
                       </p>
                       <p class="mt-1">
                         <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>

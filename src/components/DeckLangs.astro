@@ -1,0 +1,17 @@
+---
+/** The direction of a deck as a flag pair; the text label lives in aria-label and the tooltip. */
+import Flag from "./Flag.astro";
+import { MODE_LABELS, MODE_LANGS, type Mode } from "../lib/lang";
+
+interface Props {
+  mode: Mode;
+  size?: number;
+}
+
+const { mode, size = 16 } = Astro.props;
+const { source, target } = MODE_LANGS[mode];
+---
+
+<span class="deck-row-langs" title={MODE_LABELS[mode]} role="img" aria-label={MODE_LABELS[mode]}>
+  <Flag lang={source} size={size} /> <span aria-hidden="true">→</span> <Flag lang={target} size={size} />
+</span>

@@ -1,0 +1,19 @@
+---
+/**
+ * The deck's identity tile for .astro pages. The markup and the colour rules
+ * live in DeckTile.tsx (and the `.deck-tile` / `.deck-tint` CSS), so pages and
+ * islands draw exactly the same tile. Sizes in use: 24, 32, 48, 72.
+ */
+import { DeckTile, type DeckTileDeck } from "./DeckTile";
+
+interface Props {
+  deck: DeckTileDeck;
+  size?: number;
+  pinned?: boolean;
+  class?: string;
+}
+
+const { deck, size = 48, pinned = false, class: extra } = Astro.props;
+---
+
+<DeckTile deck={deck} size={size} pinned={pinned} class={extra} />

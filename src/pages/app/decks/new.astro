@@ -1,0 +1,73 @@
+---
+/** No-JavaScript fallback for the "+ Nuevo" sheet: the same fields as a plain form posting to /api/decks. */
+import AppShell from "../../../layouts/AppShell.astro";
+import Flag from "../../../components/Flag.astro";
+import Notice from "../../../components/Notice.astro";
+import { DECK_COLOR_KEYS, DECK_COLORS, deckColorFor } from "../../../lib/deck-colors";
+import { getDeckRepo } from "../../../lib/decks";
+import { getDict } from "../../../i18n";
+import { parentOf } from "../../../lib/nav";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const decks = await getDeckRepo().listDecks(email);
+const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
+const used = new Set(decks.map((d) => deckColorFor(d)));
+const defaultColor = DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0];
+const defaultMode = latest?.mode ?? "fres";
+const back = parentOf(Astro.url.pathname)!;
+const directions = [
+  { mode: "esfr", from: "es", to: "fr", name: t.deckUi.dirEsFr, hint: t.deckUi.dirEsFrHint },
+  { mode: "fres", from: "fr", to: "es", name: t.deckUi.dirFrEs, hint: t.deckUi.dirFrEsHint },
+] as const;
+---
+
+<AppShell title={`${t.deckUi.newDeck} — Mots`} back={back} width="3xl">
+  <h1 class="mt-2 font-display text-3xl">{t.deckUi.newDeck}</h1>
+  <Notice />
+  <form method="post" action="/api/decks" class="sheet-form mt-6">
+    <label class="block text-sm font-medium">
+      {t.deckUi.name}
+      <input class="input mt-1.5" name="name" required maxlength="80" placeholder={t.deckUi.namePlaceholder} autofocus />
+    </label>
+    <fieldset class="dir-fieldset">
+      <legend class="text-sm font-medium">{t.deckUi.learn}</legend>
+      <div class="dir-tiles">
+        {directions.map((d) => (
+          <label class="dir-tile">
+            <input type="radio" name="mode" value={d.mode} checked={d.mode === defaultMode} />
+            <span class="dir-tile-flags"><Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} /></span>
+            <span class="dir-tile-name">{d.name}</span>
+            <span class="dir-tile-hint">{d.hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+    <label class="block text-sm font-medium">
+      {t.deckUi.emojiInput}
+      <input class="input mt-1.5" name="emoji" maxlength="32" placeholder="📚" />
+    </label>
+    <fieldset class="dir-fieldset">
+      <legend class="text-sm font-medium">{t.deckUi.colorGroup}</legend>
+      <div class="swatches">
+        {DECK_COLOR_KEYS.map((key) => (
+          <label class="swatch-radio" title={t.deckUi.colors[key]}>
+            <input type="radio" name="color" value={key} checked={key === defaultColor} />
+            <span class="swatch" style={`--sw:${DECK_COLORS[key]}`}></span>
+            <span class="sr-only">{t.deckUi.colors[key]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+    <label class="block text-sm font-medium">
+      {t.dashboard.articles}
+      <select class="input mt-1.5" name="articleMode">
+        {(["definite", "indefinite", "none"] as const).map((m) => <option value={m}>{t.articles[m]}</option>)}
+      </select>
+    </label>
+    <button class="btn-primary w-full" type="submit">{t.deckUi.createDeck}</button>
+  </form>
+</AppShell>

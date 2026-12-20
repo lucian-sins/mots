@@ -10,15 +10,16 @@ import { DeckTile, type DeckTileDeck } from "./DeckTile";
 interface Props {
   href: string;
   tile: DeckTileDeck;
+  pinned?: boolean;
 }
 
-const { href, tile } = Astro.props;
+const { href, tile, pinned = false } = Astro.props;
 const hasAction = Astro.slots.has("action");
 ---
 
 <div class="deck-row">
   <a href={href} class="deck-row-link">
-    <DeckTile deck={tile} size={48} />
+    <DeckTile deck={tile} size={48} pinned={pinned} />
     <span class="deck-row-text">
       <span class="deck-row-name">{tile.name}</span>
       <slot />
