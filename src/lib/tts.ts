@@ -15,6 +15,7 @@
 
 import { createHash } from "node:crypto";
 import type { Client } from "@libsql/client";
+import { addTtsUsage, getAppSettings, getTtsUsage } from "./app-settings";
 import { ensureSchema, getDb } from "./db";
 import { rateKey } from "./schema";
 import { getStore, type AuthStore } from "./store";
@@ -41,7 +42,7 @@ const DEFAULT_VOICE: Record<SpeechLang, string> = { fr: "fr-FR-DeniseNeural", es
 type Env = Record<string, string | undefined>;
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
-export type TtsErrorCode = "not-configured" | "bad-lang" | "nothing-to-say" | "too-long" | "rate-limited" | "upstream";
+export type TtsErrorCode = "not-configured" | "bad-lang" | "nothing-to-say" | "too-long" | "rate-limited" | "quota" | "upstream";
 
 export class TtsError extends Error {
   constructor(
@@ -220,7 +221,16 @@ export async function getOrCreateAudio(
   }
 
   await options.beforeSynthesis?.();
+  // Monthly cap (admin setting): only NEW clips count, cache hits above are free. The counter is
+  // read before and incremented after the call, so a burst may overshoot by a few clips; the
+  // default 450k leaves 50k of margin under Azure's 500k free tier.
+  const nowMs = options.now?.() ?? Date.now();
+  const settings = await getAppSettings(client, nowMs);
+  if ((await getTtsUsage(client, nowMs)) + prepared.text.length > settings.ttsMonthlyChars) {
+    throw new TtsError("quota", "The monthly voice limit has been reached.");
+  }
   const bytes = await synthesizePrepared(prepared, options);
+  await addTtsUsage(client, prepared.text.length, nowMs);
   await client.execute({
     sql: `INSERT OR REPLACE INTO audio_cache (hash, lang, voice, text, mime, bytes, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -266,6 +276,10 @@ function jsonError(error: string, status: number): Response {
 export async function handleAudioRequest(params: URLSearchParams, userId: string, deps: TtsDeps = {}): Promise<Response> {
   const env = deps.env ?? process.env;
   if (!isTtsConfigured(env)) return jsonError("Voice service is not configured.", 404);
+  // Switched off by an admin: same answer as "not configured", so the client uses the browser voice.
+  if (!(await getAppSettings(deps.client ?? getDb(), deps.now?.())).ttsEnabled) {
+    return jsonError("Voice service is not configured.", 404);
+  }
   if (params.get("probe")) return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
   const lang = params.get("lang") ?? "";
@@ -298,6 +312,7 @@ export async function handleAudioRequest(params: URLSearchParams, userId: string
         "nothing-to-say": 400,
         "too-long": 413,
         "rate-limited": 429,
+        quota: 429,
         upstream: 502,
       }[error.code];
       return jsonError(error.message, status);

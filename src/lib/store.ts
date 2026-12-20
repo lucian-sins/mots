@@ -51,7 +51,7 @@ export class SqlAuthStore implements AuthStore {
   async getUser(email: string): Promise<UserRecord | null> {
     await this.ready();
     const result = await this.client.execute({
-      sql: "SELECT email, password_hash, role, created_at FROM users WHERE email = ?",
+      sql: "SELECT email, password_hash, role, created_at, blocked_at FROM users WHERE email = ?",
       args: [email],
     });
     const row = result.rows[0];
@@ -61,6 +61,7 @@ export class SqlAuthStore implements AuthStore {
       passwordHash: String(row.password_hash),
       role: row.role === "admin" ? "admin" : "member",
       createdAt: String(row.created_at),
+      blockedAt: row.blocked_at == null || String(row.blocked_at) === "" ? null : String(row.blocked_at),
     };
   }
 
@@ -93,7 +94,7 @@ export class SqlAuthStore implements AuthStore {
     await this.ready();
     const result = await this.client.execute({
       // LEFT JOIN: the profile-step flag rides on the lookup the middleware already does.
-      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at
+      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at, u.role, u.blocked_at
             FROM sessions s LEFT JOIN users u ON u.email = s.user_id
             WHERE s.token_hash = ?`,
       args: [tokenHash],
@@ -106,8 +107,11 @@ export class SqlAuthStore implements AuthStore {
       createdAt: String(row.created_at),
       expiresAt: String(row.expires_at),
       profileDone: row.profile_done_at != null && String(row.profile_done_at) !== "",
+      role: row.role === "admin" ? "admin" : "member",
     };
-    if (Date.parse(session.expiresAt) < Date.now()) {
+    // An expired session, or one of a blocked account, is rejected (and forgotten).
+    const blocked = row.blocked_at != null && String(row.blocked_at) !== "";
+    if (blocked || Date.parse(session.expiresAt) < Date.now()) {
       await this.deleteSession(tokenHash);
       return null;
     }
@@ -203,7 +207,13 @@ export class MemoryAuthStore implements AuthStore {
       this.sessions.delete(tokenHash);
       return null;
     }
-    return session ? { ...session, profileDone: this.profileDone.has(session.userId) } : null;
+    if (!session) return null;
+    const user = this.users.get(session.userId);
+    if (user?.blockedAt) {
+      this.sessions.delete(tokenHash);
+      return null;
+    }
+    return { ...session, profileDone: this.profileDone.has(session.userId), role: user?.role ?? "member" };
   }
 
   async deleteSession(tokenHash: string): Promise<void> {

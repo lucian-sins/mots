@@ -155,6 +155,14 @@ const ES_RULES: Rule[] = [
         .replace(/passwords must match/, "ambas contraseñas iguales") +
       ".",
   ],
+  // admin panel
+  [/^Forbidden\.$/, () => "No tienes permiso para hacer eso."],
+  [/^Too many items at once \(max (\d+)\)\.$/, (m) => `Demasiados elementos a la vez (máx. ${m[1]}).`],
+  [/^User not found\.$/, () => "Usuario no encontrado."],
+  [/^You cannot do that to this account\.$/, () => "No puedes hacer eso con esta cuenta."],
+  [/^Only the superuser can change roles\.$/, () => "Solo el superusuario puede cambiar roles."],
+  [/^Invalid setting value\.$/, () => "Valor de ajuste no válido."],
+  [/^This account cannot sign in right now\.$/, () => "Esta cuenta no puede iniciar sesión ahora mismo."],
   // TSV parser reasons
   [/^file is empty$/, () => "el archivo está vacío"],
   [/^text is empty$/, () => "el texto está vacío"],

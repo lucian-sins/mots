@@ -31,7 +31,7 @@ export interface Parent {
 const ROOT_PARENT = (tab: TabKey): Parent => ({ tab, href: TAB_ROOTS[tab] });
 
 /** Pages that hang under "Tú". */
-const ME_CHILDREN = new Set(["/app/stats", "/app/read", "/app/profile", "/about"]);
+const ME_CHILDREN = new Set(["/app/stats", "/app/read", "/app/profile", "/app/admin", "/about"]);
 
 function trimSlash(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;

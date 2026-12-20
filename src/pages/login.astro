@@ -3,6 +3,7 @@ import Layout from "../layouts/Base.astro";
 import { initialView, processAuth, type AuthView } from "../lib/auth-flows";
 import { COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from "../lib/config";
 import { isSameOrigin } from "../lib/csrf";
+import { getAppSettings } from "../lib/app-settings";
 import { getStore } from "../lib/store";
 import LangSwitch from "../components/LangSwitch.astro";
 import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
@@ -20,12 +21,16 @@ if (Astro.request.method === "POST") {
     view = { ...initialView(), error: "Invalid request origin. Please try again." };
   } else {
     const form = await Astro.request.formData();
-    const result = await processAuth(getStore(), {
-      stage: String(form.get("stage") ?? "email") as AuthView["step"],
-      email: String(form.get("email") ?? ""),
-      password: String(form.get("password") ?? ""),
-      confirm: form.has("confirm") ? String(form.get("confirm") ?? "") : undefined,
-    });
+    const result = await processAuth(
+      getStore(),
+      {
+        stage: String(form.get("stage") ?? "email") as AuthView["step"],
+        email: String(form.get("email") ?? ""),
+        password: String(form.get("password") ?? ""),
+        confirm: form.has("confirm") ? String(form.get("confirm") ?? "") : undefined,
+      },
+      { signupsOpen: (await getAppSettings()).signupsOpen },
+    );
     if (result.kind === "authenticated") {
       Astro.cookies.set(SESSION_COOKIE, result.sessionToken, {
         httpOnly: true,

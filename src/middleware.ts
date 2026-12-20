@@ -5,11 +5,12 @@
 
 import { defineMiddleware } from "astro:middleware";
 import { IS_PROD, SESSION_COOKIE } from "./lib/config";
+import { actorFor, canManage } from "./lib/admin";
 import { isSameOrigin } from "./lib/csrf";
 import { profileStepRedirect } from "./lib/profile-gate";
 import { hashSessionToken, parseCookies } from "./lib/session";
 import { getStore } from "./lib/store";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, translateMessage } from "./i18n";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, getDict, isLocale, translateMessage } from "./i18n";
 import { DEFAULT_TIME_ZONE, TZ_COOKIE, isValidTimeZone } from "./lib/time";
 
 /** Routes under /api that work without a session (still same-origin checked). */
@@ -64,6 +65,16 @@ function jsonError(status: number, error: string): Response {
   });
 }
 
+/** The /app/admin* page for someone who is not an admin: a plain 403, never a redirect (no loops). */
+function forbiddenPage(locale: import("./i18n").Locale): Response {
+  const t = getDict(locale).admin;
+  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${t.forbiddenTitle} — Mots</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.25rem;line-height:1.5"><h1>${t.forbiddenTitle}</h1><p>${t.forbiddenBody}</p><p><a href="/app">${t.forbiddenBack}</a></p></body></html>`;
+  return new Response(html, {
+    status: 403,
+    headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
 /** Translate `{ error }` bodies of failed API responses into the UI language. */
 async function localizeApiError(
   response: Response,
@@ -114,7 +125,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
         : context.redirect("/login");
     }
     const profileDone = session.profileDone === true;
-    context.locals.user = { email: session.userId, createdAt: session.createdAt, profileDone };
+    // Role comes from the database on every request; the superuser from the environment (never stored).
+    const actor = actorFor(session.userId, session.role ?? "member");
+    context.locals.user = {
+      email: session.userId,
+      createdAt: session.createdAt,
+      profileDone,
+      role: actor.role,
+      isSuperuser: actor.superuser,
+    };
+    // The admin panel and its API: admins and the superuser only.
+    const adminArea = url.pathname.startsWith("/app/admin") || url.pathname === "/api/admin" || url.pathname.startsWith("/api/admin/");
+    if (adminArea && !canManage(actor)) {
+      return isApi ? jsonError(403, translateMessage("Forbidden.", context.locals.locale)) : forbiddenPage(context.locals.locale);
+    }
     // First visit after sign-up (or for pre-existing users): "Tu perfil" step.
     const gate = profileStepRedirect(url.pathname, profileDone);
     if (gate) return context.redirect(gate);

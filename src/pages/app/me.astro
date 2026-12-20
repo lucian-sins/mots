@@ -4,6 +4,7 @@ import Avatar from "../../components/Avatar.astro";
 import Flag from "../../components/Flag.astro";
 import NavIcon from "../../components/NavIcon.astro";
 import { fmt, getDict, plural } from "../../i18n";
+import { actorFor, canManage } from "../../lib/admin";
 import { LOCALES } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
 import { getProfiles, getSettings, shownName } from "../../lib/profiles";
@@ -21,6 +22,7 @@ const [profile, settings, progress] = await Promise.all([
   getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
 ]);
 const name = shownName(profile.displayName, email);
+const actor = actorFor(email, Astro.locals.user?.role ?? "member");
 ---
 
 <AppShell title={`${t.shell.me} — Mots`} tab="me" width="3xl">
@@ -82,6 +84,15 @@ const name = shownName(profile.displayName, email);
   </form>
 
   <ul class="me-rows mt-6">
+    {canManage(actor) && (
+      <li>
+        <a href="/app/admin" class="me-row">
+          <span class="me-row-icon"><NavIcon name="shield" size={22} /></span>
+          <span class="me-row-label">{t.admin.title}</span>
+          <NavIcon name="chevron" class="me-row-chevron" />
+        </a>
+      </li>
+    )}
     <li>
       <a href="/about" class="me-row">
         <span class="me-row-icon"><NavIcon name="info" size={22} /></span>

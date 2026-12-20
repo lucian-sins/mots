@@ -1,0 +1,366 @@
+/**
+ * Admin panel logic: who is the superuser, the writes the /api/admin/* routes perform, and the
+ * reads for the pages. The pure rules live in roles.ts and email-list.ts (also used by the islands). Server only; every write leaves a row in `admin_log`.
+ *
+ * Roles:
+ *   superuser  the account whose email equals env MOTS_SUPERUSER_EMAIL. Computed on every request
+ *              (never stored), cannot be blocked or demoted from the UI. Everything an admin can do,
+ *              plus making and unmaking admins.
+ *   admin      users.role = 'admin': access list, users, settings. Cannot change roles.
+ *   member     nothing here.
+ *
+ * Protected accounts: nobody acts on the superuser except the superuser on themself (sign out,
+ * reset password), and only the superuser acts on another admin. Otherwise an admin could reset the
+ * superuser's password and sign in as them, i.e. promote themself.
+ */
+
+import { randomInt } from "node:crypto";
+import type { Client } from "@libsql/client";
+import type { APIRoute } from "astro";
+import { errorResponse, json, readBody } from "./api";
+import { MAX_ADMIN_ITEMS, parseEmailList } from "./email-list";
+import { getAppSettings, getTtsUsage, saveSettings, validateSettingsPatch } from "./app-settings";
+import { ensureSchema, getDb } from "./db";
+import { canManage, canSetRole, userActionProblem, type Actor } from "./roles";
+import type { Role } from "./schema";
+import { isEmail, normalizeEmail } from "./validate";
+
+export { canManage, canSetRole, userActionProblem } from "./roles";
+export type { Actor, UserAction } from "./roles";
+export { MAX_ADMIN_ITEMS, parseEmailList } from "./email-list";
+export type { ParsedEmails } from "./email-list";
+
+export const LOG_LIMIT = 200;
+
+type Env = Record<string, string | undefined>;
+
+// ---------------------------------------------------------------------------
+// Roles and permissions
+// ---------------------------------------------------------------------------
+
+/** The configured superuser email (trimmed, lowercase), or "" when none is set. */
+export function superuserEmail(env: Env = process.env): string {
+  return normalizeEmail(env.MOTS_SUPERUSER_EMAIL ?? "");
+}
+
+export function isSuperuser(email: string, env: Env = process.env): boolean {
+  const configured = superuserEmail(env);
+  return configured !== "" && normalizeEmail(email) === configured;
+}
+
+export function actorFor(email: string, role: Role, env: Env = process.env): Actor {
+  return { email, role, superuser: isSuperuser(email, env) };
+}
+
+/**
+ * One POST route for /api/admin/*: signed in, an admin (the middleware checks too; this is the
+ * second lock), a JSON body, then `run`. The request origin was already checked by the middleware.
+ */
+export function adminPost(run: (client: Client, actor: Actor, data: Record<string, unknown>) => Promise<Outcome>): APIRoute {
+  return async ({ request, locals }) => {
+    const user = locals.user;
+    if (!user) return errorResponse("Not signed in.", 401);
+    const actor = actorFor(user.email, user.role);
+    if (!canManage(actor)) return errorResponse("Forbidden.", 403);
+    const { isJson, data } = await readBody(request);
+    if (!isJson) return errorResponse("Unknown action.", 400);
+    const outcome = await run(getDb(), actor, data);
+    return outcome.ok ? json(outcome.result) : errorResponse(outcome.error, outcome.status);
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The audit log
+// ---------------------------------------------------------------------------
+
+export interface LogRow {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+  detail: string;
+}
+
+export async function logAdmin(client: Client, actor: string, action: string, target = "", detail = ""): Promise<void> {
+  await client.execute({
+    sql: "INSERT INTO admin_log (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)",
+    args: [new Date().toISOString(), actor, action, target.slice(0, 254), detail.slice(0, 1000)],
+  });
+}
+
+export async function recentLog(client: Client = getDb(), limit = LOG_LIMIT): Promise<LogRow[]> {
+  await ensureSchema(client);
+  const result = await client.execute({
+    sql: "SELECT id, at, actor, action, target, detail FROM admin_log ORDER BY id DESC LIMIT ?",
+    args: [limit],
+  });
+  return result.rows.map((row) => ({
+    id: Number(row.id),
+    at: String(row.at),
+    actor: String(row.actor),
+    action: String(row.action),
+    target: String(row.target),
+    detail: String(row.detail),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Reads for the pages
+// ---------------------------------------------------------------------------
+
+export interface AllowRow {
+  email: string;
+  createdAt: string;
+  addedBy: string;
+  /** An account already exists for this email. */
+  registered: boolean;
+}
+
+export async function listAllowlist(client: Client = getDb()): Promise<AllowRow[]> {
+  await ensureSchema(client);
+  const result = await client.execute(
+    `SELECT a.email, a.created_at, a.added_by, EXISTS (SELECT 1 FROM users u WHERE u.email = a.email) AS registered
+     FROM allowed_emails a ORDER BY a.created_at DESC, a.email LIMIT 2000`,
+  );
+  return result.rows.map((row) => ({
+    email: String(row.email),
+    createdAt: String(row.created_at),
+    addedBy: String(row.added_by),
+    registered: Number(row.registered) === 1,
+  }));
+}
+
+export interface AdminUser {
+  email: string;
+  displayName: string;
+  avatar: string;
+  role: Role;
+  superuser: boolean;
+  blocked: boolean;
+  createdAt: string;
+  /** Latest sign-in or review, "" if none. */
+  lastActive: string;
+  decks: number;
+}
+
+export async function listUsers(client: Client = getDb(), env: Env = process.env): Promise<AdminUser[]> {
+  await ensureSchema(client);
+  const result = await client.execute(
+    `SELECT u.email, u.display_name, u.avatar, u.role, u.created_at, u.blocked_at,
+            (SELECT COUNT(*) FROM decks d WHERE d.user_id = u.email) AS decks,
+            (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.email) AS last_login,
+            (SELECT MAX(r.reviewed_at) FROM review_logs r WHERE r.user_id = u.email) AS last_review
+     FROM users u ORDER BY u.created_at DESC LIMIT 2000`,
+  );
+  return result.rows.map((row) => {
+    const email = String(row.email);
+    const times = [row.last_login, row.last_review].map((v) => (v == null ? "" : String(v))).sort();
+    return {
+      email,
+      displayName: String(row.display_name ?? ""),
+      avatar: String(row.avatar ?? ""),
+      role: row.role === "admin" ? "admin" : "member",
+      superuser: isSuperuser(email, env),
+      blocked: row.blocked_at != null && String(row.blocked_at) !== "",
+      createdAt: String(row.created_at),
+      lastActive: times[1] ?? "",
+      decks: Number(row.decks),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Writes (called by the API routes)
+// ---------------------------------------------------------------------------
+
+export type Outcome = { ok: true; result: Record<string, unknown> } | { ok: false; error: string; status: number };
+
+const fail = (error: string, status: number): Outcome => ({ ok: false, error, status });
+const ok = (result: Record<string, unknown>): Outcome => ({ ok: true, result });
+
+const TOO_MANY = `Too many items at once (max ${MAX_ADMIN_ITEMS}).`;
+
+function emailList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    const email = normalizeEmail(item);
+    if (isEmail(email) && !out.includes(email)) out.push(email);
+  }
+  return out;
+}
+
+const listDetail = (emails: string[]) => emails.join(", ");
+
+/** POST /api/admin/allowlist  { op: "add" | "remove" | "restore", emails | items } */
+export async function runAllowlist(client: Client, actor: Actor, data: Record<string, unknown>, env: Env = process.env): Promise<Outcome> {
+  if (!canManage(actor)) return fail("Forbidden.", 403);
+  await ensureSchema(client);
+  const op = data.op;
+
+  if (op === "add") {
+    // Raw text is parsed here too, so a direct POST gets the same rules as the paste box.
+    const text = Array.isArray(data.emails) ? data.emails.filter((v) => typeof v === "string").join("\n") : "";
+    const parsed = parseEmailList(text);
+    if (parsed.valid.length === 0) return fail("Nothing to add.", 400);
+    if (parsed.valid.length + parsed.invalid.length > MAX_ADMIN_ITEMS) return fail(TOO_MANY, 400);
+    const added: string[] = [];
+    const existing: string[] = [];
+    const now = new Date().toISOString();
+    for (const email of parsed.valid) {
+      const res = await client.execute({
+        sql: "INSERT INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING",
+        args: [email, now, actor.email],
+      });
+      (Number(res.rowsAffected) > 0 ? added : existing).push(email);
+    }
+    if (added.length) await logAdmin(client, actor.email, "allowlist.add", "", `${added.length}: ${listDetail(added)}`);
+    return ok({ added, existing, invalid: parsed.invalid });
+  }
+
+  if (op === "remove") {
+    const emails = emailList(data.emails);
+    if (!emails || emails.length === 0) return fail("Nothing selected.", 400);
+    if (emails.length > MAX_ADMIN_ITEMS) return fail(TOO_MANY, 400);
+    const removed: AllowRow[] = [];
+    const skipped: { email: string; reason: "protected" | "missing" }[] = [];
+    for (const email of emails) {
+      // The superuser and the actor keep their own way in: removing it would lock them out.
+      if (isSuperuser(email, env) || email === actor.email) {
+        skipped.push({ email, reason: "protected" });
+        continue;
+      }
+      const row = (
+        await client.execute({
+          sql: `SELECT a.email, a.created_at, a.added_by, EXISTS (SELECT 1 FROM users u WHERE u.email = a.email) AS registered
+                FROM allowed_emails a WHERE a.email = ?`,
+          args: [email],
+        })
+      ).rows[0];
+      if (!row) {
+        skipped.push({ email, reason: "missing" });
+        continue;
+      }
+      await client.execute({ sql: "DELETE FROM allowed_emails WHERE email = ?", args: [email] });
+      removed.push({
+        email,
+        createdAt: String(row.created_at),
+        addedBy: String(row.added_by),
+        registered: Number(row.registered) === 1,
+      });
+    }
+    if (removed.length) {
+      await logAdmin(client, actor.email, "allowlist.remove", "", `${removed.length}: ${listDetail(removed.map((r) => r.email))}`);
+    }
+    return ok({ removed, skipped });
+  }
+
+  if (op === "restore") {
+    // Undo of a removal: the client sends back the rows `remove` returned.
+    const items = Array.isArray(data.items) ? data.items : null;
+    if (!items || items.length === 0) return fail("Nothing selected.", 400);
+    if (items.length > MAX_ADMIN_ITEMS) return fail(TOO_MANY, 400);
+    const restored: string[] = [];
+    for (const item of items) {
+      const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+      const email = typeof row.email === "string" ? normalizeEmail(row.email) : "";
+      if (!isEmail(email)) continue;
+      const createdAt =
+        typeof row.createdAt === "string" && !Number.isNaN(Date.parse(row.createdAt)) ? row.createdAt : new Date().toISOString();
+      const addedBy = typeof row.addedBy === "string" && row.addedBy.length <= 254 ? row.addedBy : actor.email;
+      const res = await client.execute({
+        sql: "INSERT INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING",
+        args: [email, createdAt, addedBy],
+      });
+      if (Number(res.rowsAffected) > 0) restored.push(email);
+    }
+    if (restored.length) {
+      await logAdmin(client, actor.email, "allowlist.restore", "", `${restored.length}: ${listDetail(restored)}`);
+    }
+    return ok({ restored });
+  }
+
+  return fail("Unknown action.", 400);
+}
+
+const TEMP_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** 16 random characters without look-alikes (0/O, 1/l/I); longer than the 12-character policy. */
+export function newTempPassword(): string {
+  return Array.from({ length: 16 }, () => TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]).join("");
+}
+
+/** POST /api/admin/users  { op: "block" | "unblock" | "sign-out" | "reset-password" | "set-role", email, role? } */
+export async function runUserAction(client: Client, actor: Actor, data: Record<string, unknown>, env: Env = process.env): Promise<Outcome> {
+  if (!canManage(actor)) return fail("Forbidden.", 403);
+  const op = data.op;
+  if (op !== "block" && op !== "unblock" && op !== "sign-out" && op !== "reset-password" && op !== "set-role") {
+    return fail("Unknown action.", 400);
+  }
+  // Role changes are for the superuser only, checked before anything about the target is revealed.
+  if (op === "set-role" && !canSetRole(actor)) return fail("Only the superuser can change roles.", 403);
+  const email = typeof data.email === "string" ? normalizeEmail(data.email) : "";
+  if (!isEmail(email)) return fail("User not found.", 404);
+  await ensureSchema(client);
+  const row = (await client.execute({ sql: "SELECT email, role FROM users WHERE email = ?", args: [email] })).rows[0];
+  if (!row) return fail("User not found.", 404);
+  const target = { email, role: (row.role === "admin" ? "admin" : "member") as Role, superuser: isSuperuser(email, env) };
+  const problem = userActionProblem(actor, target, op);
+  if (problem) return fail(problem === "forbidden" ? "Forbidden." : "You cannot do that to this account.", 403);
+
+  const dropSessions = () => client.execute({ sql: "DELETE FROM sessions WHERE user_id = ?", args: [email] });
+
+  if (op === "block") {
+    await client.execute({ sql: "UPDATE users SET blocked_at = ? WHERE email = ?", args: [new Date().toISOString(), email] });
+    await dropSessions();
+    await logAdmin(client, actor.email, "user.block", email);
+    return ok({ email, blocked: true });
+  }
+  if (op === "unblock") {
+    await client.execute({ sql: "UPDATE users SET blocked_at = NULL WHERE email = ?", args: [email] });
+    await logAdmin(client, actor.email, "user.unblock", email);
+    return ok({ email, blocked: false });
+  }
+  if (op === "sign-out") {
+    await dropSessions();
+    await logAdmin(client, actor.email, "user.sign-out", email);
+    return ok({ email });
+  }
+  if (op === "reset-password") {
+    // Unlike scripts/admin.mjs (which deletes the account so the next login sets a password),
+    // keep the account and hand the admin a temporary password, shown once. Old sessions end.
+    const temporary = newTempPassword();
+    // Imported here so the middleware (which imports this file) does not load the Argon2 binary.
+    const { hashPassword } = await import("./password");
+    await client.execute({
+      sql: "UPDATE users SET password_hash = ? WHERE email = ?",
+      args: [await hashPassword(temporary), email],
+    });
+    await dropSessions();
+    // Failed-login counters are keyed `<email>:<window start>`; clear them so the new password works now.
+    await client.execute({
+      sql: "DELETE FROM login_attempts WHERE substr(key, 1, ?) = ?",
+      args: [email.length + 1, `${email}:`],
+    });
+    await logAdmin(client, actor.email, "user.reset-password", email);
+    return ok({ email, temporaryPassword: temporary });
+  }
+  // set-role
+  const role = data.role;
+  if (role !== "admin" && role !== "member") return fail("Unknown action.", 400);
+  await client.execute({ sql: "UPDATE users SET role = ? WHERE email = ?", args: [role, email] });
+  await logAdmin(client, actor.email, "user.set-role", email, role);
+  return ok({ email, role });
+}
+
+/** POST /api/admin/settings  { signupsOpen?, announcement?, ttsEnabled?, ttsMonthlyChars? } */
+export async function runSettings(client: Client, actor: Actor, data: Record<string, unknown>): Promise<Outcome> {
+  if (!canManage(actor)) return fail("Forbidden.", 403);
+  const patch = validateSettingsPatch(data);
+  if (!patch) return fail("Invalid setting value.", 400);
+  await saveSettings(client, patch, actor.email);
+  await logAdmin(client, actor.email, "settings.update", "", JSON.stringify(patch));
+  return ok({ settings: await getAppSettings(client), ttsUsed: await getTtsUsage(client) });
+}

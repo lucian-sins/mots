@@ -223,6 +223,22 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     bytes BLOB NOT NULL,
     created_at TEXT NOT NULL
   )`,
+
+  // Admin panel: runtime settings (plus the monthly TTS counter) and the audit log.
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS admin_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT ''
+  )`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */
@@ -270,6 +286,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE decks ADD COLUMN description TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE decks ADD COLUMN pinned_at TEXT",
   "ALTER TABLE decks ADD COLUMN archived_at TEXT",
+  // Admin panel: a blocked user keeps the account but cannot sign in (NULL = not blocked).
+  "ALTER TABLE users ADD COLUMN blocked_at TEXT",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
