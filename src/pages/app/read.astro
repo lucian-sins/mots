@@ -45,7 +45,7 @@ const ai = aiAvailable();
               </details>
             ))}
           </div>
-          <button type="button" class="btn-ghost btn-sm mt-4" data-audio data-text={reading.sentences.map((s) => s.fr).join(" ")} data-lang="fr">🔊</button>
+          <button type="button" class="btn-ghost btn-sm mt-4" data-audio data-text={reading.sentences.map((s) => s.fr).join(" ")} data-lang="fr" data-kind="sentence">🔊</button>
         </article>
       ))}
     </section>

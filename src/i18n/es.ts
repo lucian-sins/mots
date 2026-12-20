@@ -269,6 +269,10 @@ export const es = {
     save: "Guardar truco",
     others: "Trucos de tu grupo",
   },
+  speech: {
+    noVoiceFr: "No hay voz en francés en este dispositivo. Instala una voz francesa en los ajustes del sistema.",
+    noVoiceEs: "No hay voz en español en este dispositivo. Instala una voz española en los ajustes del sistema.",
+  },
   card: {
     plural: "plural: {v}",
     femForm: "femenino: {v}",

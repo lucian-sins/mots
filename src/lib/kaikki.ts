@@ -226,6 +226,45 @@ export function bareTerm(term: string): string {
   return stripped || text.replace(/[()[\]{}]/g, "").trim();
 }
 
+/** A recording whose file name says the right word in the right language (see recordingScore). */
+export const RECORDING_MATCH = 7;
+
+function plainWords(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * How well a Wikimedia recording fits a word, from its file name; -1 when it is clearly
+ * another language. +4 when the name contains the word, +3 for an explicit language mark
+ * ("Fr-…", "LL-Q150 (fra)-…"; "Es-…", "LL-Q1321 (spa)-…"; +2 for a regional
+ * variant such as "Fr-ca-…"). A name with no mark at all scores 0 and is still usable.
+ */
+export function recordingScore(url: string, word: string, lang: Lang): number {
+  let name = url.split("/").pop() ?? "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // keep the raw name
+  }
+  const plain = ` ${plainWords(name.replace(/(\.(mp3|ogg|oga|wav|flac|opus|webm))+$/i, ""))} `;
+  const own = lang === "fr" ? { code: "fr", ll: "fra" } : { code: "es", ll: "spa" };
+  const foreign = lang === "fr" ? { code: "es", ll: "spa" } : { code: "fr", ll: "fra" };
+  const ll = /^ ll q\d+ ([a-z]+) /.exec(plain)?.[1];
+  const prefix = /^ ([a-z]{2}) /.exec(plain)?.[1];
+  let score = 0;
+  if (ll === foreign.ll || prefix === foreign.code) return -1;
+  if (ll === own.ll) score += 3;
+  else if (prefix === own.code) score += /^ [a-z]{2} (ca|be|ch|qc|lb|ma|sn|dz|tn|ci|cm|mx|ar|co|cl|pe|ve|us) /.test(plain) ? 2 : 3;
+  const target = plainWords(word);
+  if (target && plain.includes(` ${target} `)) score += 4;
+  return score;
+}
+
 /** Turn a gloss into one or more typeable answers. */
 export function cleanGloss(gloss: string): string[] {
   let text = bareTerm(gloss);
@@ -562,11 +601,18 @@ export class Kaikki {
     const term = bareTerm(rawTerm);
     const base = await this.wordInfo(term, lang);
     const out: WordDetails = { ...base, pos: "", plural: "", femForm: "", audioUrl: "", lemma: "" };
+    let audioScore = -1;
     const other: Lang = lang === "fr" ? "es" : "fr";
     for (const edition of [lang, other] as Lang[]) {
       for (const record of await this.entries(edition, lang, term)) {
         if (!out.pos && record.pos) out.pos = record.pos;
-        if (!out.audioUrl && record.audio?.length) out.audioUrl = record.audio[0];
+        for (const url of record.audio ?? []) {
+          const score = recordingScore(url, term, lang);
+          if (score > audioScore) {
+            audioScore = score;
+            out.audioUrl = url;
+          }
+        }
         for (const sense of record.senses) {
           if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
         }
@@ -577,7 +623,7 @@ export class Kaikki {
           if (!out.femForm && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
         }
       }
-      if (out.pos && out.audioUrl && (out.plural || out.femForm)) break;
+      if (out.pos && audioScore >= RECORDING_MATCH && (out.plural || out.femForm)) break;
     }
     return out;
   }

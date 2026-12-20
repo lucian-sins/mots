@@ -1,4 +1,4 @@
-import { play } from "../lib/speech";
+import { NO_VOICE_EVENT, play, type SpeechLang } from "../lib/speech";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
 try {
@@ -14,14 +14,30 @@ try {
   // best-effort
 }
 
-// Audio buttons: <button data-audio data-src="…" data-text="…" data-lang="fr">
+// No French/Spanish voice on this device: say so once, without blocking anything.
+window.addEventListener(NO_VOICE_EVENT, (event) => {
+  const lang = (event as CustomEvent<{ lang?: SpeechLang }>).detail?.lang;
+  const message = lang === "es" ? document.body.dataset.noVoiceEs : document.body.dataset.noVoiceFr;
+  if (!message) return;
+  document.querySelector(".toast")?.remove();
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.setAttribute("role", "status");
+  toast.textContent = message;
+  toast.addEventListener("click", () => toast.remove());
+  document.body.append(toast);
+  setTimeout(() => toast.remove(), 8000);
+});
+
+// Audio buttons: <button data-audio data-src="…" data-text="…" data-lang="fr" data-kind="sentence">
 document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audio]");
   if (!button) return;
   event.preventDefault();
   button.classList.add("is-playing");
   const lang = button.dataset.lang === "es" ? "es" : "fr";
-  void play(button.dataset.src ?? "", button.dataset.text ?? "", lang).finally(() =>
+  const kind = button.dataset.kind === "sentence" ? "sentence" : "word";
+  void play(button.dataset.src ?? "", button.dataset.text ?? "", lang, kind).finally(() =>
     button.classList.remove("is-playing"),
   );
 });

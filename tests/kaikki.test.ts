@@ -10,6 +10,7 @@ import {
   entryUrl,
   normalizeIpa,
   parseJsonl,
+  recordingScore,
 } from "../src/lib/kaikki";
 
 const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/kaikki/", import.meta.url));
@@ -195,5 +196,39 @@ describe("bareTerm", () => {
     ["(animal)", "animal"],
   ])("bareTerm(%j)", (term, expected) => {
     expect(bareTerm(term)).toBe(expected);
+  });
+});
+
+describe("recordingScore", () => {
+  const base = "https://upload.wikimedia.org/wikipedia/commons/transcoded";
+  it("prefers a file named after the word and the language", () => {
+    const exact = `${base}/4/46/LL-Q150_(fra)-Poslovitch-chat.wav/LL-Q150_(fra)-Poslovitch-chat.wav.mp3`;
+    const toulouse = `${base}/b/bc/Fr-chat.ogg/Fr-chat.ogg.mp3`;
+    const plural = `${base}/b/bc/Fr-chats.ogg/Fr-chats.ogg.mp3`;
+    const quebec = `${base}/b/bc/Fr-ca-chat.ogg/Fr-ca-chat.ogg.mp3`;
+    expect(recordingScore(exact, "chat", "fr")).toBeGreaterThanOrEqual(7);
+    expect(recordingScore(toulouse, "chat", "fr")).toBeGreaterThanOrEqual(7);
+    expect(recordingScore(quebec, "chat", "fr")).toBeLessThan(7);
+    expect(recordingScore(quebec, "chat", "fr")).toBeGreaterThan(recordingScore(plural, "chat", "fr"));
+    expect(recordingScore(toulouse, "chat", "fr")).toBeGreaterThan(recordingScore(plural, "chat", "fr"));
+  });
+  it("matches accented words and multi-word terms by file name", () => {
+    expect(recordingScore(`${base}/a/ab/Fr-%C3%A9t%C3%A9.ogg/Fr-%C3%A9t%C3%A9.ogg.mp3`, "été", "fr")).toBeGreaterThanOrEqual(7);
+    expect(recordingScore(`${base}/a/ab/LL-Q150_(fra)-X-%C3%A0_la_fois.wav/LL-Q150_(fra)-X-%C3%A0_la_fois.wav.mp3`, "à la fois", "fr")).toBeGreaterThanOrEqual(7);
+  });
+  it("rejects the other language and accepts the right Spanish marks", () => {
+    expect(recordingScore(`${base}/a/a2/Es-hola.oga/Es-hola.oga.mp3`, "hola", "fr")).toBe(-1);
+    expect(recordingScore(`${base}/a/a2/LL-Q1321_(spa)-X-hola.wav/LL-Q1321_(spa)-X-hola.wav.mp3`, "hola", "fr")).toBe(-1);
+    expect(recordingScore(`${base}/a/a2/Es-hola.oga/Es-hola.oga.mp3`, "hola", "es")).toBeGreaterThanOrEqual(7);
+    expect(recordingScore(`${base}/a/a2/Fr-bonjour.ogg/Fr-bonjour.ogg.mp3`, "bonjour", "es")).toBe(-1);
+  });
+  it("keeps an unmarked file usable but behind a marked one", () => {
+    expect(recordingScore(`${base}/a/a2/Chat_voix.ogg/Chat_voix.ogg.mp3`, "zzz", "fr")).toBe(0);
+  });
+  it("picks the matching recording for a real word from the fixtures", async () => {
+    const { kaikki } = setup();
+    const details = await kaikki.details("bonjour", "fr");
+    expect(details.audioUrl).toMatch(/^https:\/\/upload\.wikimedia\.org\//);
+    expect(recordingScore(details.audioUrl, "bonjour", "fr")).toBeGreaterThanOrEqual(7);
   });
 });

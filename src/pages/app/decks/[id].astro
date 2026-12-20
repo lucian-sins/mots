@@ -289,7 +289,7 @@ const here = Astro.url.pathname;
                     {card.exampleFr && (
                       <div class="example">
                         <p class="flex items-start gap-2" lang="fr">
-                          <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" aria-label={t.card.listen}>🔊</button>
+                          <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" data-kind="sentence" aria-label={t.card.listen}>🔊</button>
                           <span><em>{card.exampleFr}</em><span class="block text-xs text-ink-soft" lang="es">{card.exampleEs}</span></span>
                         </p>
                       </div>

@@ -267,6 +267,10 @@ export const en: typeof es = {
     save: "Save trick",
     others: "Tricks from your group",
   },
+  speech: {
+    noVoiceFr: "There is no French voice on this device. Install a French voice in your system settings.",
+    noVoiceEs: "There is no Spanish voice on this device. Install a Spanish voice in your system settings.",
+  },
   card: {
     plural: "plural: {v}",
     femForm: "feminine: {v}",
