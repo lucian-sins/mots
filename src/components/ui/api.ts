@@ -1,12 +1,19 @@
 /** JSON helpers for the deck sheets (same-origin fetch; errors carry the API's message). */
 
-export async function postJson<T = Record<string, unknown>>(url: string, body: unknown, fallback: string): Promise<T> {
+export async function postJson<T = Record<string, unknown>>(
+  url: string,
+  body: unknown,
+  fallback: string,
+  /** Let the request outlive the page (the delayed delete flushed on `pagehide`). */
+  keepalive = false,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      keepalive,
     });
   } catch {
     throw new Error(fallback);

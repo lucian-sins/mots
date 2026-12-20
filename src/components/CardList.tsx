@@ -1,0 +1,316 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { fmt, plural, type Dict } from "../i18n";
+import { articleParts, genderClass } from "../lib/articles";
+import type { BulkResult } from "../lib/bulk";
+import { allowedCardActions, type CardAction } from "../lib/card-actions";
+import type { ArticleMode, Gender } from "../lib/lang";
+import { cardsToTsv } from "../lib/tsv";
+import { PendingDeletes } from "../lib/undo-delete";
+import { DeckTile, type DeckTileDeck } from "./DeckTile";
+import { ActionBar, type BarAction } from "./ui/ActionBar";
+import { ConfirmSheet } from "./ui/ConfirmSheet";
+import { SelectCheck } from "./ui/SelectCheck";
+import { SelectionBar } from "./ui/SelectionBar";
+import { Sheet } from "./ui/Sheet";
+import { postJson } from "./ui/api";
+import { Icon } from "./ui/icons";
+import { toast } from "./ui/toast";
+import { useSelection } from "./ui/useSelection";
+
+export interface CardRow {
+  id: string;
+  text: string;
+  answer: string;
+  sourceGender: Gender;
+  targetGender: Gender;
+  ipa: string;
+  audioUrl: string;
+  /** French / Spanish side, already resolved for the deck's direction. */
+  fr: string;
+  es: string;
+  frGender: Gender;
+  esGender: Gender;
+}
+
+export interface MoveTarget extends DeckTileDeck {
+  cardCount: number;
+}
+
+interface Props {
+  cards: CardRow[];
+  deckName: string;
+  articleMode: ArticleMode;
+  canEdit: boolean;
+  /** Own decks with the same direction as this one, this deck excluded. */
+  targets: MoveTarget[];
+  labels: {
+    ui: Dict["ui"];
+    cs: Dict["cardSelect"];
+    deckUi: Dict["deckUi"];
+    card: Dict["card"];
+    plurals: Dict["plurals"];
+  };
+}
+
+const LONG_PRESS_MS = 500;
+const UNDO_MS = 6000;
+const BULK_URL = "/api/cards/bulk";
+
+function Term({ word, lang, gender, mode, class: cls }: { word: string; lang: "fr" | "es"; gender: Gender; mode: ArticleMode; class: string }) {
+  const parts = articleParts(word, lang, gender, mode);
+  return (
+    <span class={cls}>
+      {parts.article ? <span class={genderClass(gender)}>{parts.article}</span> : null}
+      {parts.joiner}
+      {parts.word}
+    </span>
+  );
+}
+
+function downloadTsv(name: string, rows: CardRow[]) {
+  const blob = new Blob([cardsToTsv(rows)], { type: "text/tab-separated-values;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "mots"}.tsv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function CardList({ cards, deckName, articleMode, canEdit, targets, labels }: Props) {
+  const { ui, cs, deckUi, card: cardT, plurals } = labels;
+  const [rows, setRows] = useState(cards);
+  const pending = useRef(new PendingDeletes()).current;
+  /** Ids whose delete request is in flight: still hidden until the answer. */
+  const inflight = useRef(new Set<string>());
+  const [, bump] = useState(0);
+  const refresh = () => bump((n) => n + 1);
+
+  const hidden = new Set([...pending.hidden(), ...inflight.current]);
+  const visible = rows.filter((row) => !hidden.has(row.id));
+  const sel = useSelection({ ids: visible.map((row) => row.id), label: cs.list, longPressMs: LONG_PRESS_MS });
+  const [pick, setPick] = useState<"move" | "copy" | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const allowed = allowedCardActions(canEdit);
+
+  /** Send a delete batch. Rows leave the list only when the server says so; on failure they come back. */
+  async function sendDelete(ids: string[], keepalive = false) {
+    if (ids.length === 0) return;
+    ids.forEach((id) => inflight.current.add(id));
+    refresh();
+    try {
+      const result = await postJson<BulkResult>(BULK_URL, { op: "delete", ids }, cs.deleteFailed, keepalive);
+      const gone = new Set(result.done);
+      setRows((current) => current.filter((row) => !gone.has(row.id)));
+    } catch {
+      toast(cs.deleteFailed);
+    } finally {
+      ids.forEach((id) => inflight.current.delete(id));
+      refresh();
+    }
+  }
+
+  // Closing the page flushes the waiting deletes (the request outlives the page).
+  useEffect(() => {
+    const flush = () => void sendDelete(pending.takeAll(), true);
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
+
+  function deleteSelected() {
+    const ids = [...sel.selected];
+    if (ids.length === 0) return;
+    sel.clear();
+    const token = pending.stage(ids);
+    refresh();
+    toast(plural(cs.deleted, ids.length), {
+      actionLabel: ui.undo,
+      timeoutMs: UNDO_MS,
+      onAction: () => {
+        pending.undo(token);
+        refresh();
+      },
+      // Timeout, dismissal or a newer toast: the batch is final (undo already emptied it).
+      onClose: (reason) => {
+        if (reason !== "action") void sendDelete(pending.take(token));
+      },
+    });
+  }
+
+  async function transfer(op: "move" | "copy", target: MoveTarget) {
+    const ids = [...sel.selected];
+    setBusy(true);
+    try {
+      const result = await postJson<BulkResult>(BULK_URL, { op, ids, targetDeckId: target.id }, cs.failed);
+      const done = new Set(result.done);
+      const duplicates = result.skipped.filter((s) => s.reason === "duplicate").length;
+      if (op === "move" && done.size > 0) setRows((current) => current.filter((row) => !done.has(row.id)));
+      const head =
+        done.size > 0
+          ? fmt(plural(op === "move" ? cs.moved : cs.copied, done.size), { deck: target.name })
+          : cs.nothingDone;
+      toast(duplicates > 0 ? `${head} · ${plural(plurals.duplicates, duplicates)}` : head);
+      setPick(null);
+      sel.clear();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : cs.failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetProgress() {
+    const ids = [...sel.selected];
+    try {
+      const result = await postJson<BulkResult>(BULK_URL, { op: "reset-progress", ids }, cs.failed);
+      toast(fmt(cs.resetDone, { cards: plural(plurals.cards, result.done.length) }));
+      sel.clear();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : cs.failed);
+    }
+  }
+
+  function exportSelected() {
+    const chosen = new Set(sel.selected);
+    const list = visible.filter((row) => chosen.has(row.id));
+    downloadTsv(deckName, list);
+    toast(plural(cs.exported, list.length));
+    sel.clear();
+  }
+
+  const none = sel.count === 0;
+  const make = (id: CardAction, label: string, icon: Parameters<typeof Icon>[0]["name"], onSelect: () => void, destructive = false): BarAction => ({
+    id,
+    label,
+    icon: <Icon name={icon} />,
+    onSelect,
+    destructive,
+    disabled: none,
+  });
+  const defs: Record<CardAction, BarAction> = {
+    move: make("move", cs.move, "move", () => setPick("move")),
+    copy: make("copy", cs.copy, "copy", () => setPick("copy")),
+    export: make("export", cs.export, "download", exportSelected),
+    delete: make("delete", cs.delete, "trash", deleteSelected, true),
+    reset: make("reset", cs.reset, "reset", () => setConfirmReset(true)),
+  };
+  const barActions = allowed.filter((id) => id !== "reset").map((id) => defs[id]);
+  const moreActions = allowed.includes("reset") ? [defs.reset] : [];
+
+  return (
+    <section class="mt-8" id="cards">
+      {sel.active ? (
+        <div class="card-select-bar">
+          <SelectionBar count={sel.count} onExit={sel.clear} onSelectAll={sel.selectAll} allSelected={sel.allSelected} labels={ui} />
+        </div>
+      ) : null}
+      <div class="section-head">
+        <h2 class="section-title">
+          {deckUi.cardsHead} <span class="section-count">{visible.length}</span>
+        </h2>
+        {visible.length > 0 && !sel.active ? (
+          <button type="button" class="btn-ghost btn-sm" onClick={() => sel.enter()}>
+            {cs.select}
+          </button>
+        ) : null}
+      </div>
+      {sel.active && !canEdit ? <p class="card-select-note">{cs.viewerNote}</p> : null}
+
+      {visible.length === 0 ? (
+        <div class="empty-card">
+          <p class="font-display text-2xl">{deckUi.emptyDeck}</p>
+          {canEdit && <p class="text-ink-soft">{deckUi.emptyDeckHint}</p>}
+          {canEdit && (
+            <button type="button" class="btn-primary" data-open="add">
+              {deckUi.addWords}
+            </button>
+          )}
+        </div>
+      ) : (
+        <ul {...sel.containerProps} class={`card-rows ${sel.containerProps.class}`}>
+          {visible.map((card) => {
+            const rp = sel.rowProps(card.id);
+            return (
+              <li
+                key={card.id}
+                id={`card-${card.id}`}
+                {...rp}
+                class={`card-row ${rp.class}`}
+                onClick={(event) => {
+                  rp.onClick(event);
+                  // Tapping a row while selecting must not also open the card sheet (a document listener).
+                  if (sel.active) event.stopPropagation();
+                }}
+              >
+                {sel.active ? (
+                  <SelectCheck selected={sel.isSelected(card.id)} selecting label="" onToggle={() => {}} />
+                ) : null}
+                <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(deckUi.openCard, { word: `${card.fr} — ${card.es}` })}>
+                  <span class={`gender-dot ${genderClass(card.frGender)}`} aria-hidden="true"></span>
+                  <span class="card-row-words">
+                    <Term class="card-row-fr" word={card.fr} lang="fr" gender={card.frGender} mode={articleMode} />
+                    <Term class="card-row-es" word={card.es} lang="es" gender={card.esGender} mode={articleMode} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="audio-btn card-row-audio"
+                  data-audio
+                  data-src={card.audioUrl}
+                  data-text={card.fr}
+                  data-lang="fr"
+                  title={card.audioUrl ? cardT.nativeAudio : cardT.listen}
+                  aria-label={`${cardT.listen}: ${card.fr}`}
+                >
+                  🔊
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {sel.active ? <ActionBar actions={barActions} more={moreActions} labels={ui} /> : null}
+
+      <Sheet
+        open={pick !== null}
+        onClose={() => setPick(null)}
+        title={pick === "copy" ? cs.pickCopy : cs.pickMove}
+        closeLabel={ui.close}
+      >
+        {targets.length === 0 ? (
+          <p class="text-ink-soft">{cs.noTargets}</p>
+        ) : (
+          <ul class="sheet-list">
+            {targets.map((target) => (
+              <li key={target.id}>
+                <button type="button" class="sheet-item" disabled={busy} onClick={() => pick && void transfer(pick, target)}>
+                  <DeckTile deck={target} size={32} />
+                  <span class="sheet-item-text">
+                    <span class="sheet-item-name">{target.name}</span>
+                    <span class="sheet-item-meta">{plural(plurals.cards, target.cardCount)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
+
+      <ConfirmSheet
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        onConfirm={() => void resetProgress()}
+        title={cs.resetTitle}
+        consequence={<p>{fmt(cs.resetBody, { cards: plural(plurals.cards, sel.count) })}</p>}
+        confirmLabel={fmt(cs.resetConfirm, { cards: plural(plurals.cards, sel.count) })}
+        labels={ui}
+      />
+    </section>
+  );
+}
+
+export default CardList;

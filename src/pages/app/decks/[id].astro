@@ -3,6 +3,7 @@ import AppShell from "../../../layouts/AppShell.astro";
 import Avatar from "../../../components/Avatar.astro";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import DeckTile from "../../../components/DeckTile.astro";
+import CardList from "../../../components/CardList";
 import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
 import NavIcon from "../../../components/NavIcon.astro";
@@ -11,6 +12,7 @@ import Term from "../../../components/Term.astro";
 import { aiAvailable } from "../../../lib/ai";
 import { genderClass } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
+import { moveTargets } from "../../../lib/card-actions";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
 import { MODE_LANGS } from "../../../lib/lang";
@@ -34,12 +36,13 @@ if (!deck) return Astro.redirect("/app");
 const isOwner = deck.access === "owner";
 const canEdit = deck.access !== "view";
 const groupsRepo = getGroups();
-const [cards, countsMap, mnemonics, shares, myGroups] = await Promise.all([
+const [cards, countsMap, mnemonics, shares, myGroups, myDecks] = await Promise.all([
   repo.listCards(email, deckId),
   getStudy().deckCounts(email, new Date(), [deck.id]),
   repo.listMnemonics(email, deckId),
   isOwner ? groupsRepo.listDeckShares(email, deckId) : Promise.resolve([]),
   isOwner ? groupsRepo.listGroups(email) : Promise.resolve([]),
+  repo.listDecks(email),
 ]);
 const deckCounts = countsMap.get(deck.id) ?? { due: 0, fresh: 0 };
 const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0)).remaining;
@@ -59,6 +62,27 @@ const person = (id: string) => {
 };
 const owner = person(deck.userId);
 const isShared = !isOwner || shares.length > 0;
+
+const targets = moveTargets(myDecks, deck).map((d) => ({
+  id: d.id,
+  name: d.name,
+  emoji: d.emoji,
+  color: deckColorFor(d),
+  cardCount: d.cardCount,
+}));
+const cardRows = cards.map((c) => ({
+  id: c.id,
+  text: c.text,
+  answer: c.answer,
+  sourceGender: c.sourceGender,
+  targetGender: c.targetGender,
+  ipa: c.ipa,
+  audioUrl: c.audioUrl,
+  fr: frenchIsSource ? c.text : c.answer,
+  es: frenchIsSource ? c.answer : c.text,
+  frGender: frenchIsSource ? c.sourceGender : c.targetGender,
+  esGender: frenchIsSource ? c.targetGender : c.sourceGender,
+}));
 
 const { source: sourceLang, target: targetLang } = MODE_LANGS[deck.mode];
 
@@ -185,56 +209,15 @@ const toolLabels = {
       }}
     />
 
-    <section class="mt-8" id="cards">
-      <div class="section-head">
-        <h2 class="section-title">
-          {t.deckUi.cardsHead} <span class="section-count">{cards.length}</span>
-        </h2>
-        {/* T4 adds card selection here (a "Seleccionar" button). */}
-      </div>
-
-      {cards.length === 0 ? (
-        <div class="empty-card">
-          <p class="font-display text-2xl">{t.deckUi.emptyDeck}</p>
-          {canEdit && <p class="text-ink-soft">{t.deckUi.emptyDeckHint}</p>}
-          {canEdit && (
-            <button type="button" class="btn-primary" data-open="add">
-              <NavIcon name="plus" size={20} />
-              {t.deckUi.addWords}
-            </button>
-          )}
-        </div>
-      ) : (
-        <ul class="card-rows">
-          {cards.map((card) => {
-            const fr = frenchIsSource ? card.text : card.answer;
-            const es = frenchIsSource ? card.answer : card.text;
-            const frGender = frenchIsSource ? card.sourceGender : card.targetGender;
-            const esGender = frenchIsSource ? card.targetGender : card.sourceGender;
-            return (
-              <li class="card-row" id={`card-${card.id}`}>
-                <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(t.deckUi.openCard, { word: `${fr} — ${es}` })}>
-                  <span class:list={["gender-dot", genderClass(frGender)]} aria-hidden="true"></span>
-                  <span class="card-row-words">
-                    <Term class="card-row-fr" word={fr} lang="fr" gender={frGender} mode={deck.articleMode} />
-                    <Term class="card-row-es" word={es} lang="es" gender={esGender} mode={deck.articleMode} />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  class="audio-btn card-row-audio"
-                  data-audio
-                  data-src={card.audioUrl}
-                  data-text={fr}
-                  data-lang="fr"
-                  title={card.audioUrl ? t.card.nativeAudio : t.card.listen}
-                  aria-label={`${t.card.listen}: ${fr}`}>🔊</button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <CardList
+      client:load
+      cards={cardRows}
+      deckName={deck.name}
+      articleMode={deck.articleMode}
+      canEdit={canEdit}
+      targets={targets}
+      labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals }}
+    />
 
     <dialog class="sheet" id="card-sheet" aria-labelledby="card-sheet-title">
       <div class="sheet-panel" tabindex="-1">
@@ -388,11 +371,6 @@ const toolLabels = {
                   </div>
                 </form>
               </details>
-            )}
-            {canEdit && (
-              <form method="post" action={`/api/cards/${card.id}/delete`}>
-                <button class="btn-ghost btn-sm btn-delete" type="submit">{t.common.delete}</button>
-              </form>
             )}
           </div>
         </template>

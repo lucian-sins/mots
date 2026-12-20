@@ -1,6 +1,6 @@
 /** Line icons for the shared UI kit: one 24px grid, 1.75 stroke, round caps. */
 
-export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download";
+export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset";
 
 const PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
@@ -11,6 +11,7 @@ const PATHS: Record<IconName, string> = {
   move: "M4 12h11M11 8l4 4-4 4M20 6v12",
   copy: "M9 9h11v11H9zM5 15V6a2 2 0 0 1 2-2h8",
   download: "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19h14",
+  reset: "M5 12a7 7 0 1 0 2.2-5M5 4.5V9h4.5",
 };
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
