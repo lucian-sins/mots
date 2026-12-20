@@ -1,4 +1,5 @@
 import { NO_VOICE_EVENT, play, type SpeechLang } from "../lib/speech";
+import { installMotsGlobal, toast } from "../components/ui/toast";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
 try {
@@ -14,19 +15,16 @@ try {
   // best-effort
 }
 
+// `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` for plain Astro scripts.
+installMotsGlobal();
+
 // No French/Spanish voice on this device: say so once, without blocking anything.
 window.addEventListener(NO_VOICE_EVENT, (event) => {
   const lang = (event as CustomEvent<{ lang?: SpeechLang }>).detail?.lang;
   const message = lang === "es" ? document.body.dataset.noVoiceEs : document.body.dataset.noVoiceFr;
   if (!message) return;
-  document.querySelector(".toast")?.remove();
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.setAttribute("role", "status");
-  toast.textContent = message;
-  toast.addEventListener("click", () => toast.remove());
-  document.body.append(toast);
-  setTimeout(() => toast.remove(), 8000);
+  // Same behaviour as before (one at a time, 8 s, click to dismiss), now the shared snackbar.
+  toast(message, { timeoutMs: 8000 });
 });
 
 // Audio buttons: <button data-audio data-src="…" data-text="…" data-lang="fr" data-kind="sentence">

@@ -1,13 +1,21 @@
 ---
-/** ES | EN switch. Posts to /api/locale and comes back to the same page. */
+/** Flag + code switch (ES | EN). Posts to /api/locale and comes back to the same page. */
 import { LOCALES, getDict } from "../i18n";
+import { NATIVE_NAMES } from "../lib/flag";
+import Flag from "./Flag.astro";
 
+interface Props {
+  /** Desktop top bar: 32px buttons from 768px (40px everywhere else). */
+  compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
 const locale = Astro.locals.locale;
 const t = getDict(locale);
 const here = Astro.url.pathname + Astro.url.search;
 ---
 
-<form method="post" action="/api/locale" class="lang-switch" aria-label={t.common.language}>
+<form method="post" action="/api/locale" class:list={["lang-switch", { "lang-switch-compact": compact }]} aria-label={t.common.language}>
   <input type="hidden" name="redirect" value={here} />
   {
     LOCALES.map((code) => (
@@ -17,8 +25,10 @@ const here = Astro.url.pathname + Astro.url.search;
         value={code}
         class:list={["lang-switch-btn", { "is-active": code === locale }]}
         aria-pressed={code === locale ? "true" : "false"}
+        aria-label={NATIVE_NAMES[code]}
       >
-        {code.toUpperCase()}
+        <Flag lang={code} size={24} />
+        <span aria-hidden="true">{code.toUpperCase()}</span>
       </button>
     ))
   }

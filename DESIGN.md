@@ -140,6 +140,9 @@ A cream-and-ink base with a terracotta accent and a sage counterpart; blue and p
 ### Tertiary
 - **Gold** (#d9a441): a warm wash in the page background, "word of the day" and group-vocabulary underline in chat, ranking medals.
 
+### Deck tints
+Eight fixed keys, stored as a key and never as a hex: terracotta #c4553d, amber #c98a2b, olive #7d8a3a, sage #5f7a61, teal #3f8079, slate #5b6b7a, mauve #8a5a7c, umber #7a5a43 (CSS `--deck-*`, applied with `.deck-tint[data-color]`). A tint is 16% of the colour on white with a 1px ring at 28%; a header wash is 14% fading to paper. Never a full-saturation fill, so the single terracotta button stays the loudest thing. Never the deck colour as text on paper (amber is 2.75:1, olive 3.53:1, terracotta 4.17:1): initials and glyphs use `color-mix(in srgb, var(--c) 60%, ink)` (5.0:1 or better on the tint). Slate and mauve are deliberately greyer than the gender hues.
+
 ### Neutral
 - **Paper** (#faf7f1): page and input background.
 - **Cream** (#f3eee3): chips, avatar badges, hover fills.
@@ -151,6 +154,7 @@ A cream-and-ink base with a terracotta accent and a sage counterpart; blue and p
 ### Named Rules
 **The One Pen Rule.** Terracotta is the only action colour. If two things on a screen are terracotta-filled, one of them is wrong.
 **The Gender Hue Rule.** Blue means masculine and plum means feminine, everywhere an article or gender appears. They are never decoration.
+**The Flag Exception.** Flags carry the real colours of their countries (France, Spain, the United Kingdom for English), the one deliberate break from "one accent". It is contained: a 3:2 chip of 64px or less (usually 16–24px), 1/7-width corners and a 1px inset ring so the white stripes read on cream. A flag never stands alone: it always sits next to a text label (`ES`, "Español"), so it is `aria-hidden` and the label does the talking. The artwork lives once, in the hidden SVG sprite in `Base.astro`; use `Flag.astro` / `Flag.tsx`. Never emoji flags (Windows draws them as letters).
 
 ## Typography
 
@@ -204,7 +208,19 @@ White 70% sheets with a 1px line border, 1.25rem corners, 1.5rem padding and the
 Cream pills with 0.72rem `ink-soft` text. Gender chips use the blue or plum hue on a tinted fill. The false-friend badge is gold.
 
 ### Language switch
-A two-segment pill: 1px line border, 60% white fill, each segment `ES`/`EN` in 0.75rem 600 uppercase text, the active segment filled ink with paper text. Segments are about 24px tall.
+A two-segment pill: 1px line border, 60% white fill, each segment a flag (24px, Spain for `ES`, the UK for `EN`) plus the code in 0.8125rem 600 uppercase text; the active segment is filled ink with paper text. Segments are 40px tall on login and phones, 32px in the desktop bar (`compact`). Still a `<form method="post" action="/api/locale">` with `aria-pressed`; each button's accessible name is the language in its own language ("Español", "English").
+
+### Sheet
+A native `<dialog>` opened with `showModal()`: a bottom sheet on phones (full width, 1.625rem top corners, a 40×4 grabber, `max-height: 92dvh`, safe-area padding) and a centred 30rem dialog from 768px. Paper surface, 45% ink scrim, a Fraunces 1.5rem title and a 44px ✕. It pushes one history entry, so system Back, Esc and the scrim all close it, and the focus trap and return-focus are the browser's. It is for tasks that need protected focus: forms, pickers, "Más", confirmations. Content scrolls inside; the footer stays put.
+
+### Confirmation
+A sheet whose body names the consequence with real numbers (cards, classmates) and whose focus starts on Cancelar. The destructive button is a ghost with terracotta-deep text and a terracotta border, never a filled button (One Pen Rule); a reversible alternative ("Archivar en su lugar") sits above it.
+
+### Snackbar
+One at a time, bottom of the screen above any fixed bar: an ink bar with paper text and an optional single action in warm gold (`#f3c26a`, 10:1 on ink), e.g. "3 tarjetas eliminadas · Deshacer". 8 seconds by default, paused while hovered or focused, click the text to dismiss. It is the feedback for every reversible action. `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` from Astro scripts.
+
+### Selection bar and action bar
+Selection replaces the top bar with a terracotta-9% bar: ✕, "3 seleccionadas" in Fraunces (announced politely), "Todas". Rows get a 26px check circle (44px target) and selected rows a terracotta border, 6% tint and a 3px halo. The tab bar gives way to a dark ink action bar, 72px, at most four actions with icon and label, the destructive one last in `#ffb4a3`, overflow in a fifth "Más" that opens a sheet; on desktop it is a sticky toolbar above the grid. Actions that do not apply are disabled with a reason under the bar. Entering selection pushes a history entry; ✕, Back, Esc, finishing an action or deselecting the last item leaves it.
 
 ### Navigation
 Text links (`nav-link`, 0.875rem `ink-soft`, active = ink 600 with underline on hover) plus one primary button. A today-strip of four stat tiles (goal ring, streak, level, readings) sits under the home greeting.
