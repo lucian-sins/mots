@@ -104,13 +104,13 @@ export function primeVoices(): SpeechSynthesisVoice[] {
   return voiceCache;
 }
 
-/** Resolves as soon as the list has voices, or after `ms` (the cache keeps refreshing afterwards). */
-function waitForVoices(ms: number): Promise<SpeechSynthesisVoice[]> {
+/** Resolves as soon as a voice for `lang` is available, or after `ms` (the cache keeps refreshing afterwards). */
+function waitForVoices(ms: number, lang: SpeechLang): Promise<SpeechSynthesisVoice[]> {
   return new Promise((resolve) => {
     const started = Date.now();
     const tick = () => {
       const voices = primeVoices();
-      if (voices.length || Date.now() - started >= ms) resolve(voices);
+      if (pickVoice(voices, lang) || Date.now() - started >= ms) resolve(voices);
       else setTimeout(tick, 150);
     };
     tick();
@@ -277,9 +277,10 @@ const browserVoiceSource: Source = (req, parts) => {
     return speakParts(synth, voice, parts, req.rate);
   };
   primeVoices();
-  // Voices already loaded: speak() runs right here, inside the user's click (iOS needs that).
-  if (voiceCache.length) return run();
-  return waitForVoices(VOICE_WAIT_MS).then(run);
+  // A matching voice already loaded: speak() runs right here, inside the user's click (iOS needs that).
+  if (pickVoice(voiceCache, req.lang)) return run();
+  // Other languages may be loaded first; wait for this language's voice to arrive.
+  return waitForVoices(VOICE_WAIT_MS, req.lang).then(run);
 };
 
 /** In order of preference. */

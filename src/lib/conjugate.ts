@@ -31,13 +31,20 @@ const IRREGULAR_PRESENT: Record<string, string[]> = {
   connaître: ["connais", "connais", "connaît", "connaissons", "connaissez", "connaissent"],
   manger: ["mange", "manges", "mange", "mangeons", "mangez", "mangent"],
   commencer: ["commence", "commences", "commence", "commençons", "commencez", "commencent"],
+  naître: ["nais", "nais", "naît", "naissons", "naissez", "naissent"],
+  mourir: ["meurs", "meurs", "meurt", "mourons", "mourez", "meurent"],
+  devenir: ["deviens", "deviens", "devient", "devenons", "devenez", "deviennent"],
+  revenir: ["reviens", "reviens", "revient", "revenons", "revenez", "reviennent"],
 };
 
 const PARTICIPLES: Record<string, string> = {
   être: "été", avoir: "eu", aller: "allé", faire: "fait", pouvoir: "pu", vouloir: "voulu",
   venir: "venu", prendre: "pris", dire: "dit", voir: "vu", savoir: "su", devoir: "dû",
   mettre: "mis", partir: "parti", sortir: "sorti", dormir: "dormi", lire: "lu", écrire: "écrit",
-  boire: "bu", connaître: "connu",
+  boire: "bu", connaître: "connu", manger: "mangé", commencer: "commencé",
+  arriver: "arrivé", entrer: "entré", rentrer: "rentré", rester: "resté", tomber: "tombé",
+  naître: "né", mourir: "mort", monter: "monté", descendre: "descendu", passer: "passé",
+  retourner: "retourné", devenir: "devenu", revenir: "revenu",
 };
 
 /** Verbs conjugated with être in the passé composé (DR MRS VANDERTRAMP). */

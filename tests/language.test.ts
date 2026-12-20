@@ -52,6 +52,42 @@ describe("conjugation", () => {
     expect(isConjugable("parler")).toBe(true);
     expect(isConjugable("chat")).toBe(false);
   });
+
+  it("conjugates naître, mourir and every être/irregular verb correctly", () => {
+    expect(conjugate("naître", "present", 0)).toBe("nais");
+    expect(conjugate("naître", "present", 2)).toBe("naît");
+    expect(conjugate("naître", "present", 3)).toBe("naissons");
+    expect(conjugate("naître", "passe", 0)).toBe("suis né");
+    expect(conjugate("naître", "passe", 3)).toBe("sommes nés");
+    expect(conjugate("mourir", "present", 0)).toBe("meurs");
+    expect(conjugate("mourir", "present", 2)).toBe("meurt");
+    expect(conjugate("mourir", "present", 3)).toBe("mourons");
+    expect(conjugate("mourir", "present", 5)).toBe("meurent");
+    expect(conjugate("mourir", "passe", 0)).toBe("suis mort");
+    expect(conjugate("descendre", "passe", 0)).toBe("suis descendu");
+    expect(conjugate("devenir", "present", 3)).toBe("devenons");
+    expect(conjugate("devenir", "passe", 3)).toBe("sommes devenus");
+    expect(conjugate("revenir", "present", 5)).toBe("reviennent");
+    expect(conjugate("revenir", "passe", 5)).toBe("sont revenus");
+
+    const êtreVerbs = [
+      "aller", "venir", "partir", "sortir", "arriver", "entrer", "rentrer", "rester", "tomber",
+      "naître", "mourir", "monter", "descendre", "passer", "retourner", "devenir", "revenir",
+    ];
+    const irregulars = [
+      "être", "avoir", "aller", "faire", "pouvoir", "vouloir", "venir", "prendre", "dire", "voir",
+      "savoir", "devoir", "mettre", "partir", "sortir", "dormir", "lire", "écrire", "boire",
+      "connaître", "manger", "commencer",
+    ];
+    for (const verb of new Set([...êtreVerbs, ...irregulars])) {
+      expect(isConjugable(verb)).toBe(true);
+      expect(conjugate(verb, "present", 0)).toBeTruthy();
+      expect(conjugate(verb, "present", 5)).toBeTruthy();
+      expect(conjugate(verb, "passe", 3)).toBeTruthy();
+    }
+    expect(conjugate("manger", "passe", 0)).toBe("ai mangé");
+    expect(conjugate("commencer", "passe", 0)).toBe("ai commencé");
+  });
 });
 
 describe("answer grading", () => {

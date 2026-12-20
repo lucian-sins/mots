@@ -161,7 +161,7 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
           <label class="block text-sm font-medium">
             {g.inviteLabel}
             <span class="mt-1.5 flex gap-2">
-              <input class="input" type="email" name="email" required placeholder="nombre@ejemplo.com" />
+              <input class="input" type="email" name="email" required placeholder={g.emailPlaceholder} />
               <button class="btn-primary btn-sm" type="submit">{g.invite}</button>
             </span>
           </label>

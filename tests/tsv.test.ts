@@ -58,6 +58,20 @@ describe("parseDeckTsv — simple format", () => {
     expect(result.errors).toEqual([{ line: 3, reason: "duplicate of line 2 (ignored)" }]);
   });
 
+  it("rejects text and answer cells longer than 200 characters", () => {
+    const long = "a".repeat(201);
+    const result = parseDeckTsv(
+      `${long}\tchat\ngato\t${long}\n${"b".repeat(200)}\t${"c".repeat(200)}\n`,
+      "esfr",
+    );
+    expect(result.rows).toEqual([
+      { text: "b".repeat(200), answer: "c".repeat(200), sourceGender: "", targetGender: "", ipa: "" },
+    ]);
+    expect(result.errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(result.errors[0].reason).toContain("text is too long");
+    expect(result.errors[1].reason).toContain("answer is too long");
+  });
+
   it("empty file", () => {
     expect(parseDeckTsv("  \n\n", "esfr")).toEqual({
       rows: [],
@@ -88,6 +102,18 @@ describe("parseDeckTsv — legacy Mots CLI format", () => {
     expect(result.errors[0].reason).toContain("text is empty");
     expect(result.errors[0].reason).toContain("invalid type 'x'");
     expect(result.errors[0].reason).toContain("invalid mode 'xx'");
+  });
+
+  it("rejects oversized text and translation cells", () => {
+    const long = "a".repeat(201);
+    const result = parseDeckTsv(
+      header + `${long}\tw\tesfr\tsalut\nhola\tw\tesfr\t${long}\n`,
+      "esfr",
+    );
+    expect(result.rows).toEqual([]);
+    expect(result.errors).toHaveLength(2);
+    expect(result.errors[0].reason).toContain("text is too long");
+    expect(result.errors[1].reason).toContain("answer is too long");
   });
 
   it("rejects an unrecognized header", () => {

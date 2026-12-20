@@ -140,6 +140,14 @@ export function parseDeckTsv(content: string, deckMode: Mode): ImportParseResult
         errors.push({ line: lineNo, reason: "answer is empty" });
         continue;
       }
+      if (text.length > 200) {
+        errors.push({ line: lineNo, reason: "text is too long (max 200 characters)" });
+        continue;
+      }
+      if (answer.length > 200) {
+        errors.push({ line: lineNo, reason: "answer is too long (max 200 characters)" });
+        continue;
+      }
       const sg = parseGender(cells[2] ?? "");
       const tg = parseGender(cells[3] ?? "");
       if (sg === null || tg === null) {
@@ -167,6 +175,7 @@ export function parseDeckTsv(content: string, deckMode: Mode): ImportParseResult
       answer = normalizeCell(cells[3] ?? "");
       const problems: string[] = [];
       if (!text) problems.push("text is empty");
+      if (text.length > 200) problems.push("text is too long (max 200 characters)");
       if (type !== "w" && type !== "p") problems.push(`invalid type '${type}' (use 'w' or 'p')`);
       if (mode !== "esfr" && mode !== "fres") {
         problems.push(`invalid mode '${mode}' (use 'esfr' or 'fres')`);
@@ -174,6 +183,7 @@ export function parseDeckTsv(content: string, deckMode: Mode): ImportParseResult
         problems.push(`row is for mode '${mode}', but this deck is '${deckMode}'`);
       }
       if (!answer) problems.push("translation is empty (fill the translation column)");
+      if (answer.length > 200) problems.push("answer is too long (max 200 characters)");
       if (problems.length > 0) {
         errors.push({ line: lineNo, reason: problems.join("; ") });
         continue;

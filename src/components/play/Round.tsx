@@ -773,7 +773,7 @@ function Feedback({
   return (
     <div class="game-stage">
     <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong shake" : "is-almost"}`}>
-      {xp > 0 && <span class="xp-float">+{xp} XP</span>}
+      {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
       {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
       <p class="verdict">
         {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
@@ -1025,7 +1025,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   const back = exitHref;
   const bar = (progress?: number, extra?: preact.ComponentChildren) => (
-    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} xp={progress === undefined ? undefined : stats.xp} badges={extra} />
+    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} xp={progress === undefined ? undefined : stats.xp} xpTemplate={shell.xp} badges={extra} />
   );
   if (phase === "loading" || phase === "saving") {
     return (

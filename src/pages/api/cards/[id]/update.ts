@@ -6,7 +6,7 @@ import { normalizeCell } from "../../../../lib/tsv";
 
 export const prerender = false;
 
-/** POST /api/cards/[id]/update  { answer?, sourceGender?, targetGender?, ipa? } */
+/** POST /api/cards/[id]/update  { text?, answer?, sourceGender?, targetGender?, ipa? } */
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
@@ -19,6 +19,11 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const { isJson, data } = await readBody(request);
   const patch: CardPatch = {};
 
+  if (data.text !== undefined) {
+    const text = normalizeCell(str(data.text)).slice(0, 200);
+    if (!text) return errorResponse("Text cannot be empty.", 400);
+    patch.text = text;
+  }
   if (data.answer !== undefined) {
     const answer = normalizeCell(str(data.answer)).slice(0, 200);
     if (!answer) return errorResponse("Answer cannot be empty.", 400);

@@ -167,6 +167,9 @@ const ES_RULES: Rule[] = [
   [/^file is empty$/, () => "el archivo está vacío"],
   [/^text is empty$/, () => "el texto está vacío"],
   [/^answer is empty$/, () => "la respuesta está vacía"],
+  [/^text is too long \(max 200 characters\)$/, () => "el texto es demasiado largo (máx. 200 caracteres)"],
+  [/^answer is too long \(max 200 characters\)$/, () => "la respuesta es demasiado larga (máx. 200 caracteres)"],
+  [/^Text cannot be empty\.$/, () => "El texto no puede estar vacío."],
   [/^invalid gender \(use m, f, or leave it empty\)$/, () => "género no válido (usa m, f o déjalo vacío)"],
   [
     /^expected 2 to 5 columns \(text, answer, source gender, target gender, IPA\), found (\d+)$/,

@@ -88,6 +88,57 @@ describe("DeckRepo (libSQL)", () => {
     expect(await repo.getCard(ALICE, card.id)).toBeNull();
   });
 
+  it("clears French-side word data and re-enriches when the French spelling changes", async () => {
+    const { repo } = makeRepo();
+    const deck = await repo.createDeck(ALICE, { name: "E", mode: "esfr", articleMode: "definite" });
+    const wordData = {
+      targetGender: "m" as const,
+      ipa: "[ʃa]",
+      plural: "chats",
+      femForm: "chatte",
+      audioUrl: "https://upload.wikimedia.org/chat.mp3",
+      exampleFr: "Le chat dort.",
+      exampleEs: "El gato duerme.",
+    };
+    await repo.addCards(ALICE, deck.id, [{ text: "gato", answer: "chat", ...wordData }]);
+    const card = (await repo.listCards(ALICE, deck.id))[0];
+    await repo.applyEnrichment(card.id, {});
+    expect((await repo.cardsToEnrich(deck.id, 10)).cards).toHaveLength(0);
+
+    const updated = await repo.updateCard(ALICE, card.id, { answer: "chien" });
+    expect(updated).toMatchObject({
+      answer: "chien",
+      ipa: "",
+      plural: "",
+      femForm: "",
+      audioUrl: "",
+      exampleFr: "",
+      exampleEs: "",
+    });
+    expect((await repo.cardsToEnrich(deck.id, 10)).cards.map((c) => c.id)).toEqual([card.id]);
+
+    // Changing the Spanish side does not clear French data.
+    await repo.applyEnrichment(card.id, {});
+    const spanishEdit = await repo.updateCard(ALICE, card.id, { text: "perro" });
+    expect(spanishEdit?.text).toBe("perro");
+    expect((await repo.cardsToEnrich(deck.id, 10)).cards).toHaveLength(0);
+
+    // In fr→es decks the text is the French side, so editing it clears the data.
+    const reverse = await repo.createDeck(ALICE, { name: "F", mode: "fres", articleMode: "definite" });
+    await repo.addCards(ALICE, reverse.id, [{ text: "chat", answer: "gato", sourceGender: "m", ...wordData }]);
+    const textCard = (await repo.listCards(ALICE, reverse.id))[0];
+    const updatedText = await repo.updateCard(ALICE, textCard.id, { text: "chien" });
+    expect(updatedText).toMatchObject({
+      text: "chien",
+      ipa: "",
+      plural: "",
+      femForm: "",
+      audioUrl: "",
+      exampleFr: "",
+      exampleEs: "",
+    });
+  });
+
   it("shares the schema with the auth store on the same database", async () => {
     const { repo, client } = makeRepo();
     const { SqlAuthStore } = await import("../src/lib/store");

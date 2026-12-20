@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
@@ -46,6 +47,25 @@ describe("i18n dictionaries", () => {
     expect(plural(en.plurals.cards, 0)).toBe("0 cards");
   });
 
+  it("localises the landing tagline, invite placeholder and XP label", () => {
+    expect(es.home.taglineEm).toBe("recuerdas");
+    expect(en.home.taglineEm).toBe("remember");
+    expect(es.groups.emailPlaceholder).toBe("nombre@ejemplo.com");
+    expect(en.groups.emailPlaceholder).toBe("name@example.com");
+    expect(fmt(es.shell.xp, { xp: 12 })).toBe("12 XP");
+    expect(fmt(en.shell.xp, { xp: 12 })).toBe("12 XP");
+  });
+
+  it("keeps the offline page and manifest bilingual", () => {
+    const offline = readFileSync(new URL("../public/offline.html", import.meta.url), "utf8");
+    expect(offline).toContain("Sin conexión");
+    expect(offline).toContain("Offline");
+    expect(offline).toContain('lang="en"');
+    const manifest = readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8");
+    expect(manifest).toContain("French ⇄ Spanish");
+    expect(manifest).toContain("French vocabulary");
+  });
+
   it("translates library messages into Spanish and leaves English alone", () => {
     expect(translateMessage("Deck not found.", "es")).toBe("Deck no encontrado.");
     expect(translateMessage("Too many rows at once (max 2000).", "es")).toBe(
@@ -59,6 +79,9 @@ describe("i18n dictionaries", () => {
     ).toBe("La contraseña debe tener al menos 12 caracteres, ambas contraseñas iguales.");
     expect(translateMessage("duplicate of line 3 (ignored)", "es")).toBe(
       "duplicada de la línea 3 (ignorada)",
+    );
+    expect(translateMessage("text is too long (max 200 characters)", "es")).toBe(
+      "el texto es demasiado largo (máx. 200 caracteres)",
     );
     expect(translateMessage("Deck not found.", "en")).toBe("Deck not found.");
     expect(translateMessage("Something new.", "es")).toBe("Something new.");

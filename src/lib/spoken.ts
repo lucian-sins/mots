@@ -157,17 +157,34 @@ function judge(part: string, lang: SpeechLang): Evidence {
   return (lang === "fr") === fr ? "target" : "foreign";
 }
 
+/** Spoken form of symbols, per language. */
+const SYMBOL_WORDS: Record<SpeechLang, Array<[RegExp, string]>> = {
+  fr: [
+    [/%/g, " pour cent "],
+    [/€/g, " euros "],
+    [/\$/g, " dollars "],
+    [/°/g, " degrés "],
+  ],
+  es: [
+    [/%/g, " por ciento "],
+    [/€/g, " euros "],
+    [/\$/g, " dólares "],
+    [/°/g, " grados "],
+  ],
+};
+
 /** Clean one part: abbreviations, ordinals, symbols. Returns "" when nothing speakable is left. */
 function cleanPart(part: string, lang: SpeechLang): string {
   let out = part;
   out = expandOrdinals(out, lang).replace(NOTE_LABEL_RE, " ");
+  for (const [pattern, word] of SYMBOL_WORDS[lang]) out = out.replace(pattern, word);
   out = out
     .replace(/&/g, lang === "es" ? " y " : " et ")
     // Syllable dots from dictionaries ("re·gar·der") join the word back together.
     .replace(/(?<=\p{L})·(?=\p{L})/gu, "")
     .replace(/…|\.{2,}|;/g, ", ")
     // Anything that is not a letter, digit, space or plain punctuation is a symbol: never passed on.
-    .replace(/[^\p{L}\p{M}\p{N}\s',.!?:%€$°-]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s',.!?:-]/gu, " ")
     // Quotes written with apostrophes and stray hyphens ("-er", "chat -") are not words.
     .replace(/(?<![\p{L}\p{N}])'+|'+(?![\p{L}\p{N}])/gu, " ")
     .replace(/(?<![\p{L}\p{N}])-+|-+(?![\p{L}\p{N}])/gu, " ")

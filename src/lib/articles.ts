@@ -32,6 +32,45 @@ export function hasAspiratedH(word: string): boolean {
   return H_ASPIRE_STEMS.some((stem) => first.startsWith(stem));
 }
 
+/** Spanish feminine nouns whose first letter is also a letter name keep la/una (la a, la hache). */
+const SPANISH_LETTER_NAMES = new Set(["a", "alfa", "hache"]);
+
+function syllableCount(word: string): number {
+  const isVowel = (ch: string) => "aeiouüáéíóú".includes(ch);
+  const isStrong = (ch: string) => "aeoáéó".includes(ch);
+  const isWeak = (ch: string) => "iuüíú".includes(ch);
+  let count = 0;
+  for (let i = 0; i < word.length; i++) {
+    const ch = word[i];
+    if (!isVowel(ch)) continue;
+    const prev = i > 0 ? word[i - 1] : "";
+    if (!isVowel(prev)) {
+      count += 1;
+      continue;
+    }
+    // Two strong vowels (aorta, área) open a new syllable; a weak vowel joins a diphthong.
+    if (isStrong(ch) && isStrong(prev)) count += 1;
+    else if (isWeak(ch) && isWeak(prev)) count += 1;
+  }
+  return count;
+}
+
+/** Spanish uses el/un before feminine singular nouns with stressed initial a-/ha- (el agua, el hacha). */
+function spanishTakesEl(word: string): boolean {
+  const raw = word.trim();
+  if (!raw || /^\p{Lu}/u.test(raw)) return false; // proper names keep la/una (la Ana)
+  const lower = raw.toLowerCase();
+  if (SPANISH_LETTER_NAMES.has(lower)) return false;
+  const body = lower.startsWith("h") ? lower.slice(1) : lower;
+  if (!body.startsWith("a") && !body.startsWith("á")) return false;
+  if (body.startsWith("á")) return true;
+  if (/[áéíóú]/.test(body.slice(1))) return false; // stress is marked on a later syllable
+  const syllables = syllableCount(body);
+  if (syllables <= 1) return true;
+  const llana = /[aeiouáéíóúüns]$/.test(body);
+  return llana && syllables === 2;
+}
+
 export function articleFor(word: string, lang: Lang, gender: Gender, mode: ArticleMode): string {
   if (mode === "none" || gender === "") return "";
   if (lang === "fr") {
@@ -41,7 +80,8 @@ export function articleFor(word: string, lang: Lang, gender: Gender, mode: Artic
     }
     return gender === "m" ? "un" : "une";
   }
-  // Spanish
+  // Spanish: feminine nouns with stressed initial a/ha take el/un (el agua, un hacha).
+  if (gender === "f" && spanishTakesEl(word)) return mode === "definite" ? "el" : "un";
   if (mode === "definite") return gender === "m" ? "el" : "la";
   return gender === "m" ? "un" : "una";
 }

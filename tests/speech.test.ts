@@ -84,6 +84,17 @@ describe("normaliseSpoken", () => {
     expect(es("gato & perro")).toEqual(["gato y perro"]);
   });
 
+  it("speaks percent, euro, dollar and degree symbols as words per language", () => {
+    expect(fr("20 %")).toEqual(["20 pour cent"]);
+    expect(fr("100 €")).toEqual(["100 euros"]);
+    expect(fr("50 $")).toEqual(["50 dollars"]);
+    expect(fr("30 °")).toEqual(["30 degrés"]);
+    expect(es("20 %")).toEqual(["20 por ciento"]);
+    expect(es("100 €")).toEqual(["100 euros"]);
+    expect(es("50 $")).toEqual(["50 dólares"]);
+    expect(es("30 °")).toEqual(["30 grados"]);
+  });
+
   it("turns ellipsis and bullets into pauses, middle dots into nothing", () => {
     expect(fr("et cetera…")).toEqual(["et cetera"]);
     expect(fr("Je ne sais pas… peut-être", true)).toEqual(["Je ne sais pas, peut-être"]);
@@ -342,6 +353,18 @@ describe("speak (strict voice)", () => {
 
   it("waits for voices that load late, then speaks with a French one", async () => {
     const voices: Array<{ lang: string; name: string; localService: boolean }> = [];
+    const { synth, spoken } = fakeBrowser(voices);
+    const { speakText } = await import("../src/lib/speech");
+    const result = speakText("chat", "fr");
+    expect(synth.speak).not.toHaveBeenCalled();
+    voices.push(...FR);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await result).toBe("played");
+    expect((spoken[0].voice as { lang: string }).lang).toBe("fr-FR");
+  });
+
+  it("waits for the requested language when other voices are already loaded", async () => {
+    const voices = [...EN];
     const { synth, spoken } = fakeBrowser(voices);
     const { speakText } = await import("../src/lib/speech");
     const result = speakText("chat", "fr");

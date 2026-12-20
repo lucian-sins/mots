@@ -23,6 +23,8 @@ describe("mastery ladder", () => {
     expect(canPlay("cloze", { ...base, exampleFr: "Il pleut." })).toBe(false);
     expect(canPlay("morph", { ...base, femForm: "" })).toBe(false);
     expect(canPlay("conjugation", { ...base, french: "parler", pos: "verb" })).toBe(true);
+    expect(canPlay("conjugation", { ...base, french: "livre", pos: "" })).toBe(false);
+    expect(canPlay("conjugation", { ...base, french: "parler", pos: "noun" })).toBe(false);
     expect(gameFor("gender", { ...base, frenchGender: "" })).toBe("write");
     expect(gameFor("pairs", base)).toBe("choice");
   });

@@ -206,6 +206,7 @@ export const en: typeof es = {
     tabsActivity: "Activity",
     invite: "Invite",
     inviteLabel: "Their email",
+    emailPlaceholder: "name@example.com",
     inviteHint: "If they have no account yet, they get access to Mots and join the group when they create their password.",
     pending: "Pending invitations",
     cancel: "Cancel",
@@ -460,6 +461,9 @@ export const en: typeof es = {
   },
   home: {
     title: "Mots — French ⇄ Spanish vocabulary",
+    taglineBefore: "Vocabulary you actually ",
+    taglineEm: "remember",
+    taglineAfter: ".",
     intro:
       "French ⇄ Spanish word lists with real Wiktionary meanings, IPA, gender-aware articles and audio, reviewed with the FSRS algorithm so that what you learn actually stays.",
     start: "Start learning →",
@@ -750,6 +754,7 @@ export const en: typeof es = {
     tabChallenges: "Challenges",
     tabPeople: "People",
     levelLine: "{level} · {xp} XP",
+    xp: "{xp} XP",
     goalLine: "Goal {n}",
     appLanguage: "App language",
     about: "About Mots",

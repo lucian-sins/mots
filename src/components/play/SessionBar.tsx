@@ -1,4 +1,5 @@
 import { useEffect } from "preact/hooks";
+import { fmt } from "../../i18n";
 import { DeckTile, type DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
 
@@ -8,6 +9,8 @@ interface Props {
   /** 0–100; leave out when there is no progress to show (loading, summary). */
   progress?: number;
   xp?: number;
+  /** Localised "{xp} XP" template. */
+  xpTemplate: string;
   /** Extra badges (lives, combo) before the XP pill. */
   badges?: preact.ComponentChildren;
 }
@@ -16,7 +19,7 @@ interface Props {
  * Top row of an immersive session: ✕ (always the same exit), progress bar, XP.
  * `Esc` does the same as ✕. No confirmation: every answer is already saved.
  */
-export function SessionBar({ exitHref, exitLabel, progress, xp, badges }: Props) {
+export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges }: Props) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -41,7 +44,7 @@ export function SessionBar({ exitHref, exitLabel, progress, xp, badges }: Props)
       {(badges || xp !== undefined) && (
         <span class="session-badges">
           {badges}
-          {xp !== undefined && <span class="session-xp">{xp} XP</span>}
+          {xp !== undefined && <span class="session-xp">{fmt(xpTemplate, { xp })}</span>}
         </span>
       )}
     </div>

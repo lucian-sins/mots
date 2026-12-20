@@ -248,7 +248,7 @@ function activityText(kind: string, name: string, detail: string): string {
                   </div>
                   {results.length > 0 && (
                     <p class="mt-2 text-xs text-ink-soft">
-                      {t.challenges.results}: {results.slice(0, 5).map((r) => `${nameOf(r.displayName, r.userId)} ${r.xp} XP`).join(" · ")}
+                      {t.challenges.results}: {results.slice(0, 5).map((r) => `${nameOf(r.displayName, r.userId)} ${fmt(t.ranking.xp, { xp: r.xp })}`).join(" · ")}
                     </p>
                   )}
                 </li>

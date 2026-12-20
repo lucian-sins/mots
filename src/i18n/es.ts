@@ -208,6 +208,7 @@ export const es = {
     tabsActivity: "Actividad",
     invite: "Invitar",
     inviteLabel: "Email de la persona",
+    emailPlaceholder: "nombre@ejemplo.com",
     inviteHint: "Si aún no tiene cuenta, se le da acceso a Mots y entra en el grupo al crear su contraseña.",
     pending: "Invitaciones pendientes",
     cancel: "Cancelar",
@@ -462,6 +463,9 @@ export const es = {
   },
   home: {
     title: "Mots — vocabulario francés ⇄ español",
+    taglineBefore: "Vocabulario que ",
+    taglineEm: "recuerdas",
+    taglineAfter: ".",
     intro:
       "Listas de palabras francés ⇄ español con significados reales de Wiktionary, IPA, artículos según el género y audio, repasadas con el algoritmo FSRS para que lo que aprendes se quede.",
     start: "Empezar a aprender →",
@@ -752,6 +756,7 @@ export const es = {
     tabChallenges: "Retos",
     tabPeople: "Personas",
     levelLine: "{level} · {xp} XP",
+    xp: "{xp} XP",
     goalLine: "Meta {n}",
     appLanguage: "Idioma de la aplicación",
     about: "Acerca de Mots",

@@ -122,6 +122,7 @@ export interface DeckPatch {
 }
 
 export interface CardPatch {
+  text?: string;
   answer?: string;
   sourceGender?: Gender;
   targetGender?: Gender;
@@ -661,10 +662,11 @@ export class DeckRepo {
     await this.schema;
     const existing = await this.getCard(userId, cardId);
     if (!existing) return null;
-    const access = (await this.getDeck(userId, existing.deckId))?.access;
-    if (access !== "owner" && access !== "edit") return null;
+    const deck = await this.getDeck(userId, existing.deckId);
+    if (deck?.access !== "owner" && deck?.access !== "edit") return null;
     const updated: Card = {
       ...existing,
+      text: patch.text ?? existing.text,
       answer: patch.answer ?? existing.answer,
       sourceGender: patch.sourceGender ?? existing.sourceGender,
       targetGender: patch.targetGender ?? existing.targetGender,
@@ -681,8 +683,21 @@ export class DeckRepo {
       note: patch.note ?? existing.note,
       updatedAt: new Date().toISOString(),
     };
-    const sets = ["answer = ?", "source_gender = ?", "target_gender = ?", "ipa = ?"];
+    const textChanged = patch.text !== undefined && patch.text !== existing.text;
+    const answerChanged = patch.answer !== undefined && patch.answer !== existing.answer;
+    // The French word's audio and word data no longer describe the new spelling.
+    const frenchChanged = deck.mode === "fres" ? textChanged : answerChanged;
+    if (frenchChanged) {
+      updated.audioUrl = patch.audioUrl ?? "";
+      updated.ipa = patch.ipa ?? "";
+      updated.plural = patch.plural ?? "";
+      updated.femForm = patch.femForm ?? "";
+      updated.exampleFr = patch.exampleFr ?? "";
+      updated.exampleEs = patch.exampleEs ?? "";
+    }
+    const sets = ["text = ?", "answer = ?", "source_gender = ?", "target_gender = ?", "ipa = ?"];
     const args: (string | number)[] = [
+      updated.text,
       updated.answer,
       updated.sourceGender,
       updated.targetGender,
@@ -692,6 +707,7 @@ export class DeckRepo {
       sets.push(`${column} = ?`);
       args.push(String(updated[key as keyof Card] ?? ""));
     }
+    if (frenchChanged) sets.push("enriched_at = ''");
     sets.push("false_friend = ?", "updated_at = ?");
     args.push(updated.falseFriend ? 1 : 0, updated.updatedAt, cardId);
     await this.client.execute({

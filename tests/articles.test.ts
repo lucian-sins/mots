@@ -6,6 +6,7 @@ import {
   hasAspiratedH,
   withArticle,
 } from "../src/lib/articles";
+import { gradeAnswer } from "../src/lib/grading";
 
 describe("articles", () => {
   it("Spanish definite and indefinite", () => {
@@ -49,6 +50,30 @@ describe("articles", () => {
     expect(withArticle("hiver", "fr", "m", "definite")).toBe("l'hiver");
     expect(hasAspiratedH("hiboux")).toBe(true);
     expect(hasAspiratedH("histoire")).toBe(false);
+  });
+
+  it("uses el/un before feminine singular nouns with stressed initial a/ha", () => {
+    for (const word of ["agua", "águila", "hacha", "alma", "arma", "área", "hambre", "aula", "ala", "hada"]) {
+      expect(withArticle(word, "es", "f", "definite")).toBe(`el ${word}`);
+      expect(withArticle(word, "es", "f", "indefinite")).toBe(`un ${word}`);
+    }
+    // Unstressed initial a keeps la/una.
+    expect(withArticle("amiga", "es", "f", "definite")).toBe("la amiga");
+    expect(withArticle("harina", "es", "f", "definite")).toBe("la harina");
+    expect(withArticle("acción", "es", "f", "definite")).toBe("la acción");
+    // Letters and proper names are exceptions.
+    expect(withArticle("a", "es", "f", "definite")).toBe("la a");
+    expect(withArticle("hache", "es", "f", "definite")).toBe("la hache");
+    expect(withArticle("Ana", "es", "f", "definite")).toBe("la Ana");
+    expect(withArticle("Ángela", "es", "f", "indefinite")).toBe("una Ángela");
+  });
+
+  it("typing games accept the correct article form", () => {
+    const correct = withArticle("agua", "es", "f", "definite");
+    expect(gradeAnswer("el agua", [correct])).toBe("correct");
+    expect(gradeAnswer("agua", [correct])).toBe("correct");
+    expect(gradeAnswer("la agua", [correct])).toBe("gender");
+    expect(gradeAnswer("un agua", [withArticle("agua", "es", "f", "indefinite")])).toBe("correct");
   });
 
   it("splits article and word for gender colouring", () => {

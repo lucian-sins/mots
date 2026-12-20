@@ -74,7 +74,7 @@ export function canPlay(game: CardGame, card: PlayableCard): boolean {
     case "morph":
       return card.femForm !== "" && card.femForm !== card.french;
     case "conjugation":
-      return (card.pos === "verb" || card.pos === "") && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
+      return card.pos === "verb" && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
     default:
       return true;
   }
