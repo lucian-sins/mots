@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
-import { articleParts, genderClass } from "../lib/articles";
+import { genderClass, showsArticle } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
 import { matchesCard } from "../lib/card-search";
-import type { ArticleMode, Gender } from "../lib/lang";
+import type { Gender } from "../lib/lang";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
@@ -34,6 +34,8 @@ export interface CardRow {
   es: string;
   frGender: Gender;
   esGender: Gender;
+  /** Part of speech: only nouns show a gender dot (and get an article elsewhere). */
+  pos: string;
 }
 
 export interface MoveTarget extends DeckTileDeck {
@@ -43,7 +45,6 @@ export interface MoveTarget extends DeckTileDeck {
 interface Props {
   cards: CardRow[];
   deckName: string;
-  articleMode: ArticleMode;
   canEdit: boolean;
   /** Own decks with the same direction as this one, this deck excluded. */
   targets: MoveTarget[];
@@ -62,17 +63,6 @@ const BULK_URL = "/api/cards/bulk";
 const SEARCH_MIN_CARDS = 8;
 const TYPING = /^(input|textarea|select)$/i;
 
-function Term({ word, lang, gender, mode, class: cls }: { word: string; lang: "fr" | "es"; gender: Gender; mode: ArticleMode; class: string }) {
-  const parts = articleParts(word, lang, gender, mode);
-  return (
-    <span class={cls}>
-      {parts.article ? <span class={genderClass(gender)}>{parts.article}</span> : null}
-      {parts.joiner}
-      {parts.word}
-    </span>
-  );
-}
-
 /** The deck header (count, chips, "Estudiar (N)") refreshes itself: see scripts/deck-live.ts. */
 function announceChange() {
   window.dispatchEvent(new CustomEvent("mots:cards-changed"));
@@ -90,7 +80,7 @@ function downloadTsv(name: string, rows: CardRow[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CardList({ cards, deckName, articleMode, canEdit, targets, labels }: Props) {
+export function CardList({ cards, deckName, canEdit, targets, labels }: Props) {
   const { ui, cs, deckUi, card: cardT, plurals } = labels;
   const [rows, setRows] = useState(cards);
   const pending = useRef(new PendingDeletes()).current;
@@ -340,10 +330,10 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
                   <SelectCheck selected={sel.isSelected(card.id)} selecting label="" onToggle={() => {}} />
                 ) : null}
                 <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(deckUi.openCard, { word: `${card.fr} — ${card.es}` })}>
-                  <span class={`gender-dot ${genderClass(card.frGender)}`} aria-hidden="true"></span>
+                  <span class={`gender-dot ${showsArticle({ pos: card.pos, gender: card.frGender }) ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
                   <span class="card-row-words">
-                    <Term class="card-row-fr" word={card.fr} lang="fr" gender={card.frGender} mode={articleMode} />
-                    <Term class="card-row-es" word={card.es} lang="es" gender={card.esGender} mode={articleMode} />
+                    <span class="card-row-fr">{card.fr}</span>
+                    <span class="card-row-es">{card.es}</span>
                   </span>
                 </button>
                 <button

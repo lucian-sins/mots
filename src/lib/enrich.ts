@@ -10,7 +10,7 @@
 
 import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
-import { type Kaikki, bareTerm, getKaikki } from "./kaikki";
+import { type Kaikki, bareTerm, getKaikki, posHint } from "./kaikki";
 import { type Gender, MODE_LANGS } from "./lang";
 import { findExample } from "./tatoeba";
 
@@ -63,7 +63,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
 
   if (single) {
     try {
-      const details = await enricher.kaikki.details(frWord, "fr");
+      const details = await enricher.kaikki.details(frWord, "fr", posHint(side.frGender, side.es));
       if (details.gender) patch[side.frGenderKey] = details.gender;
       if (details.pos) patch.pos = details.pos;
       if (details.plural) patch.plural = details.plural;
@@ -71,6 +71,12 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       if (details.audioUrl) patch.audioUrl = details.audioUrl;
       if (details.lemma) patch.lemma = details.lemma;
       if (details.lemma) patch.family = details.lemma;
+      // The Spanish noun gets its own gender (el tiempo, el agua), from the same part of speech.
+      const esWord = bareTerm(side.es);
+      if (details.pos === "noun" && !card[side.esGenderKey] && esWord && !esWord.includes(" ")) {
+        const es = await enricher.kaikki.details(esWord, "es", "noun");
+        if (es.gender) patch[side.esGenderKey] = es.gender;
+      }
     } catch {
       // Wiktionary unavailable — try again another time via AI / next run
     }
@@ -91,8 +97,11 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
     try {
       const ai = await enricher.ai(side.fr, side.es);
       if (ai) {
-        if (!patch[side.frGenderKey] && !side.frGender && ai.gender) patch[side.frGenderKey] = ai.gender;
-        if (!patch.pos && ai.pos) patch.pos = ai.pos;
+        if (!patch.pos && !card.pos && ai.pos) patch.pos = ai.pos;
+        // Gender is only for nouns: a verb or adjective never gets one.
+        if ((patch.pos ?? card.pos) === "noun" && !patch[side.frGenderKey] && !side.frGender && ai.gender) {
+          patch[side.frGenderKey] = ai.gender;
+        }
         if (!patch.femForm && ai.femForm) patch.femForm = ai.femForm;
         if (!patch.plural && ai.plural) patch.plural = ai.plural;
         if (needsExample && ai.exampleFr && ai.exampleEs) {

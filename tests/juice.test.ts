@@ -45,7 +45,7 @@ describe("reduced motion decision", () => {
 
 describe("device effect settings", () => {
   it("defaults to sounds on and full animations", () => {
-    expect(FX_DEFAULTS).toEqual({ sounds: true, motion: "full" });
+    expect(FX_DEFAULTS).toEqual({ sounds: true, motion: "full", articles: "show" });
     expect(readFx(memoryStore())).toEqual(FX_DEFAULTS);
     expect(readFx(null)).toEqual(FX_DEFAULTS);
   });
@@ -55,9 +55,9 @@ describe("device effect settings", () => {
   });
   it("round-trips and merges a patch", () => {
     const store = memoryStore();
-    expect(writeFx({ sounds: false }, store)).toEqual({ sounds: false, motion: "full" });
-    expect(writeFx({ motion: "reduced" }, store)).toEqual({ sounds: false, motion: "reduced" });
-    expect(readFx(store)).toEqual({ sounds: false, motion: "reduced" });
+    expect(writeFx({ sounds: false }, store)).toEqual({ sounds: false, motion: "full", articles: "show" });
+    expect(writeFx({ motion: "reduced" }, store)).toEqual({ sounds: false, motion: "reduced", articles: "show" });
+    expect(readFx(store)).toEqual({ sounds: false, motion: "reduced", articles: "show" });
   });
   it("survives a storage that throws", () => {
     const broken = {
@@ -69,7 +69,7 @@ describe("device effect settings", () => {
       },
     };
     expect(readFx(broken)).toEqual(FX_DEFAULTS);
-    expect(writeFx({ sounds: false }, broken)).toEqual({ sounds: false, motion: "full" });
+    expect(writeFx({ sounds: false }, broken)).toEqual({ sounds: false, motion: "full", articles: "show" });
   });
 });
 

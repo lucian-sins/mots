@@ -60,8 +60,9 @@ function articleGender(article: string): "m" | "f" | "" {
 /**
  * Compare a typed answer with the accepted answers (e.g. "chat", "le chat").
  * Several meanings can be separated by "/" or ";" or "," in the card.
+ * With `requireArticle`, the right word without its article is only "almost".
  */
-export function gradeAnswer(typed: string, accepted: string[]): Verdict {
+export function gradeAnswer(typed: string, accepted: string[], requireArticle = false): Verdict {
   const t = normalizeAnswer(typed);
   if (!t) return "wrong";
   const options = accepted
@@ -76,6 +77,10 @@ export function gradeAnswer(typed: string, accepted: string[]): Verdict {
     const bare = withoutArticle(option);
     const article = articleOf(option);
     if (t === option || (typedBare === bare && (!typedArticle || !article || typedArticle === article))) {
+      if (requireArticle && article && !typedArticle) {
+        best = "almost";
+        continue;
+      }
       return "correct";
     }
     if (typedBare === bare && typedArticle && article) {
@@ -95,6 +100,11 @@ export function gradeAnswer(typed: string, accepted: string[]): Verdict {
     }
   }
   return best;
+}
+
+/** True when the typed answer starts with an article (le, la, l', el, un…). */
+export function hasArticle(typed: string): boolean {
+  return articleOf(normalizeAnswer(typed)) !== "";
 }
 
 /** Characters of `typed` that differ from `expected` (for highlighting), by index. */

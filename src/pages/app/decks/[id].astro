@@ -8,9 +8,9 @@ import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
 import NavIcon from "../../../components/NavIcon.astro";
 import Notice from "../../../components/Notice.astro";
-import Term from "../../../components/Term.astro";
+import { ArticleWord } from "../../../components/ArticleWord";
 import { aiAvailable } from "../../../lib/ai";
-import { genderClass } from "../../../lib/articles";
+import { genderClass, showsArticle } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
 import { getDeckRepo } from "../../../lib/decks";
@@ -84,6 +84,7 @@ const cardRows = cards.map((c) => ({
   audioUrl: c.audioUrl,
   fr: frenchIsSource ? c.text : c.answer,
   es: frenchIsSource ? c.answer : c.text,
+  pos: c.pos,
   frGender: frenchIsSource ? c.sourceGender : c.targetGender,
   esGender: frenchIsSource ? c.targetGender : c.sourceGender,
 }));
@@ -217,7 +218,6 @@ const toolLabels = {
       client:load
       cards={cardRows}
       deckName={deck.name}
-      articleMode={deck.articleMode}
       canEdit={canEdit}
       targets={targets}
       labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals }}
@@ -246,9 +246,9 @@ const toolLabels = {
       return (
         <template data-card-tpl={card.id} data-title={fr}>
           <p class="card-sheet-words">
-            <Term word={card.text} lang={sourceLang} gender={card.sourceGender} mode={deck.articleMode} />
+            <ArticleWord word={card.text} lang={sourceLang} gender={card.sourceGender} pos={card.pos} mode={deck.articleMode} labels={t.gender} />
             <span class="px-2 text-terracotta" aria-hidden="true">→</span>
-            <Term class="text-sage-deep" word={card.answer} lang={targetLang} gender={card.targetGender} mode={deck.articleMode} />
+            <ArticleWord class="text-sage-deep" word={card.answer} lang={targetLang} gender={card.targetGender} pos={card.pos} mode={deck.articleMode} labels={t.gender} />
           </p>
           <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
             <button
@@ -264,12 +264,12 @@ const toolLabels = {
             {card.audioUrl && recordingPage(card.audioUrl) && (
               <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">{t.card.recordingCredit}</a>
             )}
-            {card.sourceGender && (
+            {card.sourceGender && showsArticle({ pos: card.pos, gender: card.sourceGender }) && (
               <span class={`gender-chip ${genderClass(card.sourceGender)}`}>
                 {fmt(t.deck.frontGenderShort, { g: t.gender[card.sourceGender] })}
               </span>
             )}
-            {card.targetGender && (
+            {card.targetGender && showsArticle({ pos: card.pos, gender: card.targetGender }) && (
               <span class={`gender-chip ${genderClass(card.targetGender)}`}>
                 {fmt(t.deck.answerGenderShort, { g: t.gender[card.targetGender] })}
               </span>

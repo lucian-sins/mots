@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dict } from "../../i18n";
 import { fmt } from "../../i18n";
-import { articleFor, withArticle } from "../../lib/articles";
+import { showsArticle, withArticle } from "../../lib/articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../../lib/conjugate";
 import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
-import { type Verdict, gradeAnswer } from "../../lib/grading";
-import type { Gender, Lang } from "../../lib/lang";
+import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
+import type { ArticleMode, Gender, Lang } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
-import { applyMotionAttr, burst, flip, motionMode, pop, shake, shuffleStack } from "../../lib/motion";
+import { applyMotionAttr, burst, flip, motionMode, pop, readFx, shake, shuffleStack } from "../../lib/motion";
 import { sfx, setSfxEnabled, unlockAudio, whileSpeaking } from "../../lib/sfx";
 import { play as speechPlay, speakText as speechSay } from "../../lib/speech";
+import { ArticleWord } from "../ArticleWord";
 import type { DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
 import { tilt, useCountUp } from "./fx";
@@ -77,6 +78,8 @@ interface Answer {
   errorKind?: string;
   /** The game already played the sound and burst when the answer was picked. */
   sounded?: boolean;
+  /** "Practise" setting: the word was right but a noun's article was missing. */
+  articleMissing?: boolean;
 }
 
 type OnPick = (verdict: Verdict, el: Element | null) => void;
@@ -113,6 +116,24 @@ const frenchSide = (c: QueueCard) => {
 
 const withArt = (word: string, lang: Lang, gender: Gender, mode: QueueCard["articleMode"]) =>
   withArticle(word, lang, gender, mode === "none" ? "definite" : mode);
+
+/** The word as the games show or say it: nouns with their article, everything else bare (or all bare when hidden). */
+function sayWord(c: QueueCard, word: string, lang: Lang, gender: Gender, mode: ArticleMode = c.articleMode): string {
+  const bare = readFx().articles === "hide" || !showsArticle({ pos: c.pos, gender });
+  return withArticle(word, lang, gender, bare ? "none" : mode);
+}
+
+/** Same, for speech: "none" becomes the definite article so a noun is always said with one. */
+const spoken = (c: QueueCard, word: string, lang: Lang, gender: Gender) =>
+  sayWord(c, word, lang, gender, c.articleMode === "none" ? "definite" : c.articleMode);
+
+/** What a typed answer may be: bare or with the article; "Practise" asks nouns for the article. Verbs and the like never need one. */
+function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, speech = false) {
+  if (!showsArticle({ pos: c.pos, gender })) return { accepted: [word], require: false };
+  const full = withArt(word, lang, gender, c.articleMode);
+  const practise = readFx().articles === "practice" && !speech && full !== word;
+  return { accepted: practise ? [full] : [word, full], require: practise };
+}
 
 function shuffle<T>(items: T[], seed: string): T[] {
   return items
@@ -157,30 +178,30 @@ function typingTask(item: Item, t: Labels) {
   switch (item.game) {
     case "write":
       return {
-        prompt: withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode),
+        prompt: sayWord(c, c.text, c.sourceLang, c.sourceGender),
         promptLang: c.sourceLang,
         question: t.whichTranslation,
-        accepted: [c.answer, withArt(c.answer, c.targetLang, c.targetGender, c.articleMode)],
+        ...answersFor(c, c.answer, c.targetLang, c.targetGender),
         answerLang: c.targetLang,
-        solution: withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode),
+        solution: sayWord(c, c.answer, c.targetLang, c.targetGender),
       };
     case "write-rev":
       return {
-        prompt: withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode),
+        prompt: sayWord(c, c.answer, c.targetLang, c.targetGender),
         promptLang: c.targetLang,
         question: c.sourceLang === "fr" ? t.whichFrench : t.whichTranslation,
-        accepted: [c.text, withArt(c.text, c.sourceLang, c.sourceGender, c.articleMode)],
+        ...answersFor(c, c.text, c.sourceLang, c.sourceGender),
         answerLang: c.sourceLang,
-        solution: withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode),
+        solution: sayWord(c, c.text, c.sourceLang, c.sourceGender),
       };
     case "dictation":
       return {
         prompt: "",
         promptLang: "fr" as Lang,
         question: t.listenAndType,
-        accepted: [fr.word, withArt(fr.word, "fr", fr.gender, "definite")],
+        ...answersFor(c, fr.word, "fr", fr.gender),
         answerLang: "fr" as Lang,
-        solution: withArticle(fr.word, "fr", fr.gender, c.articleMode),
+        solution: sayWord(c, fr.word, "fr", fr.gender),
       };
     case "cloze":
       return {
@@ -188,6 +209,7 @@ function typingTask(item: Item, t: Labels) {
         promptLang: "fr" as Lang,
         question: t.fillBlank,
         accepted: [fr.word],
+        require: false,
         answerLang: "fr" as Lang,
         solution: fr.word,
         sub: c.exampleEs,
@@ -198,6 +220,7 @@ function typingTask(item: Item, t: Labels) {
         promptLang: "fr" as Lang,
         question: t.makeFeminine,
         accepted: [c.femForm],
+        require: false,
         answerLang: "fr" as Lang,
         solution: c.femForm,
       };
@@ -208,6 +231,7 @@ function typingTask(item: Item, t: Labels) {
         promptLang: "fr" as Lang,
         question: `${t.conjugate} (${task.tense === "present" ? t.present : t.passe})`,
         accepted: [task.form, task.full],
+        require: false,
         answerLang: "fr" as Lang,
         solution: task.full,
       };
@@ -242,16 +266,10 @@ function AudioButton({ card, text, lang = "fr", label }: { card?: QueueCard; tex
   );
 }
 
-function GenderWord({ word, lang, gender, mode }: { word: string; lang: Lang; gender: Gender; mode: QueueCard["articleMode"] }) {
-  const article = articleFor(word, lang, gender, mode);
-  if (!article) return <span>{word}</span>;
-  return (
-    <span>
-      <span class={gender ? `g-${gender}` : ""}>{article}</span>
-      {article.endsWith("'") ? "" : " "}
-      {word}
-    </span>
-  );
+/** A card word in a prompt: the noun with its article, any other word bare. */
+function GenderWord({ c, word, lang, gender, labels }: { c: QueueCard; word: string; lang: Lang; gender: Gender; labels: Dict["gender"] }) {
+  const mode = readFx().articles === "hide" ? "none" : c.articleMode;
+  return <ArticleWord word={word} lang={lang} gender={gender} pos={c.pos} mode={mode} labels={labels} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -272,8 +290,9 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
 
   function submit(event?: Event, giveUp = false) {
     event?.preventDefault();
-    const verdict: Verdict = giveUp ? "wrong" : gradeAnswer(typed, task.accepted);
-    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current });
+    const verdict: Verdict = giveUp ? "wrong" : gradeAnswer(typed, task.accepted, task.require);
+    const articleMissing = !giveUp && task.require && verdict === "almost" && !hasArticle(typed);
+    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current, articleMissing });
   }
 
   return (
@@ -352,7 +371,7 @@ function ChoiceGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
     <div class="game-card card-deal">
       <p class="game-eyebrow">{t.whichTranslation}</p>
       <p class="game-prompt" lang={c.sourceLang}>
-        <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+        <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
       </p>
     </div>
     <div class="session-controls">
@@ -398,9 +417,9 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
       <p class="game-eyebrow">✨ {t.discover}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         {shown || promptIsFrench ? (
-          <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+          <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
         ) : (
-          <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+          <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
         )}
       </p>
       {!shown ? (
@@ -424,7 +443,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
       ) : (
         <div class="reveal-panel mt-5 w-full max-w-md text-center">
           <p class="font-display text-3xl text-sage-deep" lang={c.targetLang}>
-            <GenderWord word={c.answer} lang={c.targetLang} gender={c.targetGender} mode={c.articleMode} />
+            <GenderWord c={c} word={c.answer} lang={c.targetLang} gender={c.targetGender} labels={t.gender} />
           </p>
           {guess.trim() && gradeAnswer(guess, [c.answer]) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
           <div class="mt-3 flex items-center justify-center gap-2">
@@ -573,9 +592,10 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
     recognizer.maxAlternatives = 3;
     recognizer.onresult = (event) => {
       const alternatives = Array.from(event.results[0] ?? []).map((r) => r.transcript);
-      const best = alternatives.find((a) => gradeAnswer(a, [fr.word, withArt(fr.word, "fr", fr.gender, "definite")]) !== "wrong");
+      const { accepted } = answersFor(item.card, fr.word, "fr", fr.gender, true);
+      const best = alternatives.find((a) => gradeAnswer(a, accepted) !== "wrong");
       const heard = best ?? alternatives[0] ?? "";
-      const verdict: Verdict = best ? gradeAnswer(best, [fr.word, withArt(fr.word, "fr", fr.gender, "definite")]) : "wrong";
+      const verdict: Verdict = best ? gradeAnswer(best, accepted) : "wrong";
       onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: heard, durationMs: Date.now() - started.current });
     };
     recognizer.onerror = () => setState("idle");
@@ -672,7 +692,7 @@ function PairsBoard({
                 onClick={() => !matched.includes(id) && setSelected(id)}
                 lang={c.sourceLang}
               >
-                <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
+                <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
               </button>
             );
           })}
@@ -717,11 +737,11 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
     (async () => {
       setStage("question");
       const fr = frenchSide(card);
-      await play(card.audioUrl, withArt(fr.word, "fr", fr.gender, card.articleMode), "fr");
+      await play(card.audioUrl, spoken(card, fr.word, "fr", fr.gender), "fr");
       await new Promise((r) => setTimeout(r, 3500));
       if (cancelled) return;
       setStage("answer");
-      await speakText(withArt(fr.other, card.sourceLang === "fr" ? card.targetLang : card.sourceLang, fr.otherGender, card.articleMode), card.sourceLang === "fr" ? card.targetLang : card.sourceLang);
+      await speakText(spoken(card, fr.other, card.sourceLang === "fr" ? card.targetLang : card.sourceLang, fr.otherGender), card.sourceLang === "fr" ? card.targetLang : card.sourceLang);
     })();
     return () => {
       cancelled = true;
@@ -795,7 +815,7 @@ function Feedback({
   const solution =
     item.game === "gender"
       ? withArticle(fr.word, "fr", fr.gender, "definite")
-      : task?.solution ?? withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode);
+      : task?.solution ?? sayWord(c, c.answer, c.targetLang, c.targetGender);
   const hint = answer.errorKind === "gender" || answer.verdict === "gender" ? genderHint(fr.word) : null;
   const ok = answer.verdict === "correct";
   const card = useRef<HTMLDivElement>(null);
@@ -812,7 +832,7 @@ function Feedback({
     }
   }, [item]);
   useEffect(() => {
-    void play(c.audioUrl, withArticle(fr.word, "fr", fr.gender, c.articleMode === "none" ? "definite" : c.articleMode), "fr");
+    void play(c.audioUrl, spoken(c, fr.word, "fr", fr.gender), "fr");
     function onKey(event: KeyboardEvent) {
       if (event.key === "Enter" || event.code === "Space") {
         event.preventDefault();
@@ -832,23 +852,23 @@ function Feedback({
       {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
       {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
       <p class="verdict">
-        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
+        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${answer.articleMissing ? t.articleMissing : t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
       </p>
       <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang="fr">
         {item.game === "gender" ? (
-          <GenderWord word={fr.word} lang="fr" gender={fr.gender} mode="definite" />
+          <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" mode="definite" labels={t.gender} />
         ) : (
           solution
         )}
       </p>
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
-        <AudioButton card={c} text={withArt(fr.word, "fr", fr.gender, c.articleMode)} label={t.playAgain} />
+        <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} label={t.playAgain} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
         {c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
         {c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}
         <span>
-          {withArticle(c.text, c.sourceLang, c.sourceGender, c.articleMode)} → {withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode)}
+          {sayWord(c, c.text, c.sourceLang, c.sourceGender)} → {sayWord(c, c.answer, c.targetLang, c.targetGender)}
         </span>
       </div>
       {hint && (
@@ -1231,8 +1251,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
               <ul class="mt-2 space-y-1 text-sm">
                 {mistakes.map((c) => (
                   <li key={c.id}>
-                    <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} /> →{" "}
-                    <GenderWord word={c.answer} lang={c.targetLang} gender={c.targetGender} mode={c.articleMode} />
+                    <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} /> →{" "}
+                    <GenderWord c={c} word={c.answer} lang={c.targetLang} gender={c.targetGender} labels={t.gender} />
                   </li>
                 ))}
               </ul>

@@ -124,3 +124,23 @@ export function articleParts(
 export function genderClass(gender: Gender): string {
   return gender ? `g-${gender}` : "";
 }
+
+/**
+ * Does this word take an article? Nouns do; verbs, adjectives, adverbs, pronouns and
+ * proper names never do. Cards without a part of speech follow the gender the user set.
+ * The one rule behind every article shown in the app (old stored genders of verbs are ignored).
+ */
+export function showsArticle(card: { pos: string; gender: Gender }): boolean {
+  return card.pos === "noun" || (card.pos === "" && card.gender !== "");
+}
+
+/** Gender the article hides (l'eau, el agua): shown as a small "m." / "f." tag. Empty when the article already tells. */
+export function genderTag(word: string, lang: Lang, gender: Gender, mode: ArticleMode): Gender {
+  const article = articleFor(word, lang, gender, mode);
+  if (!article) return "";
+  const hidden = article === "l'" || (lang === "es" && gender === "f" && (article === "el" || article === "un"));
+  return hidden ? gender : "";
+}
+
+/** How the games treat articles (per device): show them, require them for nouns, or hide them. */
+export type GameArticles = "show" | "practice" | "hide";

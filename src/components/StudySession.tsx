@@ -1,6 +1,7 @@
 import { play, speakText } from "../lib/speech";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { withArticle } from "../lib/articles";
+import { showsArticle, withArticle } from "../lib/articles";
+import { ArticleWord } from "./ArticleWord";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
 import { SessionBar, SessionEyebrow } from "./play/SessionBar";
@@ -28,9 +29,18 @@ interface StudyCard {
   sourceGender: Gender;
   targetGender: Gender;
   ipa: string;
+  pos: string;
   isNew: boolean;
   intervals: Intervals;
 }
+
+/** The word as said aloud: with its article only when it is a noun. */
+const said = (card: StudyCard, side: "text" | "answer") => {
+  const front = side === "text";
+  const gender = front ? card.sourceGender : card.targetGender;
+  const mode = showsArticle({ pos: card.pos, gender }) ? card.articleMode : "none";
+  return withArticle(front ? card.text : card.answer, front ? card.sourceLang : card.targetLang, gender, mode);
+};
 
 type GradeKey = "again" | "hard" | "good" | "easy";
 type Phase = "loading" | "error" | "empty" | "study" | "summary";
@@ -58,7 +68,7 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   const candidates = [
     normalizeForCompare(card.answer),
     normalizeForCompare(
-      withArticle(card.answer, card.targetLang, card.targetGender, card.articleMode),
+      said(card, "answer"),
     ),
   ];
   return candidates.some(
@@ -149,7 +159,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       setTypeVerdict(typedCorrect(typed, card) ? "correct" : "wrong");
     }
     speak(
-      withArticle(card.answer, card.targetLang, card.targetGender, card.articleMode),
+      said(card, "answer"),
       card.targetLang,
       card.targetLang === "fr" ? card.audioUrl : "",
     );
@@ -325,12 +335,13 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
 
   if (!card) return null;
 
-  const frontText = withArticle(card.text, card.sourceLang, card.sourceGender, card.articleMode);
-  const answerText = withArticle(
-    card.answer,
-    card.targetLang,
-    card.targetGender,
-    card.articleMode,
+  const frontText = said(card, "text");
+  const answerText = said(card, "answer");
+  const front = (
+    <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} mode={card.articleMode} labels={t.gender} />
+  );
+  const answer = (
+    <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} mode={card.articleMode} labels={t.gender} />
   );
   const progress = Math.round((index / queue.length) * 100);
 
@@ -349,7 +360,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               {card.isNew ? t.newCard : t.review} · {card.deckName}
             </p>
             <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
-              {frontText}
+              {front}
             </p>
             <button
               type="button"
@@ -392,13 +403,13 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
             aria-hidden={!revealed}
           >
             <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-              {frontText}
+              {front}
             </p>
             <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">
-              {answerText}
+              {answer}
             </p>
             {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
-            {card.targetGender && (
+            {card.targetGender && showsArticle({ pos: card.pos, gender: card.targetGender }) && (
               <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
             )}
             <button

@@ -4,6 +4,7 @@
  * recall → produce → use).
  */
 
+import { showsArticle } from "./articles";
 import { isConjugable } from "./conjugate";
 
 export const GAME_MODES = [
@@ -68,7 +69,7 @@ export interface PlayableCard {
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
   switch (game) {
     case "gender":
-      return card.frenchGender !== "" && !card.french.includes(" ");
+      return showsArticle({ pos: card.pos, gender: card.frenchGender }) && card.frenchGender !== "" && !card.french.includes(" ");
     case "cloze":
       return card.exampleFr !== "" && card.exampleFr.toLowerCase().includes(card.french.toLowerCase());
     case "morph":

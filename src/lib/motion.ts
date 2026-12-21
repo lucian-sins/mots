@@ -6,14 +6,18 @@
  * The pure helpers (settings, decisions, particle layout) are unit-tested; the DOM ones are thin.
  */
 
+import type { GameArticles } from "./articles";
+
 export type MotionPref = "full" | "reduced";
 export interface FxSettings {
   sounds: boolean;
   motion: MotionPref;
+  /** Articles in the games: shown (default), required for nouns, or hidden. */
+  articles: GameArticles;
 }
 
 export const FX_KEY = "mots:fx";
-export const FX_DEFAULTS: FxSettings = { sounds: true, motion: "full" };
+export const FX_DEFAULTS: FxSettings = { sounds: true, motion: "full", articles: "show" };
 /** Fired on window when the settings change, so open islands can follow. */
 export const FX_EVENT = "mots:fx-change";
 
@@ -34,6 +38,7 @@ export function parseFx(raw: string | null | undefined): FxSettings {
     return {
       sounds: typeof data?.sounds === "boolean" ? data.sounds : FX_DEFAULTS.sounds,
       motion: data?.motion === "reduced" ? "reduced" : FX_DEFAULTS.motion,
+      articles: data?.articles === "practice" || data?.articles === "hide" ? data.articles : FX_DEFAULTS.articles,
     };
   } catch {
     return { ...FX_DEFAULTS };

@@ -303,6 +303,31 @@ function isFeminineFormGloss(sense: SlimSense): boolean {
   );
 }
 
+/** What the card itself says about the word: a noun (the user gave a gender) or a verb (Spanish infinitive). */
+export type PosHint = "noun" | "verb" | "";
+
+/** A Spanish infinitive (hablar, ser, quedarse); with several answers only the first counts. */
+export function isSpanishInfinitive(answer: string): boolean {
+  const first = bareTerm(answer).split(/\s*[,;/]\s*/)[0] ?? "";
+  return /^[a-záéíóúüñ]*(ar|er|ir)(se)?$/i.test(first);
+}
+
+/** The user's gender means noun; a Spanish infinitive means verb. */
+export function posHint(userGender: Gender, spanishSide: string): PosHint {
+  if (userGender) return "noun";
+  return isSpanishInfinitive(spanishSide) ? "verb" : "";
+}
+
+/**
+ * One part of speech per word. Wiktionary's order decides, unless the hint names a
+ * part of speech the word really has (parler: noun "le parler" and verb; hint "verb" → verb).
+ */
+export function pickPos(records: { pos: string }[], hint: PosHint = ""): string {
+  const all = records.map((r) => r.pos).filter(Boolean);
+  if (hint && all.includes(hint)) return hint;
+  return all[0] ?? "";
+}
+
 // ---------------------------------------------------------------------------
 // Fetching with SQL cache
 // ---------------------------------------------------------------------------
@@ -567,63 +592,66 @@ export class Kaikki {
     return "";
   }
 
-  /** Native edition first, then the other one: gender and IPA of a single word. */
-  async wordInfo(term: string, lang: Lang): Promise<WordInfo> {
+  /** Records of the word (native edition first) and the one part of speech chosen for them. */
+  private async chosenEntries(term: string, lang: Lang, hint: PosHint) {
     const other: Lang = lang === "fr" ? "es" : "fr";
+    const records: SlimRecord[] = [];
+    for (const edition of [lang, other] as Lang[]) records.push(...(await this.entries(edition, lang, term)));
+    return { records, pos: pickPos(records, hint) };
+  }
+
+  /** Gender (only when the chosen part of speech is a noun) and IPA of a single word. */
+  async wordInfo(term: string, lang: Lang, hint: PosHint = ""): Promise<WordInfo> {
+    const { records, pos } = await this.chosenEntries(term, lang, hint);
+    return this.infoFrom(records, pos);
+  }
+
+  private infoFrom(records: SlimRecord[], pos: string): WordInfo {
     let gender: Gender = "";
     let ipa = "";
-    for (const edition of [lang, other] as Lang[]) {
-      for (const record of await this.entries(edition, lang, term)) {
-        if (!gender) {
-          const found = this.genderFromRecord(record);
-          if (found) gender = found;
-        }
-        if (!ipa) {
-          for (const value of record.ipa) {
-            const normalized = normalizeIpa(value);
-            if (normalized) {
-              ipa = normalized;
-              break;
-            }
+    for (const record of records) {
+      if (!gender && pos === "noun" && record.pos === "noun") gender = this.genderFromRecord(record);
+      if (!ipa) {
+        for (const value of record.ipa) {
+          const normalized = normalizeIpa(value);
+          if (normalized) {
+            ipa = normalized;
+            break;
           }
         }
       }
-      if (gender && ipa) break;
     }
     return { gender, ipa };
   }
 
   /**
    * Gender, IPA, part of speech, plural, feminine form, lemma and a native
-   * recording for a single word (native edition first).
+   * recording for a single word. Gender, plural and feminine form come only
+   * from records of the one chosen part of speech.
    */
-  async details(rawTerm: string, lang: Lang): Promise<WordDetails> {
+  async details(rawTerm: string, lang: Lang, hint: PosHint = ""): Promise<WordDetails> {
     const term = bareTerm(rawTerm);
-    const base = await this.wordInfo(term, lang);
-    const out: WordDetails = { ...base, pos: "", plural: "", femForm: "", audioUrl: "", lemma: "" };
+    const { records, pos } = await this.chosenEntries(term, lang, hint);
+    const out: WordDetails = { ...this.infoFrom(records, pos), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
     let audioScore = -1;
-    const other: Lang = lang === "fr" ? "es" : "fr";
-    for (const edition of [lang, other] as Lang[]) {
-      for (const record of await this.entries(edition, lang, term)) {
-        if (!out.pos && record.pos) out.pos = record.pos;
-        for (const url of record.audio ?? []) {
-          const score = recordingScore(url, term, lang);
-          if (score > audioScore) {
-            audioScore = score;
-            out.audioUrl = url;
-          }
-        }
-        for (const sense of record.senses) {
-          if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
-        }
-        for (const form of record.forms) {
-          const tags = new Set(form.tags);
-          if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
-          if (!out.plural && tags.has("plural") && !tags.has("feminine")) out.plural = form.form;
-          if (!out.femForm && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
+    for (const record of records) {
+      for (const url of record.audio ?? []) {
+        const score = recordingScore(url, term, lang);
+        if (score > audioScore) {
+          audioScore = score;
+          out.audioUrl = url;
         }
       }
-      if (out.pos && audioScore >= RECORDING_MATCH && (out.plural || out.femForm)) break;
+      if (record.pos !== pos) continue;
+      for (const sense of record.senses) {
+        if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
+      }
+      for (const form of record.forms) {
+        const tags = new Set(form.tags);
+        if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
+        if (!out.plural && tags.has("plural") && !tags.has("feminine")) out.plural = form.form;
+        if (!out.femForm && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
+      }
     }
     return out;
   }
