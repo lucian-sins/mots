@@ -96,7 +96,7 @@ export async function findExample(
   });
   let example: Example | null = null;
   try {
-    example = pickExample(await fetcher(`${API}?${params}`), word);
+    example = pickExample(await fetcher(`${API}?${params}`), word, iso);
   } catch {
     return null; // network problems are not cached
   }

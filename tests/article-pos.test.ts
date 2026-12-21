@@ -58,6 +58,11 @@ describe("gender only from the chosen part of speech", () => {
     expect((await k.wordInfo("parler", "fr", "verb")).gender).toBe("");
   });
 
+  it("a verb never takes a conjugation as its plural (nous parlons)", async () => {
+    const k = kaikkiFor(line("verb", [], { forms: [{ form: "parlons", tags: ["first-person", "plural", "present"] }] }));
+    expect(await k.details("parler", "fr", "verb")).toMatchObject({ pos: "verb", plural: "", femForm: "" });
+  });
+
   it("enrichment stores no gender for a verb and gives the Spanish noun its own", async () => {
     const enricher = (pos: string, gender: "" | "m"): Enricher => ({
       kaikki: { details: async () => ({ gender, ipa: "", pos, plural: "", femForm: "", audioUrl: "", lemma: "" }) },

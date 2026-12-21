@@ -579,17 +579,14 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
   const c = item.card;
   const fr = frenchSide(c);
   const other = otherSide(c);
-  // French exercises keep their default (say the French word); with an English deck, speak the answer side.
-  const expected =
-    other.lang === "en"
-      ? { prompt: c.text, promptLang: c.sourceLang, word: c.answer, lang: c.targetLang, gender: c.targetGender }
-      : {
-          prompt: fr.other,
-          promptLang: c.sourceLang === "fr" ? c.targetLang : c.sourceLang,
-          word: fr.word,
-          lang: "fr" as Lang,
-          gender: fr.gender,
-        };
+  // Speaking practice is always in French (the language being learned), whatever the other side is.
+  const expected = {
+    prompt: fr.other,
+    promptLang: other.lang,
+    word: fr.word,
+    lang: "fr" as Lang,
+    gender: fr.gender,
+  };
   const [state, setState] = useState<"idle" | "listening">("idle");
   const started = useRef(Date.now());
   const Recognition =
@@ -845,9 +842,7 @@ function Feedback({
   const task = typingTask(item, t);
   const answerLang: Lang =
     item.game === "speak"
-      ? other.lang === "en"
-        ? c.targetLang
-        : "fr"
+      ? "fr"
       : task?.answerLang ?? (item.game === "gender" ? "fr" : c.targetLang);
   const solutionLang: Lang = item.game === "gender" ? "fr" : task?.answerLang ?? answerLang;
   const solution =
@@ -859,7 +854,8 @@ function Feedback({
       ? genderHint(fr.word)
       : null;
   const ok = answer.verdict === "correct";
-  const audioLang: Lang = other.lang === "en" ? solutionLang : "fr";
+  // The feedback always plays the French word, as on Spanish decks.
+  const audioLang: Lang = "fr";
   const audioText =
     audioLang === "fr"
       ? spoken(c, fr.word, "fr", fr.gender)

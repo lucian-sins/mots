@@ -754,6 +754,8 @@ export class Kaikki {
       for (const sense of record.senses) {
         if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
       }
+      // Verb tables tag conjugations as "plural" (nous comprenons): only nouns and adjectives have a plural form.
+      if (pos === "verb") continue;
       for (const form of record.forms) {
         const tags = new Set(form.tags);
         if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
