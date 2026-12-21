@@ -218,6 +218,17 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_challenges_group ON group_challenges (group_id, created_at)`,
+  // Teacher announcements (soft-deleted; at most 3 pinned per group, enforced in teacher.ts).
+  `CREATE TABLE IF NOT EXISTS group_announcements (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_announcements_group ON group_announcements (group_id, created_at)`,
   `CREATE TABLE IF NOT EXISTS readings (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -310,6 +321,12 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE users ADD COLUMN blocked_at TEXT",
   // Offline queue: a replayed answer carries a key, so the same answer is never stored twice.
   "ALTER TABLE review_logs ADD COLUMN idem_key TEXT NOT NULL DEFAULT ''",
+  // Teacher profile: a global flag set by admins, plus highlighted decks in a group.
+  "ALTER TABLE users ADD COLUMN teacher INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE deck_shares ADD COLUMN featured INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE deck_shares ADD COLUMN featured_note TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE deck_shares ADD COLUMN due_at TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE deck_shares ADD COLUMN featured_at TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

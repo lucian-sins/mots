@@ -12,6 +12,7 @@ import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
+import { isGroupTeacher } from "./roles";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -29,6 +30,8 @@ export interface Group {
   myRole: GroupRole;
   memberCount: number;
   deckCount: number;
+  /** The viewer has teacher powers here (teacher flag AND owner/moderator in this group). */
+  iAmTeacher: boolean;
 }
 
 export interface Member {
@@ -38,6 +41,8 @@ export interface Member {
   displayName: string;
   avatar: string;
   level: string;
+  /** Carries the global teacher flag (for a badge), whatever their role in this group. */
+  teacher: boolean;
 }
 
 export interface Invite {
@@ -61,6 +66,10 @@ export interface GroupDeck {
   cardCount: number;
   studying: boolean;
   sharedAt: string;
+  /** Highlighted by a teacher (shown first), with an optional note and due date (YYYY-MM-DD or ""). */
+  featured: boolean;
+  featuredNote: string;
+  dueAt: string;
 }
 
 export interface Activity {
@@ -93,6 +102,7 @@ export function isSharePermission(value: unknown): value is SharePermission {
 }
 
 function toGroup(row: Row): Group {
+  const myRole: GroupRole = isRole(row.role) ? row.role : "member";
   return {
     id: String(row.id),
     name: String(row.name),
@@ -100,13 +110,15 @@ function toGroup(row: Row): Group {
     color: String(row.color ?? ""),
     ownerId: String(row.owner_id),
     createdAt: String(row.created_at),
-    myRole: isRole(row.role) ? row.role : "member",
+    myRole,
+    iAmTeacher: isGroupTeacher(Number(row.my_teacher ?? 0) === 1, myRole),
     memberCount: Number(row.member_count ?? 0),
     deckCount: Number(row.deck_count ?? 0),
   };
 }
 
 const GROUP_SELECT = `g.id, g.name, g.emoji, g.color, g.owner_id, g.created_at, m.role,
+  COALESCE((SELECT t.teacher FROM users t WHERE t.email = m.user_id), 0) AS my_teacher,
   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
   (SELECT COUNT(*) FROM deck_shares s WHERE s.group_id = g.id) AS deck_count`;
 
@@ -205,6 +217,7 @@ export class GroupRepo {
         { sql: "DELETE FROM deck_shares WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_activity WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_messages WHERE group_id = ?", args: [groupId] },
+        { sql: "DELETE FROM group_announcements WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_challenges WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM groups WHERE id = ?", args: [groupId] },
       ],
@@ -221,7 +234,8 @@ export class GroupRepo {
     const result = await this.client.execute({
       sql: `SELECT m.user_id, m.role, m.joined_at,
                    COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
-                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level
+                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level,
+                   COALESCE(u.teacher, 0) AS teacher
             FROM group_members m LEFT JOIN users u ON u.email = m.user_id
             WHERE m.group_id = ?
             ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
@@ -235,6 +249,7 @@ export class GroupRepo {
       displayName: String(row.display_name),
       avatar: String(row.avatar),
       level: String(row.level),
+      teacher: Number(row.teacher) === 1,
     }));
   }
 
@@ -585,7 +600,7 @@ export class GroupRepo {
   async listGroupDecks(userId: string, groupId: string): Promise<GroupDeck[]> {
     if (!(await this.getGroup(userId, groupId))) return [];
     const result = await this.client.execute({
-      sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at,
+      sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
                    COALESCE(NULLIF(u.display_name, ''), d.user_id) AS owner_name,
                    COALESCE(u.avatar, '') AS owner_avatar,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
@@ -595,7 +610,7 @@ export class GroupRepo {
             LEFT JOIN users u ON u.email = d.user_id
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
             WHERE s.group_id = ?
-            ORDER BY s.shared_at DESC`,
+            ORDER BY s.featured DESC, (s.due_at = ''), s.due_at, s.shared_at DESC`,
       args: [userId, userId, groupId],
     });
     return result.rows.map((row) => ({
@@ -612,6 +627,9 @@ export class GroupRepo {
       cardCount: Number(row.card_count ?? 0),
       studying: Number(row.studying ?? 0) === 1,
       sharedAt: String(row.shared_at),
+      featured: Number(row.featured) === 1,
+      featuredNote: String(row.featured_note ?? ""),
+      dueAt: String(row.due_at ?? ""),
     }));
   }
 
