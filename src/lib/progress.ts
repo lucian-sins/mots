@@ -185,8 +185,9 @@ export class ProgressService {
               JOIN decks d ON d.id = c.deck_id
               LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
               LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
-              WHERE (d.user_id = ? AND d.archived_at IS NULL) OR ud.deck_id IS NOT NULL`,
-        args: [userId, userId, userId],
+              WHERE (d.user_id = ? AND d.archived_at IS NULL)
+                 OR (d.user_id <> ? AND ud.deck_id IS NOT NULL AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?))`,
+        args: [userId, userId, userId, userId, userId],
       }),
       this.client.execute({
         sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
@@ -206,8 +207,15 @@ export class ProgressService {
         args: [userId, since30],
       }),
       this.client.execute({
-        sql: `SELECT due FROM card_progress WHERE user_id = ? AND due <= ?`,
-        args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString()],
+        // Only cards of decks the user still has (own, not archived, or shared with them and studied).
+        sql: `SELECT p.due FROM card_progress p
+              JOIN cards c ON c.id = p.card_id
+              JOIN decks d ON d.id = c.deck_id
+              LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+              WHERE p.user_id = ? AND p.due <= ?
+                AND ((d.user_id = ? AND d.archived_at IS NULL)
+                  OR (d.user_id <> ? AND ud.deck_id IS NOT NULL AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?)))`,
+        args: [userId, userId, new Date(now.getTime() + 7 * DAY_MS).toISOString(), userId, userId, userId],
       }),
       this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]),
       this.scalar(
@@ -283,7 +291,7 @@ export class ProgressService {
     await this.schema;
     const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
     const result = await this.client.execute({
-      sql: `SELECT m.user_id, COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
+      sql: `SELECT m.user_id, COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar,
                    (SELECT COALESCE(SUM(r.xp), 0) FROM review_logs r WHERE r.user_id = m.user_id AND r.reviewed_at >= ?) AS xp,
                    (SELECT COUNT(*) FROM rounds x WHERE x.user_id = m.user_id AND x.ended_at >= ?) AS rounds
@@ -305,8 +313,8 @@ export class ProgressService {
   async challengeResults(challengeId: string): Promise<RankingRow[]> {
     await this.schema;
     const result = await this.client.execute({
-      sql: `SELECT r.user_id, COALESCE(NULLIF(u.display_name, ''), r.user_id) AS display_name,
-                   COALESCE(u.avatar, '') AS avatar, MAX(r.xp) AS xp, MAX(r.correct) AS rounds
+      sql: `SELECT r.user_id, COALESCE(u.display_name, '') AS display_name,
+                   COALESCE(u.avatar, '') AS avatar, MAX(r.xp) AS xp, COUNT(*) AS rounds
             FROM rounds r LEFT JOIN users u ON u.email = r.user_id
             WHERE r.challenge_id = ? AND COALESCE(u.show_stats, 1) = 1
             GROUP BY r.user_id ORDER BY xp DESC`,

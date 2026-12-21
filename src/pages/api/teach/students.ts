@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../lib/api";
 import { getClasses } from "../../../lib/classes";
+import { limitRoute } from "../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -18,6 +19,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const classes = getClasses();
   switch (str(data.op)) {
     case "search": {
+      // Searching runs on every keystroke (debounced in the browser): generous, but not unbounded.
+      const limited = await limitRoute(email, "teach-search", 90);
+      if (limited) return limited;
       const result = await classes.searchUsers(email, str(data.query));
       return result.ok ? json({ ok: true, users: result.value }) : errorResponse(result.error, result.status);
     }

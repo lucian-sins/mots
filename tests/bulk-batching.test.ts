@@ -60,7 +60,7 @@ describe("bulk requests (#22)", () => {
     const state = count(client);
     const result = await groups.removeMembers(ANA, group.id, members);
     expect(result.ok && result.value.done).toEqual(members);
-    expect(state.calls).toBeLessThanOrEqual(3);
+    expect(state.calls).toBeLessThanOrEqual(4); // group, roles, shared decks, one write
     expect((await client.execute("SELECT 1 FROM group_members WHERE group_id = ? AND user_id != ?", [group.id, ANA] as never)).rows).toHaveLength(0);
   });
 

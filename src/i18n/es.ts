@@ -239,6 +239,7 @@ export const es = {
     decks: { one: "{n} deck", other: "{n} decks" },
     roles: { owner: "Dueño", moderator: "Moderador", member: "Miembro" },
     you: "tú",
+    someone: "Alguien",
     tabsDecks: "Decks del grupo",
     tabsMembers: "Personas",
     tabsActivity: "Actividad",
@@ -502,6 +503,7 @@ export const es = {
   },
   chat: {
     title: "Chat del grupo",
+    someone: "Alguien",
     placeholder: "Escribe en francés, español o inglés… (/reto para lanzar un reto)",
     send: "Enviar",
     empty: "Todavía no hay mensajes. ¡Saluda!",

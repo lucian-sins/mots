@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../../lib/api";
 import { parseBulkIds } from "../../../../lib/bulk";
-import { getChat } from "../../../../lib/chat";
+import { getChat, toPublicMessage } from "../../../../lib/chat";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -9,9 +10,12 @@ export const prerender = false;
 export const GET: APIRoute = async ({ locals, params, url }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  // The open chat polls every few seconds; 120 a minute leaves room for several tabs.
+  const limited = await limitRoute(email, "chat-poll", 120);
+  if (limited) return limited;
   const result = await getChat().list(email, params.id ?? "", url.searchParams.get("after") ?? "");
   if (!result.ok) return errorResponse(result.error, result.status);
-  return json({ messages: result.value });
+  return json({ messages: result.value.map(toPublicMessage) });
 };
 
 /** POST /api/groups/[id]/messages { body } or { op: "delete", messageId } */
@@ -34,5 +38,5 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   }
   const result = await chat.post(email, params.id ?? "", str(data.body));
   if (!result.ok) return errorResponse(result.error, result.status);
-  return json({ message: result.value });
+  return json({ message: toPublicMessage(result.value) });
 };

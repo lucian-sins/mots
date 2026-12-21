@@ -261,9 +261,9 @@ export async function getOrCreateAudio(
 export async function takeSynthesisSlot(store: AuthStore, userId: string, nowMs: number = Date.now()): Promise<boolean> {
   const start = Math.floor(nowMs / TTS_WINDOW_MS) * TTS_WINDOW_MS;
   const key = `tts-audio|${rateKey(userId, start)}`;
-  if ((await store.getLoginAttempts(key)) >= TTS_MAX_NEW_PER_WINDOW) return false;
-  await store.incrementLoginAttempts(key, Math.ceil((start + TTS_WINDOW_MS) / 1000) + 60);
-  return true;
+  // Take the slot first with one atomic increment, then compare: parallel requests cannot all pass a stale read.
+  const used = await store.incrementLoginAttempts(key, Math.ceil((start + TTS_WINDOW_MS) / 1000) + 60);
+  return used <= TTS_MAX_NEW_PER_WINDOW;
 }
 
 // ---------------------------------------------------------------------------

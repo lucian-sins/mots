@@ -25,6 +25,23 @@ export async function loginBlocked(
   return null;
 }
 
+/**
+ * Reserve one password attempt BEFORE the slow verification, with a single atomic increment.
+ * Returns the wait in ms when the reservation exceeds the limit, otherwise null. A success
+ * clears the counter (clearLoginFailures), so only failed attempts stay counted. This closes the
+ * race where a burst of parallel guesses all pass the loginBlocked pre-check.
+ */
+export async function reserveLoginAttempt(
+  store: AuthStore,
+  email: string,
+  nowMs: number = Date.now(),
+): Promise<number | null> {
+  const start = windowStart(nowMs);
+  const expiresAtEpochSec = Math.ceil((start + LOGIN_WINDOW_MS) / 1000) + 60;
+  const used = await store.incrementLoginAttempts(rateKey(email, start), expiresAtEpochSec);
+  return used > LOGIN_MAX_ATTEMPTS ? start + LOGIN_WINDOW_MS - nowMs : null;
+}
+
 export async function recordLoginFailure(
   store: AuthStore,
   email: string,

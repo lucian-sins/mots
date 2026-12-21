@@ -6,6 +6,7 @@ import { type Gender, MODE_LANGS, parseGender } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
 import { getGroups } from "../../../../lib/groups";
 import { mapPool } from "../../../../lib/pool";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -35,6 +36,8 @@ interface ItemInput {
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "deck-cards", 60);
+  if (limited) return limited;
   const deckId = params.id ?? "";
 
   const repo = getDeckRepo();

@@ -77,8 +77,8 @@ const EN_STOP = new Set(
     "what which who whom whose where when why how there here very just can will would could should may might must").split(" "),
 );
 
-function Avatar({ id, member }: { id: string; member?: Member }) {
-  const name = member?.name ?? id;
+function Avatar({ id, member, fallbackName }: { id: string; member?: Member; fallbackName: string }) {
+  const name = member?.name ?? fallbackName;
   if (id === "mots") {
     return (
       <span class="avatar avatar-initials" style={{ width: 30, height: 30, fontSize: 12, background: "#1e1b16" }} title={name}>
@@ -390,9 +390,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
           return (
             <div key={m.id} {...(rp ?? {})} class={`chat-msg ${own ? "is-own" : ""} animate-pop ${rp?.class ?? ""}`}>
               {check}
-              {!own && <Avatar id={m.userId} member={member} />}
+              {!own && <Avatar id={m.userId} member={member} fallbackName={t.someone} />}
               <div class="chat-bubble">
-                {!own && <p class="chat-author">{member?.name ?? m.userId}</p>}
+                {!own && <p class="chat-author">{member?.name ?? t.someone}</p>}
                 <p class="whitespace-pre-wrap break-words">{renderBody(m, sel.active)}</p>
                 <p class="chat-time">{time(m.createdAt)}</p>
               </div>

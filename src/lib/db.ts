@@ -359,6 +359,9 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   // Real names, private: only admins and teachers of the person's classes see them.
   "ALTER TABLE users ADD COLUMN first_name TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE users ADD COLUMN last_name TEXT NOT NULL DEFAULT ''",
+  // Folded copies kept in sync on profile save (see user-search.ts); rows with '' are filled lazily.
+  "ALTER TABLE users ADD COLUMN nick_key TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN search_fold TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
@@ -373,6 +376,8 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   // Audio retry: a deck's cards by last lookup (audio_checked_at is a migrated column).
   "CREATE INDEX IF NOT EXISTS idx_cards_deck_audio ON cards (deck_id, audio_checked_at, created_at)",
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_logs_idem ON review_logs (user_id, idem_key) WHERE idem_key != ''",
+  "CREATE INDEX IF NOT EXISTS idx_users_nick_key ON users (nick_key) WHERE nick_key != ''",
+  "CREATE INDEX IF NOT EXISTS idx_users_search_pending ON users (email) WHERE search_fold = ''",
   // Cards enriched before the articles fix have no pos and a gender that may come from the wrong
   // Wiktionary entry (dans → "le dans"): enrich them again so pos is set and wrong genders cleared.
   "UPDATE cards SET enriched_at = '' WHERE pos = '' AND enriched_at != '' AND (source_gender != '' OR target_gender != '')",

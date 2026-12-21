@@ -199,10 +199,21 @@ export async function runMemberBulk(
   if (!(MEMBER_BULK_OPS as readonly string[]).includes(op)) return { ok: false, status: 400, error: "Unknown action." };
   const parsed = parseBulkIds(data.ids);
   if (!parsed.ok) return parsed;
-  const outcome =
-    op === "remove"
-      ? await groups.removeMembers(userId, groupId, parsed.ids)
-      : await groups.cancelInvites(userId, groupId, parsed.ids);
+  if (op === "remove") {
+    // Browsers name members by an opaque key; resolve to emails here and answer with the ids that were sent.
+    const refs = await groups.resolveMemberRefs(groupId, parsed.ids);
+    const back = new Map([...refs].map(([ref, email]) => [email, ref]));
+    const outcome = await groups.removeMembers(userId, groupId, parsed.ids.map((id) => refs.get(id) ?? id));
+    if (!outcome.ok) return outcome;
+    return {
+      ok: true,
+      result: {
+        done: outcome.value.done.map((id) => back.get(id) ?? id),
+        skipped: outcome.value.skipped.map((entry) => ({ ...entry, id: back.get(entry.id) ?? entry.id })),
+      },
+    };
+  }
+  const outcome = await groups.cancelInvites(userId, groupId, parsed.ids);
   if (!outcome.ok) return outcome;
   return { ok: true, result: outcome.value };
 }

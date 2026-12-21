@@ -14,7 +14,7 @@
 
 import { SESSION_MAX_AGE_DAYS } from "./config";
 import { hashPassword, passwordProblems, verifyPassword } from "./password";
-import { clearLoginFailures, loginBlocked, recordLoginFailure } from "./rate-limit";
+import { clearLoginFailures, loginBlocked, recordLoginFailure, reserveLoginAttempt } from "./rate-limit";
 import { hashSessionToken, newSessionToken } from "./session";
 import type { AuthStore } from "./store";
 import { isEmail, normalizeEmail } from "./validate";
@@ -131,22 +131,26 @@ export async function processAuth(
     return finish(store, email);
   }
 
-  // login
+  // login. Reserve the attempt first (atomic), so parallel guesses cannot all pass the pre-check
+  // above; the reservation is the failure count, and a success clears it.
+  const reserved = await reserveLoginAttempt(store, email);
+  if (reserved !== null) {
+    return view({ step: "email", email, error: blockMessage(reserved), blockedMs: reserved });
+  }
   if (!user) {
     // Same cost as a real verification so the response does not reveal whether
     // the account exists.
     await verifyPassword(input.password, await dummyHash());
-    await recordLoginFailure(store, email);
     return view({ step: "login", email, error: "Incorrect email or password." });
   }
   const ok = await verifyPassword(input.password, user.passwordHash);
   if (!ok) {
-    await recordLoginFailure(store, email);
     return view({ step: "login", email, error: "Incorrect email or password." });
   }
   // Blocked by an admin. Only someone who knows the password learns this, so it does not
   // reveal which accounts exist; no session is created.
   if (user.blockedAt) {
+    await clearLoginFailures(store, email);
     return view({ step: "login", email, error: "This account cannot sign in right now." });
   }
   return finish(store, email);

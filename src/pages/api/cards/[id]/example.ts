@@ -3,6 +3,7 @@ import { aiAvailable, enrichWithAi, underDailyLimit } from "../../../../lib/ai";
 import { errorResponse, json } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { sides } from "../../../../lib/enrich";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -10,6 +11,8 @@ export const prerender = false;
 export const POST: APIRoute = async ({ locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "example", 20);
+  if (limited) return limited;
   const repo = getDeckRepo();
   const card = await repo.getCard(email, params.id ?? "");
   if (!card) return errorResponse("Card not found.", 404);
