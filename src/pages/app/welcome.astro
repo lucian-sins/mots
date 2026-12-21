@@ -6,6 +6,7 @@ import { isSameOrigin } from "../../lib/csrf";
 import { avatarFor, serializeAvatar } from "../../lib/avatar";
 import { storedAvatarHasGender } from "../../lib/avatar-editor";
 import {
+  NAME_MAX,
   NICKNAME_MAX,
   NICKNAME_MIN,
   NICKNAME_PATTERN,
@@ -28,6 +29,8 @@ if (!(await profiles.needsProfileStep(email))) return Astro.redirect("/app");
 const profile = await profiles.get(email);
 
 let nickname = nicknameProblem(profile.displayName) ? "" : normalizeNickname(profile.displayName);
+let firstName = profile.firstName;
+let lastName = profile.lastName;
 let avatar = profile.avatar;
 let error = "";
 
@@ -39,6 +42,8 @@ if (Astro.request.method === "POST") {
     const submittedNickname = String(form.get("nickname") ?? "");
     const submittedAvatar = String(form.get("avatar") ?? "");
     const skip = form.get("action") === "skip";
+    firstName = String(form.get("firstName") ?? "");
+    lastName = String(form.get("lastName") ?? "");
     if (!skip) nickname = submittedNickname;
     avatar = serializeAvatar(avatarFor(submittedAvatar, email));
     const result = await profiles.completeProfileStep(email, {
@@ -87,6 +92,38 @@ const avatarReady = storedAvatarHasGender(avatar);
 
     <section class="animate-rise-delay-2 mt-8 panel">
       <form method="post" action="/app/welcome" class="grid gap-5">
+        <p id="welcome-error" role="alert" class="text-sm text-terracotta-deep" hidden={!errorText}>{errorText}</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block text-sm font-medium">
+            {t.welcome.firstName}
+            <input
+              id="firstName"
+              class="input mt-1.5"
+              name="firstName"
+              value={firstName}
+              required
+              maxlength={NAME_MAX}
+              autocomplete="given-name"
+              aria-invalid={errorText ? "true" : undefined}
+              aria-describedby={errorText ? "welcome-error welcome-name-hint" : "welcome-name-hint"}
+            />
+          </label>
+          <label class="block text-sm font-medium">
+            {t.welcome.lastName}
+            <input
+              id="lastName"
+              class="input mt-1.5"
+              name="lastName"
+              value={lastName}
+              required
+              maxlength={NAME_MAX}
+              autocomplete="family-name"
+              aria-invalid={errorText ? "true" : undefined}
+              aria-describedby={errorText ? "welcome-error welcome-name-hint" : "welcome-name-hint"}
+            />
+          </label>
+          <p id="welcome-name-hint" class="text-sm text-ink-soft sm:col-span-2">{t.welcome.nameHint}</p>
+        </div>
         <div>
           <label class="block text-sm font-medium" for="nickname">{t.welcome.nickname}</label>
           <input
@@ -101,10 +138,9 @@ const avatarReady = storedAvatarHasGender(avatar);
             autocomplete="nickname"
             placeholder={t.welcome.nicknamePlaceholder}
             aria-invalid={errorText ? "true" : undefined}
-            aria-describedby={errorText ? "nickname-error nickname-help" : "nickname-help"}
+            aria-describedby={errorText ? "welcome-error nickname-help" : "nickname-help"}
           />
           <p id="nickname-help" class="mt-1.5 text-sm text-ink-soft">{t.welcome.nicknameHelp}</p>
-          <p id="nickname-error" role="alert" class="mt-1.5 text-sm text-terracotta-deep" hidden={!errorText}>{errorText}</p>
         </div>
 
         <div>

@@ -11,6 +11,8 @@ import { postAdmin } from "./post";
 export interface UserItem {
   email: string;
   displayName: string;
+  /** Real name (first + last), "" when not set. */
+  fullName: string;
   avatar: string;
   role: "member" | "admin";
   superuser: boolean;
@@ -35,6 +37,8 @@ type Confirm = { op: "block" | "sign-out" | "reset-password" | "make-admin" | "r
 
 /** Nickname, or the part of the email before the @ (same rule as `shownName`, which is server-only). */
 const nameOf = (user: UserItem) => user.displayName.trim() || user.email.split("@")[0];
+/** Main line: the real name when the person has one, else the nickname. */
+const mainNameOf = (user: UserItem) => user.fullName.trim() || nameOf(user);
 
 /** "Usuarios": search, rows, and a sheet of actions per person. Destructive ones ask first. */
 export default function AdminUsers({ users: initial, actor, locale, labels, ui, networkError }: Props) {
@@ -47,7 +51,15 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
 
   const needle = query.trim().toLowerCase();
   const visible = useMemo(
-    () => (needle ? users.filter((u) => u.email.includes(needle) || nameOf(u).toLowerCase().includes(needle)) : users),
+    () =>
+      needle
+        ? users.filter(
+            (u) =>
+              u.email.includes(needle) ||
+              nameOf(u).toLowerCase().includes(needle) ||
+              u.fullName.toLowerCase().includes(needle),
+          )
+        : users,
     [users, needle],
   );
   const open = users.find((u) => u.email === openEmail) ?? null;
@@ -60,7 +72,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
     setError("");
     const result = await postAdmin<{ temporaryPassword?: string }>("/api/admin/users", { op, email: user.email, ...extra }, networkError);
     if (!result.ok) return toast(result.error);
-    const name = nameOf(user);
+    const name = mainNameOf(user);
     if (op === "block") {
       patch(user.email, { blocked: true });
       toast(fmt(labels.blockedDone, { name }));
@@ -116,7 +128,19 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
         "remove-admin": [labels.removeAdminTitle, labels.removeAdminBody, labels.removeAdmin],
       }[confirm.op]
     : ["", "", ""];
-  const confirmName = confirm ? nameOf(confirm.user) : "";
+  const confirmName = confirm ? mainNameOf(confirm.user) : "";
+  const rowName = (user: UserItem) => {
+    const full = user.fullName.trim();
+    const nick = nameOf(user);
+    return full ? (
+      <span class="person-name">
+        <span>{full}</span>
+        {nick.toLowerCase() !== full.toLowerCase() ? <span class="person-nick">{nick}</span> : null}
+      </span>
+    ) : (
+      nick
+    );
+  };
 
   const roleBadge = (user: UserItem) =>
     user.superuser ? labels.roleSuperuser : user.role === "admin" ? labels.roleAdmin : labels.roleMember;
@@ -166,7 +190,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
                 <AvatarSvg config={avatarFor(user.avatar, user.email)} size={40} decorative />
                 <span class="admin-row-main">
                   <span class="admin-row-title">
-                    {nameOf(user)}
+                    {rowName(user)}
                     <span class={user.role === "admin" || user.superuser ? "admin-badge is-role" : "admin-badge"}>{roleBadge(user)}</span>
                     {user.teacher ? <span class="admin-badge is-ok">{labels.teacherBadge}</span> : null}
                     {user.blocked ? <span class="admin-badge is-bad">{labels.blocked}</span> : null}
@@ -184,7 +208,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
         </ul>
       )}
 
-      <Sheet open={!!open} onClose={() => setOpenEmail(null)} title={open ? nameOf(open) : ""} closeLabel={ui.close}>
+      <Sheet open={!!open} onClose={() => setOpenEmail(null)} title={open ? mainNameOf(open) : ""} closeLabel={ui.close}>
         {open ? (
           <>
             <p class="admin-row-meta admin-sheet-who">

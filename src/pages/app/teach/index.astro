@@ -1,0 +1,214 @@
+---
+import AppShell from "../../../layouts/AppShell.astro";
+import TeacherClasses from "../../../components/teacher/TeacherClasses";
+import TeacherRoster from "../../../components/teacher/TeacherRoster";
+import { parseRosterFilters, rosterHref, CLASS_LEVELS } from "../../../components/teacher-panel-ui";
+import { getClasses, type RosterRow } from "../../../lib/classes";
+import { getGroups } from "../../../lib/groups";
+import { getDict, plural } from "../../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+
+const classesRepo = getClasses();
+const mine = await classesRepo.listMyClasses(email, { includeArchived: true });
+// Teachers only: everyone else goes back to the app.
+if (!mine.ok) return Astro.redirect("/app");
+const myClasses = mine.value;
+
+const requestedTab = Astro.url.searchParams.get("tab");
+const tab = requestedTab === "students" ? "students" : "classes";
+const filters = parseRosterFilters(Astro.url.searchParams);
+
+let classCards: {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  level: string;
+  schedule: string;
+  term: string;
+  description: string;
+  weeklyGoal: number;
+  archived: boolean;
+  studentCount: number;
+  myRole: "owner" | "moderator";
+  students: {
+    userId: string;
+    role: "owner" | "moderator" | "member";
+    displayName: string;
+    fullName: string;
+    avatar: string;
+    level: string;
+    teacher: boolean;
+  }[];
+}[] = [];
+let rosterRows: RosterRow[] = [];
+let allTags: string[] = [];
+
+if (tab === "classes") {
+  classCards = await Promise.all(
+    myClasses.map(async (cls) => {
+      const members = await getGroups().listMembers(email, cls.id);
+      return {
+        ...cls,
+        students: members.map((m) => ({
+          userId: m.userId,
+          role: m.role,
+          displayName: m.displayName,
+          fullName: m.fullName,
+          avatar: m.avatar,
+          level: m.level,
+          teacher: m.teacher,
+        })),
+      };
+    }),
+  );
+} else {
+  const [tagsResult, rosterResult] = await Promise.all([
+    classesRepo.allTags(email),
+    classesRepo.teacherRoster(email, {
+      ...(filters.classId ? { classId: filters.classId } : {}),
+      ...(filters.level ? { level: filters.level } : {}),
+      ...(filters.tag ? { tag: filters.tag } : {}),
+    }),
+  ]);
+  allTags = tagsResult.ok ? tagsResult.value : [];
+  rosterRows = rosterResult.ok ? rosterResult.value : [];
+}
+
+const activeClasses = myClasses.filter((cls) => !cls.archived);
+const hasFilters = !!(filters.classId || filters.level || filters.tag);
+---
+
+<AppShell
+  title={`${t.teach.title} — Mots`}
+  back={{ tab: "me", href: "/app/me" }}
+  barTitle={t.teach.title}
+  width="5xl"
+>
+  <section class="animate-rise-delay-1 mt-2">
+    <h1 class="section-title admin-title">{t.teach.title}</h1>
+    <p class="mt-1 max-w-xl text-ink-soft">{t.teach.intro}</p>
+  </section>
+
+  <nav class="segmented admin-tabs" aria-label={t.teach.tabsLabel}>
+    <a
+      href="/app/teach?tab=classes"
+      class="segmented-item"
+      aria-current={tab === "classes" ? "page" : undefined}
+    >
+      {t.teach.tabClasses}
+    </a>
+    <a
+      href="/app/teach?tab=students"
+      class="segmented-item"
+      aria-current={tab === "students" ? "page" : undefined}
+    >
+      {t.teach.tabStudents}
+    </a>
+  </nav>
+
+  {
+    tab === "classes" && (
+      <div class="mt-4">
+        <TeacherClasses
+          client:load
+          classes={classCards}
+          labels={t.teach.classes}
+          ui={t.ui}
+          networkError={t.common.networkError}
+        />
+      </div>
+    )
+  }
+
+  {
+    tab === "students" && (
+      <div class="mt-4 teacher-students">
+        <form method="get" action="/app/teach" class="panel teacher-filters">
+          <input type="hidden" name="tab" value="students" />
+          {filters.tag && <input type="hidden" name="tag" value={filters.tag} />}
+          <h2 class="font-display text-xl">{t.teach.students.filters}</h2>
+          <div class="teacher-filter-grid">
+            <label class="admin-label">
+              {t.teach.students.class}
+              <select class="input mt-1.5" name="class">
+                <option value="" selected={filters.classId === ""}>{t.teach.students.allClasses}</option>
+                {activeClasses.map((cls) => (
+                  <option value={cls.id} selected={filters.classId === cls.id}>
+                    {cls.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label class="admin-label">
+              {t.teach.students.level}
+              <select class="input mt-1.5" name="level">
+                <option value="" selected={filters.level === ""}>{t.teach.students.allLevels}</option>
+                {CLASS_LEVELS.map((level) => (
+                  <option value={level} selected={filters.level === level}>
+                    {level}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div class="teacher-filter-actions">
+              <button class="btn-primary btn-sm" type="submit">{t.teach.students.apply}</button>
+              {hasFilters && (
+                <a class="btn-ghost btn-sm" href={rosterHref({})}>
+                  {t.teach.students.clear}
+                </a>
+              )}
+            </div>
+          </div>
+          {allTags.length > 0 && (
+            <div class="teacher-tag-filter">
+              <span class="admin-label">{t.teach.students.tag}</span>
+              <div class="tag-chips">
+                <a
+                  href={rosterHref({ ...filters, tag: "" })}
+                  class:list={["chip chip-btn", { "chip-on": filters.tag === "" }]}
+                  aria-current={filters.tag === "" ? "true" : undefined}
+                >
+                  {t.teach.students.allTags}
+                </a>
+                {allTags.map((tag) => {
+                  const active = filters.tag.toLowerCase() === tag.toLowerCase();
+                  return (
+                    <a
+                      href={rosterHref({ ...filters, tag: active ? "" : tag })}
+                      class:list={["chip chip-btn", { "chip-on": active }]}
+                      aria-current={active ? "true" : undefined}
+                    >
+                      {tag}
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </form>
+
+        <p class="admin-count mt-4">{plural(t.teach.students.count, rosterRows.length)}</p>
+
+        <div class="mt-2">
+          <TeacherRoster
+            client:load
+            rows={rosterRows}
+            allTags={allTags}
+            labels={t.teach.students}
+            ui={t.ui}
+            locale={locale}
+            timeZone={Astro.locals.timeZone}
+            networkError={t.common.networkError}
+          />
+        </div>
+      </div>
+    )
+  }
+</AppShell>
