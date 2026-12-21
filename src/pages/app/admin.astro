@@ -31,7 +31,9 @@ const requested = Astro.url.searchParams.get("tab");
 const tab = TABS.find((entry) => entry.key === requested)?.key ?? "allow";
 
 const client = getDb();
-const adminGroups = tab === "users" ? await listAdminGroups(client) : null;
+// The users tab needs both lists: they load together.
+const [adminGroups, adminUsers] =
+  tab === "users" ? await Promise.all([listAdminGroups(client), listUsers(client)]) : [null, null];
 const when = new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
   dateStyle: "short",
   timeStyle: "short",
@@ -91,7 +93,7 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
       <>
         <AdminUsers
           client:load
-          users={await listUsers(client)}
+          users={adminUsers ?? []}
           actor={actor}
           locale={locale}
           labels={t.admin.users}

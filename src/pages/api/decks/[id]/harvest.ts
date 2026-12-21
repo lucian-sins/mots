@@ -4,6 +4,7 @@ import { type NewCard, getDeckRepo } from "../../../../lib/decks";
 import { getGroups } from "../../../../lib/groups";
 import { getKaikki } from "../../../../lib/kaikki";
 import { MODE_LANGS, otherLang } from "../../../../lib/lang";
+import { mapPool } from "../../../../lib/pool";
 import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
@@ -37,21 +38,23 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const kaikki = getKaikki();
   const items: NewCard[] = [];
   const missing: string[] = [];
-  for (const word of words) {
+  // Three words at a time; results are collected in the order the words came in.
+  const found = await mapPool(words, 3, async (word): Promise<NewCard | null> => {
     try {
       const mode = englishDeck ? deck.mode : otherLang(deck.mode) === "en" ? "fren" : "fres";
       const [meaning] = await kaikki.meanings(word, mode);
-      if (!meaning) {
-        missing.push(word);
-        continue;
-      }
+      if (!meaning) return null;
       // French↔English harvests the deck's source language (English→French or French→English);
       // Spanish↔French keeps its French-text harvest in both directions.
-      items.push(englishDeck || frenchIsSource ? { text: word, answer: meaning.term } : { text: meaning.term, answer: word });
+      return englishDeck || frenchIsSource ? { text: word, answer: meaning.term } : { text: meaning.term, answer: word };
     } catch {
-      missing.push(word);
+      return null;
     }
-  }
+  });
+  found.forEach((item, i) => {
+    if (item) items.push(item);
+    else missing.push(words[i]);
+  });
   const result = await repo.addCards(email, deck.id, items);
   if (result.added > 0) {
     await getGroups().addDeckActivity(deck.id, email, "cards_added", `${result.added}|${deck.name}`);

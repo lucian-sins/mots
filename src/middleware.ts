@@ -6,6 +6,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { IS_PROD, SESSION_COOKIE } from "./lib/config";
 import { actorFor, canManage } from "./lib/admin";
+import { inlineScriptHashes } from "./lib/csp-hashes";
 import { isSameOrigin } from "./lib/csrf";
 import { profileStepRedirect } from "./lib/profile-gate";
 import { hashSessionToken, parseCookies } from "./lib/session";
@@ -41,24 +42,6 @@ const cspFor = (scriptHashes: string[]) => [
   "base-uri 'self'",
   "form-action 'self'",
 ].join("; ");
-
-const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
-
-/**
- * Astro hydrates islands with small inline scripts. A plain `script-src 'self'`
- * blocks them (and with them every interactive component), so we allow exactly
- * the inline scripts present in this page by hash.
- */
-async function inlineScriptHashes(html: string): Promise<string[]> {
-  const hashes = new Set<string>();
-  for (const match of html.matchAll(INLINE_SCRIPT)) {
-    const body = match[1] ?? "";
-    if (!body.trim()) continue;
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-    hashes.add(btoa(String.fromCharCode(...new Uint8Array(digest))));
-  }
-  return [...hashes];
-}
 
 function jsonError(status: number, error: string): Response {
   return new Response(JSON.stringify({ error }), {

@@ -475,12 +475,12 @@ describe("M7: /api/rounds", () => {
 });
 
 describe("M7: /api/study/review", () => {
-  const submitReview = vi.fn(async () => ({ ok: true, due: "", scheduledDays: 0, state: 0, counted: true }));
+  const submitReview = vi.fn(async (..._args: unknown[]) => ({ ok: true, due: "", scheduledDays: 0, state: 0, counted: true }));
   const underLimit = vi.fn(async () => true);
 
   async function call(headers: Record<string, string> = {}) {
     vi.resetModules();
-    vi.doMock("../src/lib/study", () => ({ getStudy: () => ({ submitReview }) }));
+    vi.doMock("../src/lib/study", () => ({ getStudy: () => ({ submitAnswer: submitReview }) }));
     vi.doMock("../src/lib/request-limit", () => ({ underRequestLimit: underLimit }));
     const { POST } = await import("../src/pages/api/study/review");
     const request = new Request("http://localhost/api/study/review", {
@@ -499,7 +499,7 @@ describe("M7: /api/study/review", () => {
 
   it("passes the idempotency key on", async () => {
     expect(await call({ "idempotency-key": "3f2504e0-4f89-11d3-9a0c-0305e82c3301" })).toBe(200);
-    expect(submitReview.mock.calls[0][5]).toMatchObject({ idemKey: "3f2504e0-4f89-11d3-9a0c-0305e82c3301" });
+    expect(submitReview.mock.calls[0][1]).toMatchObject({ idemKey: "3f2504e0-4f89-11d3-9a0c-0305e82c3301" });
   });
 
   it("is rate limited and refuses answers recorded for another account", async () => {

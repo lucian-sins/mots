@@ -42,6 +42,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     value TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // Expired rows are deleted in batches (see pruneExpiredCache); this makes that a range scan.
+  `CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache (expires_at)`,
   `CREATE TABLE IF NOT EXISTS decks (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -72,6 +74,15 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_unique ON cards (deck_id, text, answer)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_deck ON cards (deck_id)`,
   `CREATE INDEX IF NOT EXISTS idx_cards_user ON cards (user_id)`,
+  // Cards that still carry progress from before card_progress existed. The data migration below
+  // reads only these rows, so a cold start no longer scans the whole table (the index is empty once migrated).
+  `CREATE INDEX IF NOT EXISTS idx_cards_legacy_fsrs ON cards (id) WHERE fsrs != ''`,
+  // Deck page, study queue: a deck's cards newest first, already in the order listCards asks for.
+  `CREATE INDEX IF NOT EXISTS idx_cards_deck_created ON cards (deck_id, created_at DESC, text COLLATE NOCASE)`,
+  // "Decks shared with me" lists newest-changed first.
+  `CREATE INDEX IF NOT EXISTS idx_decks_updated ON decks (updated_at)`,
+  // Admin user list, newest first.
+  `CREATE INDEX IF NOT EXISTS idx_users_created ON users (created_at)`,
   `CREATE TABLE IF NOT EXISTS review_logs (
     id TEXT PRIMARY KEY,
     card_id TEXT NOT NULL,
@@ -152,6 +163,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, deck_id)
   )`,
+  // Deleting a deck removes its user_decks rows by deck_id; the primary key starts with user_id.
+  `CREATE INDEX IF NOT EXISTS idx_user_decks_deck ON user_decks (deck_id)`,
   `CREATE TABLE IF NOT EXISTS group_activity (
     id TEXT PRIMARY KEY,
     group_id TEXT NOT NULL,
@@ -362,6 +375,8 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   // stay in place, unused, so nothing is lost.
   "CREATE INDEX IF NOT EXISTS idx_review_logs_round ON review_logs (round_id)",
   "CREATE INDEX IF NOT EXISTS idx_cards_enriched ON cards (deck_id, enriched_at)",
+  // Audio retry: a deck's cards by last lookup (audio_checked_at is a migrated column).
+  "CREATE INDEX IF NOT EXISTS idx_cards_deck_audio ON cards (deck_id, audio_checked_at, created_at)",
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_logs_idem ON review_logs (user_id, idem_key) WHERE idem_key != ''",
   "CREATE INDEX IF NOT EXISTS idx_users_nick_key ON users (nick_key) WHERE nick_key != ''",
   "CREATE INDEX IF NOT EXISTS idx_users_search_pending ON users (email) WHERE search_fold = ''",
@@ -428,24 +443,53 @@ async function applySchema(client: Client): Promise<void> {
     return;
   }
 
-  for (const statement of SCHEMA_STATEMENTS) {
-    await client.execute(statement);
-  }
-  for (const migration of COLUMN_MIGRATIONS) {
-    try {
-      await client.execute(migration);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!/duplicate column name/i.test(message)) throw error;
+  // Hash mismatch (a deploy changed the schema). Same statements, same order as ever, but sent
+  // in a few batches instead of one round trip each (~110 before); every step stays idempotent.
+  await client.batch([...SCHEMA_STATEMENTS], "write");
+  await addMissingColumns(client);
+  await client.batch(
+    [
+      ...POST_MIGRATION_STATEMENTS,
+      {
+        sql: "INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        args: [SCHEMA_META_KEY, hash],
+      },
+    ],
+    "write",
+  );
+}
+
+/** Run the additive ALTERs, only the ones whose column is not there yet (read with PRAGMA table_info). */
+async function addMissingColumns(client: Client): Promise<void> {
+  const parsed = COLUMN_MIGRATIONS.map((sql) => {
+    const match = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/i.exec(sql);
+    return { sql, table: match?.[1] ?? "", column: match?.[2] ?? "" };
+  });
+  const tables = [...new Set(parsed.map((m) => m.table).filter(Boolean))];
+  const infos = await client.batch(
+    tables.map((table) => `PRAGMA table_info(${table})`),
+    "read",
+  );
+  const existing = new Map<string, Set<string>>();
+  tables.forEach((table, i) => existing.set(table, new Set(infos[i]!.rows.map((row) => String(row.name)))));
+  const missing = parsed.filter((m) => !m.table || !existing.get(m.table)?.has(m.column));
+  if (missing.length === 0) return;
+  try {
+    await client.batch(
+      missing.map((m) => m.sql),
+      "write",
+    );
+  } catch {
+    // Another instance added a column in between: fall back to one at a time, ignoring duplicates.
+    for (const { sql } of missing) {
+      try {
+        await client.execute(sql);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/duplicate column name/i.test(message)) throw error;
+      }
     }
   }
-  for (const statement of POST_MIGRATION_STATEMENTS) {
-    await client.execute(statement);
-  }
-  await client.execute({
-    sql: "INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    args: [SCHEMA_META_KEY, hash],
-  });
 }
 
 /** Ensure the schema exists on this client (once per client instance). */

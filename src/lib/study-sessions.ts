@@ -91,21 +91,31 @@ export class StudySessionStore {
   async save(userId: string, input: StudySessionInput, now: Date = new Date()): Promise<boolean> {
     await this.schema;
     const stamp = now.toISOString();
-    const result = await this.client.execute({
-      sql: `INSERT INTO study_sessions (id, user_id, deck_ids, mode, size, card_ids, position, stats, started_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET position = excluded.position, stats = excluded.stats, updated_at = excluded.updated_at
-            WHERE study_sessions.user_id = excluded.user_id AND study_sessions.finished_at = ''`,
-      args: [input.id, userId, JSON.stringify(input.deckIds), input.mode, input.size, JSON.stringify(input.cardIds), input.position, JSON.stringify(input.stats), input.startedAt, stamp],
-    });
-    if (result.rowsAffected === 0) return false;
-    // Housekeeping: expired ones go, and only the 5 most recent unfinished stay.
-    await this.client.execute({ sql: "DELETE FROM study_sessions WHERE user_id = ? AND updated_at < ?", args: [userId, new Date(now.getTime() - EXPIRE_DAYS * DAY_MS).toISOString()] });
-    await this.client.execute({
-      sql: `DELETE FROM study_sessions WHERE user_id = ? AND finished_at = '' AND id NOT IN
-            (SELECT id FROM study_sessions WHERE user_id = ? AND finished_at = '' ORDER BY updated_at DESC, id LIMIT ?)`,
-      args: [userId, userId, MAX_UNFINISHED],
-    });
+    // One write transaction: the upsert plus the housekeeping (expired ones go, only the 5 most
+    // recent unfinished stay). A save that arrives late (lower position than the stored one) keeps
+    // the newer position and stats instead of moving the session backwards.
+    const [saved] = await this.client.batch(
+      [
+        {
+          sql: `INSERT INTO study_sessions (id, user_id, deck_ids, mode, size, card_ids, position, stats, started_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  stats = CASE WHEN excluded.position >= study_sessions.position THEN excluded.stats ELSE study_sessions.stats END,
+                  updated_at = CASE WHEN excluded.position >= study_sessions.position THEN excluded.updated_at ELSE study_sessions.updated_at END,
+                  position = MAX(excluded.position, study_sessions.position)
+                WHERE study_sessions.user_id = excluded.user_id AND study_sessions.finished_at = ''`,
+          args: [input.id, userId, JSON.stringify(input.deckIds), input.mode, input.size, JSON.stringify(input.cardIds), input.position, JSON.stringify(input.stats), input.startedAt, stamp],
+        },
+        { sql: "DELETE FROM study_sessions WHERE user_id = ? AND updated_at < ?", args: [userId, new Date(now.getTime() - EXPIRE_DAYS * DAY_MS).toISOString()] },
+        {
+          sql: `DELETE FROM study_sessions WHERE user_id = ? AND finished_at = '' AND id NOT IN
+                (SELECT id FROM study_sessions WHERE user_id = ? AND finished_at = '' ORDER BY updated_at DESC, id LIMIT ?)`,
+          args: [userId, userId, MAX_UNFINISHED],
+        },
+      ],
+      "write",
+    );
+    if (saved.rowsAffected === 0) return false;
     return true;
   }
 

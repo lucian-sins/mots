@@ -82,6 +82,8 @@ interface Answer {
   sounded?: boolean;
   /** "Practise" setting: the word was right but a noun's article was missing. */
   articleMissing?: boolean;
+  /** The learner tapped "I was right": sent so the server accepts the claim as unverified. */
+  override?: boolean;
 }
 
 type OnPick = (verdict: Verdict, el: Element | null) => void;
@@ -1037,6 +1039,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const base = resume?.position ?? 0;
   // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
   const pendingSaves = useRef<Promise<unknown>[]>([]);
+  /** Session saves go out one after the other, so an older save cannot arrive after a newer one. */
+  const sessionQueue = useRef<Promise<unknown>>(Promise.resolve());
   const startedAt = useRef(resume?.startedAt ?? new Date().toISOString());
   if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#4f9a63", "#e0a52b", "#c4553d"];
 
@@ -1109,11 +1113,14 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     try {
       await fetch("/api/study/review", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // One key per answer: a copy of it (offline replay, double send) is stored once, with or without the service worker.
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newRoundId() },
         body: JSON.stringify({
           cardId: card.id,
           game,
           verdict: a.verdict,
+          typed: a.typed,
+          ...(a.override ? { override: true } : {}),
           durationMs: a.durationMs,
           roundId: roundId.current,
           combo,
@@ -1142,7 +1149,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
             stats: updated,
             startedAt: startedAt.current,
           };
-    fetch("/api/study/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+    const sending = sessionQueue.current.then(() =>
+      fetch("/api/study/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined),
+    );
+    sessionQueue.current = sending;
+    if (op === "save") pendingSaves.current.push(sending);
   }
 
   function record(card: QueueCard, game: CardGame | "pairs", a: Answer) {
@@ -1186,7 +1197,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   function next(override = false) {
     if (!item || !answer) return;
-    const final: Answer = override ? { ...answer, verdict: "correct" } : answer;
+    const final: Answer = override ? { ...answer, verdict: "correct", override: true } : answer;
     const combo = record(item.card, item.game, final);
     void submit(item.card, item.game, final, combo);
     const failed = final.verdict === "wrong";

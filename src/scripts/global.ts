@@ -63,7 +63,12 @@ document.addEventListener("click", async (event) => {
     const response = await fetch(`/api/cards/${button.dataset.newExample}/example`, { method: "POST" });
     const data = (await response.json()) as { error?: string };
     if (!response.ok) {
+      // Show why, and let the person try again (the button used to stay disabled for good).
       button.textContent = data.error ?? label;
+      button.disabled = false;
+      setTimeout(() => {
+        if (button.isConnected) button.textContent = label;
+      }, 4000);
       return;
     }
     window.location.reload();

@@ -5,9 +5,14 @@ import { getKaikki } from "../../../../lib/kaikki";
 import { type Gender, MODE_LANGS, parseGender } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
 import { getGroups } from "../../../../lib/groups";
+import { mapPool } from "../../../../lib/pool";
 import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
+
+/** Cards looked up on Wiktionary before the response; the rest are filled in by the deck page's background enricher. */
+export const MAX_ENRICH_NOW = 10;
+const ENRICH_CONCURRENCY = 3;
 
 interface ItemInput {
   text: string;
@@ -95,7 +100,8 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (enrich) {
     const kaikki = getKaikki();
     const { source, target } = MODE_LANGS[deck.mode];
-    for (const item of items) {
+    // A few lookups at a time, and only for the first cards: a slow upstream must not hold the whole save.
+    await mapPool(items.slice(0, MAX_ENRICH_NOW), ENRICH_CONCURRENCY, async (item) => {
       try {
         if (!item.sourceGender) {
           item.sourceGender = (await kaikki.wordInfo(item.text, source, "", target)).gender;
@@ -108,7 +114,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
       } catch {
         warnings.add(`Wiktionary was unavailable for “${item.answer}” — saved without gender/IPA.`);
       }
-    }
+    });
   }
 
   const result = await repo.addCards(email, deckId, items as NewCard[]);

@@ -143,3 +143,31 @@ describe("mode tile eligibility", () => {
     expect(modeUnavailable("gender", sumEligible([a]))).toBe("gender");
   });
 });
+
+describe("study session saves (#19)", () => {
+  it("writes the upsert and the housekeeping in one round trip", async () => {
+    const client = createClient({ url: ":memory:" });
+    const s = new StudySessionStore(client);
+    await s.save(USER, input(), NOW); // warm: schema
+    let calls = 0;
+    const execute = client.execute.bind(client);
+    const batch = client.batch.bind(client);
+    client.execute = ((...a: Parameters<typeof execute>) => (calls++, execute(...a))) as typeof client.execute;
+    client.batch = ((...a: Parameters<typeof batch>) => (calls++, batch(...a))) as typeof client.batch;
+    expect(await s.save(USER, input({ position: 3 }), NOW)).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("keeps the newer position when an older save arrives late", async () => {
+    const s = store();
+    const first = input({ position: 1 });
+    await s.save(USER, { ...first, position: 3, stats: { ...stats, answered: 3 } }, new Date(NOW.getTime() + 3000));
+    expect(await s.save(USER, { ...first, position: 2, stats: { ...stats, answered: 2 } }, new Date(NOW.getTime() + 2000))).toBe(true);
+    const got = await s.get(USER, first.id, NOW);
+    expect(got?.position).toBe(3);
+    expect(got?.stats.answered).toBe(3);
+    // A normal later save still moves it forward.
+    await s.save(USER, { ...first, position: 4, stats: { ...stats, answered: 4 } }, new Date(NOW.getTime() + 4000));
+    expect((await s.get(USER, first.id, NOW))?.position).toBe(4);
+  });
+});

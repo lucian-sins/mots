@@ -2,7 +2,7 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
-import { GroupRepo } from "./groups";
+import { type Group, GroupRepo } from "./groups";
 
 export interface Challenge {
   id: string;
@@ -65,9 +65,9 @@ export class ChallengeRepo {
     return row ? this.toChallenge(row) : null;
   }
 
-  async list(userId: string, groupId: string, limit = 5): Promise<Challenge[]> {
+  async list(userId: string, groupId: string, limit = 5, known?: Group): Promise<Challenge[]> {
     await this.schema;
-    if (!(await this.groups.getGroup(userId, groupId))) return [];
+    if (!(known ?? (await this.groups.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: "SELECT * FROM group_challenges WHERE group_id = ? ORDER BY created_at DESC LIMIT ?",
       args: [groupId, limit],

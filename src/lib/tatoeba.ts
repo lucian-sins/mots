@@ -5,6 +5,7 @@
  */
 
 import { cacheGet, cacheSet } from "./cache";
+import { singleFlight } from "./single-flight";
 
 export interface Example {
   fr: string;
@@ -86,6 +87,12 @@ export async function findExample(
   const key = other === "es" ? `tatoeba1:${normalizeForMatch(word)}` : `tatoeba1:${iso}:${normalizeForMatch(word)}`;
   const cached = await cacheGet<{ example: Example | null }>(key);
   if (cached) return cached.example;
+  return singleFlight(flights, key, () => fetchExample(key, word, iso, fetcher));
+}
+
+const flights = new Map<string, Promise<Example | null>>();
+
+async function fetchExample(key: string, word: string, iso: string, fetcher: Fetcher): Promise<Example | null> {
   const params = new URLSearchParams({
     from: "fra",
     to: iso,

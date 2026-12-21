@@ -283,8 +283,9 @@ export class GroupRepo {
 
   // -- members -------------------------------------------------------------
 
-  async listMembers(userId: string, groupId: string): Promise<Member[]> {
-    const group = await this.getGroup(userId, groupId);
+  /** `known`: the user's own `getGroup` result, when the caller has it already (saves a query). */
+  async listMembers(userId: string, groupId: string, known?: Group): Promise<Member[]> {
+    const group = known ?? (await this.getGroup(userId, groupId));
     if (!group) return [];
     const result = await this.client.execute({
       sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
@@ -321,8 +322,8 @@ export class GroupRepo {
     return new Map(refs.map((ref) => [ref, byKey.get(ref) ?? ref]));
   }
 
-  async listInvites(userId: string, groupId: string): Promise<Invite[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listInvites(userId: string, groupId: string, known?: Group): Promise<Invite[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     return this.invitesOf(groupId);
   }
 
@@ -343,21 +344,33 @@ export class GroupRepo {
    * access list again when the invite created that entry and nothing else needs it.
    */
   private async releaseInviteAllowlist(invites: Invite[]): Promise<void> {
+    if (invites.length === 0) return;
+    // Three reads for all the addresses together, then one batch of deletes.
+    const emails = [...new Set(invites.map((invite) => invite.email))];
+    const marks = emails.map(() => "?").join(", ");
+    const [entryRows, accountRows, inviteRows] = await Promise.all([
+      this.client.execute({ sql: `SELECT email, added_by FROM allowed_emails WHERE email IN (${marks})`, args: emails }),
+      this.client.execute({ sql: `SELECT email FROM users WHERE email IN (${marks})`, args: emails }),
+      this.client.execute({ sql: `SELECT email, COUNT(*) AS n FROM group_invites WHERE email IN (${marks}) GROUP BY email`, args: emails }),
+    ]);
+    const addedBy = new Map(entryRows.rows.map((row) => [String(row.email), String(row.added_by)]));
+    const accounts = new Set(accountRows.rows.map((row) => String(row.email)));
+    const remaining = new Map(inviteRows.rows.map((row) => [String(row.email), Number(row.n ?? 0)]));
+    const deletes: { sql: string; args: string[] }[] = [];
     for (const invite of invites) {
-      const entryRow = (
-        await this.client.execute({ sql: "SELECT added_by FROM allowed_emails WHERE email = ?", args: [invite.email] })
-      ).rows[0];
-      const hasAccount = (await this.client.execute({ sql: "SELECT 1 FROM users WHERE email = ?", args: [invite.email] })).rows.length > 0;
-      const otherInvites = Number(
-        (await this.client.execute({ sql: "SELECT COUNT(*) AS n FROM group_invites WHERE email = ?", args: [invite.email] })).rows[0]?.n ?? 0,
-      );
-      const entry = entryRow ? { addedBy: String(entryRow.added_by) } : null;
-      if (!inviteAllowlistRemovable({ hasAccount, otherInvites, entry, invite })) continue;
-      await this.client.execute({
-        sql: "DELETE FROM allowed_emails WHERE email = ? AND added_by = ?",
-        args: [invite.email, invite.invitedBy],
+      const by = addedBy.get(invite.email);
+      const entry = by === undefined ? null : { addedBy: by };
+      const removable = inviteAllowlistRemovable({
+        hasAccount: accounts.has(invite.email),
+        otherInvites: remaining.get(invite.email) ?? 0,
+        entry,
+        invite,
       });
+      if (removable) {
+        deletes.push({ sql: "DELETE FROM allowed_emails WHERE email = ? AND added_by = ?", args: [invite.email, invite.invitedBy] });
+      }
     }
+    if (deletes.length > 0) await this.client.batch(deletes, "write");
   }
 
   /**
@@ -513,11 +526,10 @@ export class GroupRepo {
       }
       const block = removalBlock(group.myRole, role, id === userId);
       if (block) value.skipped.push({ id, reason: block });
-      else {
-        await this.removeMembership(groupId, id);
-        value.done.push(id);
-      }
+      else value.done.push(id);
     }
+    // One write transaction for everyone removed.
+    await this.removeMemberships(groupId, value.done);
     return { ok: true, value };
   }
 
@@ -528,6 +540,7 @@ export class GroupRepo {
     if (group.myRole === "member") return fail(403, "Only the owner or a moderator can invite.");
     const pending = new Map((await this.invitesOf(groupId)).map((invite) => [invite.email, invite]));
     const value: MemberBulkResult = { done: [], skipped: [] };
+    const cancelled = new Map<string, Invite>();
     for (const raw of emails) {
       const email = normalizeEmail(raw);
       const invite = pending.get(email);
@@ -535,12 +548,16 @@ export class GroupRepo {
         value.skipped.push({ id: raw, reason: "not-found" });
         continue;
       }
-      await this.client.execute({
-        sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?",
-        args: [groupId, email],
-      });
-      await this.releaseInviteAllowlist([invite]);
+      cancelled.set(email, invite);
       value.done.push(raw);
+    }
+    if (cancelled.size > 0) {
+      // One batch of deletes, then the access list is looked at once for all of them.
+      await this.client.batch(
+        [...cancelled.keys()].map((email) => ({ sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?", args: [groupId, email] })),
+        "write",
+      );
+      await this.releaseInviteAllowlist([...cancelled.values()]);
     }
     return { ok: true, value };
   }
@@ -585,23 +602,32 @@ export class GroupRepo {
     return { ok: true };
   }
 
+  private removalStatements(groupId: string, memberId: string): { sql: string; args: string[] }[] {
+    return [
+      // Decks that member shared stay with the group only while they are in it.
+      {
+        sql: `DELETE FROM deck_shares WHERE group_id = ? AND deck_id IN
+                (SELECT id FROM decks WHERE user_id = ?)`,
+        args: [groupId, memberId],
+      },
+      {
+        sql: "DELETE FROM group_members WHERE group_id = ? AND user_id = ?",
+        args: [groupId, memberId],
+      },
+    ];
+  }
+
   private async removeMembership(groupId: string, memberId: string): Promise<void> {
+    await this.removeMemberships(groupId, [memberId]);
+  }
+
+  /** Remove several members in one write; their decks leave the group and "studying" rows nobody may keep go. */
+  private async removeMemberships(groupId: string, memberIds: string[]): Promise<void> {
+    if (memberIds.length === 0) return;
     // Decks of this group whose "studying" rows may go: the ones shared here (by anyone).
     const shared = (await this.client.execute({ sql: "SELECT deck_id FROM deck_shares WHERE group_id = ?", args: [groupId] })).rows.map((r) => String(r.deck_id));
     await this.client.batch(
-      [
-        // Decks that member shared stay with the group only while they are in it.
-        {
-          sql: `DELETE FROM deck_shares WHERE group_id = ? AND deck_id IN
-                  (SELECT id FROM decks WHERE user_id = ?)`,
-          args: [groupId, memberId],
-        },
-        {
-          sql: "DELETE FROM group_members WHERE group_id = ? AND user_id = ?",
-          args: [groupId, memberId],
-        },
-        ...pruneStudyingRows(shared),
-      ],
+      [...memberIds.flatMap((id) => this.removalStatements(groupId, id)), ...pruneStudyingRows(shared)],
       "write",
     );
   }
@@ -676,8 +702,8 @@ export class GroupRepo {
     }));
   }
 
-  async listGroupDecks(userId: string, groupId: string): Promise<GroupDeck[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listGroupDecks(userId: string, groupId: string, known?: Group): Promise<GroupDeck[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
                    COALESCE(u.display_name, '') AS owner_name,
@@ -741,8 +767,8 @@ export class GroupRepo {
     }
   }
 
-  async listActivity(userId: string, groupId: string, limit = 30): Promise<Activity[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listActivity(userId: string, groupId: string, limit = 30, known?: Group): Promise<Activity[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: `SELECT a.id, a.user_id, a.kind, a.ref_id, a.detail, a.created_at,
                    COALESCE(u.display_name, '') AS display_name,

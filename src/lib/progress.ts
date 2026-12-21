@@ -4,8 +4,9 @@
  */
 
 import type { Client } from "@libsql/client";
+import { loadActivityDays } from "./activity";
 import { ensureSchema, getDb } from "./db";
-import { QUARTER_HOUR_BUCKET_SQL, addDaysToKey, quarterHourBucketStart, startOfZonedDay, zonedDayKey } from "./time";
+import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 import { clampRoundCounters } from "./round-rules";
 import { levelFor, streakWithFreezes } from "./xp";
 import type { RoundInput } from "./study";
@@ -79,21 +80,8 @@ export class ProgressService {
   }
 
   /** Local days with activity over the last ~400 days, with counts. */
-  private async activityDays(userId: string, now: Date, timeZone: string): Promise<Map<string, number>> {
-    const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
-    const result = await this.client.execute({
-      sql: `SELECT ${QUARTER_HOUR_BUCKET_SQL} AS hour, COUNT(*) AS n FROM review_logs
-            WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
-      args: [userId, since],
-    });
-    const days = new Map<string, number>();
-    for (const row of result.rows) {
-      const date = quarterHourBucketStart(String(row.hour));
-      if (Number.isNaN(date.getTime())) continue;
-      const key = zonedDayKey(date, timeZone);
-      days.set(key, (days.get(key) ?? 0) + Number(row.n ?? 0));
-    }
-    return days;
+  activityDays(userId: string, now: Date, timeZone: string): Promise<Map<string, number>> {
+    return loadActivityDays(this.client, userId, now, timeZone);
   }
 
   async streak(userId: string, now: Date, timeZone: string): Promise<{ streak: number; freezesLeft: number }> {
@@ -159,13 +147,35 @@ export class ProgressService {
     };
   }
 
-  async getProgress(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<Progress> {
+  /**
+   * What the home page shows: reviews today, daily goal and streak. Two queries
+   * instead of the ten of `getProgress`; the numbers are the same.
+   */
+  async getTodaySummary(
+    userId: string,
+    now: Date = new Date(),
+    timeZone = "UTC",
+  ): Promise<Pick<Progress, "doneToday" | "goal" | "streak" | "freezesLeft">> {
+    await this.schema;
+    const [days, goal] = await Promise.all([this.activityDays(userId, now, timeZone), this.dailyGoal(userId)]);
+    const today = zonedDayKey(now, timeZone);
+    const streakInfo = streakWithFreezes(new Set(days.keys()), today, (d) => addDaysToKey(d, -1));
+    return { doneToday: days.get(today) ?? 0, goal, streak: streakInfo.streak, freezesLeft: streakInfo.freezesLeft };
+  }
+
+  /** `activity`: the result of `activityDays` when the caller already started that query. */
+  async getProgress(
+    userId: string,
+    now: Date = new Date(),
+    timeZone = "UTC",
+    activity?: Promise<Map<string, number>>,
+  ): Promise<Progress> {
     await this.schema;
     const since30 = new Date(now.getTime() - 30 * DAY_MS).toISOString();
     // Independent reads go out together so they overlap instead of queueing round trips.
     const [totalXp, days, mastery, games, errors, hardest, forecastRows, rounds, genderOk, goal] = await Promise.all([
       this.totalXp(userId),
-      this.activityDays(userId, now, timeZone),
+      activity ?? this.activityDays(userId, now, timeZone),
       this.client.execute({
         sql: `SELECT
                 SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,

@@ -31,3 +31,17 @@ describe("findExample end to end", () => {
     expect(example?.es).toBe("El gato duerme en el sofá.");
   });
 });
+
+describe("findExample single flight (#24)", () => {
+  it("asks Tatoeba once when the same word is requested twice at the same time", async () => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls++;
+      await new Promise((r) => setTimeout(r, 5));
+      return response;
+    };
+    const [a, b] = await Promise.all([findExample("souris", fetcher, "es"), findExample("souris", fetcher, "es")]);
+    expect(calls).toBe(1);
+    expect(a).toEqual(b);
+  });
+});

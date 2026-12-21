@@ -25,6 +25,7 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 
@@ -521,6 +522,7 @@ export class Kaikki {
   private readonly schema: Promise<void>;
   private readonly fetcher: Fetcher;
   private readonly inFlight = new Map<string, Promise<LookupResult>>();
+  private readonly fetching = new Map<string, Promise<SlimRecord[]>>();
 
   constructor(
     private readonly client: Client = getDb(),
@@ -574,14 +576,17 @@ export class Kaikki {
     const cached = await this.cacheGet(key);
     if (cached !== null) return cached;
 
-    const body = await this.fetcher(url);
-    if (body === null) {
-      await this.cacheSet(key, [], MISS_TTL);
-      return [];
-    }
-    const records = parseJsonl(body).map(slimRecord);
-    await this.cacheSet(key, records, records.length > 0 ? HIT_TTL : MISS_TTL);
-    return records;
+    // Two requests for the same entry at the same time share one download.
+    return singleFlight(this.fetching, key, async () => {
+      const body = await this.fetcher(url);
+      if (body === null) {
+        await this.cacheSet(key, [], MISS_TTL);
+        return [];
+      }
+      const records = parseJsonl(body).map(slimRecord);
+      await this.cacheSet(key, records, records.length > 0 ? HIT_TTL : MISS_TTL);
+      return records;
+    });
   }
 
   /** Slim records for `word` (tries a lower-cased form if not found). */

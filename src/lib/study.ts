@@ -12,7 +12,20 @@ import { DefaultScheduler } from "ts-fsrs";
 import { ensureSchema, getDb } from "./db";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
-import { QUARTER_HOUR_BUCKET_SQL, addDaysToKey, quarterHourBucketStart, startOfZonedDay, zonedDayKey } from "./time";
+import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
+import { loadActivityDays } from "./activity";
+import { TYPED_GAMES, acceptedFor, gradeTyped, lowerVerdict } from "./answer-check";
+import { PRODUCTION, RECOGNITION } from "./games";
+import {
+  MAX_ANSWER_XP,
+  MAX_COMBO,
+  MAX_DURATION_MS,
+  MIN_PLAUSIBLE_MS,
+  PRACTICE_XP_DAILY_CAP,
+  type Verdict,
+  gradeFor,
+  xpFor,
+} from "./xp";
 
 export interface Intervals {
   again: string;
@@ -64,6 +77,27 @@ export interface ReviewOptions {
   xp?: number;
   /** Replay key: the same key from the same user is stored once (offline queue). */
   idemKey?: string;
+  /** Time zone for the daily practice XP cap (default UTC). */
+  timeZone?: string;
+}
+
+/** What a game client reports for one answer; the server decides rating and XP from it. */
+export interface AnswerInput {
+  cardId: string;
+  game: string;
+  /** The client's verdict (absent for the classic self-rated review). */
+  verdict?: Verdict;
+  /** What the learner typed, so the server can grade typed games itself. */
+  typed?: string;
+  /** The learner tapped "I was right" after a miss the grader did not accept (a synonym or variant). */
+  override?: boolean;
+  /** Classic 1–4 self rating. */
+  rating?: number;
+  durationMs?: number;
+  combo?: number;
+  roundId?: string;
+  idemKey?: string;
+  timeZone?: string;
 }
 
 export interface RoundInput {
@@ -80,7 +114,7 @@ export interface RoundInput {
 }
 
 export type ReviewOutcome =
-  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean; duplicate?: true }
+  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean; duplicate?: true; xp?: number }
   | { ok: false; status: number; error: string };
 
 export interface ActivityDay {
@@ -219,12 +253,16 @@ export class StudyService {
     if (decks.length === 0) return { cards: [], deck: selectedDeck };
 
     const todayStart = startOfZonedDay(now, timeZone).toISOString();
-    const introducedResult = await this.client.execute({
-      sql: `SELECT deck_id, COUNT(*) AS n FROM review_logs
-            WHERE user_id = ? AND was_new = 1 AND reviewed_at >= ?
-            GROUP BY deck_id`,
-      args: [userId, todayStart],
-    });
+    // One query for every deck's cards (the decks come from a visibility-checked query).
+    const [introducedResult, cardsByDeck] = await Promise.all([
+      this.client.execute({
+        sql: `SELECT deck_id, COUNT(*) AS n FROM review_logs
+              WHERE user_id = ? AND was_new = 1 AND reviewed_at >= ?
+              GROUP BY deck_id`,
+        args: [userId, todayStart],
+      }),
+      this.repo.listCardsForDecks(userId, decks.map((deck) => deck.id)),
+    ]);
     const introduced = new Map<string, number>();
     for (const row of introducedResult.rows) {
       introduced.set(String(row.deck_id), Number(row.n ?? 0));
@@ -234,7 +272,7 @@ export class StudyService {
     const newPools: { deck: Deck; cards: Card[] }[] = [];
 
     for (const deck of decks) {
-      const cards = await this.repo.listCards(userId, deck.id);
+      const cards = cardsByDeck.get(deck.id) ?? [];
       const due: { card: Card; dueMs: number }[] = [];
       const fresh: Card[] = [];
       for (const card of cards) {
@@ -282,26 +320,34 @@ export class StudyService {
       ...newPool.map((item) => ({ deck: item.deck, card: item.card, isNew: true })),
     ];
 
-    const queue = await this.toStudyCards(userId, selected, now);
+    const queue = await this.toStudyCards(userId, selected, now, cardsByDeck);
     return { cards: queue, deck: selectedDeck };
   }
 
-  /** Turn cards into StudyCards: intervals, stability, mnemonic and distractors. */
+  /**
+   * Turn cards into StudyCards: intervals, stability, mnemonic and distractors.
+   * `loaded` holds the cards of decks the caller already read (all decks in
+   * `selected` must come from visibility-checked deck queries).
+   */
   async toStudyCards(
     userId: string,
     selected: { deck: Deck; card: Card; isNew: boolean }[],
     now: Date = new Date(),
+    loaded: Map<string, Card[]> = new Map(),
   ): Promise<StudyCard[]> {
     const scheduler = await getScheduler();
     const deckIds = [...new Set(selected.map((item) => item.deck.id))];
+    const missing = deckIds.filter((id) => !loaded.has(id));
+    const [fetched, mnemonics] = await Promise.all([
+      missing.length > 0 ? this.repo.listCardsForDecks(userId, missing) : Promise.resolve(new Map<string, Card[]>()),
+      this.repo.mnemonicsForDecks(userId, deckIds),
+    ]);
     const pools = new Map<string, Card[]>();
+    for (const id of deckIds) pools.set(id, loaded.get(id) ?? fetched.get(id) ?? []);
     const tricks = new Map<string, string>();
-    for (const deckId of deckIds) {
-      pools.set(deckId, await this.repo.listCards(userId, deckId));
-      for (const [cardId, list] of await this.repo.listMnemonics(userId, deckId)) {
-        const mine = list.find((m) => m.userId === userId);
-        if (mine) tricks.set(cardId, mine.mnemonic);
-      }
+    for (const [cardId, list] of mnemonics) {
+      const mine = list.find((m) => m.userId === userId);
+      if (mine) tricks.set(cardId, mine.mnemonic);
     }
     const allCards = [...pools.values()].flat();
     const pick = (card: Card, field: "answer" | "text"): string[] => {
@@ -372,27 +418,52 @@ export class StudyService {
       ? [await this.repo.getDeck(userId, input.deckId)].filter((d): d is Deck => d !== null)
       : await this.repo.listStudyDecks(userId);
     const selected: { deck: Deck; card: Card; isNew: boolean }[] = [];
-    const wanted = input.cardIds ? new Set(input.cardIds) : null;
-    for (const deck of decks) {
-      for (const card of await this.repo.listCards(userId, deck.id)) {
-        if (wanted && !wanted.has(card.id)) continue;
-        if (input.filter && !input.filter(card)) continue;
+    const deckById = new Map(decks.map((deck) => [deck.id, deck]));
+    let loaded: Map<string, Card[]> = new Map();
+    if (input.cardIds) {
+      // Only the requested cards are read (not whole decks); the pools for the
+      // distractors are loaded afterwards for the decks actually used.
+      const found = await this.repo.getCards(userId, input.cardIds);
+      const byId = new Map(found.map((card) => [card.id, card]));
+      const outside = [...new Set(found.map((card) => card.deckId))].filter((id) => !deckById.has(id));
+      if (outside.length > 0) {
+        for (const deck of await this.repo.getDecks(userId, outside)) deckById.set(deck.id, deck);
+      }
+      const ordered: Card[] = [];
+      const seen = new Set<string>();
+      // Study decks first (deck order, then card order), then the others in the order asked.
+      for (const deck of decks) {
+        for (const card of found) {
+          if (card.deckId === deck.id && !seen.has(card.id)) {
+            seen.add(card.id);
+            ordered.push(card);
+          }
+        }
+      }
+      for (const id of input.cardIds) {
+        const card = byId.get(id);
+        if (card && !seen.has(id)) {
+          seen.add(id);
+          ordered.push(card);
+        }
+      }
+      for (const card of ordered) {
+        const deck = deckById.get(card.deckId);
+        if (!deck || (input.filter && !input.filter(card))) continue;
         selected.push({ deck, card, isNew: !card.fsrs });
       }
-    }
-    if (wanted && input.cardIds) {
-      // Cards from decks the user can see but does not study (challenges, shared decks)
-      for (const id of input.cardIds) {
-        if (selected.some((s) => s.card.id === id)) continue;
-        const card = await this.repo.getCard(userId, id);
-        const deck = card ? await this.repo.getDeck(userId, card.deckId) : null;
-        if (card && deck && (!input.filter || input.filter(card))) selected.push({ deck, card, isNew: !card.fsrs });
-      }
     } else {
+      loaded = await this.repo.listCardsForDecks(userId, decks.map((deck) => deck.id));
+      for (const deck of decks) {
+        for (const card of loaded.get(deck.id) ?? []) {
+          if (input.filter && !input.filter(card)) continue;
+          selected.push({ deck, card, isNew: !card.fsrs });
+        }
+      }
       // Learned cards first, then new ones; random within each group.
       selected.sort((a, b) => Number(a.isNew) - Number(b.isNew) || Math.random() - 0.5);
     }
-    return this.toStudyCards(userId, selected.slice(0, input.size ?? 10), now);
+    return this.toStudyCards(userId, selected.slice(0, input.size ?? 10), now, loaded);
   }
 
   /** Record a review: apply FSRS scheduling to the card and log the review. */
@@ -412,6 +483,120 @@ export class StudyService {
     if (!card) return { ok: false, status: 404, error: "Card not found." };
     const deck = await this.repo.getDeck(userId, card.deckId);
     if (!deck) return { ok: false, status: 404, error: "Deck not found." };
+    return this.recordReview(userId, card, rating, durationMs, now, options);
+  }
+
+  /**
+   * Record a game answer. The server grades typed games itself (same
+   * `gradeAnswer` rules as the client) and never lets a claimed verdict, combo
+   * or duration earn more than it can verify; self-rated and speech answers keep
+   * the client's verdict but with clamped XP. Replays keep working: the same
+   * idempotency key is stored once.
+   */
+  async submitAnswer(
+    userId: string,
+    input: AnswerInput,
+    now: Date = new Date(),
+  ): Promise<ReviewOutcome & { rating?: number; verdict?: Verdict }> {
+    await this.schema;
+    const card = await this.repo.getCard(userId, input.cardId);
+    if (!card) return { ok: false, status: 404, error: "Card not found." };
+    const deck = await this.repo.getDeck(userId, card.deckId);
+    if (!deck) return { ok: false, status: 404, error: "Deck not found." };
+    const idemKey = (input.idemKey ?? "").slice(0, 64);
+    const game = input.game || "flip";
+    const roundId = (input.roundId ?? "").slice(0, 64);
+    const recognitionClaim = RECOGNITION.has(game);
+
+    // A duration below what a person can do counts as unknown, so it never earns Easy.
+    const rawMs = Math.round(Number(input.durationMs) || 0);
+    const durationMs = rawMs < MIN_PLAUSIBLE_MS ? 0 : Math.min(MAX_DURATION_MS, rawMs);
+
+    let verdict = input.verdict;
+    let rating = Number(input.rating);
+    // Typed games the server can grade: `checked` once the typed text was graded here,
+    // `unchecked` when the client sent no text (an old queued answer or a forged request).
+    const gradeable = TYPED_GAMES.has(game) && acceptedFor(card, deck, game) !== null;
+    let checked = false;
+    let overridden = false;
+    if (verdict && gradeable && typeof input.typed === "string") {
+      const graded = gradeTyped(card, deck, game, input.typed);
+      if (graded) {
+        if (input.override === true && verdict === "correct" && graded !== "correct") {
+          // "I was right": accepted, but as an unverified claim (no Easy, no production or combo bonus).
+          overridden = true;
+        } else {
+          verdict = lowerVerdict(verdict, graded);
+          checked = true;
+        }
+      }
+    }
+    // An unchecked claim in a typed game is worth what a recognition answer is.
+    const recognition = recognitionClaim || (gradeable && !checked);
+    const production = PRODUCTION.has(game) && !(gradeable && !checked);
+
+    if (verdict) {
+      const suggested = gradeFor(verdict, durationMs, recognition);
+      // The learner may override the grade ("I was right"), but a checked answer is never raised above its verdict
+      // and recognition games never give Easy.
+      const asked = [1, 2, 3, 4].includes(rating) ? rating : suggested;
+      rating = checked ? Math.min(asked, suggested) : asked;
+      if (recognition && rating === 4) rating = 3;
+    }
+    if (![1, 2, 3, 4].includes(rating)) {
+      return { ok: false, status: 400, error: "Rating must be 1 (again), 2 (hard), 3 (good) or 4 (easy)." };
+    }
+    const correct = verdict ? verdict !== "wrong" : rating > 1;
+
+    let xp = 0;
+    if (verdict) {
+      const claimed = overridden ? 0 : Math.max(0, Math.min(MAX_COMBO, Math.floor(Number(input.combo) || 0)));
+      const combo = claimed >= 3 ? await this.supportedCombo(userId, roundId, claimed, idemKey) : claimed;
+      xp = xpFor(game, verdict, combo, production);
+    } else if (correct) {
+      xp = 10;
+    }
+    xp = Math.min(xp, MAX_ANSWER_XP);
+
+    const result = await this.recordReview(userId, card, rating, durationMs, now, {
+      gameMode: game,
+      roundId,
+      correct,
+      errorKind: verdict === "gender" ? "gender" : verdict === "almost" ? "spelling" : verdict === "wrong" ? "meaning" : "",
+      xp,
+      idemKey,
+      timeZone: input.timeZone,
+    });
+    if (!result.ok) return result;
+    return { ...result, rating, xp: result.xp ?? xp, verdict };
+  }
+
+  /** A combo is only as long as the run of correct answers already logged for this round. */
+  private async supportedCombo(userId: string, roundId: string, claimed: number, idemKey: string): Promise<number> {
+    if (!roundId) return Math.min(claimed, 1);
+    if (idemKey && (await this.hasReviewKey(userId, idemKey))) return claimed; // a replay stores nothing
+    const logged = await this.client.execute({
+      sql: `SELECT correct FROM review_logs WHERE user_id = ? AND round_id = ?
+            ORDER BY reviewed_at DESC, rowid DESC LIMIT ?`,
+      args: [userId, roundId, Math.min(claimed, MAX_COMBO)],
+    });
+    let run = 0;
+    for (const row of logged.rows) {
+      if (Number(row.correct) !== 1) break;
+      run++;
+    }
+    return Math.min(claimed, run + 1);
+  }
+
+  private async recordReview(
+    userId: string,
+    card: Card,
+    rating: number,
+    durationMs: number,
+    now: Date,
+    options: ReviewOptions,
+  ): Promise<ReviewOutcome> {
+    const cardId = card.id;
     const idemKey = (options.idemKey ?? "").slice(0, 64);
     const repeated = (): ReviewOutcome => ({
       ok: true,
@@ -436,7 +621,18 @@ export class StudyService {
     const dueIso = (result.card.dueAt instanceof Date ? result.card.dueAt : new Date(String(result.card.dueAt))).toISOString();
     const nowIso = now.toISOString();
     const fsrsJson = JSON.stringify(result.card);
-    const duration = Math.max(0, Math.min(3_600_000, Math.round(Number(durationMs) || 0)));
+    const duration = Math.max(0, Math.min(MAX_DURATION_MS, Math.round(Number(durationMs) || 0)));
+    let xp = Math.max(0, Math.min(MAX_ANSWER_XP, Math.round(options.xp ?? 0)));
+    if (!counted && xp > 0) {
+      // Practice on cards that are not due earns XP only up to a daily cap.
+      const dayStart = startOfZonedDay(now, options.timeZone || "UTC").toISOString();
+      const earned = await this.client.execute({
+        sql: `SELECT COALESCE(SUM(xp), 0) AS n FROM review_logs
+              WHERE user_id = ? AND reviewed_at >= ? AND counted = 0`,
+        args: [userId, dayStart],
+      });
+      xp = Math.min(xp, Math.max(0, PRACTICE_XP_DAILY_CAP - Number(earned.rows[0]?.n ?? 0)));
+    }
     const log = {
       sql: `INSERT INTO review_logs
               (id, card_id, user_id, deck_id, rating, state, was_new, reviewed_at, duration_ms,
@@ -455,7 +651,7 @@ export class StudyService {
         (options.gameMode ?? "flip").slice(0, 20),
         (options.roundId ?? "").slice(0, 64),
         options.correct === undefined ? (rating > 1 ? 1 : 0) : options.correct ? 1 : 0,
-        Math.max(0, Math.min(100, Math.round(options.xp ?? 0))),
+        xp,
         counted ? 1 : 0,
         (options.errorKind ?? "").slice(0, 20),
         idemKey,
@@ -464,7 +660,7 @@ export class StudyService {
     try {
       if (!counted) {
         await this.client.execute(log);
-        return { ok: true, due: dueIso, scheduledDays: Number(result.card.scheduledDays ?? 0), state: Number(result.card.state ?? 0), counted };
+        return { ok: true, due: dueIso, scheduledDays: Number(result.card.scheduledDays ?? 0), state: Number(result.card.state ?? 0), counted, xp };
       }
 
       await this.client.batch(
@@ -487,6 +683,7 @@ export class StudyService {
         scheduledDays: Number(result.card.scheduledDays ?? 0),
         state: Number(result.card.state ?? 0),
         counted,
+        xp,
       };
     } catch (error) {
       // Two copies of the same answer in flight: the unique index lets only one in.
@@ -497,7 +694,8 @@ export class StudyService {
 
   private async hasReviewKey(userId: string, idemKey: string): Promise<boolean> {
     const found = await this.client.execute({
-      sql: "SELECT 1 FROM review_logs WHERE user_id = ? AND idem_key = ?",
+      // `idem_key != ''` lets SQLite use the partial unique index idx_review_logs_idem.
+      sql: "SELECT 1 FROM review_logs WHERE user_id = ? AND idem_key = ? AND idem_key != ''",
       args: [userId, idemKey],
     });
     return found.rows.length > 0;
@@ -533,8 +731,16 @@ export class StudyService {
     return counts;
   }
 
-  /** Aggregate study statistics for the stats page (days follow `timeZone`). */
-  async getStats(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<StudyStats> {
+  /**
+   * Aggregate study statistics for the stats page (days follow `timeZone`).
+   * `sharedDays`: the 400-day per-day counts when the caller already loads them (the stats page shares them with getProgress).
+   */
+  async getStats(
+    userId: string,
+    now: Date = new Date(),
+    timeZone = "UTC",
+    sharedDays?: Promise<Map<string, number>>,
+  ): Promise<StudyStats> {
     await this.schema;
     const todayKey = zonedDayKey(now, timeZone);
     const todayStart = startOfZonedDay(now, timeZone).toISOString();
@@ -588,21 +794,8 @@ export class StudyService {
     const retentionLast30 =
       total30 > 0 ? Math.round(((total30 - ratingsLast30.again) / total30) * 100) : 0;
 
-    // Reviews per UTC hour over the last ~400 days, re-bucketed into local days.
-    // (Quarter-hour buckets keep the query small and are exact for every real UTC offset.)
-    const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
-    const hoursResult = await this.client.execute({
-      sql: `SELECT ${QUARTER_HOUR_BUCKET_SQL} AS hour, COUNT(*) AS n
-            FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
-      args: [userId, since],
-    });
-    const countsByDay = new Map<string, number>();
-    for (const row of hoursResult.rows) {
-      const hourStart = quarterHourBucketStart(String(row.hour));
-      if (Number.isNaN(hourStart.getTime())) continue;
-      const key = zonedDayKey(hourStart, timeZone);
-      countsByDay.set(key, (countsByDay.get(key) ?? 0) + Number(row.n ?? 0));
-    }
+    // Reviews per local day over the last ~400 days.
+    const countsByDay = await (sharedDays ?? loadActivityDays(this.client, userId, now, timeZone));
 
     // 14-day activity (local days, oldest first)
     const activity: ActivityDay[] = [];
