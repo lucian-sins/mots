@@ -2,8 +2,9 @@
 import AppShell from "../../layouts/AppShell.astro";
 import AdminAllowlist from "../../components/admin/AdminAllowlist";
 import AdminSettings from "../../components/admin/AdminSettings";
+import AdminTeachers from "../../components/admin/AdminTeachers";
 import AdminUsers from "../../components/admin/AdminUsers";
-import { actorFor, canManage, listAllowlist, listUsers, LOG_LIMIT, recentLog } from "../../lib/admin";
+import { actorFor, canManage, listAdminGroups, listAllowlist, listUsers, LOG_LIMIT, recentLog } from "../../lib/admin";
 import { getAppSettings, getTtsUsage } from "../../lib/app-settings";
 import { getDb } from "../../lib/db";
 import { fmt, getDict } from "../../i18n";
@@ -30,6 +31,7 @@ const requested = Astro.url.searchParams.get("tab");
 const tab = TABS.find((entry) => entry.key === requested)?.key ?? "allow";
 
 const client = getDb();
+const adminGroups = tab === "users" ? await listAdminGroups(client) : null;
 const when = new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
   dateStyle: "short",
   timeStyle: "short",
@@ -86,15 +88,26 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
   }
   {
     tab === "users" && (
-      <AdminUsers
-        client:load
-        users={await listUsers(client)}
-        actor={actor}
-        locale={locale}
-        labels={t.admin.users}
-        ui={t.ui}
-        networkError={t.common.networkError}
-      />
+      <>
+        <AdminUsers
+          client:load
+          users={await listUsers(client)}
+          actor={actor}
+          locale={locale}
+          labels={t.admin.users}
+          ui={t.ui}
+          networkError={t.common.networkError}
+        />
+        {adminGroups && (
+          <AdminTeachers
+            client:load
+            groups={adminGroups.groups}
+            teachers={adminGroups.teachers}
+            labels={t.admin.teachers}
+            networkError={t.common.networkError}
+          />
+        )}
+      </>
     )
   }
   {

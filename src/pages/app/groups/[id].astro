@@ -6,12 +6,15 @@ import Notice from "../../../components/Notice.astro";
 import GroupChat from "../../../components/GroupChat";
 import MembersPanel from "../../../components/MembersPanel";
 import GroupDanger from "../../../components/GroupDanger";
+import GroupAnnouncement from "../../../components/GroupAnnouncement.astro";
+import GroupDeckCard from "../../../components/GroupDeckCard.astro";
+import { accuracyPercent, progressPercent, todayInTimeZone } from "../../../components/teacher-ui";
 import { getChallenges } from "../../../lib/challenges";
 import { getProgress } from "../../../lib/progress";
 import { type Mode, MODE_LANGS, isMode, otherLang } from "../../../lib/lang";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import DeckLangs from "../../../components/DeckLangs.astro";
+import { getTeacher, MAX_ANNOUNCEMENT_LENGTH } from "../../../lib/teacher";
 import { shownName } from "../../../lib/profiles";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
@@ -27,13 +30,23 @@ const repo = getGroups();
 const group = await repo.getGroup(email, groupId);
 if (!group) return Astro.redirect("/app/groups");
 
-const [members, invites, decks, activity, myDecks] = await Promise.all([
+const teacherRepo = getTeacher();
+const [members, invites, decks, activity, myDecks, announcements, progressResult] = await Promise.all([
   repo.listMembers(email, groupId),
   repo.listInvites(email, groupId),
   repo.listGroupDecks(email, groupId),
   repo.listActivity(email, groupId, 25),
   getDeckRepo().listDecks(email),
+  teacherRepo.listAnnouncements(email, groupId),
+  group.iAmTeacher ? teacherRepo.classProgress(email, groupId) : Promise.resolve(null),
 ]);
+const classProgress = progressResult && progressResult.ok ? progressResult.value : null;
+const pinnedAnnouncements = announcements.filter((item) => item.pinned).slice(0, 3);
+const pinnedIds = new Set(pinnedAnnouncements.map((item) => item.id));
+const earlierAnnouncements = announcements.filter((item) => !pinnedIds.has(item.id));
+const featuredDecks = decks.filter((deck) => deck.featured);
+const regularDecks = decks.filter((deck) => !deck.featured);
+const today = todayInTimeZone(Astro.locals.timeZone);
 const canManage = group.myRole !== "member";
 const deckRepo = getDeckRepo();
 const chatWordsOf = async (deckIdList: { id: string; mode: Mode }[]) => {
@@ -110,10 +123,76 @@ function activityText(kind: string, name: string, detail: string): string {
 
   <Notice />
 
+  {
+    (announcements.length > 0 || group.iAmTeacher) && (
+      <section class="announcements" aria-label={t.groups.announcementsTitle}>
+        <h2 class="sr-only">{t.groups.announcementsTitle}</h2>
+        {group.iAmTeacher && (
+          <form method="post" action={`/api/groups/${group.id}/announce`} class="panel announcement-form">
+            <textarea
+              class="input announcement-input"
+              name="body"
+              required
+              maxlength={MAX_ANNOUNCEMENT_LENGTH}
+              rows={2}
+              aria-label={t.groups.announcementPlaceholder}
+              placeholder={t.groups.announcementPlaceholder}
+            ></textarea>
+            <div class="announcement-form-row">
+              <label class="announcement-pin-check">
+                <input type="checkbox" name="pinned" value="1" />
+                <span>{t.groups.announcementPin}</span>
+              </label>
+              <button class="btn-primary btn-sm" type="submit">{t.groups.announcementPost}</button>
+            </div>
+          </form>
+        )}
+        {pinnedAnnouncements.length > 0 && (
+          <ul class="announcement-list">
+            {pinnedAnnouncements.map((item) => (
+              <li>
+                <GroupAnnouncement
+                  announcement={item}
+                  groupId={group.id}
+                  iAmTeacher={group.iAmTeacher}
+                  locale={locale}
+                  timeZone={Astro.locals.timeZone}
+                  t={t}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {earlierAnnouncements.length > 0 && (
+          <details class="announcement-earlier" open={pinnedAnnouncements.length === 0}>
+            <summary>{fmt(t.groups.announcementsEarlier, { n: earlierAnnouncements.length })}</summary>
+            <ul class="announcement-list">
+              {earlierAnnouncements.map((item) => (
+                <li>
+                  <GroupAnnouncement
+                    announcement={item}
+                    groupId={group.id}
+                    iAmTeacher={group.iAmTeacher}
+                    locale={locale}
+                    timeZone={Astro.locals.timeZone}
+                    t={t}
+                  />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+    )
+  }
+
   <div class="group-tabs segmented" role="tablist" aria-label={t.shell.groupTabs} data-tabs>
     <button type="button" role="tab" id="tab-chat" class="segmented-item" aria-controls="panel-chat" aria-selected="true" data-tab="chat">{t.shell.tabChat}</button>
     <button type="button" role="tab" id="tab-decks" class="segmented-item" aria-controls="panel-decks" aria-selected="false" tabindex="-1" data-tab="decks">{t.shell.tabDecks}</button>
     <button type="button" role="tab" id="tab-challenges" class="segmented-item" aria-controls="panel-challenges" aria-selected="false" tabindex="-1" data-tab="challenges">{t.shell.tabChallenges}</button>
+    {group.iAmTeacher && (
+      <button type="button" role="tab" id="tab-class" class="segmented-item" aria-controls="panel-class" aria-selected="false" tabindex="-1" data-tab="class">{t.groups.tabClass}</button>
+    )}
     <button type="button" role="tab" id="tab-people" class="segmented-item" aria-controls="panel-people" aria-selected="false" tabindex="-1" data-tab="people">{t.shell.tabPeople}</button>
   </div>
 
@@ -144,46 +223,46 @@ function activityText(kind: string, name: string, detail: string): string {
             <p class="mt-1 text-sm text-ink-soft">{t.groups.noDecksHint}</p>
           </div>
         ) : (
-          <div class="mt-4 space-y-3">
-            {decks.map((deck) => {
-              const mine = deck.ownerId === email;
-              return (
-                <article class="panel p-5!">
-                  <div class="flex flex-wrap items-start gap-3">
-                    <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color }} size={48} />
-                    <div class="min-w-0 flex-1">
-                      <a href={`/app/decks/${deck.deckId}`} class="font-display text-xl no-underline hover:text-terracotta">{deck.name}</a>
-                      <p class="deck-row-meta">
-                        {isMode(deck.mode) && <DeckLangs mode={deck.mode} />}
-                        <span>{plural(t.plurals.cards, deck.cardCount)}</span>
-                        <span>{fmt(t.groups.by, { name: mine ? t.groups.you : nameOf(deck.ownerName, deck.ownerId) })}</span>
-                      </p>
-                      <p class="mt-1">
-                        <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>
-                        {deck.studying && !mine && <span class="chip ml-1">✓ {t.groups.studying}</span>}
-                      </p>
-                    </div>
-                  </div>
-                  {!mine && (
-                    <div class="mt-4 flex flex-wrap gap-2">
-                      <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
-                        <input type="hidden" name="op" value="study" />
-                        <input type="hidden" name="redirect" value={here} />
-                        <input type="hidden" name="studying" value={deck.studying ? "off" : "on"} />
-                        <button class:list={[deck.studying ? "btn-ghost" : "btn-primary", "btn-sm"]} type="submit">
-                          {deck.studying ? t.groups.stopStudying : t.groups.study}
-                        </button>
-                      </form>
-                      <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
-                        <input type="hidden" name="op" value="copy" />
-                        <button class="btn-ghost btn-sm" type="submit">{t.groups.copy}</button>
-                      </form>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+          <>
+            {featuredDecks.length > 0 && (
+              <section class="featured-decks mt-4">
+                <h3 class="featured-heading">
+                  <span class="featured-star" aria-hidden="true">★</span>
+                  {t.groups.highlightedTitle}
+                </h3>
+                <div class="mt-3 space-y-3">
+                  {featuredDecks.map((deck) => (
+                    <GroupDeckCard
+                      deck={deck}
+                      groupId={group.id}
+                      me={email}
+                      iAmTeacher={group.iAmTeacher}
+                      here={here}
+                      today={today}
+                      locale={locale}
+                      t={t}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+            {regularDecks.length > 0 && (
+              <div class="mt-4 space-y-3">
+                {regularDecks.map((deck) => (
+                  <GroupDeckCard
+                    deck={deck}
+                    groupId={group.id}
+                    me={email}
+                    iAmTeacher={group.iAmTeacher}
+                    here={here}
+                    today={today}
+                    locale={locale}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {shareable.length > 0 && (
@@ -275,13 +354,84 @@ function activityText(kind: string, name: string, detail: string): string {
         </section>
   </div>
 
+  {
+    group.iAmTeacher && classProgress && (
+      <div role="tabpanel" id="panel-class" aria-labelledby="tab-class" data-panel="class" class="space-y-6" hidden>
+        <section class="panel class-progress-panel">
+          <h2 class="font-display text-2xl">{t.groups.classTitle}</h2>
+          {classProgress.featuredDecks.length === 0 ? (
+            <div class="empty-card mt-4">
+              <p class="font-display text-lg">{t.groups.classEmptyTitle}</p>
+              <p class="text-sm text-ink-soft">{t.groups.classEmptyHint}</p>
+            </div>
+          ) : (
+            <>
+              <p class="mt-1 text-sm text-ink-soft">{t.groups.classIntro}</p>
+              <div class="class-progress-scroll">
+                <table class="class-progress-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t.groups.classMember}</th>
+                      <th scope="col">{t.groups.classLastActive}</th>
+                      <th scope="col">{t.groups.classReviews7}</th>
+                      <th scope="col">{t.groups.classAccuracy7}</th>
+                      {classProgress.featuredDecks.map((deck) => (
+                        <th scope="col" class="class-deck-col" title={deck.name}>{deck.name}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {classProgress.members.map((member) => {
+                      const memberName = nameOf(member.displayName, member.userId);
+                      return (
+                        <tr>
+                          <th scope="row" class="class-member-cell">
+                            <span class="class-member">
+                              <Avatar name={memberName} seed={member.userId} src={member.avatar} size={28} />
+                              <span class="class-member-name">
+                                <span>{memberName}</span>
+                                {member.teacher && <span class="admin-badge is-role">{t.groups.teacherBadge}</span>}
+                              </span>
+                            </span>
+                          </th>
+                          <td class="tabular-nums">
+                            {member.lastActive ? formatDate(member.lastActive, locale, Astro.locals.timeZone) : "—"}
+                          </td>
+                          <td class="tabular-nums">{member.reviews7}</td>
+                          <td class="tabular-nums">{accuracyPercent(member.accuracy7)}</td>
+                          {classProgress.featuredDecks.map((deck) => {
+                            const stat = member.decks.find((entry) => entry.deckId === deck.deckId);
+                            const started = stat?.started ?? 0;
+                            const total = stat?.total ?? deck.cardCount;
+                            return (
+                              <td class="class-deck-cell">
+                                <span class="class-deck-count tabular-nums">{started}/{total}</span>
+                                <span class="class-progress-bar" aria-hidden="true">
+                                  <span style={`width:${progressPercent(started, total)}%`}></span>
+                                </span>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    )
+  }
+
   <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" data-panel="people" class="space-y-6" hidden>
         <MembersPanel
           client:load
           groupId={group.id}
           me={email}
           myRole={group.myRole}
-          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), avatar: m.avatar, role: m.role, level: m.level }))}
+          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), avatar: m.avatar, role: m.role, level: m.level, teacher: m.teacher }))}
           invites={invites.map((i) => i.email)}
           labels={{ ui: t.ui, b: t.bulk.members, g: t.groups }}
         />

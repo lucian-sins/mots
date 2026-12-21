@@ -19,6 +19,7 @@ export interface PanelMember {
   avatar: string;
   role: "owner" | "moderator" | "member";
   level: string;
+  teacher: boolean;
 }
 
 interface Props {
@@ -125,9 +126,12 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
               {sel.active && selectable ? <SelectCheck selected={sel.isSelected(member(m.userId))} selecting label="" onToggle={() => {}} /> : null}
               <AvatarSvg config={avatarFor(m.avatar, m.userId)} size={36} title={m.name} class="avatar" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium">
-                  {m.name}
-                  {m.userId === me ? ` (${g.you})` : ""}
+                <span class="member-name-line text-sm font-medium">
+                  <span class="truncate">
+                    {m.name}
+                    {m.userId === me ? ` (${g.you})` : ""}
+                  </span>
+                  {m.teacher ? <span class="admin-badge is-role">{g.teacherBadge}</span> : null}
                 </span>
                 <span class="text-xs text-ink-soft">
                   {g.roles[m.role]}

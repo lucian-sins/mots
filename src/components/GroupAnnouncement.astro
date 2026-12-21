@@ -1,0 +1,54 @@
+---
+/** One announcement card on the group page: author, date, body and teacher actions. */
+import { formatDate, type Dict, type Locale } from "../i18n";
+import { shownName } from "../lib/profiles";
+import type { Announcement } from "../lib/teacher";
+import Avatar from "./Avatar.astro";
+
+interface Props {
+  announcement: Announcement;
+  groupId: string;
+  iAmTeacher: boolean;
+  locale: Locale;
+  timeZone: string;
+  t: Dict;
+}
+
+const { announcement: item, groupId, iAmTeacher, locale, timeZone, t } = Astro.props;
+const author = shownName(item.displayName === item.authorId ? "" : item.displayName, item.authorId);
+---
+
+<article class:list={["announcement-card", item.pinned && "is-pinned"]}>
+  <header class="announcement-head">
+    <Avatar name={author} seed={item.authorId} src={item.avatar} size={28} />
+    <span class="announcement-author">{author}</span>
+    <time class="announcement-date" datetime={item.createdAt}>{formatDate(item.createdAt, locale, timeZone)}</time>
+    {
+      item.pinned && (
+        <span class="announcement-pin" role="img" aria-label={t.groups.announcementPinnedLabel} title={t.groups.announcementPinnedLabel}>
+          📌
+        </span>
+      )
+    }
+  </header>
+  <p class="announcement-body">{item.body}</p>
+  {
+    iAmTeacher && (
+      <div class="announcement-actions">
+        <form method="post" action={`/api/groups/${groupId}/announcement-pin`}>
+          <input type="hidden" name="id" value={item.id} />
+          <input type="hidden" name="pinned" value={item.pinned ? "0" : "1"} />
+          <button class="btn-ghost btn-sm" type="submit">
+            {item.pinned ? t.groups.announcementUnpin : t.groups.announcementPin}
+          </button>
+        </form>
+        <form method="post" action={`/api/groups/${groupId}/announcement-delete`}>
+          <input type="hidden" name="id" value={item.id} />
+          <button class="btn-ghost btn-sm btn-delete" type="submit">
+            {t.groups.announcementDelete}
+          </button>
+        </form>
+      </div>
+    )
+  }
+</article>

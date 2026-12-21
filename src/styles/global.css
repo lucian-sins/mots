@@ -5227,3 +5227,351 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
 .chip-audio:hover {
   border-color: var(--color-line);
 }
+
+/* ===========================================================================
+ * Teacher profile: announcements, highlighted decks, class progress, admin teachers
+ * ========================================================================= */
+.announcements {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.announcement-form {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+}
+.announcement-input {
+  min-height: 4.25rem;
+  resize: vertical;
+}
+.announcement-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.announcement-pin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.announcement-pin-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--color-terracotta);
+}
+.announcement-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.announcement-card {
+  border: 1px solid var(--color-line);
+  border-left: 3px solid transparent;
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.72);
+  padding: 0.75rem 1rem;
+}
+.announcement-card.is-pinned {
+  border-left-color: var(--color-terracotta);
+  background: color-mix(in srgb, var(--color-terracotta) 5%, white);
+}
+.announcement-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+}
+.announcement-author {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.announcement-date {
+  color: var(--color-ink-soft);
+}
+.announcement-pin {
+  margin-left: auto;
+  line-height: 1;
+}
+.announcement-body {
+  margin: 0.4rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.announcement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+.announcement-earlier > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.15rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.announcement-earlier[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
+.featured-decks {
+  display: grid;
+  gap: 0.5rem;
+}
+.featured-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+.featured-star {
+  color: var(--color-gold);
+}
+.deck-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.deck-featured-card {
+  border-left: 3px solid var(--color-gold);
+}
+.featured-info {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.5rem;
+}
+.featured-note {
+  margin: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.featured-due {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.featured-due.is-past {
+  color: var(--color-terracotta-deep);
+}
+.feature-form {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--color-line);
+}
+.feature-fields {
+  display: grid;
+  gap: 0.5rem;
+}
+@media (min-width: 520px) {
+  .feature-fields {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+.feature-field {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.feature-field .input {
+  min-height: 44px;
+}
+.feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.class-progress-panel {
+  min-width: 0;
+  padding: 1.25rem;
+}
+.class-progress-scroll {
+  max-width: 100%;
+  margin-top: 0.75rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.class-progress-table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.class-progress-table th,
+.class-progress-table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.class-progress-table thead th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-soft);
+}
+.class-progress-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.class-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.class-member-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 500;
+}
+.class-deck-col {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.class-deck-cell {
+  min-width: 7rem;
+}
+.class-deck-count {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.class-progress-bar {
+  display: block;
+  width: 5.5rem;
+  height: 5px;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-line);
+}
+.class-progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-terracotta);
+}
+
+.member-name-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.admin-teachers {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.admin-teachers-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+.admin-teachers-list {
+  display: grid;
+  gap: 0.75rem;
+}
+.admin-teacher {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem;
+}
+.admin-teacher-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.75rem;
+}
+.admin-teacher-name {
+  font-weight: 600;
+}
+.admin-teacher-powers {
+  display: grid;
+  gap: 0.4rem;
+}
+.admin-teacher-powers .admin-label {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.admin-teacher-groups {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-teacher-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+.admin-teacher-group-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.admin-teacher-group .admin-badge {
+  flex: none;
+}
+.admin-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-line);
+}
+.admin-assign-label {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+.admin-assign-select {
+  width: 100%;
+  min-height: 44px;
+}
+.admin-assign .btn-ghost {
+  min-height: 44px;
+}
+
+@media (max-width: 639px) {
+  .group-tabs .segmented-item {
+    padding: 0 0.2rem;
+    font-size: 0.8125rem;
+    line-height: 1.15;
+  }
+}

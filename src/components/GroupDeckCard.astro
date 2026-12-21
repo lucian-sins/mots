@@ -1,0 +1,119 @@
+---
+/** One shared deck card on the group page: identity, highlight, study/copy and the teacher's highlight form. */
+import DeckTile from "./DeckTile.astro";
+import DeckLangs from "./DeckLangs.astro";
+import { fmt, formatDate, plural, type Dict, type Locale } from "../i18n";
+import { isMode } from "../lib/lang";
+import type { GroupDeck } from "../lib/groups";
+import { shownName } from "../lib/profiles";
+import { MAX_FEATURED_NOTE } from "../lib/teacher";
+import { isPastDue } from "./teacher-ui";
+
+interface Props {
+  deck: GroupDeck;
+  groupId: string;
+  me: string;
+  iAmTeacher: boolean;
+  here: string;
+  today: string;
+  locale: Locale;
+  t: Dict;
+}
+
+const { deck, groupId, me, iAmTeacher, here, today, locale, t } = Astro.props;
+const mine = deck.ownerId === me;
+const owner = shownName(deck.ownerName === deck.ownerId ? "" : deck.ownerName, deck.ownerId);
+const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, today);
+---
+
+<article class:list={["panel p-5!", deck.featured && "deck-featured-card"]}>
+  <div class="flex flex-wrap items-start gap-3">
+    <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color }} size={48} />
+    <div class="min-w-0 flex-1">
+      <div class="deck-card-title">
+        {deck.featured && <span class="featured-star" aria-hidden="true">★</span>}
+        <a href={`/app/decks/${deck.deckId}`} class="font-display text-xl no-underline hover:text-terracotta">{deck.name}</a>
+      </div>
+      <p class="deck-row-meta">
+        {isMode(deck.mode) && <DeckLangs mode={deck.mode} />}
+        <span>{plural(t.plurals.cards, deck.cardCount)}</span>
+        <span>{fmt(t.groups.by, { name: mine ? t.groups.you : owner })}</span>
+      </p>
+      <p class="mt-1">
+        <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>
+        {deck.studying && !mine && <span class="chip ml-1">✓ {t.groups.studying}</span>}
+      </p>
+      {
+        deck.featured && (deck.featuredNote !== "" || deck.dueAt !== "") && (
+          <div class="featured-info">
+            {deck.featuredNote !== "" && <p class="featured-note">{deck.featuredNote}</p>}
+            {deck.dueAt !== "" && (
+              <p class:list={["featured-due", pastDue && "is-past"]}>
+                {fmt(t.groups.dueLabel, { date: formatDate(deck.dueAt, locale) })}
+              </p>
+            )}
+          </div>
+        )
+      }
+    </div>
+  </div>
+  {
+    !mine && (
+      <div class="mt-4 flex flex-wrap gap-2">
+        <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+          <input type="hidden" name="op" value="study" />
+          <input type="hidden" name="redirect" value={here} />
+          <input type="hidden" name="studying" value={deck.studying ? "off" : "on"} />
+          <button class:list={[deck.studying ? "btn-ghost" : "btn-primary", "btn-sm"]} type="submit">
+            {deck.studying ? t.groups.stopStudying : t.groups.study}
+          </button>
+        </form>
+        <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+          <input type="hidden" name="op" value="copy" />
+          <button class="btn-ghost btn-sm" type="submit">
+            {t.groups.copy}
+          </button>
+        </form>
+      </div>
+    )
+  }
+  {
+    iAmTeacher && (
+      <form method="post" action={`/api/groups/${groupId}/feature-deck`} class="feature-form">
+        <input type="hidden" name="deckId" value={deck.deckId} />
+        <div class="feature-fields">
+          <label class="feature-field">
+            <span>{t.groups.featureNoteLabel}</span>
+            <input
+              class="input input-sm"
+              name="note"
+              maxlength={MAX_FEATURED_NOTE}
+              value={deck.featuredNote}
+              placeholder={t.groups.featureNotePlaceholder}
+            />
+          </label>
+          <label class="feature-field">
+            <span>{t.groups.featureDueLabel}</span>
+            <input class="input input-sm" type="date" name="dueAt" value={deck.dueAt} />
+          </label>
+        </div>
+        <div class="feature-actions">
+          {deck.featured ? (
+            <>
+              <button class="btn-ghost btn-sm" type="submit" name="featured" value="1">
+                {t.groups.featureUpdate}
+              </button>
+              <button class="btn-ghost btn-sm btn-delete" type="submit" name="featured" value="0">
+                {t.groups.featureUnhighlight}
+              </button>
+            </>
+          ) : (
+            <button class="btn-ghost btn-sm" type="submit" name="featured" value="1">
+              ★ {t.groups.featureHighlight}
+            </button>
+          )}
+        </div>
+      </form>
+    )
+  }
+</article>
