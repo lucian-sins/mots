@@ -31,11 +31,17 @@ much judgment the task needs), not by size.
 - type, lint or test fixes when the error message says what is wrong
 - exploration: "find where X happens and list the files and functions"
 - research and comparisons (web), written up as a short report
+- code review and app review (read-only), written up as ranked findings
 - running the gate and summarising failures
+- the UI half of every feature: copy, icons, layout/CSS, screenshots and the
+  comparison with mockups
+- every polish or design-feedback round, including applying a written
+  impeccable findings list
 
 **Builder (Sonnet 5.5)** — needs judgment, or a mistake is costly:
 
-- features that touch several files (API route + lib + component + i18n)
+- the core of a feature: the part where a subtle mistake breaks data,
+  permissions or game state (not the whole feature — see "Split every feature")
 - Preact islands with state (`StudySession`, `play/Round`, `QuickAdd`, `GroupChat`)
 - database schema and migrations (`src/lib/db.ts`) — additive only
 - anything in auth, sessions, CSRF, CSP, rate limiting (`middleware.ts`,
@@ -53,6 +59,23 @@ much judgment the task needs), not by size.
 
 When unsure between Runner and Builder, give it to the Runner **only** if the
 spec can say exactly which files change and how to prove it works.
+
+**Split every feature** (measured lesson, December 2026: after the cost rules
+the coordinator still sent 12 whole features to Sonnet and 3 tasks to DeepSeek,
+although every DeepSeek task passed review first time). Before dispatching a
+feature, the coordinator writes it as two tasks:
+
+1. **Builder core:** data, schema, API, permissions, security, stateful logic,
+   external data sources — with tests. No copy polish, no styling beyond what
+   is needed to work, no screenshots.
+2. **Runner surface** (after the core, or in parallel when files don't
+   overlap): i18n strings, copy, icons, CSS/layout, docs, tests for existing
+   behaviour, screenshots and the written comparison with mockups.
+
+A feature goes to the Builder in one piece only when it is genuinely all core
+(e.g. a security fix list); the spec says why. Follow-up rounds on a finished
+task (copy, spacing, icon sizes, "make it look like X") go to a Runner, never
+back to the Builder because it is warm.
 
 ## Escalation
 
@@ -84,6 +107,11 @@ npx astro check; npx vitest run; npm run build
 - One task at a time, or tasks that touch the same files: `--worktree current`.
   Runner (OpenCode) tasks always use an existing worktree: OpenCode cannot
   pick its model in a brand-new one.
+- Parallel **Runner** tasks: OpenCode cannot choose its model in a brand-new
+  worktree, so create the worktree first, then start the Runner in it:
+  `orca worktree create --name <short> --base-branch main --setup run`, then
+  `worker-start ... --worktree name:<short> --agent opencode --model ...`.
+  Running in parallel is never a reason to pick the Builder.
 - Independent Builder tasks on different files: `--worktree new-child --name
   <short> --setup run --base-branch main`, at most 3 workers at once
   (without `--base-branch` Orca starts from the last fetched `origin/main`,
@@ -122,11 +150,12 @@ coordinator conversation grew all day. These rules are mandatory.
 **Routing and effort**
 
 6. **Runner first.** Every task whose spec can name the files and the proof
-   goes to the Runner. The Builder is the exception, not the default.
+   goes to the Runner. The Builder is the exception, not the default. Target:
+   at least half of all tasks in a request go to the Runner.
 7. Builders run at `--effort medium`. `high` only for a bug whose cause is
    unknown or for security code, and the spec says why. Never `xhigh`/`max`.
-8. Split big features so most pieces are Runner-sized; keep the Builder for
-   the one or two pieces that need judgment.
+8. Split every feature into a Builder core and a Runner surface (see
+   "Split every feature" under Routing). Polish rounds go to a Runner.
 
 **Specs and reports**
 
@@ -153,7 +182,7 @@ coordinator conversation grew all day. These rules are mandatory.
 **Measuring**
 
 16. The final message of each request lists which workers ran (agent, model,
-    effort) so the user can compare with `/usage`. A rule that does not save
+    effort) and the Runner/Builder task count (e.g. "Runner 4 · Builder 2") so the user can compare with `/usage`. A rule that does not save
     tokens gets changed here.
 
 ## Task spec template
@@ -189,6 +218,10 @@ ORCA orchestration worker-start --environment local --spec-file <spec.md> --work
 
 # Builder task (Sonnet 5.5)
 ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree current --agent claude --model claude-sonnet-5-5 --effort medium
+
+# parallel Runner, separate checkout: create the worktree first
+ORCA worktree create --name <short> --base-branch main --setup run
+ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree name:<short> --agent opencode --model opencode-go/deepseek-v4.1-flash
 
 # parallel Builder, separate checkout
 ORCA orchestration worker-start --environment local --spec-file <spec.md> --worktree new-child --name <short> --setup run --base-branch main --agent claude --model claude-sonnet-5-5 --effort medium
