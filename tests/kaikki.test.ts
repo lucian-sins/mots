@@ -101,9 +101,11 @@ describe("Kaikki meanings (real kaikki.org fixtures)", () => {
   it("esfr from the Spanish translation table", async () => {
     const { kaikki } = setup();
     const meanings = await kaikki.meanings("hola", "esfr");
-    expect(meanings.map((m) => m.term)).toEqual(["salut", "bonjour"]);
-    expect(meanings[0].context.startsWith("Expresión de saludo")).toBe(true);
-    expect(meanings[0].source).toBe("es.wikt translation");
+    // "bonjour" lists "hola" back, so the verified one now leads.
+    expect(meanings.map((m) => m.term)).toEqual(["bonjour", "salut"]);
+    expect(meanings[0].verified).toBe(true);
+    expect(meanings[1].context.startsWith("Expresión de saludo")).toBe(true);
+    expect(meanings[1].source).toBe("es.wikt translation");
   });
 
   it("fres merges both sources without duplicates", async () => {
@@ -230,5 +232,71 @@ describe("recordingScore", () => {
     const details = await kaikki.details("bonjour", "fr");
     expect(details.audioUrl).toMatch(/^https:\/\/upload\.wikimedia\.org\//);
     expect(recordingScore(details.audioUrl, "bonjour", "fr")).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("Kaikki verified translations first", () => {
+  const rec = (o: Record<string, unknown>) => JSON.stringify(o);
+  const sense = (g: string, i = 1) => ({ glosses: [g], sense_index: i });
+  const URLS = {
+    comprendreFr: entryUrl("es", "fr", "comprendre"), // es.wikt, French entry (b-side not used)
+    frFr: entryUrl("fr", "fr", "comprendre"),
+    frEs: entryUrl("fr", "es", "comprendre"),
+    esCaber: entryUrl("es", "es", "caber"),
+    esComprender: entryUrl("es", "es", "comprender"),
+    esEntender: entryUrl("es", "es", "entender"),
+    esIncluir: entryUrl("es", "es", "incluir"),
+  };
+  const BODY: Record<string, string> = {
+    [URLS.comprendreFr]: "",
+    [URLS.frFr]: rec({
+      word: "comprendre",
+      pos: "verb",
+      senses: [sense("Contenir en soi", 1), sense("Saisir par l'esprit", 2)],
+      translations: [
+        { word: "caber", lang_code: "es", sense_index: 1 },
+        { word: "incluir", lang_code: "es", sense_index: 1 },
+        { word: "comprender", lang_code: "es", sense_index: 2 },
+        { word: "entender", lang_code: "es", sense_index: 2 },
+      ],
+    }),
+    [URLS.esComprender]: rec({
+      word: "comprender",
+      pos: "verb",
+      senses: [sense("Entender")],
+      translations: [{ word: "comprendre", lang_code: "fr" }],
+    }),
+    [URLS.esEntender]: rec({
+      word: "entender",
+      pos: "verb",
+      senses: [sense("Comprender")],
+      translations: [{ word: "comprendre", lang_code: "fr" }],
+    }),
+    [URLS.esCaber]: rec({
+      word: "caber",
+      pos: "verb",
+      senses: [sense("Poder contenerse")],
+      translations: [{ word: "tenir", lang_code: "fr" }],
+    }),
+  };
+
+  it("puts verified translations before sense-order ones", async () => {
+    const kaikki = new Kaikki(createClient({ url: ":memory:" }), async (url) => BODY[url] ?? null);
+    const meanings = await kaikki.meanings("comprendre", "fres");
+    expect(meanings.map((m) => m.term).slice(0, 2).sort()).toEqual(["comprender", "entender"]);
+    expect(meanings[0].verified).toBe(true);
+    expect(meanings.find((m) => m.term === "caber")?.verified).toBe(false);
+    expect(meanings[0].term).not.toBe("caber");
+  });
+
+  it("still returns meanings when the checks fail", async () => {
+    const kaikki = new Kaikki(createClient({ url: ":memory:" }), async (url) => {
+      if (url === URLS.comprendreFr) return null;
+      if (url === URLS.frFr) return BODY[url];
+      throw new Error("offline");
+    });
+    const meanings = await kaikki.meanings("comprendre", "fres");
+    expect(meanings.map((m) => m.term)).toEqual(["caber", "incluir", "comprender", "entender"]);
+    expect(meanings.every((m) => !m.verified)).toBe(true);
   });
 });

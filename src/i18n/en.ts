@@ -612,6 +612,7 @@ export const en: typeof es = {
     looking: "Looking…",
     failed: "Lookup failed.",
     failedNetwork: "Lookup failed. Check your connection and try again.",
+    verified: "Verified",
     noMeanings: "No meanings found on Wiktionary. Check the spelling or add the card manually.",
     adding: "Adding…",
     addOne: "Add 1 card (with gender & IPA)",

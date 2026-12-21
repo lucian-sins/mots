@@ -614,6 +614,7 @@ export const es = {
     looking: "Buscando…",
     failed: "La búsqueda falló.",
     failedNetwork: "La búsqueda falló. Revisa tu conexión e inténtalo de nuevo.",
+    verified: "Verificada",
     noMeanings: "No hay significados en Wiktionary. Revisa la ortografía o añade la tarjeta a mano.",
     adding: "Añadiendo…",
     addOne: "Añadir 1 tarjeta (con género e IPA)",

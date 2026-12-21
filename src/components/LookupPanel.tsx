@@ -5,6 +5,7 @@ interface Meaning {
   term: string;
   source: string;
   context: string;
+  verified?: boolean;
 }
 
 interface LookupResult {
@@ -164,6 +165,11 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
                       <span class="min-w-0">
                         <span class="font-medium text-sage-deep">{meaning.term}</span>
                         <span class="ml-2 text-xs text-ink-soft">({meaning.source})</span>
+                        {meaning.verified && (
+                          <span class="ml-2 text-xs font-medium text-sage-deep" title={t.verified}>
+                            ✓ {t.verified}
+                          </span>
+                        )}
                         {meaning.context && (
                           <span class="mt-0.5 block text-xs text-ink-soft">{meaning.context}</span>
                         )}

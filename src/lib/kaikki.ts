@@ -382,6 +382,17 @@ export interface Meaning {
   term: string;
   source: string;
   context: string;
+  /** The candidate's own entry translates back to the looked-up word. */
+  verified: boolean;
+}
+
+const MAX_VERIFIED = 8;
+const ARTICLE = /^(?:el|la|los|las|un|una|le|les|l'|l’|des|du|de la|une)\s+|^l['’]/i;
+
+/** Comparison key for the back-translation check: no notes, case, accents or leading article. */
+function verifyKey(text: string): string {
+  const base = bareTerm(text).normalize("NFC").toLowerCase().replace(ARTICLE, "");
+  return base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 
 export interface WordInfo {
@@ -477,6 +488,7 @@ export class Kaikki {
   private async rawMeanings(word: string, mode: Mode): Promise<Meaning[]> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
     const options: Meaning[] = [];
+    // (verified is filled in by meanings())
 
     // (a) Glosses of the source-language entry in the target-language edition.
     for (const record of await this.entries(tgt, src, word)) {
@@ -488,6 +500,7 @@ export class Kaikki {
             term,
             source: `${EDITION_LABEL[tgt]} ${record.pos}`.trim(),
             context: gloss,
+            verified: false,
           });
         }
       }
@@ -510,6 +523,7 @@ export class Kaikki {
           term: bareTerm(translation.word),
           source: `${EDITION_LABEL[src]} translation`,
           context,
+          verified: false,
         });
       }
     }
@@ -572,16 +586,74 @@ export class Kaikki {
           term: await toFeminine(option.term),
           source: `${option.source} (fem. of ${base})`,
           context: option.context,
+          verified: false,
         });
       }
     }
 
-    const unique = new Map<string, Meaning>();
+    const unique = new Map<string, { meaning: Meaning; origins: Set<string>; count: number }>();
     for (const option of options) {
       const key = normalizeKey(option.term);
-      if (key && !unique.has(key)) unique.set(key, option);
+      if (!key) continue;
+      const origin = option.source.includes("translation") ? "b" : "a";
+      const known = unique.get(key);
+      if (known) {
+        known.origins.add(origin);
+        known.count++;
+      } else {
+        unique.set(key, {
+          meaning: { ...option, verified: false },
+          origins: new Set([origin]),
+          count: 1,
+        });
+      }
     }
-    return [...unique.values()].slice(0, MAX_OPTIONS);
+
+    const entriesList = [...unique.values()];
+    await Promise.all(
+      entriesList.slice(0, MAX_VERIFIED).map(async (entry) => {
+        entry.meaning.verified = await this.backTranslates(word, entry.meaning.term, src, tgt);
+      }),
+    );
+
+    return entriesList
+      .map((entry, index) => ({ entry, index }))
+      .sort(
+        (x, y) =>
+          Number(y.entry.meaning.verified) - Number(x.entry.meaning.verified) ||
+          y.entry.origins.size - x.entry.origins.size ||
+          y.entry.count - x.entry.count ||
+          x.index - y.index,
+      )
+      .map(({ entry }) => entry.meaning)
+      .slice(0, MAX_OPTIONS);
+  }
+
+  /** Does `candidate` (in tgt) lead back to `word` (in src)? Any failure counts as "no". */
+  private async backTranslates(word: string, candidate: string, src: Lang, tgt: Lang): Promise<boolean> {
+    const wanted = verifyKey(word);
+    if (!wanted) return false;
+    try {
+      const [own, glossed] = await Promise.all([
+        this.entries(tgt, tgt, candidate),
+        this.entries(src, tgt, candidate),
+      ]);
+      for (const record of own) {
+        for (const t of record.translations) {
+          if (t.langCode === src && verifyKey(t.word) === wanted) return true;
+        }
+      }
+      for (const record of glossed) {
+        for (const sense of record.senses) {
+          const gloss = sense.glosses[sense.glosses.length - 1] ?? "";
+          if (verifyKey(gloss) === wanted) return true;
+          if (cleanGloss(gloss).some((part) => verifyKey(part) === wanted)) return true;
+        }
+      }
+    } catch {
+      // network or cache failure: unverified, not an error
+    }
+    return false;
   }
 
   // -- gender and IPA ----------------------------------------------------
