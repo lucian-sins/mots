@@ -22,6 +22,7 @@ import { recordingPage } from "../../../lib/attribution";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
 import { Icon } from "../../../components/ui/icons";
+import StudySheetHost from "../../../components/StudySheetHost.astro";
 
 export const prerender = false;
 
@@ -140,6 +141,7 @@ const toolLabels = {
 ---
 
 <AppShell title={`${deck.name} — Mots`} back={back}>
+  <StudySheetHost />
   <button slot="actions" type="button" class="screen-more" data-open="menu" aria-haspopup="dialog" aria-label={t.deckUi.menu}>
     <NavIcon name="more" size={24} />
   </button>
@@ -173,7 +175,7 @@ const toolLabels = {
       )}
       <div class="deck-actions">
         {deck.studying ? (
-          <a class="btn-primary" data-deck-live="study" href={`/app/study?deck=${deck.id}`}>
+          <a class="btn-primary" data-deck-live="study" data-study-open data-deck={deck.id} href={`/app/study?deck=${deck.id}`}>
             {studyTotal > 0 ? fmt(t.deckUi.studyCount, { n: studyTotal }) : t.deckUi.study}
           </a>
         ) : (

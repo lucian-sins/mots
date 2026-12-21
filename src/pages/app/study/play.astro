@@ -8,6 +8,7 @@ import { isGameMode } from "../../../lib/games";
 import { sessionExitHref } from "../../../lib/nav";
 import { getDict } from "../../../i18n";
 import { getSettings } from "../../../lib/profiles";
+import { getStudySessions } from "../../../lib/study-sessions";
 
 export const prerender = false;
 
@@ -15,10 +16,15 @@ const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const params = Astro.url.searchParams;
-const deckId = params.get("deck") ?? "";
-const modeParam = params.get("mode") ?? "mix";
+// ?resume=<id>: continue one of the user's own unfinished sessions (anyone else's id is just "not found").
+const resumeId = params.get("resume") ?? "";
+const saved = resumeId ? await getStudySessions().get(email, resumeId) : null;
+if (resumeId && !saved) return Astro.redirect("/app/study");
+const deckId = saved ? (saved.deckIds[0] ?? "") : (params.get("deck") ?? "");
+const modeParam = saved ? saved.mode : (params.get("mode") ?? "mix");
 const mode = isGameMode(modeParam) ? modeParam : "mix";
-const size = Math.max(5, Math.min(30, Number(params.get("size")) || 10));
+const size = saved ? saved.size : Math.max(5, Math.min(30, Number(params.get("size")) || 10));
+const resume = saved && mode !== "flip" ? { id: saved.id, cardIds: saved.cardIds, position: saved.position, stats: saved.stats, startedAt: saved.startedAt } : undefined;
 const cardIds = params.get("cards") ?? "";
 const challengeId = params.get("challenge") ?? "";
 
@@ -53,6 +59,7 @@ const exitHref = sessionExitHref({ deckId, challengeGroupId });
       mode={mode}
       size={size}
       cardIds={cardIds}
+      resume={resume}
       challengeId={challengeId}
       title={title}
       tile={tile}

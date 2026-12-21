@@ -1,0 +1,20 @@
+---
+/** One closed "¿Cómo quieres estudiar?" sheet per page; any `<a data-study-open data-deck="…" href="/app/study…">` opens it. */
+import StudyModeSheet from "./StudyModeSheet";
+import { getDict } from "../i18n";
+
+const t = getDict(Astro.locals.locale);
+---
+
+<StudyModeSheet
+  client:idle
+  modeNames={t.games.modes}
+  labels={{
+    ...t.studyMode,
+    eyebrow: t.shell.studyEyebrow,
+    groups: t.shell.modeGroups,
+    close: t.shell.close,
+    oneCard: t.plurals.cards.one.replace("{n}", "1"),
+    manyCards: t.plurals.cards.other,
+  }}
+/>

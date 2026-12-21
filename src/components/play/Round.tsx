@@ -90,6 +90,8 @@ interface Props {
   mode: GameMode;
   size: number;
   cardIds?: string;
+  /** Continue an unfinished session: cardIds lists the answered cards first, then the rest. */
+  resume?: { id: string; cardIds: string[]; position: number; stats: Stats; startedAt: string };
   challengeId?: string;
   title: string;
   /** The deck's identity tile for the eyebrow (none for a mixed or challenge round). */
@@ -969,13 +971,16 @@ function SummaryFx({ levelUp }: { levelUp: boolean }) {
   return null;
 }
 
-export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", challengeId = "", title, tile, exitHref, labels: t, shell }: Props) {
+const NO_STATS = { correct: 0, answered: 0, combo: 0, bestCombo: 0, newLearned: 0, genderErrors: 0, xp: 0 };
+type Stats = typeof NO_STATS;
+
+export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", resume, challengeId = "", title, tile, exitHref, labels: t, shell }: Props) {
   const [phase, setPhase] = useState<"loading" | "error" | "empty" | "playing" | "saving" | "summary">("loading");
   const [error, setError] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [stats, setStats] = useState({ correct: 0, answered: 0, combo: 0, bestCombo: 0, newLearned: 0, genderErrors: 0, xp: 0 });
+  const [stats, setStats] = useState<Stats>(resume?.stats ?? NO_STATS);
   const statsRef = useRef(stats);
   const [lives, setLives] = useState(3);
   const [, setLastXp] = useState(0);
@@ -983,10 +988,15 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const [summary, setSummary] = useState<Summary | null>(null);
   const [practice, setPractice] = useState(false);
   const [intro, setIntro] = useState(false);
-  const roundId = useRef(newRoundId());
+  const roundId = useRef(resume?.id ?? newRoundId());
+  // Unfinished sessions are kept on the server (not for challenges or "repeat my mistakes").
+  const tracked = !challengeId && !cardIds;
+  const allIds = useRef<string[]>(resume?.cardIds ?? []);
+  const doneIds = useRef<string[]>(resume?.cardIds.slice(0, resume.position) ?? []);
+  const base = resume?.position ?? 0;
   // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
   const pendingSaves = useRef<Promise<unknown>[]>([]);
-  const startedAt = useRef(new Date().toISOString());
+  const startedAt = useRef(resume?.startedAt ?? new Date().toISOString());
   if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#4f9a63", "#e0a52b", "#c4553d"];
 
   useEffect(() => {
@@ -1006,6 +1016,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
       const params = new URLSearchParams({ mode, size: String(size) });
       if (deckId) params.set("deck", deckId);
       if (cardIds) params.set("cards", cardIds);
+      if (resume) params.set("cards", resume.cardIds.slice(resume.position).join(","));
       if (challengeId) params.set("challenge", challengeId);
       if (practice) params.set("practice", "1");
       try {
@@ -1017,16 +1028,23 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           setPhase("error");
           return;
         }
-        const cards = data.cards ?? [];
+        let cards = data.cards ?? [];
+        if (resume) {
+          // The remaining cards in their saved order; a card deleted meanwhile is simply not there.
+          const order = resume.cardIds;
+          cards = cards.filter((c) => order.includes(c.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+        }
         if (cards.length === 0) {
+          if (resume) saveSession("finish");
           setPhase("empty");
           return;
         }
+        if (!resume) allIds.current = cards.map((c) => c.id);
         const seed = new Date().toISOString().slice(0, 10);
         setItems(cards.map((card) => ({ card, game: gameFor(mode, playable(card), seed), retry: false })));
         setIndex(0);
-        roundId.current = newRoundId();
-        startedAt.current = new Date().toISOString();
+        roundId.current = resume?.id ?? newRoundId();
+        startedAt.current = resume?.startedAt ?? new Date().toISOString();
         setIntro(mode !== "audio" && motionMode() === "full");
         setPhase("playing");
       } catch {
@@ -1065,6 +1083,27 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     }
   }
 
+  /** Best effort: offline or over the limit just means this answer is not in the saved session. */
+  function saveSession(op: "save" | "finish", updated?: Stats) {
+    if (!tracked) return;
+    const done = doneIds.current;
+    const body =
+      op === "finish"
+        ? { op, id: roundId.current }
+        : {
+            op,
+            id: roundId.current,
+            deckIds: deckId ? [deckId] : [],
+            mode,
+            size,
+            cardIds: [...done, ...allIds.current.filter((id) => !done.includes(id))],
+            position: done.length,
+            stats: updated,
+            startedAt: startedAt.current,
+          };
+    fetch("/api/study/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+  }
+
   function record(card: QueueCard, game: CardGame | "pairs", a: Answer) {
     const ok = a.verdict !== "wrong";
     const combo = ok ? statsRef.current.combo + 1 : 0;
@@ -1083,6 +1122,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     };
     statsRef.current = updated;
     setStats(updated);
+    if (!doneIds.current.includes(card.id)) doneIds.current.push(card.id);
+    saveSession("save", updated);
     if (!ok) {
       setMistakes((m) => (m.some((c) => c.id === card.id) ? m : [...m, card]));
       if (mode === "survival") setLives((l) => l - 1);
@@ -1151,6 +1192,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     } catch {
       // keep the local summary
     }
+    saveSession("finish");
     setPhase("summary");
   }
 
@@ -1161,9 +1203,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const answered = answer && item && answer.verdict !== "wrong";
   const liveCombo = answer ? (answered ? stats.combo + 1 : 0) : stats.combo;
   const liveXp = stats.xp + (answered ? lastXpPreview(item.game, answer.verdict, stats.combo + 1) : 0);
+  // Leaving a started session keeps it: the study tab says so.
+  const leaveHref = tracked && phase === "playing" && stats.answered > 0 ? exitHref + (exitHref.includes("?") ? "&" : "?") + "saved=1" : exitHref;
   const bar = (progress?: number, extra?: preact.ComponentChildren) => (
     <SessionBar
-      exitHref={exitHref}
+      exitHref={leaveHref}
       exitLabel={shell.exitSession}
       progress={progress}
       xp={progress === undefined ? undefined : liveXp}
@@ -1276,7 +1320,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   }
 
   // playing
-  const progress = Math.round((index / Math.max(1, items.length)) * 100);
+  const progress = Math.round(((base + index) / Math.max(1, base + items.length)) * 100);
   const header = (
     <>
       {bar(
@@ -1285,7 +1329,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           {mode === "survival" && <span class="lives">{"❤️".repeat(Math.max(0, lives))}{"🤍".repeat(Math.max(0, 3 - lives))}</span>}
         </>,
       )}
-      <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: Math.min(index + 1, items.length), n: items.length })}`} />
+      <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: base + Math.min(index + 1, items.length), n: base + items.length })}`} />
     </>
   );
 

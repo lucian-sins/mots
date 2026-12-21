@@ -1,5 +1,7 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
+import ContinueList from "../../components/ContinueList";
+import StudySheetHost from "../../components/StudySheetHost.astro";
 import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
@@ -9,6 +11,7 @@ import { DECK_COLOR_KEYS, deckColorFor } from "../../lib/deck-colors";
 import { getProfiles, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
+import { loadContinueRows } from "../../lib/study-options";
 import { fmt, getDict, plural } from "../../i18n";
 
 export const prerender = false;
@@ -44,6 +47,7 @@ const progress = await getProgress().getProgress(email, new Date(), Astro.locals
 const goalPct = Math.min(100, Math.round((progress.doneToday / Math.max(1, progress.goal)) * 100));
 const name = shownName(profile.displayName, email);
 const here = Astro.url.pathname;
+const continueRows = await loadContinueRows(email);
 const hasWork = totalDue + totalFresh > 0;
 // New-deck defaults: the direction of the latest deck, the first palette colour not yet in use.
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
@@ -98,7 +102,7 @@ const newDeck = {
       </div>
     </div>
     {decks.length + shared.length > 0 && (hasWork ? (
-      <a href="/app/study?auto=1" class="cta-card">
+      <a href="/app/study" class="cta-card" data-study-open data-deck="">
         <span class="cta-text">
           <span class="cta-title">{t.dashboard.studyNow}</span>
           <span class="cta-sub">{fmt(t.dashboard.dueNew, { due: totalDue, fresh: totalFresh })}</span>
@@ -112,6 +116,9 @@ const newDeck = {
       </div>
     ))}
   </div>
+
+  <ContinueList client:load compact rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
+  <StudySheetHost />
 
   <Notice extra={{ "deck-deleted": t.dashboard.deckDeleted }} />
 

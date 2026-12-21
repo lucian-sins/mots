@@ -181,6 +181,21 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_rounds_user ON rounds (user_id, ended_at)`,
   `CREATE INDEX IF NOT EXISTS idx_rounds_challenge ON rounds (challenge_id)`,
+  // Study sessions in progress, so a round can be continued on another device
+  `CREATE TABLE IF NOT EXISTS study_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    deck_ids TEXT NOT NULL DEFAULT '[]',
+    mode TEXT NOT NULL,
+    size INTEGER NOT NULL DEFAULT 10,
+    card_ids TEXT NOT NULL DEFAULT '[]',
+    position INTEGER NOT NULL DEFAULT 0,
+    stats TEXT NOT NULL DEFAULT '{}',
+    started_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_study_sessions_user ON study_sessions (user_id, updated_at)`,
   `CREATE TABLE IF NOT EXISTS group_messages (
     id TEXT PRIMARY KEY,
     group_id TEXT NOT NULL,

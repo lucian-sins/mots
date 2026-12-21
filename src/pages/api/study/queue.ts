@@ -3,9 +3,8 @@ import { errorResponse, json } from "../../../lib/api";
 import { getChallenges } from "../../../lib/challenges";
 import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
-import { MODE_LANGS } from "../../../lib/lang";
+import { toPlayable as playable } from "../../../lib/study-modes";
 import { type StudyCard, getStudy } from "../../../lib/study";
-import type { Card } from "../../../lib/decks";
 
 export const prerender = false;
 
@@ -16,20 +15,6 @@ const FILTERED: Partial<Record<GameMode, CardGame>> = {
   conjugation: "conjugation",
   cloze: "cloze",
 };
-
-function playable(card: Card, mode: "esfr" | "fres") {
-  const frenchIsText = MODE_LANGS[mode].source === "fr";
-  return {
-    id: card.id,
-    isNew: !card.fsrs,
-    stability: 0,
-    frenchGender: frenchIsText ? card.sourceGender : card.targetGender,
-    french: frenchIsText ? card.text : card.answer,
-    pos: card.pos,
-    femForm: card.femForm,
-    exampleFr: card.exampleFr,
-  };
-}
 
 /**
  * GET /api/study/queue
