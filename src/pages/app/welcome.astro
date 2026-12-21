@@ -4,6 +4,7 @@ import AvatarEditor from "../../components/AvatarEditor";
 import Flag from "../../components/Flag.astro";
 import { isSameOrigin } from "../../lib/csrf";
 import { avatarFor, serializeAvatar } from "../../lib/avatar";
+import { storedAvatarHasGender } from "../../lib/avatar-editor";
 import {
   NICKNAME_MAX,
   NICKNAME_MIN,
@@ -27,7 +28,7 @@ if (!(await profiles.needsProfileStep(email))) return Astro.redirect("/app");
 const profile = await profiles.get(email);
 
 let nickname = nicknameProblem(profile.displayName) ? "" : normalizeNickname(profile.displayName);
-let avatar = serializeAvatar(avatarFor(profile.avatar, email));
+let avatar = profile.avatar;
 let error = "";
 
 if (Astro.request.method === "POST") {
@@ -46,6 +47,7 @@ if (Astro.request.method === "POST") {
   }
 }
 const errorText = translateMessage(error, locale);
+const avatarReady = storedAvatarHasGender(avatar);
 ---
 
 <Layout title={`${t.welcome.title} — Mots`}>
@@ -107,7 +109,7 @@ const errorText = translateMessage(error, locale);
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <button class="btn-primary" type="submit" name="action" value="start">{t.welcome.start}</button>
+          <button class="btn-primary" type="submit" name="action" value="start" disabled={!avatarReady} data-avatar-save>{t.welcome.start}</button>
           <button class="btn-ghost" type="submit" name="action" value="skip" formnovalidate>{t.welcome.skip}</button>
         </div>
         <p class="text-sm text-ink-soft">{t.welcome.skipHelp}</p>

@@ -100,7 +100,10 @@ export const en: typeof es = {
   avatar: {
     editor: "Avatar editor",
     preview: "Preview of your avatar",
+    genderHint: "Choose how you want your avatar to look. You can change it any time.",
+    lockedHint: "Choose Woman or Man to unlock the other options.",
     tabs: {
+      gender: "Gender",
       skin: "Skin",
       hair: "Hair",
       face: "Face",
@@ -109,6 +112,7 @@ export const en: typeof es = {
       background: "Background",
     },
     groups: {
+      gender: "Choose your avatar",
       skin: "Skin tone",
       look: "Look",
       hairstyle: "Hairstyle",
@@ -127,9 +131,9 @@ export const en: typeof es = {
       neckwear: "Neckwear",
       background: "Background colour",
     },
-    random: "🎲 Random",
+    random: "Random",
     undo: "Undo",
-    body: { f: "Feminine", m: "Masculine" },
+    body: { f: "Woman", m: "Man" },
     skins: {
       skin1: "Porcelain",
       skin2: "Ivory",

@@ -13,6 +13,7 @@ import {
   getSettings,
 } from "../../lib/profiles";
 import { getDict, translateMessage } from "../../i18n";
+import { storedAvatarHasGender } from "../../lib/avatar-editor";
 import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
@@ -29,6 +30,7 @@ const knownNickErrors: string[] = Object.values(NICKNAME_ERRORS);
 const rawNickError = Astro.url.searchParams.get("nickError") ?? "";
 const nickError = knownNickErrors.includes(rawNickError) ? translateMessage(rawNickError, Astro.locals.locale) : "";
 const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0, 60) : profile.displayName;
+const avatarReady = storedAvatarHasGender(profile.avatar);
 ---
 
 <AppShell title={`${t.profile.title} — Mots`} back={back} width="3xl">
@@ -73,7 +75,7 @@ const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0
         </label>
         <p class="text-sm text-ink-soft sm:col-span-2">{t.profile.email}: {email}</p>
         <div class="sm:col-span-2">
-          <button class="btn-primary btn-sm" type="submit">{t.profile.save}</button>
+          <button class="btn-primary btn-sm" type="submit" disabled={!avatarReady} data-avatar-save>{t.profile.save}</button>
         </div>
       </form>
     </section>
