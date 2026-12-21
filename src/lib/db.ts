@@ -347,7 +347,40 @@ export function getDb(): Client {
 
 const schemaPromises = new WeakMap<Client, Promise<void>>();
 
+const DATA_MIGRATION = POST_MIGRATION_STATEMENTS[POST_MIGRATION_STATEMENTS.length - 1]!;
+const SCHEMA_META_KEY = "schema_hash";
+
+/** Stable 53-bit string hash (cyrb53) of every schema statement, in order. */
+export function schemaHash(): string {
+  const text = [...SCHEMA_STATEMENTS, ...COLUMN_MIGRATIONS, ...POST_MIGRATION_STATEMENTS].join("\u0000");
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+
 async function applySchema(client: Client): Promise<void> {
+  const hash = schemaHash();
+  // One round trip: make sure schema_meta exists and read the stored hash. The first schema
+  // statement rides along so the access-list table exists as soon as the call is issued.
+  const [, , stored] = await client.batch([
+    "CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    SCHEMA_STATEMENTS[0]!,
+    { sql: "SELECT value FROM schema_meta WHERE key = ?", args: [SCHEMA_META_KEY] },
+  ]);
+  if (stored?.rows[0]?.value === hash) {
+    // The only statement whose effect depends on data rather than structure: keep it running on
+    // every cold start, as before (progress written on card rows by an older deploy moves over).
+    await client.execute(DATA_MIGRATION);
+    return;
+  }
+
   for (const statement of SCHEMA_STATEMENTS) {
     await client.execute(statement);
   }
@@ -362,6 +395,10 @@ async function applySchema(client: Client): Promise<void> {
   for (const statement of POST_MIGRATION_STATEMENTS) {
     await client.execute(statement);
   }
+  await client.execute({
+    sql: "INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    args: [SCHEMA_META_KEY, hash],
+  });
 }
 
 /** Ensure the schema exists on this client (once per client instance). */

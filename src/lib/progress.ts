@@ -161,8 +161,52 @@ export class ProgressService {
 
   async getProgress(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<Progress> {
     await this.schema;
-    const totalXp = await this.totalXp(userId);
-    const days = await this.activityDays(userId, now, timeZone);
+    const since30 = new Date(now.getTime() - 30 * DAY_MS).toISOString();
+    // Independent reads go out together so they overlap instead of queueing round trips.
+    const [totalXp, days, mastery, games, errors, hardest, forecastRows, rounds, genderOk, goal] = await Promise.all([
+      this.totalXp(userId),
+      this.activityDays(userId, now, timeZone),
+      this.client.execute({
+        sql: `SELECT
+                SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,
+                SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
+                SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
+              FROM cards c
+              JOIN decks d ON d.id = c.deck_id
+              LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+              LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
+              WHERE (d.user_id = ? AND d.archived_at IS NULL) OR ud.deck_id IS NOT NULL`,
+        args: [userId, userId, userId],
+      }),
+      this.client.execute({
+        sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
+              WHERE user_id = ? AND reviewed_at >= ? GROUP BY game_mode ORDER BY total DESC`,
+        args: [userId, since30],
+      }),
+      this.client.execute({
+        sql: `SELECT error_kind, COUNT(*) AS n FROM review_logs
+              WHERE user_id = ? AND reviewed_at >= ? AND error_kind != '' GROUP BY error_kind ORDER BY n DESC`,
+        args: [userId, since30],
+      }),
+      this.client.execute({
+        sql: `SELECT c.id, c.text, c.answer, c.deck_id, COUNT(*) AS misses
+              FROM review_logs r JOIN cards c ON c.id = r.card_id
+              WHERE r.user_id = ? AND r.reviewed_at >= ? AND r.rating = 1
+              GROUP BY c.id ORDER BY misses DESC LIMIT 20`,
+        args: [userId, since30],
+      }),
+      this.client.execute({
+        sql: `SELECT due FROM card_progress WHERE user_id = ? AND due <= ?`,
+        args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString()],
+      }),
+      this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]),
+      this.scalar(
+        "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND game_mode = 'gender' AND correct = 1",
+        [userId],
+      ),
+      this.dailyGoal(userId),
+    ]);
+    const m = mastery.rows[0];
     const today = zonedDayKey(now, timeZone);
     const streakInfo = streakWithFreezes(new Set(days.keys()), today, (d) => addDaysToKey(d, -1));
     const heatmap: { day: string; count: number }[] = [];
@@ -171,42 +215,6 @@ export class ProgressService {
       heatmap.push({ day, count: days.get(day) ?? 0 });
     }
 
-    const mastery = await this.client.execute({
-      sql: `SELECT
-              SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,
-              SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
-              SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
-            FROM cards c
-            JOIN decks d ON d.id = c.deck_id
-            LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
-            LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
-            WHERE (d.user_id = ? AND d.archived_at IS NULL) OR ud.deck_id IS NOT NULL`,
-      args: [userId, userId, userId],
-    });
-    const m = mastery.rows[0];
-
-    const since30 = new Date(now.getTime() - 30 * DAY_MS).toISOString();
-    const games = await this.client.execute({
-      sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
-            WHERE user_id = ? AND reviewed_at >= ? GROUP BY game_mode ORDER BY total DESC`,
-      args: [userId, since30],
-    });
-    const errors = await this.client.execute({
-      sql: `SELECT error_kind, COUNT(*) AS n FROM review_logs
-            WHERE user_id = ? AND reviewed_at >= ? AND error_kind != '' GROUP BY error_kind ORDER BY n DESC`,
-      args: [userId, since30],
-    });
-    const hardest = await this.client.execute({
-      sql: `SELECT c.id, c.text, c.answer, c.deck_id, COUNT(*) AS misses
-            FROM review_logs r JOIN cards c ON c.id = r.card_id
-            WHERE r.user_id = ? AND r.reviewed_at >= ? AND r.rating = 1
-            GROUP BY c.id ORDER BY misses DESC LIMIT 20`,
-      args: [userId, since30],
-    });
-    const forecastRows = await this.client.execute({
-      sql: `SELECT due FROM card_progress WHERE user_id = ? AND due <= ?`,
-      args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString()],
-    });
     const forecastMap = new Map<string, number>();
     for (const row of forecastRows.rows) {
       const due = new Date(String(row.due));
@@ -218,11 +226,6 @@ export class ProgressService {
       return { day, count: forecastMap.get(day) ?? 0 };
     });
 
-    const rounds = await this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]);
-    const genderOk = await this.scalar(
-      "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND game_mode = 'gender' AND correct = 1",
-      [userId],
-    );
     const memorized = Number(m?.memorized ?? 0);
     const learned = memorized + Number(m?.learning ?? 0);
     const level = levelFor(totalXp);
@@ -242,7 +245,7 @@ export class ProgressService {
       level,
       streak: streakInfo.streak,
       freezesLeft: streakInfo.freezesLeft,
-      goal: await this.dailyGoal(userId),
+      goal,
       doneToday: days.get(today) ?? 0,
       heatmap,
       mastery: { fresh: Number(m?.fresh ?? 0), learning: Number(m?.learning ?? 0), memorized },
