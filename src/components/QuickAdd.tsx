@@ -22,6 +22,8 @@ interface Row {
   translation: string;
   translationGender: Gender;
   options: string[];
+  /** Accented forms offered when the typed word was not found as typed. */
+  suggestions?: string[];
   status: Status;
 }
 
@@ -74,8 +76,10 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
       });
       if (!response.ok) throw new Error(String(response.status));
       const data = (await response.json()) as {
+        word?: string;
         source: { gender: string };
         meanings: Array<{ term: string }>;
+        suggestions?: string[];
       };
       const options = [...new Set(data.meanings.map((m) => m.term.trim()).filter(Boolean))].slice(0, 6);
       const gender = (data.source.gender === "m" || data.source.gender === "f" ? data.source.gender : "") as Gender;
@@ -85,6 +89,9 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
             ? r
             : {
                 ...r,
+                // The accented form is what gets saved (ecole → école).
+                word: data.word?.trim() || r.word,
+                suggestions: data.suggestions ?? [],
                 options,
                 gender: r.gender || gender,
                 translation: r.translation || options[0] || "",
@@ -95,6 +102,13 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
     } catch {
       update(row.id, { status: "error" });
     }
+  }
+
+  /** A "did you mean" choice: use that spelling and look it up. */
+  function pickSuggestion(row: Row, suggestion: string) {
+    const next: Row = { ...row, word: suggestion, suggestions: [], status: "loading", options: [], translation: "" };
+    setRows((current) => current.map((r) => (r.id === row.id ? next : r)));
+    void lookUp(next, typed);
   }
 
   async function prepare(input: string) {
@@ -239,6 +253,16 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                     aria-label={fmt(t.translationOf, { word: row.word })}
                     onInput={(event) => update(row.id, { translation: (event.currentTarget as HTMLInputElement).value })}
                   />
+                  {row.suggestions && row.suggestions.length > 0 && !row.translation && (
+                    <div class="qa-options" role="group" aria-label={t.didYouMean}>
+                      <span class="qa-note">{t.didYouMean}</span>
+                      {row.suggestions.map((suggestion) => (
+                        <button type="button" class="chip-btn" lang={typed} onClick={() => pickSuggestion(row, suggestion)}>
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {row.status === "loading" && <span class="qa-spinner" aria-hidden="true" />}
                   {row.options.length > 1 && (
                     <div class="qa-options">
@@ -253,7 +277,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                       ))}
                     </div>
                   )}
-                  {row.status === "none" && !row.translation && <p class="qa-note">{t.notFound}</p>}
+                  {row.status === "none" && !row.translation && !row.suggestions?.length && <p class="qa-note">{t.notFound}</p>}
                   {row.status === "error" && !row.translation && <p class="qa-note">{t.lookupFailed}</p>}
                 </div>
                 <button

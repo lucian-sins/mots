@@ -1,5 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
+import { filterUsers } from "../../lib/admin-filter";
 import { avatarFor } from "../../lib/avatar";
 import { canSetRole, userActionProblem, type Actor, type UserAction } from "../../lib/roles";
 import AvatarSvg from "../AvatarSvg";
@@ -49,19 +50,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
   const [temp, setTemp] = useState<{ name: string; password: string } | null>(null);
   const [error, setError] = useState("");
 
-  const needle = query.trim().toLowerCase();
-  const visible = useMemo(
-    () =>
-      needle
-        ? users.filter(
-            (u) =>
-              u.email.includes(needle) ||
-              nameOf(u).toLowerCase().includes(needle) ||
-              u.fullName.toLowerCase().includes(needle),
-          )
-        : users,
-    [users, needle],
-  );
+  const visible = useMemo(() => filterUsers(users, query), [users, query]);
   const open = users.find((u) => u.email === openEmail) ?? null;
   const patch = (email: string, change: Partial<UserItem>) =>
     setUsers((current) => current.map((u) => (u.email === email ? { ...u, ...change } : u)));

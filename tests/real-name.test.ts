@@ -140,7 +140,7 @@ describe("who sees the full name", () => {
       return r.ok ? r.value.map((u) => u.email) : r.error;
     };
     expect(await emails("Gómez")).toEqual([STV]);
-    expect(await emails("gomez")).toEqual([]); // LIKE is not accent-insensitive
+    expect(await emails("gomez")).toEqual([STV]); // accent-insensitive (foldForSearch)
     expect(await emails("ruiz")).toEqual([STU]);
     expect(await emails("Ana Ru")).toEqual([STU]);
     const hit = await classes.searchUsers(TEA, "Ruiz");
