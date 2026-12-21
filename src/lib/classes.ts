@@ -10,6 +10,7 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { isDeckColor } from "./deck-colors";
+import { foldForSearch } from "./fold";
 import { type Group, type GroupResult, GroupRepo } from "./groups";
 import { fullNameOf } from "./real-name";
 import { isEmail, normalizeEmail } from "./validate";
@@ -22,6 +23,8 @@ export const MAX_DESCRIPTION = 300;
 export const MAX_WEEKLY_GOAL = 2000;
 export const MAX_ADD_PER_CALL = 50;
 export const MAX_SEARCH_RESULTS = 20;
+/** Users read per search (filtered in JS, see searchUsers). */
+export const MAX_SEARCH_SCAN = 5000;
 export const MIN_SEARCH_LENGTH = 2;
 export const MAX_TAGS = 10;
 export const MAX_TAG_LENGTH = 24;
@@ -351,20 +354,26 @@ export class ClassRepo {
     if (denied) return denied;
     const q = query.trim();
     if ([...q].length < MIN_SEARCH_LENGTH) return fail(400, `Type at least ${MIN_SEARCH_LENGTH} characters to search.`);
-    const like = `%${escapeLike(q)}%`;
+    // SQL LIKE is neither accent- nor ligature-insensitive: read the (bounded) set of
+    // non-blocked users once and filter with foldForSearch in JS.
+    const needle = foldForSearch(q);
     const result = await this.client.execute({
       sql: `SELECT email, display_name, avatar, level, first_name, last_name FROM users
             WHERE (blocked_at IS NULL OR blocked_at = '')
-              AND (email LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\'
-                   OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\'
-                   OR (first_name || ' ' || last_name) LIKE ? ESCAPE '\\')
             ORDER BY COALESCE(NULLIF(display_name, ''), email) COLLATE NOCASE, email
             LIMIT ?`,
-      args: [like, like, like, like, like, MAX_SEARCH_RESULTS],
+      args: [MAX_SEARCH_SCAN],
+    });
+    const rows = result.rows.filter((row) => {
+      const first = String(row.first_name ?? "");
+      const last = String(row.last_name ?? "");
+      return [String(row.email ?? ""), String(row.display_name ?? ""), first, last, `${first} ${last}`].some((field) =>
+        foldForSearch(field).includes(needle),
+      );
     });
     return {
       ok: true,
-      value: result.rows.map((row) => ({
+      value: rows.slice(0, MAX_SEARCH_RESULTS).map((row) => ({
         email: String(row.email),
         displayName: String(row.display_name ?? "") || String(row.email),
         avatar: String(row.avatar ?? ""),

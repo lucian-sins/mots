@@ -1,5 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
+import { filterAllowlist } from "../../lib/admin-filter";
 import { MAX_ADMIN_ITEMS, parseEmailList } from "../../lib/email-list";
 import { ActionBar } from "../ui/ActionBar";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -44,10 +45,7 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
   const fresh = parsed.valid.filter((email) => !listed.has(email));
   const tooMany = parsed.valid.length + parsed.invalid.length > MAX_ADMIN_ITEMS;
 
-  const needle = query.trim().toLowerCase();
-  const visible = needle
-    ? items.filter((item) => item.email.includes(needle) || item.addedBy.toLowerCase().includes(needle))
-    : items;
+  const visible = filterAllowlist(items, query);
   const ids = useMemo(() => visible.map((item) => item.email), [visible]);
   const sel = useSelection({ ids, label: labels.searchLabel });
   const withAccount = items.filter((item) => item.registered && sel.isSelected(item.email)).length;

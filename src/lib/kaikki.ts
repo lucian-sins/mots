@@ -25,6 +25,7 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 
 export const BASE_URL = "https://kaikki.org";
@@ -96,6 +97,8 @@ export interface SlimSense {
   glosses: string[];
   senseIndex: string | null;
   formOf: string[];
+  /** Spelling variants this sense points to (coeur → cœur); absent in older cache entries. */
+  altOf?: string[];
 }
 
 export interface SlimForm {
@@ -141,8 +144,14 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
         if (obj && typeof obj.word === "string" && obj.word) formOf.push(obj.word);
       }
     }
+    const altOf: string[] = [];
+    for (const raw of Array.isArray(sense.alt_of) ? sense.alt_of : []) {
+      const obj = asRecord(raw);
+      if (obj && typeof obj.word === "string" && obj.word) altOf.push(obj.word);
+    }
     senses.push({
       glosses,
+      ...(altOf.length > 0 ? { altOf } : {}),
       senseIndex: sense.sense_index !== undefined && sense.sense_index !== null
         ? String(sense.sense_index)
         : null,
@@ -444,9 +453,45 @@ export interface WordDetails extends WordInfo {
 }
 
 export interface LookupResult {
+  /** The word the meanings belong to (the corrected, accented form when the typed one was not found). */
   word: string;
   source: WordInfo;
   meanings: Meaning[];
+  /** Set when the typed word was not found and `word` is its accented/cased form. */
+  correctedFrom?: string;
+  /** Several accented forms of the typed word (pate → pâte, pâté); the UI asks which one. */
+  suggestions?: string[];
+}
+
+const SUGGEST_TTL = 30 * 24 * 60 * 60;
+const SUGGEST_MISS_TTL = 7 * 24 * 60 * 60;
+const MAX_SUGGESTIONS = 5;
+
+/** Wiktionary title searches (server-side only) in the edition of the typed word's language. */
+export function wiktionarySearchUrls(lang: Lang, query: string): string[] {
+  const q = encodeURIComponent(query);
+  const api = `https://${lang}.wiktionary.org/w/api.php`;
+  return [
+    `${api}?action=query&list=search&srsearch=intitle:${q}&srnamespace=0&srlimit=20&srprop=&format=json&formatversion=2`,
+    `${api}?action=opensearch&search=${q}&limit=20&namespace=0&format=json`,
+  ];
+}
+
+/** Page titles out of a MediaWiki list=search or opensearch JSON answer. */
+export function parseWiktionaryTitles(body: string): string[] {
+  try {
+    const data: unknown = JSON.parse(body);
+    if (Array.isArray(data)) {
+      return Array.isArray(data[1]) ? data[1].filter((t): t is string => typeof t === "string") : [];
+    }
+    const search = asRecord(asRecord(data)?.query)?.search;
+    if (!Array.isArray(search)) return [];
+    return search
+      .map((hit) => asRecord(hit)?.title)
+      .filter((t): t is string => typeof t === "string");
+  } catch {
+    return [];
+  }
 }
 
 export class Kaikki {
@@ -461,6 +506,10 @@ export class Kaikki {
 
   // -- cache -------------------------------------------------------------
   private async cacheGet(key: string): Promise<SlimRecord[] | null> {
+    return this.cacheGetJson<SlimRecord[]>(key);
+  }
+
+  private async cacheGetJson<T>(key: string): Promise<T | null> {
     await this.schema;
     const result = await this.client.execute({
       sql: "SELECT value, expires_at FROM cache WHERE key = ?",
@@ -473,13 +522,13 @@ export class Kaikki {
       return null;
     }
     try {
-      return JSON.parse(String(row.value)) as SlimRecord[];
+      return JSON.parse(String(row.value)) as T;
     } catch {
       return null;
     }
   }
 
-  private async cacheSet(key: string, records: SlimRecord[], ttlSeconds: number): Promise<void> {
+  private async cacheSet(key: string, records: unknown, ttlSeconds: number): Promise<void> {
     await this.schema;
     const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
     await this.client.execute({
@@ -770,12 +819,117 @@ export class Kaikki {
     return (await this.wordInfo(term, lang)).ipa;
   }
 
-  /** Everything the lookup UI needs: source info + candidate meanings. */
-  async lookup(word: string, mode: Mode): Promise<LookupResult> {
+  /** Does either edition have an entry for the word in its own language? (cached) */
+  private async hasEntries(word: string, src: Lang, tgt: Lang): Promise<boolean> {
+    for (const edition of [src, tgt] as Lang[]) {
+      if ((await this.entries(edition, src, word)).length > 0) return true;
+    }
+    return false;
+  }
+
+  /** The spelling this word is only a variant of, when it differs by accents/ligatures only (coeur → cœur). */
+  private async variantOf(word: string, src: Lang, tgt: Lang): Promise<string> {
+    const folded = foldForSearch(word);
+    for (const edition of [src, tgt] as Lang[]) {
+      for (const record of await this.entries(edition, src, word)) {
+        for (const sense of record.senses) {
+          const alt = (sense.altOf ?? []).find((w) => w !== word && foldForSearch(w) === folded);
+          if (alt) return alt;
+        }
+      }
+    }
+    return "";
+  }
+
+  /**
+   * Accented/cased spellings of a word that has no entry as typed ("ecole" → "école",
+   * "nino" → "niño", "coeur" → "cœur"): titles from the Wiktionary search of the word's
+   * own edition whose folded form equals the folded query, kept only when kaikki has an
+   * entry for them. Failures and misses give []; results are cached like other lookups.
+   */
+  async suggest(word: string, src: Lang, tgt: Lang): Promise<string[]> {
+    const folded = foldForSearch(word);
+    if (!folded) return [];
+    const key = `suggest1:${src}:${tgt}:${folded}`;
+    const cached = await this.cacheGetJson<string[]>(key);
+    if (cached !== null) return cached.filter((title) => title !== word.trim());
+
+    const titles: string[] = [];
+    try {
+      for (const url of wiktionarySearchUrls(src, folded)) {
+        const body = await this.fetcher(url);
+        if (body !== null) titles.push(...parseWiktionaryTitles(body));
+      }
+    } catch {
+      return []; // search unavailable: not cached, plain "not found"
+    }
+
+    let candidates = [...new Set(titles)].filter((title) => foldForSearch(title) === folded);
+    // A common word beats the proper noun with the same letters (école, not École).
+    if (candidates.some((t) => t === t.toLowerCase())) {
+      candidates = candidates.filter((t) => t === t.toLowerCase());
+    }
+    candidates = candidates.slice(0, MAX_SUGGESTIONS + 3);
+    const found = await Promise.all(
+      candidates.map(async (title) => {
+        try {
+          return (await this.hasEntries(title, src, tgt)) ? title : "";
+        } catch {
+          return "";
+        }
+      }),
+    );
+    const result = found.filter(Boolean).slice(0, MAX_SUGGESTIONS);
+    await this.cacheSet(key, result, result.length > 0 ? SUGGEST_TTL : SUGGEST_MISS_TTL);
+    return result.filter((title) => title !== word.trim());
+  }
+
+  private async lookupExact(word: string, mode: Mode): Promise<LookupResult> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
     const meanings = await this.meanings(word, mode);
     const source = await this.wordInfo(word, src, "", tgt);
     return { word, source, meanings };
+  }
+
+  /**
+   * Everything the lookup UI needs: source info + candidate meanings. A word that is only a
+   * typographic variant (coeur → cœur) is looked up under its proper spelling. A word with no
+   * meanings as typed gets its accented form looked up (one candidate with meanings) or offered
+   * as `suggestions` (several); a word that already has meanings never triggers the extra search.
+   */
+  async lookup(typed: string, mode: Mode): Promise<LookupResult> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    // "ÉCOLE" or "Ecole": when the capitalized form has no entry of its own, use the lowercase one.
+    let word = typed;
+    if (typed !== typed.toLowerCase()) {
+      let own = false;
+      for (const edition of [src, tgt] as Lang[]) {
+        if ((await this.entriesExact(edition, src, typed)).length > 0) own = true;
+      }
+      if (!own) word = typed.toLowerCase();
+    }
+    const result = await this.lookupResolved(word, mode);
+    if (result.suggestions) return { ...result, word: typed };
+    return result.word !== typed ? { ...result, correctedFrom: typed } : result;
+  }
+
+  private async lookupResolved(word: string, mode: Mode): Promise<LookupResult> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    const variant = await this.variantOf(word, src, tgt);
+    if (variant) return { ...(await this.lookupExact(variant, mode)), correctedFrom: word };
+
+    const exact = await this.lookupExact(word, mode);
+    if (exact.meanings.length > 0) return exact;
+
+    const suggestions = await this.suggest(word, src, tgt);
+    if (suggestions.length === 0) return exact;
+    const results = await Promise.all(suggestions.map((title) => this.lookupExact(title, mode)));
+    const usable = results.filter((r) => r.meanings.length > 0);
+    if (usable.length === 1) return { ...usable[0], correctedFrom: word };
+    if (usable.length > 1) {
+      return { word, source: { gender: "", ipa: "" }, meanings: [], suggestions: usable.map((r) => r.word) };
+    }
+    return exact;
   }
 }
 

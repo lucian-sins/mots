@@ -55,6 +55,8 @@ interface Popover {
   sentence: string;
   lang: Lang;
   meanings: string[] | null;
+  /** Accented forms offered when the clicked word was not found as typed. */
+  suggestions?: string[];
   gender: string;
   status: "" | "adding" | "added";
   error: string;
@@ -241,9 +243,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ word, mode: lookupMode }),
       });
-      const data = (await response.json()) as { meanings?: { term: string }[]; source?: { gender: string } };
+      const data = (await response.json()) as { word?: string; meanings?: { term: string }[]; source?: { gender: string }; suggestions?: string[] };
       const terms = (data.meanings ?? []).map((m) => m.term).slice(0, 4);
-      setPopover((p) => (p && p.word === word ? { ...p, meanings: terms, chosen: terms[0] ?? "", gender: data.source?.gender ?? "" } : p));
+      setPopover((p) => (p && p.word === word ? { ...p, word: data.word || word, suggestions: data.suggestions ?? [], meanings: terms, chosen: terms[0] ?? "", gender: data.source?.gender ?? "" } : p));
     } catch {
       setPopover((p) => (p ? { ...p, meanings: [], chosen: "" } : p));
     }
@@ -423,7 +425,22 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
           {popover.meanings === null ? (
             <p class="mt-2 text-sm text-ink-soft">{t.loading}</p>
           ) : popover.meanings.length === 0 ? (
-            <p class="mt-2 text-sm text-ink-soft">{t.noMeaning}</p>
+            <div class="mt-2 text-sm text-ink-soft">
+              {popover.suggestions && popover.suggestions.length > 0 ? (
+                <div role="group" aria-label={t.didYouMean}>
+                  <p>{t.didYouMean}</p>
+                  <div class="mt-2 flex flex-wrap gap-2">
+                    {popover.suggestions.map((suggestion) => (
+                      <button key={suggestion} type="button" class="word-chip" lang={popover.lang} onClick={() => void openWord(suggestion, popover.sentence, popover.lang)}>
+                        {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p>{t.noMeaning}</p>
+              )}
+            </div>
           ) : popover.status === "added" ? (
             <p class="mt-2 text-sm text-sage-deep">{t.added}</p>
           ) : (

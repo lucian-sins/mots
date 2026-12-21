@@ -14,6 +14,8 @@ interface LookupResult {
   word: string;
   source: { gender: string; ipa: string };
   meanings: Meaning[];
+  correctedFrom?: string;
+  suggestions?: string[];
 }
 
 interface Props {
@@ -33,8 +35,13 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
 
   async function lookup(event: Event) {
     event.preventDefault();
-    const query = word.trim();
+    await lookupWord(word);
+  }
+
+  async function lookupWord(raw: string) {
+    const query = raw.trim();
     if (!query) return;
+    setWord(query);
     setBusy("lookup");
     setError("");
     setResult(null);
@@ -144,7 +151,22 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
             {result.source.ipa && <span class="font-ipa text-ink-soft">{result.source.ipa}</span>}
           </div>
 
-          {result.meanings.length === 0 ? (
+          {result.correctedFrom && (
+            <p class="mt-2 text-xs text-ink-soft">{fmt(t.correctedTo, { word: result.word })}</p>
+          )}
+
+          {result.suggestions && result.suggestions.length > 0 ? (
+            <div class="mt-3" role="group" aria-label={t.didYouMean}>
+              <p class="text-sm">{t.didYouMean}</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                {result.suggestions.map((suggestion) => (
+                  <button key={suggestion} type="button" class="chip-btn" lang={sourceLang} onClick={() => void lookupWord(suggestion)}>
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : result.meanings.length === 0 ? (
             <p class="mt-3 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">
               {t.noMeanings}
             </p>

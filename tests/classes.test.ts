@@ -308,7 +308,8 @@ describe("roster and class progress", () => {
     expect(stu).toMatchObject({ displayName: "Stu Ana", reviews7: 3, lastActive: "2026-12-19T10:00:00.000Z", belowGoal: true, classes: [{ id: classId }] });
     expect(stu.accuracy7).toBeCloseTo(2 / 3);
     const stv = res.value[1]!;
-    expect(stv.classes.map((c) => c.id)).toEqual([classId, tarde]);
+    // Same-millisecond creation makes the order of the two classes arbitrary.
+    expect(stv.classes.map((c) => c.id).sort()).toEqual([classId, tarde].sort());
     expect(stv).toMatchObject({ reviews7: 0, accuracy7: null, belowGoal: true });
     expect(res.value[2]).toMatchObject({ reviews7: 0, belowGoal: false }); // only in the class without a goal
   });
