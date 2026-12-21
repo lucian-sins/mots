@@ -3,7 +3,7 @@ import { type Dict, fmt, plural } from "../i18n";
 import { isList, parseEntries } from "../lib/quickadd";
 import { articleFor } from "../lib/articles";
 import { Flag } from "./Flag";
-import type { Gender, Lang, Mode } from "../lib/lang";
+import { type Gender, type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
 
 interface Props {
   deckId: string;
@@ -25,7 +25,6 @@ interface Row {
   status: Status;
 }
 
-const SOURCE_OF: Record<Mode, Lang> = { fres: "fr", esfr: "es" };
 const LANG_KEY = "mots.quickadd.lang";
 let nextId = 1;
 
@@ -36,12 +35,14 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
-  const other: Lang = typed === "fr" ? "es" : "fr";
+  // The deck's non-French language (Spanish or English).
+  const second: Lang = otherLang(mode);
+  const other: Lang = typed === "fr" ? second : "fr";
 
   useEffect(() => {
     try {
       const saved = localStorage.getItem(LANG_KEY);
-      if (saved === "fr" || saved === "es") setTyped(saved);
+      if (saved === "fr" || saved === second) setTyped(saved);
     } catch {
       /* storage unavailable */
     }
@@ -63,7 +64,8 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
 
   async function lookUp(row: Row, lang: Lang) {
     // Looking up "chat" from French uses the fr→es direction, and vice versa.
-    const lookupMode: Mode = lang === "fr" ? "fres" : "esfr";
+    const english = second === "en";
+    const lookupMode: Mode = lang === "fr" ? (english ? "fren" : "fres") : english ? "enfr" : "esfr";
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",
@@ -96,7 +98,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
   }
 
   async function prepare(input: string) {
-    const entries = parseEntries(input, typed);
+    const entries = parseEntries(input, typed, other);
     if (entries.length === 0) return;
     setError("");
     const existing = new Set(rows.map((r) => r.word.toLowerCase()));
@@ -123,7 +125,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
     if (ready.length === 0) return;
     setSaving(true);
     setError("");
-    const typedIsFront = SOURCE_OF[mode] === typed;
+    const typedIsFront = MODE_LANGS[mode].source === typed;
     const items = ready.map((r) =>
       typedIsFront
         ? { text: r.word, answer: r.translation.trim(), sourceGender: r.gender, targetGender: r.translationGender, ipa: "" }
@@ -169,7 +171,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
         <h2 id="quick-add-title" class="font-display text-2xl">{t.title}</h2>
         <div class="seg" role="radiogroup" aria-label={t.typingIn}>
           <span class="seg-label">{t.typingIn}</span>
-          {(["fr", "es"] as Lang[]).map((lang) => (
+          {(["fr", second] as Lang[]).map((lang) => (
             <button
               type="button"
               role="radio"

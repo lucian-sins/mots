@@ -3,7 +3,7 @@ import { errorResponse, json, readBody } from "../../../../lib/api";
 import { type NewCard, getDeckRepo } from "../../../../lib/decks";
 import { getGroups } from "../../../../lib/groups";
 import { getKaikki } from "../../../../lib/kaikki";
-import { MODE_LANGS } from "../../../../lib/lang";
+import { MODE_LANGS, otherLang } from "../../../../lib/lang";
 
 export const prerender = false;
 
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const missing: string[] = [];
   for (const word of words) {
     try {
-      const [meaning] = await kaikki.meanings(word, "fres");
+      const [meaning] = await kaikki.meanings(word, otherLang(deck.mode) === "en" ? "fren" : "fres");
       if (!meaning) {
         missing.push(word);
         continue;

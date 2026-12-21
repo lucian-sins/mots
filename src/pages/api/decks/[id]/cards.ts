@@ -95,10 +95,10 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     for (const item of items) {
       try {
         if (!item.sourceGender) {
-          item.sourceGender = (await kaikki.wordInfo(item.text, source)).gender;
+          item.sourceGender = (await kaikki.wordInfo(item.text, source, "", target)).gender;
         }
         if (!item.targetGender || !item.ipa) {
-          const info = await kaikki.wordInfo(item.answer, target);
+          const info = await kaikki.wordInfo(item.answer, target, "", source);
           if (!item.targetGender) item.targetGender = info.gender;
           if (!item.ipa) item.ipa = info.ipa;
         }

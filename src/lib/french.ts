@@ -15,6 +15,11 @@ const ES_STOP = new Set(
     "en con sin para por sobre entre hasta desde hola gracias bueno vale eso esto esta este estos estas").split(" "),
 );
 
+const EN_STOP = new Set(
+  ("the and is are of to in it that this with for you was have not but they we he she his her their " +
+    "what which where when who how why there here very just from your my our an at be do does did can will would").split(" "),
+);
+
 /** Characters typical of French and not Spanish. */
 const FR_CHARS = /[àâçèêëîïôœùûÿ]|\b(qu|l|d|j|n|c|s|m|t)'/i;
 const ES_CHARS = /[ñ¿¡]|[áíóú]/i;
@@ -48,19 +53,23 @@ export function isStopword(word: string): boolean {
   return FR_STOP.has(word) || FR_STOP.has(word.replace(/'.*$/, ""));
 }
 
-/** Rough language guess for a short message: "fr", "es" or "" (unsure). */
-export function guessLanguage(text: string): "fr" | "es" | "" {
+/** Rough language guess for a short message: "fr", "es", "en" or "" (unsure). */
+export function guessLanguage(text: string): "fr" | "es" | "en" | "" {
   const words = tokenize(text).filter((t) => t.isWord).map((t) => t.text.toLowerCase().replace(/’/g, "'"));
   if (words.length === 0) return "";
   let fr = FR_CHARS.test(text) ? 1.5 : 0;
   let es = ES_CHARS.test(text) ? 1.5 : 0;
+  let en = 0;
   for (const word of words) {
     const bare = word.replace(/^(?:qu|[ldjncsmt])'/, "");
     if (FR_STOP.has(word) || FR_STOP.has(bare) || word !== bare) fr += 1;
     if (ES_STOP.has(word)) es += 1;
+    if (EN_STOP.has(word)) en += 1;
   }
-  if (fr === es) return "";
-  return fr > es ? "fr" : "es";
+  const best = Math.max(fr, es, en);
+  if (best === 0) return "";
+  const winners = [fr === best && "fr", es === best && "es", en === best && "en"].filter(Boolean);
+  return winners.length === 1 ? (winners[0] as "fr" | "es" | "en") : "";
 }
 
 /** Distinct French content words of a text (stopwords removed), in order of appearance. */

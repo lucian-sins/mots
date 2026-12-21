@@ -20,6 +20,7 @@ import {
   type ArticleMode,
   type Gender,
   type Mode,
+  frenchIsSource,
   isArticleMode,
   isMode,
 } from "./lang";
@@ -710,7 +711,7 @@ export class DeckRepo {
     const textChanged = patch.text !== undefined && patch.text !== existing.text;
     const answerChanged = patch.answer !== undefined && patch.answer !== existing.answer;
     // The French word's audio and word data no longer describe the new spelling.
-    const frenchChanged = deck.mode === "fres" ? textChanged : answerChanged;
+    const frenchChanged = frenchIsSource(deck.mode) ? textChanged : answerChanged;
     if (frenchChanged) {
       updated.audioUrl = patch.audioUrl ?? "";
       updated.audioCredit = patch.audioCredit ?? "";
@@ -722,7 +723,7 @@ export class DeckRepo {
       updated.exampleEs = patch.exampleEs ?? "";
     }
     // The Spanish word was edited: its recording belongs to the old spelling (the background retry finds a new one).
-    const spanishChanged = deck.mode === "fres" ? answerChanged : textChanged;
+    const spanishChanged = frenchIsSource(deck.mode) ? answerChanged : textChanged;
     if (spanishChanged) {
       updated.audioUrlEs = patch.audioUrlEs ?? "";
       updated.audioCreditEs = patch.audioCreditEs ?? "";

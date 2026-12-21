@@ -1,18 +1,24 @@
 /**
  * Wiktionary data via kaikki.org per-word JSONL extracts.
  *
- * Ported from the original Python app's dictionary.py. Data: French and
- * Spanish Wiktionary editions (CC BY-SA), extracted by wiktextract and
+ * Ported from the original Python app's dictionary.py. Data: French, Spanish
+ * and English Wiktionary editions (CC BY-SA), extracted by wiktextract and
  * published at https://kaikki.org.
  *
  * URL pattern:
  *   https://kaikki.org/{edition}/{Language}/meaning/{w[0]}/{w[:2]}/{w}.jsonl
+ * where the editions are frwiktionary, eswiktionary and "dictionary" (the
+ * English edition, whose language names are English: English, French, Spanish).
  *
  * Sources per direction (answer language = target):
  *   esfr (Spanish → French): glosses of the Spanish entry in fr.wiktionary
  *     (written in French), plus French translations from es.wiktionary.
  *   fres (French → Spanish): glosses of the French entry in es.wiktionary
  *     (written in Spanish), plus Spanish translations from fr.wiktionary.
+ *   fren (French → English): glosses of the French entry in en.wiktionary
+ *     (written in English), plus English translations from fr.wiktionary.
+ *   enfr (English → French): glosses of the English entry in fr.wiktionary
+ *     (written in French), plus French translations from en.wiktionary.
  *
  * Results are cached in the SQL `cache` table (30 days for hits, 7 for misses).
  */
@@ -28,8 +34,13 @@ const SECTIONS: Record<string, [string, string]> = {
   "fr:fr": ["frwiktionary", "Français"],
   "es:fr": ["eswiktionary", "Francés"],
   "es:es": ["eswiktionary", "Español"],
+  "fr:en": ["frwiktionary", "Anglais"],
+  "es:en": ["eswiktionary", "Inglés"],
+  "en:en": ["dictionary", "English"],
+  "en:fr": ["dictionary", "French"],
+  "en:es": ["dictionary", "Spanish"],
 };
-const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt" };
+const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt", en: "en.wikt" };
 
 const HIT_TTL = 30 * 24 * 60 * 60;
 const MISS_TTL = 7 * 24 * 60 * 60;
@@ -172,7 +183,7 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
   for (const rawTranslation of Array.isArray(record.translations) ? record.translations : []) {
     const t = asRecord(rawTranslation);
     if (!t) continue;
-    if (t.lang_code !== "es" && t.lang_code !== "fr") continue;
+    if (t.lang_code !== "es" && t.lang_code !== "fr" && t.lang_code !== "en") continue;
     if (typeof t.word !== "string" || !t.word) continue;
     translations.push({
       word: t.word,
@@ -226,6 +237,12 @@ export function bareTerm(term: string): string {
   return stripped || text.replace(/[()[\]{}]/g, "").trim();
 }
 
+const RECORDING_LANG: Record<Lang, { code: string; ll: string }> = {
+  fr: { code: "fr", ll: "fra" },
+  es: { code: "es", ll: "spa" },
+  en: { code: "en", ll: "eng" },
+};
+
 /** A recording whose file name says the right word in the right language (see recordingScore). */
 export const RECORDING_MATCH = 7;
 
@@ -241,7 +258,7 @@ function plainWords(text: string): string {
 /**
  * How well a Wikimedia recording fits a word, from its file name; -1 when it is clearly
  * another language. +4 when the name contains the word, +3 for an explicit language mark
- * ("Fr-…", "LL-Q150 (fra)-…"; "Es-…", "LL-Q1321 (spa)-…"; +2 for a regional
+ * ("Fr-…", "LL-Q150 (fra)-…"; "Es-…", "LL-Q1321 (spa)-…"; "En-…", "LL-Q1860 (eng)-…"; +2 for a regional
  * variant such as "Fr-ca-…"). A name with no mark at all scores 0 and is still usable.
  */
 export function recordingScore(url: string, word: string, lang: Lang): number {
@@ -252,17 +269,24 @@ export function recordingScore(url: string, word: string, lang: Lang): number {
     // keep the raw name
   }
   const plain = ` ${plainWords(name.replace(/(\.(mp3|ogg|oga|wav|flac|opus|webm))+$/i, ""))} `;
-  const own = lang === "fr" ? { code: "fr", ll: "fra" } : { code: "es", ll: "spa" };
-  const foreign = lang === "fr" ? { code: "es", ll: "spa" } : { code: "fr", ll: "fra" };
+  const own = RECORDING_LANG[lang];
   const ll = /^ ll q\d+ ([a-z]+) /.exec(plain)?.[1];
   const prefix = /^ ([a-z]{2}) /.exec(plain)?.[1];
   let score = 0;
-  if (ll === foreign.ll || prefix === foreign.code) return -1;
+  for (const other of Object.keys(RECORDING_LANG) as Lang[]) {
+    if (other === lang) continue;
+    if (ll === RECORDING_LANG[other].ll || prefix === RECORDING_LANG[other].code) return -1;
+  }
   if (ll === own.ll) score += 3;
-  else if (prefix === own.code) score += /^ [a-z]{2} (ca|be|ch|qc|lb|ma|sn|dz|tn|ci|cm|mx|ar|co|cl|pe|ve|us) /.test(plain) ? 2 : 3;
+  else if (prefix === own.code) score += /^ [a-z]{2} (ca|be|ch|qc|lb|ma|sn|dz|tn|ci|cm|mx|ar|co|cl|pe|ve|us|gb|uk|au|nz|ie|za|in) /.test(plain) ? 2 : 3;
   const target = plainWords(word);
   if (target && plain.includes(` ${target} `)) score += 4;
   return score;
+}
+
+/** An English answer without its infinitive "to" or leading article: "to understand" → "understand". */
+export function bareEnglish(term: string): string {
+  return term.replace(/^(?:to|the|an|a)\s+(?=\S)/i, "");
 }
 
 /** Turn a gloss into one or more typeable answers. */
@@ -298,7 +322,7 @@ function isFeminineFormGloss(sense: SlimSense): boolean {
   const gloss = (sense.glosses[sense.glosses.length - 1] ?? "").toLowerCase();
   return (
     sense.formOf.length > 0 &&
-    (gloss.includes("féminin") || gloss.includes("femenino")) &&
+    (gloss.includes("féminin") || gloss.includes("femenino") || gloss.includes("feminine")) &&
     !gloss.includes("plur")
   );
 }
@@ -312,10 +336,20 @@ export function isSpanishInfinitive(answer: string): boolean {
   return /^[a-záéíóúüñ]*(ar|er|ir)(se)?$/i.test(first);
 }
 
-/** The user's gender means noun; a Spanish infinitive means verb. */
-export function posHint(userGender: Gender, spanishSide: string): PosHint {
+/** An English infinitive written with "to" (to understand); the bare form can't be told from a noun. */
+export function isEnglishInfinitive(answer: string): boolean {
+  const first = bareTerm(answer).split(/\s*[,;/]\s*/)[0] ?? "";
+  return /^to\s+[a-z]/i.test(first);
+}
+
+/**
+ * The user's gender means noun; a Spanish infinitive (or an English "to …") means verb.
+ * `otherLang` is the language of the non-French side (Spanish unless the deck is English).
+ */
+export function posHint(userGender: Gender, otherSide: string, otherLang: Lang = "es"): PosHint {
   if (userGender) return "noun";
-  return isSpanishInfinitive(spanishSide) ? "verb" : "";
+  const verb = otherLang === "en" ? isEnglishInfinitive(otherSide) : isSpanishInfinitive(otherSide);
+  return verb ? "verb" : "";
 }
 
 /**
@@ -387,7 +421,7 @@ export interface Meaning {
 }
 
 const MAX_VERIFIED = 8;
-const ARTICLE = /^(?:el|la|los|las|un|una|le|les|l'|l’|des|du|de la|une)\s+|^l['’]/i;
+const ARTICLE = /^(?:el|la|los|las|un|una|le|les|l'|l’|des|du|de la|une|the|an|a|to)\s+|^l['’]/i;
 
 /** Comparison key for the back-translation check: no notes, case, accents or leading article. */
 function verifyKey(text: string): string {
@@ -495,7 +529,9 @@ export class Kaikki {
       for (const sense of record.senses) {
         const gloss = sense.glosses[sense.glosses.length - 1] ?? "";
         if (isFeminineFormGloss(sense)) continue;
-        for (const term of cleanGloss(gloss)) {
+        for (const raw of cleanGloss(gloss)) {
+          const term = tgt === "en" ? bareEnglish(raw) : raw;
+          if (!term) continue;
           options.push({
             term,
             source: `${EDITION_LABEL[tgt]} ${record.pos}`.trim(),
@@ -520,7 +556,7 @@ export class Kaikki {
           translation.sense ||
           (translation.senseIndex !== null ? senseText.get(translation.senseIndex) ?? "" : "");
         options.push({
-          term: bareTerm(translation.word),
+          term: tgt === "en" ? bareEnglish(bareTerm(translation.word)) : bareTerm(translation.word),
           source: `${EDITION_LABEL[src]} translation`,
           context,
           verified: false,
@@ -665,24 +701,24 @@ export class Kaikki {
   }
 
   /** Records of the word (native edition first) and the one part of speech chosen for them. */
-  private async chosenEntries(term: string, lang: Lang, hint: PosHint) {
-    const other: Lang = lang === "fr" ? "es" : "fr";
+  private async chosenEntries(term: string, lang: Lang, hint: PosHint, other: Lang = lang === "fr" ? "es" : "fr") {
     const records: SlimRecord[] = [];
     for (const edition of [lang, other] as Lang[]) records.push(...(await this.entries(edition, lang, term)));
     return { records, pos: pickPos(records, hint) };
   }
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word. */
-  async wordInfo(term: string, lang: Lang, hint: PosHint = ""): Promise<WordInfo> {
-    const { records, pos } = await this.chosenEntries(term, lang, hint);
-    return this.infoFrom(records, pos);
+  async wordInfo(term: string, lang: Lang, hint: PosHint = "", other?: Lang): Promise<WordInfo> {
+    const { records, pos } = await this.chosenEntries(term, lang, hint, other);
+    return this.infoFrom(records, pos, lang);
   }
 
-  private infoFrom(records: SlimRecord[], pos: string): WordInfo {
+  /** English has no grammatical gender: it is never read from a record. */
+  private infoFrom(records: SlimRecord[], pos: string, lang: Lang): WordInfo {
     let gender: Gender = "";
     let ipa = "";
     for (const record of records) {
-      if (!gender && pos === "noun" && record.pos === "noun") gender = this.genderFromRecord(record);
+      if (!gender && lang !== "en" && pos === "noun" && record.pos === "noun") gender = this.genderFromRecord(record);
       if (!ipa) {
         for (const value of record.ipa) {
           const normalized = normalizeIpa(value);
@@ -701,10 +737,10 @@ export class Kaikki {
    * recording for a single word. Gender, plural and feminine form come only
    * from records of the one chosen part of speech.
    */
-  async details(rawTerm: string, lang: Lang, hint: PosHint = ""): Promise<WordDetails> {
-    const term = bareTerm(rawTerm);
-    const { records, pos } = await this.chosenEntries(term, lang, hint);
-    const out: WordDetails = { ...this.infoFrom(records, pos), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
+  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other?: Lang): Promise<WordDetails> {
+    const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
+    const { records, pos } = await this.chosenEntries(term, lang, hint, other);
+    const out: WordDetails = { ...this.infoFrom(records, pos, lang), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
     let audioScore = -1;
     for (const record of records) {
       for (const url of record.audio ?? []) {
@@ -722,7 +758,7 @@ export class Kaikki {
         const tags = new Set(form.tags);
         if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
         if (!out.plural && tags.has("plural") && !tags.has("feminine")) out.plural = form.form;
-        if (!out.femForm && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
+        if (!out.femForm && lang !== "en" && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
       }
     }
     return out;
@@ -734,9 +770,9 @@ export class Kaikki {
 
   /** Everything the lookup UI needs: source info + candidate meanings. */
   async lookup(word: string, mode: Mode): Promise<LookupResult> {
-    const { source: src } = MODE_LANGS[mode];
+    const { source: src, target: tgt } = MODE_LANGS[mode];
     const meanings = await this.meanings(word, mode);
-    const source = await this.wordInfo(word, src);
+    const source = await this.wordInfo(word, src, "", tgt);
     return { word, source, meanings };
   }
 }

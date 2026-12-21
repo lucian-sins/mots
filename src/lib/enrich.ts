@@ -11,14 +11,14 @@
 import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
 import { type Kaikki, RECORDING_MATCH, bareTerm, getKaikki, posHint, recordingScore } from "./kaikki";
-import { type Gender, type Lang, MODE_LANGS } from "./lang";
+import { type Gender, type Lang, frenchIsSource, otherLang } from "./lang";
 import { type LinguaLibreHints, type Recording, RETRY_DAYS, findLinguaLibre } from "./lingualibre";
 
 const RETRY_WINDOW_MS = RETRY_DAYS * 86_400_000;
 import { findExample } from "./tatoeba";
 
 export interface Enricher {
-  kaikki: Pick<Kaikki, "details">;
+  kaikki: Pick<Kaikki, "details">; // details(word, lang, hint, otherEdition)
   example: typeof findExample;
   ai: typeof enrichWithAi;
   /** Lingua Libre recordings (Wikimedia Commons). Throws when Commons cannot be reached. */
@@ -72,7 +72,7 @@ export function limitAi(
   allowed: () => Promise<boolean>,
   available: () => boolean = aiAvailable,
 ): Enricher["ai"] {
-  return async (fr, es) => (available() && (await allowed()) ? ai(fr, es) : null);
+  return async (fr, es, other) => (available() && (await allowed()) ? ai(fr, es, other) : null);
 }
 
 /** The enricher for requests made by `userId`: its AI calls count toward that user's daily limit. */
@@ -81,10 +81,14 @@ export const enricherFor = (userId: string): Enricher => {
   return { ...base, ai: limitAi(base.ai, () => underDailyLimit(userId)) };
 };
 
-/** Which side of the card is French, and which Spanish. */
+/**
+ * Which side of the card is French, and which the other language. `es` and `esGenderKey`
+ * are the other side, whose language (Spanish or English) is `other`.
+ */
 export function sides(card: Card, deck: Pick<Deck, "mode">) {
-  const french = MODE_LANGS[deck.mode].source === "fr" ? "text" : "answer";
+  const french = frenchIsSource(deck.mode) ? "text" : "answer";
   return {
+    other: otherLang(deck.mode),
     fr: french === "text" ? card.text : card.answer,
     es: french === "text" ? card.answer : card.text,
     frGenderKey: (french === "text" ? "sourceGender" : "targetGender") as "sourceGender" | "targetGender",
@@ -114,7 +118,7 @@ export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher:
     if (found) Object.assign(patch, { audioUrl: found.url, audioCredit: found.credit });
   }
   if (!card.audioUrlEs) {
-    const found = await ask(side.es, "es");
+    const found = await ask(side.es, side.other);
     if (found) Object.assign(patch, { audioUrlEs: found.url, audioCreditEs: found.credit });
   }
   if (!unreachable) patch.audioCheckedAt = new Date().toISOString();
@@ -130,7 +134,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
 
   if (single) {
     try {
-      const details = await enricher.kaikki.details(frWord, "fr", posHint(side.frGender, side.es));
+      const details = await enricher.kaikki.details(frWord, "fr", posHint(side.frGender, side.es, side.other), side.other);
       if (details.gender) patch[side.frGenderKey] = details.gender;
       if (details.pos) patch.pos = details.pos;
       if (details.plural) patch.plural = details.plural;
@@ -141,13 +145,14 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       if (details.lemma) patch.lemma = details.lemma;
       if (details.lemma) patch.family = details.lemma;
       // The Spanish noun gets its own gender (el tiempo, el agua), from the same part of speech.
+      // English nouns have none.
       const esWord = singleWord(side.es);
-      const wantsGender = details.pos === "noun" && !card[side.esGenderKey];
+      const wantsGender = side.other === "es" && details.pos === "noun" && !card[side.esGenderKey];
       if (esWord && (wantsGender || !card.audioUrlEs)) {
-        const es = await enricher.kaikki.details(esWord, "es", wantsGender ? "noun" : "");
+        const es = await enricher.kaikki.details(esWord, side.other, wantsGender ? "noun" : "", "fr");
         if (wantsGender && es.gender) patch[side.esGenderKey] = es.gender;
         if (!card.audioUrlEs) {
-          const spanish = await lookupRecording(esWord, "es", enricher, es);
+          const spanish = await lookupRecording(esWord, side.other, enricher, es);
           if (spanish.recording) Object.assign(patch, { audioUrlEs: spanish.recording.url, audioCreditEs: spanish.recording.credit });
           looked &&= !spanish.unreachable;
         }
@@ -157,7 +162,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       // Wiktionary unavailable — try again another time via AI / next run
     }
     try {
-      const example = await enricher.example(frWord);
+      const example = await enricher.example(frWord, undefined, side.other);
       if (example) {
         patch.exampleFr = example.fr;
         patch.exampleEs = example.es;
@@ -171,7 +176,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   const needsExample = !(patch.exampleFr || card.exampleFr);
   if (needsGender || needsExample || !(patch.pos || card.pos)) {
     try {
-      const ai = await enricher.ai(side.fr, side.es);
+      const ai = await enricher.ai(side.fr, side.es, side.other);
       if (ai) {
         if (!patch.pos && !card.pos && ai.pos) patch.pos = ai.pos;
         // Gender is only for nouns: a verb or adjective never gets one.

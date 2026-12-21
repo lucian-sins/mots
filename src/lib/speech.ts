@@ -3,13 +3,13 @@
  *
  * A request goes through a list of sources, tried in order (see SOURCES): a native
  * Wikimedia recording for a single word, then the server neural voice (generated once and
- * cached by /api/audio, only when the server has one configured), then a French/Spanish
+ * cached by /api/audio, only when the server has one configured), then a French/Spanish/English
  * browser voice. Each source either plays ("played"), has nothing to offer ("skip": try the
  * next one) or reports why nothing can be played.
  *
  * The browser voice is strict: it only speaks with an installed voice whose language is
- * French/Spanish. Without one, nothing is spoken and the result is "no-voice": the default
- * (English) voice is never used.
+ * the card's (French, Spanish or English). Without one, nothing is spoken and the result is
+ * "no-voice": the default voice is never used for another language.
  */
 
 import { RECORDING_ORIGIN } from "./audio-state";
@@ -18,7 +18,7 @@ import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } fr
 export { normaliseSpoken } from "./spoken";
 export type { SpeechLang } from "./spoken";
 
-/** played: sound started. no-voice: no French/Spanish voice here. nothing-to-say: no speakable text.
+/** played: sound started. no-voice: no voice for the language here. nothing-to-say: no speakable text.
  *  blocked: the browser refused to play (no user gesture) or the engine failed. */
 export type SpeakResult = "played" | "no-voice" | "nothing-to-say" | "blocked";
 
@@ -52,10 +52,12 @@ const LANG_CODE: Record<SpeechLang, RegExp> = {
   // fr, fr-FR, fr_FR, fra, fra-FRA, fre
   fr: /^(?:fr|fra|fre)(?:[-_]|$)/,
   es: /^(?:es|spa)(?:[-_]|$)/,
+  en: /^(?:en|eng)(?:[-_]|$)/,
 };
 const EXACT_REGION: Record<SpeechLang, RegExp> = {
   fr: /^(?:fr|fra)[-_](?:fr|fra)$/,
   es: /^(?:es|spa)[-_](?:es|esp)$/,
+  en: /^(?:en|eng)[-_](?:gb|us|gbr|usa)$/,
 };
 const NETWORK_NAME = /natural|online|google|premium|enhanced/i;
 

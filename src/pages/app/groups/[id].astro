@@ -11,7 +11,7 @@ import { getProgress } from "../../../lib/progress";
 import { MODE_LANGS } from "../../../lib/lang";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import { isMode } from "../../../lib/lang";
+import { type Mode, isMode } from "../../../lib/lang";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import { shownName } from "../../../lib/profiles";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
@@ -37,7 +37,7 @@ const [members, invites, decks, activity, myDecks] = await Promise.all([
 ]);
 const canManage = group.myRole !== "member";
 const deckRepo = getDeckRepo();
-const frenchWordsOf = async (deckIdList: { id: string; mode: "esfr" | "fres" }[]) => {
+const frenchWordsOf = async (deckIdList: { id: string; mode: Mode }[]) => {
   const words: string[] = [];
   for (const d of deckIdList) {
     const frenchIsText = MODE_LANGS[d.mode].source === "fr";
@@ -48,7 +48,7 @@ const frenchWordsOf = async (deckIdList: { id: string; mode: "esfr" | "fres" }[]
 const studyDecks = await deckRepo.listStudyDecks(email);
 const myWords = await frenchWordsOf(studyDecks);
 const groupWords = await frenchWordsOf(
-  decks.filter((d) => d.mode === "esfr" || d.mode === "fres").map((d) => ({ id: d.deckId, mode: d.mode as "esfr" | "fres" })),
+  decks.filter((d) => isMode(d.mode)).map((d) => ({ id: d.deckId, mode: d.mode as Mode })),
 );
 const editableDecks = [
   ...myDecks.map((d) => ({ id: d.id, name: d.name, mode: d.mode })),

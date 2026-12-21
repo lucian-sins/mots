@@ -187,7 +187,7 @@ const ES_RULES: Rule[] = [
     () => "cabecera no válida: se esperaba 'text<TAB>answer' o 'text<TAB>type<TAB>mode<TAB>translation'",
   ],
   [/^invalid type '(.*)' \(use 'w' or 'p'\)$/, (m) => `tipo no válido '${m[1]}' (usa 'w' o 'p')`],
-  [/^invalid mode '(.*)' \(use 'esfr' or 'fres'\)$/, (m) => `modo no válido '${m[1]}' (usa 'esfr' o 'fres')`],
+  [/^invalid mode '(.*)' \(use 'esfr', 'fres', 'enfr' or 'fren'\)$/, (m) => `modo no válido '${m[1]}' (usa 'esfr', 'fres', 'enfr' o 'fren')`],
   [
     /^row is for mode '(.*)', but this deck is '(.*)'$/,
     (m) => `la fila es del modo '${m[1]}', pero este deck es '${m[2]}'`,

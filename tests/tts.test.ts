@@ -189,9 +189,9 @@ describe("GET /api/audio (handler)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a language other than fr/es", async () => {
+  it("rejects a language other than fr/es/en", async () => {
     const { fetchMock, ask } = setup();
-    for (const lang of ["en", "de", "FR", "fr-FR", "", "../x"]) {
+    for (const lang of ["de", "FR", "fr-FR", "", "../x"]) {
       expect((await ask({ lang, text: "hello" })).status).toBe(400);
     }
     expect((await ask({ text: "hello" })).status).toBe(400);

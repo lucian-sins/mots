@@ -36,6 +36,8 @@ const ARTICLES: Record<Lang, Array<[RegExp, Gender]>> = {
     [/^(?:los|unos)\s+/i, "m"],
     [/^(?:las|unas)\s+/i, "f"],
   ],
+  // English has no grammatical gender: the article is dropped and says nothing.
+  en: [[/^(?:the|an|a)\s+/i, ""]],
 };
 
 /** Remove a leading article and report the gender it implies. */
@@ -71,10 +73,10 @@ function splitItems(input: string): string[] {
 
 /**
  * Parse whatever the user typed or pasted. `typed` is the language of the
- * words on the left; the right side of a pair is the other language.
+ * words on the left; the right side of a pair is the other language
+ * (`other`: Spanish unless the deck is French ↔ English).
  */
-export function parseEntries(input: string, typed: Lang): ParsedEntry[] {
-  const other: Lang = typed === "fr" ? "es" : "fr";
+export function parseEntries(input: string, typed: Lang, other: Lang = typed === "fr" ? "es" : "fr"): ParsedEntry[] {
   const seen = new Set<string>();
   const out: ParsedEntry[] = [];
   for (const raw of splitItems(input)) {

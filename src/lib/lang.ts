@@ -1,30 +1,48 @@
 /** Language, direction, gender and article-mode vocabulary shared across the app. */
 
-export type Lang = "es" | "fr";
-export type Mode = "esfr" | "fres";
+export type Lang = "es" | "fr" | "en";
+/** Deck directions. French is always one side; the other side is Spanish or English. */
+export type Mode = "esfr" | "fres" | "enfr" | "fren";
 export type Gender = "" | "m" | "f";
 export type ArticleMode = "none" | "definite" | "indefinite";
 
 export const MODE_LANGS: Record<Mode, { source: Lang; target: Lang }> = {
   esfr: { source: "es", target: "fr" },
   fres: { source: "fr", target: "es" },
+  enfr: { source: "en", target: "fr" },
+  fren: { source: "fr", target: "en" },
 };
 
-export const LANG_NAMES: Record<Lang, string> = { es: "Spanish", fr: "French" };
+export const MODES: Mode[] = ["fres", "esfr", "fren", "enfr"];
+
+/** The non-French language of a deck (Spanish or English). Stored in the *_es columns. */
+export function otherLang(mode: Mode): Exclude<Lang, "fr"> {
+  const { source, target } = MODE_LANGS[mode];
+  return (source === "fr" ? target : source) as Exclude<Lang, "fr">;
+}
+
+/** True when the French word is on the front of the card. */
+export function frenchIsSource(mode: Mode): boolean {
+  return MODE_LANGS[mode].source === "fr";
+}
+
+export const LANG_NAMES: Record<Lang, string> = { es: "Spanish", fr: "French", en: "English" };
 
 export const MODE_LABELS: Record<Mode, string> = {
   esfr: "Español → Français",
   fres: "Français → Español",
+  enfr: "English → Français",
+  fren: "Français → English",
 };
 
 export const ARTICLE_MODES: ArticleMode[] = ["none", "definite", "indefinite"];
 
 export function isMode(value: unknown): value is Mode {
-  return value === "esfr" || value === "fres";
+  return value === "esfr" || value === "fres" || value === "enfr" || value === "fren";
 }
 
 export function isLang(value: unknown): value is Lang {
-  return value === "es" || value === "fr";
+  return value === "es" || value === "fr" || value === "en";
 }
 
 export function isArticleMode(value: unknown): value is ArticleMode {

@@ -39,6 +39,7 @@ export const es = {
   lang: {
     es: "español",
     fr: "francés",
+    en: "inglés",
   },
   gender: {
     m: "masculino",

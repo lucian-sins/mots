@@ -8,7 +8,8 @@
  *
  * Environment:
  *   AZURE_SPEECH_KEY, AZURE_SPEECH_REGION          required (e.g. "westeurope")
- *   AZURE_TTS_VOICE_FR, AZURE_TTS_VOICE_ES         optional (fr-FR-DeniseNeural, es-ES-ElviraNeural)
+ *   AZURE_TTS_VOICE_FR, AZURE_TTS_VOICE_ES,
+ *   AZURE_TTS_VOICE_EN                             optional (fr-FR-DeniseNeural, es-ES-ElviraNeural, en-GB-SoniaNeural)
  *
  * The key is never logged, never put in an error message and never sent anywhere but Azure.
  */
@@ -23,7 +24,7 @@ import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } fr
 
 export type { SpeechLang } from "./spoken";
 
-export const TTS_LANGS: readonly SpeechLang[] = ["fr", "es"];
+export const TTS_LANGS: readonly SpeechLang[] = ["fr", "es", "en"];
 export const TTS_TIMEOUT_MS = 8000;
 /** At most this many NEW syntheses per user per window; cache hits are free. */
 export const TTS_WINDOW_MS = 10 * 60 * 1000;
@@ -36,8 +37,17 @@ const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 export const TTS_OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
 export const TTS_MIME = "audio/mpeg";
 
-const LOCALE: Record<SpeechLang, string> = { fr: "fr-FR", es: "es-ES" };
-const DEFAULT_VOICE: Record<SpeechLang, string> = { fr: "fr-FR-DeniseNeural", es: "es-ES-ElviraNeural" };
+const LOCALE: Record<SpeechLang, string> = { fr: "fr-FR", es: "es-ES", en: "en-GB" };
+const DEFAULT_VOICE: Record<SpeechLang, string> = {
+  fr: "fr-FR-DeniseNeural",
+  es: "es-ES-ElviraNeural",
+  en: "en-GB-SoniaNeural",
+};
+const VOICE_ENV: Record<SpeechLang, string> = {
+  fr: "AZURE_TTS_VOICE_FR",
+  es: "AZURE_TTS_VOICE_ES",
+  en: "AZURE_TTS_VOICE_EN",
+};
 
 type Env = Record<string, string | undefined>;
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -65,7 +75,7 @@ export interface TtsDeps {
 }
 
 export function isTtsLang(value: unknown): value is SpeechLang {
-  return value === "fr" || value === "es";
+  return value === "fr" || value === "es" || value === "en";
 }
 
 function region(env: Env): string {
@@ -80,7 +90,7 @@ export function isTtsConfigured(env: Env = process.env): boolean {
 }
 
 export function voiceFor(lang: SpeechLang, env: Env = process.env): string {
-  const custom = (env[lang === "fr" ? "AZURE_TTS_VOICE_FR" : "AZURE_TTS_VOICE_ES"] ?? "").trim();
+  const custom = (env[VOICE_ENV[lang]] ?? "").trim();
   return custom || DEFAULT_VOICE[lang];
 }
 

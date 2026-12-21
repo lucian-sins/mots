@@ -3,6 +3,7 @@
 import type { Client } from "@libsql/client";
 import { type Reading, generateReading } from "./ai";
 import { ensureSchema, getDb } from "./db";
+import { isMode, otherLang } from "./lang";
 
 export interface StoredReading extends Reading {
   id: string;
@@ -32,11 +33,14 @@ export class ReadingRepo {
     });
   }
 
-  /** French words the user knows (studied at least once) and a couple of new ones. */
-  async vocabulary(userId: string): Promise<{ known: string[]; fresh: string[] }> {
+  /**
+   * French words the user knows (studied at least once) and a couple of new ones, plus the
+   * language the translations are written in (English when most words come from English decks).
+   */
+  async vocabulary(userId: string): Promise<{ known: string[]; fresh: string[]; other: "es" | "en" }> {
     await this.schema;
     const rows = await this.client.execute({
-      sql: `SELECT CASE WHEN d.mode = 'esfr' THEN c.answer ELSE c.text END AS fr,
+      sql: `SELECT CASE WHEN d.mode IN ('esfr', 'enfr') THEN c.answer ELSE c.text END AS fr, d.mode AS mode,
                    CASE WHEN p.card_id IS NULL THEN 0 ELSE 1 END AS known
             FROM cards c
             JOIN decks d ON d.id = c.deck_id
@@ -48,13 +52,15 @@ export class ReadingRepo {
     });
     const known = rows.rows.filter((r) => Number(r.known) === 1).map((r) => String(r.fr));
     const fresh = rows.rows.filter((r) => Number(r.known) === 0).map((r) => String(r.fr));
-    return { known: known.slice(0, 40), fresh: fresh.slice(0, 2) };
+    const english = rows.rows.filter((r) => isMode(r.mode) && otherLang(r.mode) === "en").length;
+    const other: "es" | "en" = english * 2 > rows.rows.length ? "en" : "es";
+    return { known: known.slice(0, 40), fresh: fresh.slice(0, 2), other };
   }
 
   async create(userId: string): Promise<StoredReading | "no-words" | null> {
-    const { known, fresh } = await this.vocabulary(userId);
+    const { known, fresh, other } = await this.vocabulary(userId);
     if (known.length < 5) return "no-words";
-    const reading = await generateReading(known, fresh);
+    const reading = await generateReading(known, fresh, other);
     if (!reading) return null;
     const stored: StoredReading = { ...reading, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
     await this.client.execute({

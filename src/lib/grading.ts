@@ -9,7 +9,7 @@
 
 export type Verdict = "correct" | "almost" | "gender" | "wrong";
 
-const ARTICLES = /^(?:el|la|los|las|un|una|unos|unas|le|les|une|des|du|de la|l')\s*/;
+const ARTICLES = /^(?:(?:el|la|los|las|un|una|unos|unas|le|les|une|des|du|de la|l')\s*|(?:the|an|a)\s+)/;
 
 export function stripAccents(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");

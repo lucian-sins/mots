@@ -6,7 +6,7 @@
  */
 
 import { type CardGame, type GameMode, type PlayableCard, canPlay } from "./games";
-import { MODE_LANGS } from "./lang";
+import { type Mode, frenchIsSource } from "./lang";
 import type { Card, Deck } from "./decks";
 
 export const FILTERED_MODES = ["gender", "cloze", "morph", "conjugation"] as const;
@@ -16,8 +16,8 @@ export type Eligible = Record<FilteredMode, number>;
 export const EMPTY_ELIGIBLE: Eligible = { gender: 0, cloze: 0, morph: 0, conjugation: 0 };
 
 /** A deck card as the games see it (French side depends on the deck direction). */
-export function toPlayable(card: Card, mode: "esfr" | "fres"): PlayableCard {
-  const frenchIsText = MODE_LANGS[mode].source === "fr";
+export function toPlayable(card: Card, mode: Mode): PlayableCard {
+  const frenchIsText = frenchIsSource(mode);
   return {
     id: card.id,
     isNew: !card.fsrs,

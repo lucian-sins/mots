@@ -37,6 +37,7 @@ export const en: typeof es = {
   lang: {
     es: "Spanish",
     fr: "French",
+    en: "English",
   },
   gender: {
     m: "masculine",

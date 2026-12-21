@@ -1,4 +1,4 @@
-/** Gender-aware articles for French and Spanish, shown next to single words. */
+/** Gender-aware articles for French and Spanish (plus the/a/an for English), shown next to single words. */
 
 import type { ArticleMode, Gender, Lang } from "./lang";
 
@@ -71,8 +71,20 @@ function spanishTakesEl(word: string): boolean {
   return llana && syllables === 2;
 }
 
+/** English: "an" before a vowel sound (an apple, an hour), "a" otherwise (a university). */
+export function englishIndefinite(word: string): string {
+  const first = word.trim().toLowerCase().split(/[\s-]/)[0] ?? "";
+  if (!first) return "a";
+  if (/^(hour|honest|honou?r|heir)/.test(first)) return "an";
+  if (/^(uni(?![mnd])|use|usu|uti|eu|one|once|ubiq)/.test(first)) return "a";
+  return /^[aeiou]/.test(first) ? "an" : "a";
+}
+
 export function articleFor(word: string, lang: Lang, gender: Gender, mode: ArticleMode): string {
-  if (mode === "none" || gender === "") return "";
+  if (mode === "none") return "";
+  // English has no grammatical gender: the article never depends on it.
+  if (lang === "en") return mode === "definite" ? "the" : englishIndefinite(word);
+  if (gender === "") return "";
   if (lang === "fr") {
     if (mode === "definite") {
       if (FRENCH_ELISION.test(word) && !hasAspiratedH(word)) return "l'";
@@ -101,9 +113,9 @@ export function withArticle(
 export function articleModeLabel(mode: ArticleMode): string {
   switch (mode) {
     case "definite":
-      return "Definite (le/la · el/la)";
+      return "Definite (le/la · el/la · the)";
     case "indefinite":
-      return "Indefinite (un/une · un/una)";
+      return "Indefinite (un/une · un/una · a/an)";
     default:
       return "No articles";
   }
@@ -136,6 +148,7 @@ export function showsArticle(card: { pos: string; gender: Gender }): boolean {
 
 /** Gender the article hides (l'eau, el agua): shown as a small "m." / "f." tag. Empty when the article already tells. */
 export function genderTag(word: string, lang: Lang, gender: Gender, mode: ArticleMode): Gender {
+  if (lang === "en") return "";
   const article = articleFor(word, lang, gender, mode);
   if (!article) return "";
   const hidden = article === "l'" || (lang === "es" && gender === "f" && (article === "el" || article === "un"));

@@ -31,6 +31,7 @@ export interface Recording {
 const LL: Record<Lang, { qid: string; iso: string }> = {
   fr: { qid: "Q150", iso: "fra" },
   es: { qid: "Q1321", iso: "spa" },
+  en: { qid: "Q1860", iso: "eng" },
 };
 
 const API = "https://commons.wikimedia.org/w/api.php";
@@ -91,7 +92,14 @@ export function wordVariants(word: string, lang: Lang, hints: LinguaLibreHints =
   const noElision = bare.replace(/^(?:l|d|j|m|t|s|n|c|qu|jusqu|lorsqu|puisqu)'(?=\S)/i, "");
   add(noElision);
   add(noElision.toLowerCase());
-  const noArticle = noElision.replace(lang === "fr" ? /^(?:le|la|les|un|une|des) /i : /^(?:el|la|los|las|un|una|unos|unas) /i, "");
+  const noArticle = noElision.replace(
+    lang === "fr"
+      ? /^(?:le|la|les|un|une|des) /i
+      : lang === "en"
+        ? /^(?:the|an|a) /i
+        : /^(?:el|la|los|las|un|una|unos|unas) /i,
+    "",
+  );
   add(noArticle.toLowerCase());
   add(hints.lemma);
   // Plurals: a recording of the singular is better than none. "-aux" is safe to guess;
@@ -101,7 +109,11 @@ export function wordVariants(word: string, lang: Lang, hints: LinguaLibreHints =
   if (lang === "fr" && /aux$/.test(base)) add(base.replace(/aux$/, "al"));
   if (hints.guessSingular && base.length > 3) {
     if (lang === "fr" && /[sx]$/.test(base)) add(base.slice(0, -1));
-    else if (lang === "es") {
+    else if (lang === "en") {
+      if (/ies$/.test(base)) add(base.replace(/ies$/, "y"));
+      else if (/(ses|xes|zes|ches|shes)$/.test(base)) add(base.slice(0, -2));
+      else if (/s$/.test(base) && !/ss$/.test(base)) add(base.slice(0, -1));
+    } else if (lang === "es") {
       if (/ces$/.test(base)) add(base.replace(/ces$/, "z"));
       else if (/[aeiouáéíóú]s$/.test(base)) add(base.slice(0, -1));
       else if (/es$/.test(base)) add(base.slice(0, -2));

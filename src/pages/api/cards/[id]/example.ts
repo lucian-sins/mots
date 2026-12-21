@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ locals, params }) => {
   if (!aiAvailable()) return errorResponse("AI is not configured.", 503);
   if (!(await underDailyLimit(email))) return errorResponse("Daily AI limit reached. Try again tomorrow.", 429);
   const side = sides(card, deck);
-  const ai = await enrichWithAi(side.fr, side.es);
+  const ai = await enrichWithAi(side.fr, side.es, side.other);
   if (!ai?.exampleFr || !ai.exampleEs) return errorResponse("The AI did not answer. Try again later.", 502);
   await repo.applyEnrichment(card.id, { exampleFr: ai.exampleFr, exampleEs: ai.exampleEs }, ["exampleFr", "exampleEs"]);
   return json({ exampleFr: ai.exampleFr, exampleEs: ai.exampleEs });

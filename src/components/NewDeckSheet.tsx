@@ -1,3 +1,4 @@
+import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
 import type { DeckColorKey } from "../lib/deck-colors";
 import type { Dict } from "../i18n";
@@ -6,7 +7,6 @@ import { Flag } from "./Flag";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
 
-type Mode = "esfr" | "fres";
 
 interface Props {
   labels: Dict["deckUi"];

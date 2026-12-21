@@ -7,7 +7,7 @@
  * speakable remains the list is empty.
  */
 
-export type SpeechLang = "fr" | "es";
+export type SpeechLang = "fr" | "es" | "en";
 
 export interface NormaliseOptions {
   /**
@@ -102,11 +102,27 @@ const ABBREVIATIONS: Record<SpeechLang, Array<[string, string]>> = {
     ["n\\.[º°]", "número"],
     ["EE\\. ?UU\\.", "Estados Unidos"],
   ],
+  en: [
+    ["Mrs\\.?", "missus"],
+    ["Mr\\.?", "mister"],
+    ["Ms\\.?", "miss"],
+    ["Dr\\.?", "doctor"],
+    ["Prof\\.?", "professor"],
+    ["St\\.", "saint"],
+    ["vs\\.?", "versus"],
+    ["etc\\.?", "et cetera"],
+    ["e\\.g\\.", "for example"],
+    ["i\\.e\\.", "that is"],
+    ["sb", "somebody"],
+    ["sth", "something"],
+    ["approx\\.", "approximately"],
+  ],
 };
 
 const ABBREVIATION_RES: Record<SpeechLang, Array<[RegExp, string]>> = {
   fr: ABBREVIATIONS.fr.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
   es: ABBREVIATIONS.es.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
+  en: ABBREVIATIONS.en.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
 };
 
 /** Dictionary labels ("fam.", "m.", "loc.") are notes, never words: they are dropped. */
@@ -118,7 +134,14 @@ const ORDINALS_FR = ["", "premier", "deuxième", "troisième", "quatrième", "ci
 const ORDINALS_ES_M = ["", "primero", "segundo", "tercero", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"];
 const ORDINALS_ES_F = ["", "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima"];
 
+const ORDINALS_EN = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
 function expandOrdinals(text: string, lang: SpeechLang): string {
+  if (lang === "en") {
+    return text.replace(/(?<![\p{L}\p{N}])(\d{1,2})(?:st|nd|rd|th)(?![\p{L}\p{N}])/gu, (match, n: string) =>
+      Number(n) >= 1 && Number(n) <= 10 ? ORDINALS_EN[Number(n)] : match,
+    );
+  }
   if (lang === "fr") {
     return text
       .replace(/(?<![\p{L}\p{N}])1(?:ère|re)(?![\p{L}\p{N}])/gu, "première")
@@ -143,6 +166,9 @@ const ONLY_FR_WORDS = new Set(
 const ONLY_ES_WORDS = new Set(
   "el los una unos unas está están por para pero muy más sí del al yo tú ella ellos ellas nosotros usted ustedes".split(" "),
 );
+const ONLY_EN_WORDS = new Set(
+  "the this that these those which with from have has are was were you they their would should about your".split(" "),
+);
 const ONLY_FR_CHARS = /[àèùâêîôûçëïœæ]/i;
 const ONLY_ES_CHARS = /[ñ¿¡áíóú]/i;
 
@@ -153,8 +179,13 @@ function judge(part: string, lang: SpeechLang): Evidence {
   const words = lower.split(/[^\p{L}]+/u).filter(Boolean);
   const fr = ONLY_FR_CHARS.test(lower) || words.some((w) => ONLY_FR_WORDS.has(w));
   const es = ONLY_ES_CHARS.test(lower) || words.some((w) => ONLY_ES_WORDS.has(w));
-  if (fr === es) return "unknown";
-  return (lang === "fr") === fr ? "target" : "foreign";
+  const en = words.some((w) => ONLY_EN_WORDS.has(w));
+  const evidence: SpeechLang[] = [];
+  if (fr) evidence.push("fr");
+  if (es) evidence.push("es");
+  if (en) evidence.push("en");
+  if (evidence.length !== 1) return "unknown";
+  return evidence[0] === lang ? "target" : "foreign";
 }
 
 /** Spoken form of symbols, per language. */
@@ -171,6 +202,12 @@ const SYMBOL_WORDS: Record<SpeechLang, Array<[RegExp, string]>> = {
     [/\$/g, " dólares "],
     [/°/g, " grados "],
   ],
+  en: [
+    [/%/g, " percent "],
+    [/€/g, " euros "],
+    [/\$/g, " dollars "],
+    [/°/g, " degrees "],
+  ],
 };
 
 /** Clean one part: abbreviations, ordinals, symbols. Returns "" when nothing speakable is left. */
@@ -179,7 +216,7 @@ function cleanPart(part: string, lang: SpeechLang): string {
   out = expandOrdinals(out, lang).replace(NOTE_LABEL_RE, " ");
   for (const [pattern, word] of SYMBOL_WORDS[lang]) out = out.replace(pattern, word);
   out = out
-    .replace(/&/g, lang === "es" ? " y " : " et ")
+    .replace(/&/g, lang === "es" ? " y " : lang === "en" ? " and " : " et ")
     // Syllable dots from dictionaries ("re·gar·der") join the word back together.
     .replace(/(?<=\p{L})·(?=\p{L})/gu, "")
     .replace(/…|\.{2,}|;/g, ", ")
@@ -228,7 +265,9 @@ export function normaliseSpoken(text: string, lang: SpeechLang, options: Normali
     ? /\s*[/|]\s*|(?<=[.!?])\s+(?=[\p{Lu}¿¡«"“\d])/u
     : lang === "es"
       ? /\s*[/|;]\s*|\s+o\s+/iu
-      : /\s*[/|;]\s*|\s+ou\s+/iu;
+      : lang === "en"
+        ? /\s*[/|;]\s*|\s+or\s+/iu
+        : /\s*[/|;]\s*|\s+ou\s+/iu;
 
   let kept = segments;
   if (!sentence && segments.length > 1) {

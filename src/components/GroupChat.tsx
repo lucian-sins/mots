@@ -1,3 +1,4 @@
+import { type Mode, frenchIsSource, otherLang } from "../lib/lang";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { plural } from "../i18n";
 import { PendingDeletes } from "../lib/undo-delete";
@@ -29,7 +30,7 @@ interface Member {
 interface DeckOption {
   id: string;
   name: string;
-  mode: "esfr" | "fres";
+  mode: Mode;
 }
 
 interface Props {
@@ -190,11 +191,14 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
 
   async function openWord(word: string, sentence: string) {
     setPopover({ word, sentence, meanings: null, gender: "", status: "" });
+    // Chat words are French: look them up in the language of the deck they will be added to.
+    const target = decks.find((d) => d.id === deckId);
+    const lookupMode: Mode = target && otherLang(target.mode) === "en" ? "fren" : "fres";
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ word, mode: "fres" }),
+        body: JSON.stringify({ word, mode: lookupMode }),
       });
       const data = (await response.json()) as { meanings?: { term: string }[]; source?: { gender: string } };
       setPopover((p) => p && p.word === word ? { ...p, meanings: (data.meanings ?? []).map((m) => m.term).slice(0, 4), gender: data.source?.gender ?? "" } : p);
@@ -208,7 +212,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
     const deck = decks.find((d) => d.id === deckId);
     if (!deck) return;
     setPopover({ ...popover, status: "adding" });
-    const frenchIsText = deck.mode === "fres";
+    const frenchIsText = frenchIsSource(deck.mode);
     const sentence = guessLanguage(popover.sentence) === "fr" && popover.sentence.length <= 200 ? popover.sentence : "";
     const item = frenchIsText
       ? { text: popover.word, answer: meaning, sourceGender: popover.gender, exampleFr: sentence }

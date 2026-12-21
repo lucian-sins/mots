@@ -1,3 +1,4 @@
+import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
 
@@ -16,7 +17,7 @@ interface LookupResult {
 
 interface Props {
   deckId: string;
-  mode: "esfr" | "fres";
+  mode: Mode;
   sourceLabel: string;
   targetLabel: string;
   labels: Dict["lookup"];

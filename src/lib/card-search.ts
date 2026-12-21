@@ -8,8 +8,8 @@ export interface SearchableCard {
   note?: string;
 }
 
-/** French/Spanish leading articles (l' takes no space; the rest take whitespace). */
-const LEADING_ARTICLE = /^(?:l'|(?:les|le|la|los|las|unos|unas|une|un|el)\s+)/;
+/** French/Spanish/English leading articles (l' takes no space; the rest take whitespace). */
+const LEADING_ARTICLE = /^(?:l'|(?:les|le|la|los|las|unos|unas|une|un|el|the|an|a)\s+)/;
 
 /** Lowercase, strip accents/diacritics, drop a leading article and collapse spaces. */
 export function normalizeForSearch(s: string): string {

@@ -5,6 +5,7 @@ import { bumpCounter } from "./cache";
 import { ChallengeRepo } from "./challenges";
 import { ensureSchema, getDb } from "./db";
 import { GroupRepo } from "./groups";
+import { type Mode, frenchIsSource, isMode } from "./lang";
 
 export const SYSTEM_USER = "mots";
 export const MAX_MESSAGE = 1000;
@@ -170,8 +171,9 @@ export class ChatRepo {
     });
     const row = card.rows[0];
     if (!row) return;
-    const fr = row.mode === "esfr" ? String(row.answer) : String(row.text);
-    const es = row.mode === "esfr" ? String(row.text) : String(row.answer);
+    const frenchFirst = isMode(row.mode) ? frenchIsSource(row.mode as Mode) : true;
+    const fr = frenchFirst ? String(row.text) : String(row.answer);
+    const es = frenchFirst ? String(row.answer) : String(row.text);
     await this.insert(groupId, SYSTEM_USER, `${fr} — ${es}`, "word", String(row.id));
   }
 }

@@ -14,7 +14,7 @@
  * the rest of the file is still imported.
  */
 
-import { type Gender, type Mode, parseGender } from "./lang";
+import { type Gender, type Mode, isMode, parseGender } from "./lang";
 
 export interface ImportRow {
   text: string;
@@ -177,8 +177,8 @@ export function parseDeckTsv(content: string, deckMode: Mode): ImportParseResult
       if (!text) problems.push("text is empty");
       if (text.length > 200) problems.push("text is too long (max 200 characters)");
       if (type !== "w" && type !== "p") problems.push(`invalid type '${type}' (use 'w' or 'p')`);
-      if (mode !== "esfr" && mode !== "fres") {
-        problems.push(`invalid mode '${mode}' (use 'esfr' or 'fres')`);
+      if (!isMode(mode)) {
+        problems.push(`invalid mode '${mode}' (use 'esfr', 'fres', 'enfr' or 'fren')`);
       } else if (mode !== deckMode) {
         problems.push(`row is for mode '${mode}', but this deck is '${deckMode}'`);
       }

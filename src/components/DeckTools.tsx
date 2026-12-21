@@ -1,3 +1,4 @@
+import type { Mode } from "../lib/lang";
 import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
 import { AddWordsSheet } from "./AddWordsSheet";
@@ -9,7 +10,6 @@ import { Sheet } from "./ui/Sheet";
 import { onOpenTrigger, postJson } from "./ui/api";
 import { toast } from "./ui/toast";
 
-type Mode = "esfr" | "fres";
 
 interface Props {
   deck: EditableDeck & { mode: Mode; cardCount: number; archived: boolean };
