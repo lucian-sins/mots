@@ -138,3 +138,27 @@ describe("continue rows on home (#4)", () => {
     vi.doUnmock("../src/lib/study-sessions");
   });
 });
+
+describe("study picker options (#2)", () => {
+  it("loads the cards of all study decks together, not deck by deck", async () => {
+    vi.resetModules();
+    const decks = [
+      { id: "a", name: "A", emoji: "", color: "", mode: "fres", articleMode: "definite" },
+      { id: "b", name: "B", emoji: "", color: "", mode: "fres", articleMode: "definite" },
+    ];
+    const card = (id: string, deckId: string) => ({ id, deckId, text: "t", answer: "a", pos: "noun", sourceGender: "m", targetGender: "m", exampleFr: "", femForm: "", fsrs: "", due: "" });
+    const listCards = vi.fn();
+    const listCardsForDecks = vi.fn(async () => new Map([["a", [card("1", "a"), card("2", "a")]], ["b", [card("3", "b")]]]));
+    vi.doMock("../src/lib/decks", () => ({ getDeckRepo: () => ({ listStudyDecks: async () => decks, listCards, listCardsForDecks }) }));
+    vi.doMock("../src/lib/study", () => ({ getStudy: () => ({ deckCounts: async () => new Map([["a", { due: 1, fresh: 2 }]]) }) }));
+    vi.doMock("../src/lib/study-sessions", () => ({ getStudySessions: () => ({}) }));
+    const { loadStudyOptions } = await import("../src/lib/study-options");
+    const options = await loadStudyOptions("a@example.com");
+    expect(listCards).not.toHaveBeenCalled();
+    expect(listCardsForDecks).toHaveBeenCalledTimes(1);
+    expect(options.map((o) => [o.id, o.due, o.fresh])).toEqual([["a", 1, 2], ["b", 0, 0]]);
+    vi.doUnmock("../src/lib/decks");
+    vi.doUnmock("../src/lib/study");
+    vi.doUnmock("../src/lib/study-sessions");
+  });
+});

@@ -18,7 +18,11 @@ export interface SheetDeck {
 export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
   const repo = getDeckRepo();
   const decks = await repo.listStudyDecks(email);
-  const counts = await getStudy().deckCounts(email, new Date(), decks.map((d) => d.id));
+  // Counts and cards for every deck in two queries (the decks come from a visibility-checked query).
+  const [counts, cardsByDeck] = await Promise.all([
+    getStudy().deckCounts(email, new Date(), decks.map((d) => d.id)),
+    repo.listCardsForDecks(email, decks.map((d) => d.id)),
+  ]);
   return Promise.all(
     decks.map(async (d) => ({
       id: d.id,
@@ -27,7 +31,7 @@ export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
       color: d.color,
       due: counts.get(d.id)?.due ?? 0,
       fresh: counts.get(d.id)?.fresh ?? 0,
-      eligible: eligibleCounts(await repo.listCards(email, d.id), d),
+      eligible: eligibleCounts(cardsByDeck.get(d.id) ?? [], d),
     })),
   );
 }

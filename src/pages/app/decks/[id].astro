@@ -42,9 +42,10 @@ const isOwner = deck.access === "owner";
 const canEdit = deck.access !== "view";
 const groupsRepo = getGroups();
 const [cards, countsMap, mnemonics, shares, myGroups, myDecks, ownDecks] = await Promise.all([
-  repo.listCards(email, deckId),
+  // `deck` was just read with access checked, so its cards and mnemonics need no second check.
+  repo.listCardsForDecks(email, [deckId]).then((byDeck) => byDeck.get(deckId) ?? []),
   getStudy().deckCounts(email, new Date(), [deck.id]),
-  repo.listMnemonics(email, deckId),
+  repo.mnemonicsForDecks(email, [deckId]),
   isOwner ? groupsRepo.listDeckShares(email, deckId) : Promise.resolve([]),
   isOwner ? groupsRepo.listGroups(email) : Promise.resolve([]),
   repo.listDecks(email),
