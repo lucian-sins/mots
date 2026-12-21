@@ -4462,3 +4462,172 @@ summary.text-2xl {
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Game juice (append-only): deal, shuffle, combo, burst. Transform/opacity only.
+ * ------------------------------------------------------------------------- */
+.card-deal {
+  animation: card-deal 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes card-deal {
+  from {
+    opacity: 0;
+    transform: translate(-46px, -70px) rotate(var(--tilt, -6deg)) scale(0.9);
+  }
+  62% {
+    opacity: 1;
+    transform: translate(5px, 3px) rotate(calc(var(--tilt, -6deg) / -4)) scale(1.01);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pair-deal {
+  animation: pair-deal 380ms var(--ease-spring) calc(var(--i, 0) * 55ms) backwards;
+}
+@keyframes pair-deal {
+  from {
+    opacity: 0;
+    transform: translate(-24px, -36px) rotate(-6deg) scale(0.9);
+  }
+}
+.fan-in {
+  animation: fan-in 360ms var(--ease-spring) calc(100ms + var(--i, 0) * 100ms) backwards;
+}
+@keyframes fan-in {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) rotate(calc((var(--i, 0) - 2) * 6deg)) scale(0.9);
+  }
+}
+@keyframes fx-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Intro shuffle: a stack of card backs (terracotta lattice on cream). */
+.shuffle-intro {
+  cursor: pointer;
+}
+.shuffle-stack {
+  position: relative;
+  width: 8.5rem;
+  height: 11rem;
+}
+.shuffle-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  border: 2px solid var(--color-terracotta);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 9px, rgb(196 85 61 / 0.16) 9px 10px),
+    repeating-linear-gradient(-45deg, transparent 0 9px, rgb(196 85 61 / 0.16) 9px 10px),
+    var(--color-cream);
+  box-shadow: 0 2px 6px rgb(30 27 22 / 0.14);
+  will-change: transform;
+}
+.shuffle-card::after {
+  content: "";
+  position: absolute;
+  inset: 0.45rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgb(196 85 61 / 0.5);
+}
+
+/* Buttons: lift and lean toward a mouse (--rx/--ry set by script); pressed state for touch. */
+@media (hover: hover) and (pointer: fine) {
+  .choice-btn:hover:not(:disabled),
+  .pair-btn:hover:not(.is-matched) {
+    transform: perspective(520px) translateY(-2px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    box-shadow: 0 8px 16px -8px rgb(30 27 22 / 0.28);
+  }
+}
+.choice-btn:active:not(:disabled),
+.pair-btn:active:not(.is-matched) {
+  transform: scale(0.97);
+  background: var(--color-cream);
+  transition-duration: 60ms;
+}
+
+/* Wrong: 3 horizontal cycles of 6 px. */
+@keyframes shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  8%,
+  42%,
+  75% {
+    transform: translateX(-6px);
+  }
+  25%,
+  58%,
+  92% {
+    transform: translateX(6px);
+  }
+}
+.shake,
+.pair-deal.shake,
+.choice-btn.is-wrong {
+  animation: shake 380ms ease-in-out;
+}
+.feedback.is-ok {
+  animation: none;
+}
+
+/* Combo counter in the session bar: warms at x3, x5, x10. */
+.combo-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-gold) 26%, transparent);
+  color: #7a5a14;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  transition:
+    background 300ms,
+    color 300ms,
+    box-shadow 300ms;
+  will-change: transform;
+}
+.combo-chip.tier-2 {
+  background: color-mix(in srgb, var(--color-terracotta) 20%, transparent);
+  color: var(--color-terracotta-deep);
+}
+.combo-chip.tier-3 {
+  background: var(--color-terracotta-deep);
+  color: var(--color-paper);
+  box-shadow: 0 0 0 3px rgb(196 85 61 / 0.25);
+}
+
+.fx-dot {
+  position: fixed;
+  z-index: 60;
+  border-radius: 999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Reduced motion (the OS setting, or the "Animaciones: reducidas" choice): fades only. */
+html[data-fx="reduced"] :is(.card-deal, .pair-deal, .fan-in, .shuffle-card) {
+  animation: fx-fade 160ms both !important;
+}
+html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, .pair-btn.is-matched) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.card-deal, .pair-deal, .fan-in) {
+    animation: fx-fade 160ms both !important;
+  }
+  :is(.shake, .choice-btn.is-wrong, .pair-deal.shake) {
+    animation: none !important;
+  }
+  .choice-btn:hover:not(:disabled),
+  .pair-btn:hover:not(.is-matched) {
+    transform: none;
+  }
+}

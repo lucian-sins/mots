@@ -1,7 +1,9 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { fmt } from "../../i18n";
+import { comboTier, deflate, wobble } from "../../lib/motion";
 import { DeckTile, type DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
+import { useCountUp } from "./fx";
 
 interface Props {
   exitHref: string;
@@ -11,15 +13,47 @@ interface Props {
   xp?: number;
   /** Localised "{xp} XP" template. */
   xpTemplate: string;
-  /** Extra badges (lives, combo) before the XP pill. */
+  /** Extra badges (lives) before the XP pill. */
   badges?: preact.ComponentChildren;
+  /** Live combo: the counter shows from x3, wobbles on each increase and deflates when it breaks. */
+  combo?: number;
+  /** Localised "Combo ×{n}" template (screen readers). */
+  comboTemplate?: string;
+}
+
+function ComboChip({ combo, template }: { combo: number; template: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(0);
+  const [shown, setShown] = useState(combo >= 3 ? combo : 0);
+  useEffect(() => {
+    const before = last.current;
+    last.current = combo;
+    if (combo >= 3) {
+      setShown(combo);
+      if (combo > before) wobble(ref.current, comboTier(combo) > comboTier(before));
+      return;
+    }
+    if (before >= 3) {
+      const done = deflate(ref.current);
+      const timer = setTimeout(() => setShown(0), done ? 260 : 0);
+      return () => clearTimeout(timer);
+    }
+  }, [combo]);
+  if (!shown) return null;
+  return (
+    <span ref={ref} class={`combo-chip tier-${comboTier(shown)}`}>
+      <span class="sr-only">{fmt(template, { n: shown })}</span>
+      <span aria-hidden="true">🔥 {shown}</span>
+    </span>
+  );
 }
 
 /**
  * Top row of an immersive session: ✕ (always the same exit), progress bar, XP.
  * `Esc` does the same as ✕. No confirmation: every answer is already saved.
  */
-export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges }: Props) {
+export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges, combo = 0, comboTemplate = "×{n}" }: Props) {
+  const xpShown = useCountUp(xp ?? 0);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -44,7 +78,8 @@ export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badg
       {(badges || xp !== undefined) && (
         <span class="session-badges">
           {badges}
-          {xp !== undefined && <span class="session-xp">{fmt(xpTemplate, { xp })}</span>}
+          <ComboChip combo={combo} template={comboTemplate} />
+          {xp !== undefined && <span class="session-xp">{fmt(xpTemplate, { xp: xpShown })}</span>}
         </span>
       )}
     </div>
