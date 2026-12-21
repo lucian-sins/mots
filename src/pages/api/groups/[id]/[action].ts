@@ -4,6 +4,7 @@ import { done, failed } from "../../../../lib/forms";
 import { type GroupRole, getGroups, isSharePermission } from "../../../../lib/groups";
 import { getChallenges } from "../../../../lib/challenges";
 import { getChat } from "../../../../lib/chat";
+import { getTeacher } from "../../../../lib/teacher";
 
 export const prerender = false;
 
@@ -15,6 +16,10 @@ const ROLES: GroupRole[] = ["owner", "moderator", "member"];
  *   cancel-invite  { email }
  *   member         { memberId, op: remove | owner | moderator | member }
  *   share-deck     { deckId, permission }
+ *   announce       { body, pinned? = 1 }                     teacher
+ *   announcement-delete { id }                               teacher
+ *   announcement-pin    { id, pinned: 0 | 1 }                teacher
+ *   feature-deck   { deckId, featured: 0 | 1, note?, dueAt? }   teacher
  *   rename         { name, emoji? }
  *   leave
  *   delete
@@ -62,6 +67,29 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
       if (!result.ok) return failed(isJson, back, result.error, result.status);
       void getChallenges;
       return done(isJson, back, "challenge-created");
+    }
+    case "announce": {
+      const pinned = str(data.pinned) === "1" || data.pinned === true;
+      const result = await getTeacher().announce(email, groupId, str(data.body), pinned);
+      if (!result.ok) return failed(isJson, back, result.error, result.status);
+      return done(isJson, back, "announcement-posted", result.value);
+    }
+    case "announcement-delete": {
+      const result = await getTeacher().deleteAnnouncement(email, groupId, str(data.id));
+      if (!result.ok) return failed(isJson, back, result.error, result.status);
+      return done(isJson, back, "announcement-deleted");
+    }
+    case "announcement-pin": {
+      const pinned = str(data.pinned) === "1" || data.pinned === true;
+      const result = await getTeacher().pinAnnouncement(email, groupId, str(data.id), pinned);
+      if (!result.ok) return failed(isJson, back, result.error, result.status);
+      return done(isJson, back, "announcement-updated");
+    }
+    case "feature-deck": {
+      const featured = str(data.featured) === "1" || data.featured === true;
+      const result = await getTeacher().featureDeck(email, groupId, str(data.deckId), featured, str(data.note), str(data.dueAt));
+      if (!result.ok) return failed(isJson, back, result.error, result.status);
+      return done(isJson, back, "deck-featured");
     }
     case "rename": {
       const result = await groups.renameGroup(email, groupId, str(data.name), str(data.emoji));

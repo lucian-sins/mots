@@ -22,7 +22,15 @@ export function canSetRole(actor: Actor | null | undefined): boolean {
   return !!actor && actor.superuser;
 }
 
-export type UserAction = "block" | "unblock" | "sign-out" | "reset-password" | "set-role";
+/**
+ * Teacher powers in a group: the global teacher flag AND being its owner or a moderator there.
+ * The flag alone gives nothing: a plain member keeps member rights even if they are a teacher.
+ */
+export function isGroupTeacher(isTeacher: boolean, myRole: "owner" | "moderator" | "member"): boolean {
+  return isTeacher && (myRole === "owner" || myRole === "moderator");
+}
+
+export type UserAction = "block" | "unblock" | "sign-out" | "reset-password" | "set-role" | "set-teacher";
 
 /**
  * null = allowed; "forbidden" = this actor may not do this to anyone; "protected" = not to this account.
@@ -41,7 +49,7 @@ export function userActionProblem(
     return target.superuser ? "protected" : null;
   }
   const self = actor.email === target.email;
-  if (target.superuser) return self && (action === "sign-out" || action === "reset-password") ? null : "protected";
+  if (target.superuser) return self && (action === "sign-out" || action === "reset-password" || action === "set-teacher") ? null : "protected";
   if (self && action === "block") return "protected";
   if (target.role === "admin" && !actor.superuser && !self) return "protected";
   return null;

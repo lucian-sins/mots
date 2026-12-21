@@ -142,12 +142,14 @@ export interface AdminUser {
   /** Latest sign-in or review, "" if none. */
   lastActive: string;
   decks: number;
+  /** Global teacher flag (teacher powers apply only in groups they own or moderate). */
+  teacher: boolean;
 }
 
 export async function listUsers(client: Client = getDb(), env: Env = process.env): Promise<AdminUser[]> {
   await ensureSchema(client);
   const result = await client.execute(
-    `SELECT u.email, u.display_name, u.avatar, u.role, u.created_at, u.blocked_at,
+    `SELECT u.email, u.display_name, u.avatar, u.role, u.created_at, u.blocked_at, u.teacher,
             (SELECT COUNT(*) FROM decks d WHERE d.user_id = u.email) AS decks,
             (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.email) AS last_login,
             (SELECT MAX(r.reviewed_at) FROM review_logs r WHERE r.user_id = u.email) AS last_review
@@ -166,6 +168,7 @@ export async function listUsers(client: Client = getDb(), env: Env = process.env
       createdAt: String(row.created_at),
       lastActive: times[1] ?? "",
       decks: Number(row.decks),
+      teacher: Number(row.teacher) === 1,
     };
   });
 }
@@ -292,11 +295,11 @@ export function newTempPassword(): string {
   return Array.from({ length: 16 }, () => TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]).join("");
 }
 
-/** POST /api/admin/users  { op: "block" | "unblock" | "sign-out" | "reset-password" | "set-role", email, role? } */
+/** POST /api/admin/users  { op: "block" | "unblock" | "sign-out" | "reset-password" | "set-role" | "set-teacher", email, role?, teacher? } */
 export async function runUserAction(client: Client, actor: Actor, data: Record<string, unknown>, env: Env = process.env): Promise<Outcome> {
   if (!canManage(actor)) return fail("Forbidden.", 403);
   const op = data.op;
-  if (op !== "block" && op !== "unblock" && op !== "sign-out" && op !== "reset-password" && op !== "set-role") {
+  if (op !== "block" && op !== "unblock" && op !== "sign-out" && op !== "reset-password" && op !== "set-role" && op !== "set-teacher") {
     return fail("Unknown action.", 400);
   }
   // Role changes are for the superuser only, checked before anything about the target is revealed.
@@ -347,12 +350,120 @@ export async function runUserAction(client: Client, actor: Actor, data: Record<s
     await logAdmin(client, actor.email, "user.reset-password", email);
     return ok({ email, temporaryPassword: temporary });
   }
+  if (op === "set-teacher") {
+    // Turning it off leaves group roles alone: the person just loses the teacher tools.
+    if (typeof data.teacher !== "boolean") return fail("Unknown action.", 400);
+    await client.execute({ sql: "UPDATE users SET teacher = ? WHERE email = ?", args: [data.teacher ? 1 : 0, email] });
+    await logAdmin(client, actor.email, "user.set-teacher", email, data.teacher ? "on" : "off");
+    return ok({ email, teacher: data.teacher });
+  }
   // set-role
   const role = data.role;
   if (role !== "admin" && role !== "member") return fail("Unknown action.", 400);
   await client.execute({ sql: "UPDATE users SET role = ? WHERE email = ?", args: [role, email] });
   await logAdmin(client, actor.email, "user.set-role", email, role);
   return ok({ email, role });
+}
+
+export interface AdminGroup {
+  id: string;
+  name: string;
+  emoji: string;
+  ownerEmail: string;
+  memberCount: number;
+}
+
+export interface AdminTeacherGroups {
+  email: string;
+  displayName: string;
+  /** Groups where this teacher is owner or moderator (where they have teacher powers). */
+  groups: { id: string; name: string; role: "owner" | "moderator" }[];
+}
+
+/** Every group, and per teacher the groups where they have powers (for the admin page). */
+export async function listAdminGroups(
+  client: Client = getDb(),
+): Promise<{ groups: AdminGroup[]; teachers: AdminTeacherGroups[] }> {
+  await ensureSchema(client);
+  const groups = await client.execute(
+    `SELECT g.id, g.name, g.emoji, g.owner_id,
+            (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
+     FROM groups g ORDER BY g.name COLLATE NOCASE LIMIT 2000`,
+  );
+  const teachers = await client.execute(
+    `SELECT u.email, u.display_name FROM users u WHERE u.teacher = 1 ORDER BY u.email LIMIT 2000`,
+  );
+  const powers = await client.execute(
+    `SELECT m.user_id, m.role, g.id, g.name
+     FROM group_members m JOIN groups g ON g.id = m.group_id
+     JOIN users u ON u.email = m.user_id AND u.teacher = 1
+     WHERE m.role IN ('owner', 'moderator') ORDER BY g.name COLLATE NOCASE`,
+  );
+  return {
+    groups: groups.rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      emoji: String(row.emoji ?? ""),
+      ownerEmail: String(row.owner_id),
+      memberCount: Number(row.member_count),
+    })),
+    teachers: teachers.rows.map((row) => ({
+      email: String(row.email),
+      displayName: String(row.display_name ?? ""),
+      groups: powers.rows
+        .filter((p) => String(p.user_id) === String(row.email))
+        .map((p) => ({ id: String(p.id), name: String(p.name), role: p.role === "owner" ? ("owner" as const) : ("moderator" as const) })),
+    })),
+  };
+}
+
+/**
+ * POST /api/admin/groups  { op: "assign-group" | "unassign-group", email, groupId }
+ * Assign: the teacher becomes a moderator (owner stays owner; a member is upgraded).
+ * Unassign: moderator -> member; the owner is never touched.
+ */
+export async function runAdminGroups(client: Client, actor: Actor, data: Record<string, unknown>): Promise<Outcome> {
+  if (!canManage(actor)) return fail("Forbidden.", 403);
+  const op = data.op;
+  if (op !== "assign-group" && op !== "unassign-group") return fail("Unknown action.", 400);
+  const email = typeof data.email === "string" ? normalizeEmail(data.email) : "";
+  const groupId = typeof data.groupId === "string" ? data.groupId : "";
+  if (!isEmail(email)) return fail("User not found.", 404);
+  await ensureSchema(client);
+  const user = (await client.execute({ sql: "SELECT teacher FROM users WHERE email = ?", args: [email] })).rows[0];
+  if (!user) return fail("User not found.", 404);
+  if (Number(user.teacher) !== 1) return fail("That account is not a teacher.", 400);
+  const group = (await client.execute({ sql: "SELECT 1 FROM groups WHERE id = ?", args: [groupId] })).rows[0];
+  if (!group) return fail("Group not found.", 404);
+  const member = (
+    await client.execute({ sql: "SELECT role FROM group_members WHERE group_id = ? AND user_id = ?", args: [groupId, email] })
+  ).rows[0];
+  const current = member ? String(member.role) : "";
+
+  if (op === "assign-group") {
+    if (!member) {
+      await client.execute({
+        sql: "INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'moderator', ?)",
+        args: [groupId, email, new Date().toISOString()],
+      });
+    } else if (current === "member") {
+      await client.execute({
+        sql: "UPDATE group_members SET role = 'moderator' WHERE group_id = ? AND user_id = ?",
+        args: [groupId, email],
+      });
+    }
+    await logAdmin(client, actor.email, "group.assign-teacher", email, groupId);
+    return ok({ email, groupId, role: current === "owner" ? "owner" : "moderator" });
+  }
+  // unassign-group
+  if (current === "moderator") {
+    await client.execute({
+      sql: "UPDATE group_members SET role = 'member' WHERE group_id = ? AND user_id = ?",
+      args: [groupId, email],
+    });
+  }
+  await logAdmin(client, actor.email, "group.unassign-teacher", email, groupId);
+  return ok({ email, groupId, role: current === "owner" ? "owner" : current === "" ? "" : "member" });
 }
 
 /** POST /api/admin/settings  { signupsOpen?, announcement?, ttsEnabled?, ttsMonthlyChars? } */
