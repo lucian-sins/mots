@@ -3055,6 +3055,10 @@ body {
 .deck-tile-emoji {
   font-size: calc(var(--tile) * 0.5);
 }
+.deck-icon {
+  display: block;
+  flex: none;
+}
 .deck-tile-initial {
   font-family: var(--font-display);
   font-size: calc(var(--tile) * 0.5);
@@ -3588,47 +3592,48 @@ body {
 
 .identity-picker {
   display: grid;
-  gap: 0.5rem;
-  margin-top: 0.375rem;
-}
-.identity-row {
-  display: flex;
-  align-items: center;
   gap: 0.75rem;
+  margin-top: 0.375rem;
   min-width: 0;
 }
 .identity-preview {
-  flex: none;
-}
-.identity-row .emoji-strip {
-  flex: 1;
-  min-width: 0;
+  display: flex;
 }
 .identity-controls {
   display: grid;
-  flex: 1;
   gap: 0.625rem;
   min-width: 0;
 }
+.icon-grid,
 .emoji-strip {
-  display: flex;
-  gap: 0.25rem;
-  margin: 0 -0.25rem;
-  padding: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  gap: 0.375rem;
+  justify-items: center;
+  width: 100%;
 }
-.emoji-strip::-webkit-scrollbar {
-  display: none;
+.identity-sublabel {
+  margin: 0.25rem 0 -0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
 }
 .emoji-btn {
-  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 0.5rem;
+  padding: 0;
   border-radius: 0.75rem;
   font-size: 1.375rem;
   line-height: 1;
+}
+.emoji-btn.icon-btn {
+  color: var(--color-ink);
 }
 .emoji-btn.emoji-more {
   font-size: 0.875rem;
@@ -3648,18 +3653,21 @@ body {
   color: var(--color-terracotta-deep);
 }
 .swatches {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  justify-items: center;
+  width: 100%;
+  max-width: 352px;
   gap: 0;
-  justify-content: space-between;
 }
 .swatch,
 .swatch-radio {
   position: relative;
   display: inline-grid;
   place-items: center;
-  flex: 1 1 0;
+  width: 100%;
   max-width: 44px;
-  min-width: 36px;
+  min-width: 0;
   height: 44px;
   cursor: pointer;
 }

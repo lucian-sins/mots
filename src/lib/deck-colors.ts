@@ -7,6 +7,8 @@
  * varied and stable without any backfill.
  */
 
+import { parseDeckIcon } from "./deck-icons";
+
 export const DECK_COLORS = {
   terracotta: "#c4553d",
   amber: "#c98a2b",
@@ -115,6 +117,11 @@ export function isSingleEmoji(value: string): boolean {
   return PICTOGRAPHIC.test(value) || REGIONAL_INDICATOR_PAIR.test(value) || KEYCAP.test(value);
 }
 
+/** True for one of the drawn deck icons stored as `icon:<key>`. */
+export function isDeckIconValue(value: string): boolean {
+  return parseDeckIcon(value) !== null;
+}
+
 export interface DeckIdentity {
   emoji: string;
   /** A palette key, or '' for "auto". */
@@ -131,7 +138,7 @@ export interface DeckIdentityResult {
 
 /**
  * Validate the identity fields of a deck.
- *  - emoji: '' (none) or exactly one emoji grapheme; anything else is an error;
+ *  - emoji: '' (none), exactly one emoji grapheme, or `icon:<key>` for a known drawn icon; anything else is an error;
  *  - color: a palette key, otherwise '' (auto);
  *  - description: whitespace collapsed, trimmed, cut at 120 characters.
  */
@@ -145,7 +152,7 @@ export function normalizeDeckIdentity(input: {
 
   if (input.emoji !== undefined && input.emoji !== null) {
     const emoji = typeof input.emoji === "string" ? input.emoji.trim() : null;
-    if (emoji !== null && (emoji === "" || isSingleEmoji(emoji))) value.emoji = emoji;
+    if (emoji !== null && (emoji === "" || isSingleEmoji(emoji) || isDeckIconValue(emoji))) value.emoji = emoji;
     else error = "emoji";
   }
 

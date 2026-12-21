@@ -11,6 +11,7 @@ import {
   isSingleEmoji,
   normalizeDeckIdentity,
 } from "../src/lib/deck-colors";
+import { DECK_ICON_KEYS, DECK_ICONS, deckIconValue } from "../src/lib/deck-icons";
 import { ensureSchema } from "../src/lib/db";
 import { DeckRepo } from "../src/lib/decks";
 import { GroupRepo } from "../src/lib/groups";
@@ -143,6 +144,19 @@ describe("normalizeDeckIdentity", () => {
     for (const emoji of ["A", "ab", "ñ", "7", "🍷🍷", "🍷a", "a🍷", "🇫🇷🇪🇸", "hola", 5, {}]) {
       const result = normalizeDeckIdentity({ emoji });
       expect(result.error, String(emoji)).toBe("emoji");
+      expect(result.value.emoji).toBeUndefined();
+    }
+  });
+
+  it("accepts known drawn icons and rejects unknown keys or junk", () => {
+    for (const key of DECK_ICON_KEYS) {
+      const value = deckIconValue(key);
+      expect(normalizeDeckIdentity({ emoji: value })).toEqual({ value: { emoji: value }, error: null });
+      expect(normalizeDeckIdentity({ emoji: ` ${value} ` }).value.emoji).toBe(value);
+    }
+    for (const emoji of ["icon:", "icon:nope", "icon:SPEECH", "icon:speech2", "icon: speech", "ICON:speech", "icon:__proto__"]) {
+      const result = normalizeDeckIdentity({ emoji });
+      expect(result.error, emoji).toBe("emoji");
       expect(result.value.emoji).toBeUndefined();
     }
   });

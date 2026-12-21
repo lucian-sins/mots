@@ -1,6 +1,14 @@
 import { useState } from "preact/hooks";
-import { DECK_COLOR_KEYS, DECK_COLORS, isSingleEmoji, type DeckColorKey } from "../lib/deck-colors";
+import {
+  DECK_COLOR_KEYS,
+  DECK_COLORS,
+  isDeckIconValue,
+  isSingleEmoji,
+  type DeckColorKey,
+} from "../lib/deck-colors";
+import { DECK_ICON_KEYS, deckIconValue } from "../lib/deck-icons";
 import type { Dict } from "../i18n";
+import { DeckGlyph } from "./DeckGlyph";
 import { DeckTile } from "./DeckTile";
 
 export const SUGGESTED_EMOJI = ["📚", "🍽️", "✈️", "🏠", "💼", "🎵", "🌿", "⚽", "🎓"];
@@ -19,21 +27,48 @@ interface Props {
 }
 
 /**
- * Live tile preview, an emoji strip (9 suggestions + "más…" that takes any one
- * emoji) and the 8 deck colours. Shared by the new-deck and edit-deck sheets.
+ * Live tile preview, the 16 drawn deck icons, a small emoji section (9
+ * suggestions + "más…" that takes any one emoji) and the 8 deck colours.
+ * Shared by the new-deck and edit-deck sheets.
  */
 export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColor, labels: t, onInvalid }: Props) {
-  const custom = emoji !== "" && !SUGGESTED_EMOJI.includes(emoji);
+  const custom = emoji !== "" && !isDeckIconValue(emoji) && !SUGGESTED_EMOJI.includes(emoji);
   const [typing, setTyping] = useState(custom);
   const [draft, setDraft] = useState(custom ? emoji : "");
   const invalid = draft.trim() !== "" && !isSingleEmoji(draft.trim());
 
+  function pick(value: string) {
+    onEmoji(emoji === value ? "" : value);
+    setTyping(false);
+    setDraft("");
+    onInvalid?.(false);
+  }
+
   return (
     <div class="identity-picker">
-      <div class="identity-row">
-        <div class="identity-preview">
-          <DeckTile deck={{ id: deckId, name: name.trim() || "?", emoji, color }} size={56} />
+      <div class="identity-preview">
+        <DeckTile deck={{ id: deckId, name: name.trim() || "?", emoji, color }} size={56} />
+      </div>
+      <div class="identity-controls">
+        <div class="icon-grid" role="group" aria-label={t.iconGroup}>
+          {DECK_ICON_KEYS.map((key) => {
+            const value = deckIconValue(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                class="emoji-btn icon-btn"
+                aria-label={t.iconNames[key]}
+                title={t.iconNames[key]}
+                aria-pressed={emoji === value}
+                onClick={() => pick(value)}
+              >
+                <DeckGlyph value={value} size={24} />
+              </button>
+            );
+          })}
         </div>
+        <p class="identity-sublabel">{t.emojiSection}</p>
         <div class="emoji-strip" role="group" aria-label={t.emojiStrip}>
           {SUGGESTED_EMOJI.map((e) => (
             <button
@@ -41,11 +76,7 @@ export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColo
               type="button"
               class="emoji-btn"
               aria-pressed={emoji === e}
-              onClick={() => {
-                onEmoji(emoji === e ? "" : e);
-                setTyping(false);
-                setDraft("");
-              }}
+              onClick={() => pick(e)}
             >
               {e}
             </button>
@@ -60,8 +91,6 @@ export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColo
             {t.emojiMore}
           </button>
         </div>
-      </div>
-      <div class="identity-controls">
         {typing && (
           <div class="emoji-custom">
             <input
