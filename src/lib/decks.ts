@@ -1068,7 +1068,9 @@ export class DeckRepo {
     const sets: string[] = [];
     const args: (string | number)[] = [];
     const fill = (key: keyof CardPatch, column: string, value: string | boolean | undefined) => {
-      if (value === undefined || value === "") return;
+      if (value === undefined) return;
+      // An empty value only counts as "clear it" for a field the caller asked to overwrite.
+      if (value === "" && !(overwrite.includes(key) && (key === "sourceGender" || key === "targetGender"))) return;
       const existing = card[key as keyof Card];
       if (!overwrite.includes(key) && existing !== "" && existing !== false) return;
       sets.push(`${column} = ?`);

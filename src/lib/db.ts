@@ -322,6 +322,10 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   "CREATE INDEX IF NOT EXISTS idx_review_logs_round ON review_logs (round_id)",
   "CREATE INDEX IF NOT EXISTS idx_cards_enriched ON cards (deck_id, enriched_at)",
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_logs_idem ON review_logs (user_id, idem_key) WHERE idem_key != ''",
+  // Cards enriched before the articles fix have no pos and a gender that may come from the wrong
+  // Wiktionary entry (dans → "le dans"): enrich them again so pos is set and wrong genders cleared.
+  "UPDATE cards SET enriched_at = '' WHERE pos = '' AND enriched_at != '' AND (source_gender != '' OR target_gender != '')",
+  // Must stay last: it also runs on its own on every cold start (DATA_MIGRATION).
   `INSERT OR IGNORE INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
      SELECT user_id, id, 'fwd', fsrs, due, updated_at FROM cards WHERE fsrs != ''`,
 ];

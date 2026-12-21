@@ -1,7 +1,8 @@
 import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import { genderTag, showsArticle } from "../src/lib/articles";
-import { buildEnrichment, type Enricher } from "../src/lib/enrich";
+import { DeckRepo } from "../src/lib/decks";
+import { buildEnrichment, enrichDeck, type Enricher } from "../src/lib/enrich";
 import { canPlay } from "../src/lib/games";
 import { gradeAnswer, hasArticle } from "../src/lib/grading";
 import { Kaikki, entryUrl, isSpanishInfinitive, pickPos, posHint } from "../src/lib/kaikki";

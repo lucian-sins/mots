@@ -134,9 +134,18 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
 
   if (single) {
     try {
-      const details = await enricher.kaikki.details(frWord, "fr", posHint(side.frGender, side.es, side.other), side.other);
+      // Without a stored pos, the French gender may come from the wrong entry (dans → plural of
+      // "dan"): hint only from the other side's gender.
+      const hintGender = card.pos ? side.frGender : (card[side.esGenderKey] as Gender);
+      const details = await enricher.kaikki.details(frWord, "fr", posHint(hintGender, side.es, side.other), side.other);
       if (details.gender) patch[side.frGenderKey] = details.gender;
       if (details.pos) patch.pos = details.pos;
+      // A known part of speech other than noun: no gender on either side (clears old wrong ones).
+      if (!card.pos && details.pos && details.pos !== "noun") {
+        delete patch[side.frGenderKey];
+        if (side.frGender) patch[side.frGenderKey] = "";
+        if (card[side.esGenderKey]) patch[side.esGenderKey] = "";
+      }
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
       const french = await lookupRecording(frWord, "fr", enricher, details);
@@ -210,7 +219,10 @@ export async function enrichDeck(
 ): Promise<{ processed: number; remaining: number }> {
   const { cards } = await repo.cardsToEnrich(deck.id, limit);
   for (const card of cards) {
-    await repo.applyEnrichment(card.id, await buildEnrichment(card, deck, enricher), ["audioCheckedAt"]);
+    const patch = await buildEnrichment(card, deck, enricher);
+    // Only an explicit "" (set for non-nouns) clears a stored gender.
+    const clear = (["sourceGender", "targetGender"] as const).filter((key) => patch[key] === "");
+    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear]);
   }
   const { remaining } = await repo.cardsToEnrich(deck.id, 0);
   return { processed: cards.length, remaining };
