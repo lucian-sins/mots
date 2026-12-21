@@ -22,6 +22,30 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number, 
     sql: "INSERT OR REPLACE INTO cache (key, value, expires_at) VALUES (?, ?, ?)",
     args: [key, JSON.stringify(value), Math.floor(Date.now() / 1000) + ttlSeconds],
   });
+  void maybePruneExpired(client);
+}
+
+const PRUNE_EVERY_MS = 10 * 60_000;
+const PRUNE_BATCH = 500;
+const lastPrune = new WeakMap<Client, number>();
+
+/**
+ * Delete expired rows (they only ever expire on read otherwise). At most once per process and
+ * client every ten minutes, a limited batch at a time; an expired row reads as missing either way,
+ * so this changes nothing a caller can see. Failures are ignored: it is housekeeping.
+ */
+export async function maybePruneExpired(client: Client, nowMs: number = Date.now()): Promise<number> {
+  if (nowMs - (lastPrune.get(client) ?? 0) < PRUNE_EVERY_MS) return 0;
+  lastPrune.set(client, nowMs);
+  try {
+    const result = await client.execute({
+      sql: "DELETE FROM cache WHERE key IN (SELECT key FROM cache WHERE expires_at < ? LIMIT ?)",
+      args: [Math.floor(nowMs / 1000), PRUNE_BATCH],
+    });
+    return Number(result.rowsAffected ?? 0);
+  } catch {
+    return 0;
+  }
 }
 
 /**

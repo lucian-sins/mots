@@ -11,6 +11,7 @@
  */
 
 import { cacheGet, cacheSet } from "./cache";
+import { singleFlight } from "./single-flight";
 import type { Lang } from "./lang";
 
 export interface LinguaLibreFile {
@@ -292,11 +293,26 @@ export interface LinguaLibreOptions {
  * Misses are cached for a few days. When the API fails for every variant it throws, so the
  * word is not counted as "looked up" and is tried again soon.
  */
-export async function findLinguaLibre(
+export function findLinguaLibre(
   word: string,
   lang: Lang,
   hints: LinguaLibreHints = {},
   options: LinguaLibreOptions = {},
+): Promise<Recording | null> {
+  // The same word asked twice at once (two cards, two tabs) is searched once. Calls with their own
+  // fetcher or cache hooks (tests) never share a run.
+  if (options.fetcher || options.get || options.set) return searchLinguaLibre(word, lang, hints, options);
+  const key = `${lang}:${word.toLowerCase()}:${JSON.stringify(hints)}`;
+  return singleFlight(flights, key, () => searchLinguaLibre(word, lang, hints, options));
+}
+
+const flights = new Map<string, Promise<Recording | null>>();
+
+async function searchLinguaLibre(
+  word: string,
+  lang: Lang,
+  hints: LinguaLibreHints,
+  options: LinguaLibreOptions,
 ): Promise<Recording | null> {
   const fetcher = options.fetcher ?? commonsFetcher;
   const get = options.get ?? cacheGet;

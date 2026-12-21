@@ -1103,13 +1103,17 @@ export class DeckRepo {
   /** Cards of a deck whose word data has not been completed yet. */
   async cardsToEnrich(deckId: string, limit: number): Promise<{ cards: Card[]; remaining: number }> {
     await this.schema;
-    const result = await this.client.execute({
-      sql: `SELECT ${CARD_SELECT} FROM cards c
-            LEFT JOIN card_progress p ON 0
-            WHERE c.deck_id = ? AND c.enriched_at = ''
-            ORDER BY c.created_at ASC LIMIT ?`,
-      args: [deckId, limit],
-    });
+    // limit 0 is "just count": no need to read cards.
+    const result =
+      limit > 0
+        ? await this.client.execute({
+            sql: `SELECT ${CARD_SELECT} FROM cards c
+                  LEFT JOIN card_progress p ON 0
+                  WHERE c.deck_id = ? AND c.enriched_at = ''
+                  ORDER BY c.created_at ASC LIMIT ?`,
+            args: [deckId, limit],
+          })
+        : { rows: [] };
     const count = await this.client.execute({
       sql: "SELECT COUNT(*) AS n FROM cards WHERE deck_id = ? AND enriched_at = ''",
       args: [deckId],

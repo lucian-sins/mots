@@ -42,6 +42,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     value TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // Expired rows are deleted in batches (see pruneExpiredCache); this makes that a range scan.
+  `CREATE INDEX IF NOT EXISTS idx_cache_expires ON cache (expires_at)`,
   `CREATE TABLE IF NOT EXISTS decks (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
