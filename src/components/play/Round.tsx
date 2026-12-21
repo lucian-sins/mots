@@ -6,6 +6,7 @@ import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../..
 import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
+import { yourAnswerLabel } from "../../lib/feedback-copy";
 import type { ArticleMode, Gender, Lang } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
 import { applyMotionAttr, burst, flip, motionMode, pop, readFx, shake, shuffleStack } from "../../lib/motion";
@@ -573,7 +574,7 @@ interface SpeechRecognitionLike {
   start(): void;
   stop(): void;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { error?: string }) => void) | null;
   onend: (() => void) | null;
 }
 
@@ -590,6 +591,10 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
     gender: fr.gender,
   };
   const [state, setState] = useState<"idle" | "listening">("idle");
+  // Why listening did not work (denied microphone, nothing heard): said out loud, with typing as the way out.
+  const [problem, setProblem] = useState<"" | "mic" | "silence">("");
+  const [typed, setTyped] = useState("");
+  const heard = useRef(false);
   const started = useRef(Date.now());
   const Recognition =
     typeof window !== "undefined"
@@ -598,38 +603,81 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
       : undefined;
   useEffect(() => {
     started.current = Date.now();
+    setProblem("");
+    setTyped("");
   }, [item]);
+  function grade(alternatives: string[]) {
+    const { accepted } = answersFor(item.card, expected.word, expected.lang, expected.gender, true);
+    const best = alternatives.find((a) => gradeAnswer(a, accepted, false, expected.lang) !== "wrong");
+    const said = best ?? alternatives[0] ?? "";
+    const verdict: Verdict = best ? gradeAnswer(best, accepted, false, expected.lang) : "wrong";
+    onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: said, durationMs: Date.now() - started.current });
+  }
+  const typeInstead = (
+    <form
+      class="mt-4 flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (typed.trim()) grade([typed.trim()]);
+      }}
+    >
+      <input
+        class="input flex-1"
+        value={typed}
+        onInput={(event) => setTyped((event.target as HTMLInputElement).value)}
+        placeholder={t.typeFrench}
+        lang="fr"
+        autocomplete="off"
+        autocapitalize="off"
+        aria-label={t.speakTypeInstead}
+      />
+      <button class="btn-primary" type="submit" disabled={!typed.trim()}>{t.check}</button>
+    </form>
+  );
   if (!Recognition) {
     return (
       <div class="game-stage">
         <div class="game-card">
-          <p class="text-ink-soft">{t.speakUnsupported}</p>
+          <p class="game-eyebrow">{t.speakTitle}</p>
+          <p class="game-prompt" lang={expected.promptLang}>{expected.prompt}</p>
+          <p class="mt-3 text-ink-soft" role="status">{t.speakUnsupported}</p>
+          {typeInstead}
         </div>
         <div class="session-controls">
-          <button class="btn-primary" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: 0 })}>
-            {t.next}
+          <button class="btn-ghost" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
+            {t.dontKnow}
           </button>
         </div>
       </div>
     );
   }
   function listen() {
+    setProblem("");
+    heard.current = false;
     const recognizer = new (Recognition as new () => SpeechRecognitionLike)();
     recognizer.lang = speechLocale(expected.lang);
     recognizer.interimResults = false;
     recognizer.maxAlternatives = 3;
     recognizer.onresult = (event) => {
-      const alternatives = Array.from(event.results[0] ?? []).map((r) => r.transcript);
-      const { accepted } = answersFor(item.card, expected.word, expected.lang, expected.gender, true);
-      const best = alternatives.find((a) => gradeAnswer(a, accepted, false, expected.lang) !== "wrong");
-      const heard = best ?? alternatives[0] ?? "";
-      const verdict: Verdict = best ? gradeAnswer(best, accepted, false, expected.lang) : "wrong";
-      onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: heard, durationMs: Date.now() - started.current });
+      heard.current = true;
+      grade(Array.from(event.results[0] ?? []).map((r) => r.transcript));
     };
-    recognizer.onerror = () => setState("idle");
-    recognizer.onend = () => setState("idle");
+    recognizer.onerror = (event) => {
+      setState("idle");
+      const code = event?.error ?? "";
+      setProblem(code === "no-speech" || code === "aborted" ? "silence" : "mic");
+    };
+    recognizer.onend = () => {
+      setState("idle");
+      if (!heard.current) setProblem((p) => p || "silence");
+    };
     setState("listening");
-    recognizer.start();
+    try {
+      recognizer.start();
+    } catch {
+      setState("idle");
+      setProblem("mic");
+    }
   }
   return (
     <div class="game-stage">
@@ -641,6 +689,12 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
         <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={listen} disabled={state === "listening"}>
           🎙️ {state === "listening" ? t.speakListening : t.speakStart}
         </button>
+        {problem && (
+          <div class="mt-3" role="alert">
+            <p class="text-sm text-terracotta-deep">{problem === "mic" ? t.speakMicProblem : t.speakNothingHeard}</p>
+            {typeInstead}
+          </div>
+        )}
       </div>
       <div class="session-controls">
         <button class="btn-ghost" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
@@ -787,7 +841,7 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
   useEffect(() => {
     const session = (navigator as Navigator & { mediaSession?: MediaSession }).mediaSession;
     if (!session || !card) return;
-    session.metadata = new MediaMetadata({ title: frenchSide(card).word, artist: "Mots" });
+    session.metadata = new MediaMetadata({ title: `${index + 1}/${items.length}`, artist: "Mots" });
     session.setActionHandler("nexttrack", () => grade(true));
     session.setActionHandler("previoustrack", () => grade(false));
     session.setActionHandler("pause", () => setRunning(false));
@@ -801,8 +855,15 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
     <div class="game-card card-deal">
       <p class="game-eyebrow">🎧 {t.audioTitle} · {index + 1}/{items.length}</p>
       <p class="text-sm text-ink-soft">{t.audioHint}</p>
-      <p class="game-prompt mt-4" lang="fr">{fr.word}</p>
-      {stage === "answer" && <p class="mt-2 text-xl text-sage-deep animate-pop" lang={otherSide(card).lang}>{fr.other}</p>}
+      {stage === "answer" ? (
+        <>
+          <p class="game-prompt mt-4 animate-pop" lang="fr">{fr.word}</p>
+          <p class="mt-2 text-xl text-sage-deep animate-pop" lang={otherSide(card).lang}>{fr.other}</p>
+        </>
+      ) : (
+        // Audio only: the French word stays hidden until the answer is revealed.
+        <p class="game-prompt mt-4" aria-live="polite">🎧 {running ? t.audioListening : t.audioPressStart}</p>
+      )}
     </div>
     <div class="session-controls">
       <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
@@ -906,7 +967,7 @@ function Feedback({
           solution
         )}
       </p>
-      {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
+      {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(yourAnswerLabel(item.game, t), { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
         <AudioButton card={c} text={audioText} lang={audioLang} src={audioSrc} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
@@ -1058,6 +1119,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     let cancelled = false;
     (async () => {
       setPhase("loading");
+      // A saved session whose last card was already answered has nothing left to play: show its summary.
+      if (resume && resume.position >= resume.cardIds.length) {
+        void finish();
+        return;
+      }
       const params = new URLSearchParams({ mode, size: String(size) });
       if (deckId) params.set("deck", deckId);
       if (cardIds) params.set("cards", cardIds);
@@ -1080,7 +1146,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           cards = cards.filter((c) => order.includes(c.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
         }
         if (cards.length === 0) {
-          if (resume) saveSession("finish");
+          // Resuming with every remaining card gone: close the session with its summary, not a dead end.
+          if (resume) {
+            void finish();
+            return;
+          }
           setPhase("empty");
           return;
         }

@@ -18,14 +18,13 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const deckId = Astro.url.searchParams.get("deck") ?? "";
 const repo = getDeckRepo();
-const decks = await repo.listStudyDecks(email);
 const selected = deckId ? await repo.getDeck(email, deckId) : null;
 if (deckId && !selected) return Astro.redirect("/app/study");
 const pickerDecks = await loadStudyOptions(email);
 const continueRows = await loadContinueRows(email);
 // A deck that is not in the study list (e.g. a shared deck not studied yet) cannot be preselected.
-const initialDeck = selected && decks.some((d) => d.id === selected.id) ? selected.id : "";
-const hasCards = decks.length > 0;
+const initialDeck = selected && pickerDecks.some((d) => d.id === selected.id) ? selected.id : "";
+const hasCards = pickerDecks.length > 0;
 ---
 
 <AppShell title={`${t.study.pageTitle} — Mots`} tab="study">

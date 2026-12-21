@@ -15,6 +15,7 @@ import { aiAvailable } from "../../../lib/ai";
 import { genderClass, showsArticle } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
+import { readDraft } from "../../../lib/card-edit";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
 import { MODE_LANGS, otherLang } from "../../../lib/lang";
@@ -113,6 +114,8 @@ const addedText =
   fmt(t.deck.added, { cards: plural(t.plurals.cards, added) }) +
   (skipped > 0 ? ` · ${plural(t.plurals.duplicates, skipped)}` : "") +
   ".";
+const editCardId = Astro.url.searchParams.get("editCard") ?? "";
+const editDraft = readDraft(Astro.url.searchParams.get("draft"));
 const here = Astro.url.pathname;
 const back = parentOf(here)!;
 
@@ -228,6 +231,7 @@ const toolLabels = {
       </p>
     )}
     {added > 0 && <p class="notice notice-ok animate-pop" role="status">{addedText}</p>}
+    {added === 0 && skipped > 0 && <p class="notice animate-pop" role="status">{fmt(t.deck.nothingAdded, { dups: plural(t.plurals.duplicates, skipped) })}</p>}
     {canEdit && <EnrichRunner client:idle deckId={deck.id} pending={pendingEnrich} labels={{ completing: t.card.completing, completed: t.card.completed }} />}
     {canEdit && <AudioFinder client:idle deckId={deck.id} retryable={audioCoverage.retryable} labels={t.audio} />}
     <Notice
@@ -361,24 +365,24 @@ const toolLabels = {
               </button>
             )}
             {canEdit && (
-              <details>
+              <details open={card.id === editCardId && editDraft !== null}>
                 <summary class="cursor-pointer text-ink-soft">{t.common.edit}</summary>
                 <form method="post" action={`/api/cards/${card.id}/update`} class="mt-3 grid gap-3 sm:grid-cols-2">
                   <label class="block font-medium">
                     {t.deck.answerField}
-                    <input class="input mt-1.5" name="answer" value={card.answer} required maxlength="200" />
+                    <input class="input mt-1.5" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" />
                   </label>
                   <label class="block font-medium">
                     {t.deck.ipa}
-                    <input class="input mt-1.5 font-ipa" name="ipa" value={card.ipa} maxlength="160" />
+                    <input class="input mt-1.5 font-ipa" name="ipa" value={(card.id === editCardId ? editDraft?.ipa : undefined) ?? card.ipa} maxlength="160" />
                   </label>
                   {sourceLang !== "en" && (
                     <label class="block font-medium">
                       {t.deck.frontGender}
                       <select class="input mt-1.5" name="sourceGender">
-                        <option value="" selected={card.sourceGender === ""}>—</option>
-                        <option value="m" selected={card.sourceGender === "m"}>{t.gender.masculine}</option>
-                        <option value="f" selected={card.sourceGender === "f"}>{t.gender.feminine}</option>
+                        <option value="" selected={((card.id === editCardId ? editDraft?.sourceGender : undefined) ?? card.sourceGender) === ""}>—</option>
+                        <option value="m" selected={((card.id === editCardId ? editDraft?.sourceGender : undefined) ?? card.sourceGender) === "m"}>{t.gender.masculine}</option>
+                        <option value="f" selected={((card.id === editCardId ? editDraft?.sourceGender : undefined) ?? card.sourceGender) === "f"}>{t.gender.feminine}</option>
                       </select>
                     </label>
                   )}
@@ -386,35 +390,35 @@ const toolLabels = {
                     <label class="block font-medium">
                       {t.deck.answerGender}
                       <select class="input mt-1.5" name="targetGender">
-                        <option value="" selected={card.targetGender === ""}>—</option>
-                        <option value="m" selected={card.targetGender === "m"}>{t.gender.masculine}</option>
-                        <option value="f" selected={card.targetGender === "f"}>{t.gender.feminine}</option>
+                        <option value="" selected={((card.id === editCardId ? editDraft?.targetGender : undefined) ?? card.targetGender) === ""}>—</option>
+                        <option value="m" selected={((card.id === editCardId ? editDraft?.targetGender : undefined) ?? card.targetGender) === "m"}>{t.gender.masculine}</option>
+                        <option value="f" selected={((card.id === editCardId ? editDraft?.targetGender : undefined) ?? card.targetGender) === "f"}>{t.gender.feminine}</option>
                       </select>
                     </label>
                   )}
                   <label class="block font-medium">
                     {t.card.exampleFr}
-                    <input class="input mt-1.5" name="exampleFr" value={card.exampleFr} maxlength="300" lang="fr" />
+                    <input class="input mt-1.5" name="exampleFr" value={(card.id === editCardId ? editDraft?.exampleFr : undefined) ?? card.exampleFr} maxlength="300" lang="fr" />
                   </label>
                   <label class="block font-medium">
                     {t.card.exampleEs}
-                    <input class="input mt-1.5" name="exampleEs" value={card.exampleEs} maxlength="300" lang={other} />
+                    <input class="input mt-1.5" name="exampleEs" value={(card.id === editCardId ? editDraft?.exampleEs : undefined) ?? card.exampleEs} maxlength="300" lang={other} />
                   </label>
                   <label class="block font-medium">
                     {fmt(t.card.plural, { v: "" })}
-                    <input class="input mt-1.5" name="plural" value={card.plural} maxlength="80" lang="fr" />
+                    <input class="input mt-1.5" name="plural" value={(card.id === editCardId ? editDraft?.plural : undefined) ?? card.plural} maxlength="80" lang="fr" />
                   </label>
                   <label class="block font-medium">
                     {fmt(t.card.femForm, { v: "" })}
-                    <input class="input mt-1.5" name="femForm" value={card.femForm} maxlength="80" lang="fr" />
+                    <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang="fr" />
                   </label>
                   <label class="flex items-center gap-2 font-medium">
-                    <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="falseFriend" value="on" checked={card.falseFriend} />
+                    <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="falseFriend" value="on" checked={(card.id === editCardId ? editDraft?.falseFriend : undefined) ?? card.falseFriend} />
                     {t.card.falseFriendLabel}
                   </label>
                   <label class="block font-medium">
                     {t.card.note}
-                    <input class="input mt-1.5" name="note" value={card.note} maxlength="300" />
+                    <input class="input mt-1.5" name="note" value={(card.id === editCardId ? editDraft?.note : undefined) ?? card.note} maxlength="300" />
                   </label>
                   <div class="sm:col-span-2">
                     <button class="btn-ghost btn-sm" type="submit">{t.deck.saveChanges}</button>

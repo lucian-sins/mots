@@ -15,13 +15,14 @@ import {
   nicknameProblem,
   normalizeNickname,
 } from "../../lib/profiles";
-import { LOCALES, getDict, translateMessage } from "../../i18n";
+import { LOCALES, LOCALE_COOKIE, getDict, isLocale, translateMessage } from "../../i18n";
+import { COOKIE_SECURE } from "../../lib/config";
+import { setUserLocale } from "../../lib/prefs";
 import { NATIVE_NAMES } from "../../lib/flag";
 
 export const prerender = false;
 
-const locale = Astro.locals.locale;
-const t = getDict(locale);
+let locale = Astro.locals.locale;
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
@@ -42,22 +43,38 @@ if (Astro.request.method === "POST") {
     const form = await readFormData(Astro.request);
     const submittedNickname = String(form.get("nickname") ?? "");
     const submittedAvatar = String(form.get("avatar") ?? "");
+    const switchTo = String(form.get("setLocale") ?? "");
     const skip = form.get("action") === "skip";
     firstName = String(form.get("firstName") ?? "");
     lastName = String(form.get("lastName") ?? "");
     if (!skip) nickname = submittedNickname;
     avatar = serializeAvatar(avatarFor(submittedAvatar, email));
-    const result = await profiles.completeProfileStep(email, {
-      firstName: form.has("firstName") ? String(form.get("firstName") ?? "") : undefined,
-      lastName: form.has("lastName") ? String(form.get("lastName") ?? "") : undefined,
-      nickname: submittedNickname,
-      avatar,
-      skip,
-    });
-    if (result === null) return Astro.redirect("/app", 303);
-    error = result;
+    if (isLocale(switchTo)) {
+      // The language tiles live in this form: switch language and show the page again with everything typed so far.
+      nickname = submittedNickname;
+      locale = switchTo;
+      Astro.cookies.set(LOCALE_COOKIE, switchTo, {
+        path: "/",
+        maxAge: 365 * 86_400,
+        sameSite: "lax",
+        secure: COOKIE_SECURE,
+        httpOnly: false,
+      });
+      await setUserLocale(email, switchTo);
+    } else {
+      const result = await profiles.completeProfileStep(email, {
+        firstName: form.has("firstName") ? String(form.get("firstName") ?? "") : undefined,
+        lastName: form.has("lastName") ? String(form.get("lastName") ?? "") : undefined,
+        nickname: submittedNickname,
+        avatar,
+        skip,
+      });
+      if (result === null) return Astro.redirect("/app", 303);
+      error = result;
+    }
   }
 }
+const t = getDict(locale);
 const errorText = translateMessage(error, locale);
 const avatarReady = storedAvatarHasGender(avatar);
 ---
@@ -69,30 +86,30 @@ const avatarReady = storedAvatarHasGender(avatar);
       <p class="mt-2 text-ink-soft">{t.welcome.intro}</p>
     </section>
 
-    <section class="animate-rise-delay-2 mt-8">
-      <h2 class="font-display text-2xl" id="welcome-language">{t.welcome.speak}</h2>
-      <form method="post" action="/api/locale" class="lang-tiles mt-4" aria-labelledby="welcome-language">
-        <input type="hidden" name="redirect" value="/app/welcome" />
-        {LOCALES.map((code) => (
-          <button
-            type="submit"
-            name="locale"
-            value={code}
-            class:list={["lang-tile", { "is-active": code === locale }]}
-            aria-pressed={code === locale ? "true" : "false"}
-          >
-            <Flag lang={code} size={40} />
-            <span>
-              <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
-              <span class="lang-tile-code">{code.toUpperCase()}</span>
-            </span>
-          </button>
-        ))}
-      </form>
-    </section>
-
     <section class="animate-rise-delay-2 mt-8 panel">
       <form method="post" action="/app/welcome" class="grid gap-5">
+        <button class="sr-only" type="submit" name="action" value="start" tabindex="-1" aria-hidden="true" disabled={!avatarReady} data-avatar-save></button>
+        <div>
+          <h2 class="font-display text-2xl" id="welcome-language">{t.welcome.speak}</h2>
+          <div class="lang-tiles mt-4" role="group" aria-labelledby="welcome-language">
+            {LOCALES.map((code) => (
+              <button
+                type="submit"
+                name="setLocale"
+                value={code}
+                formnovalidate
+                class:list={["lang-tile", { "is-active": code === locale }]}
+                aria-pressed={code === locale ? "true" : "false"}
+              >
+                <Flag lang={code} size={40} />
+                <span>
+                  <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
+                  <span class="lang-tile-code">{code.toUpperCase()}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
         <p id="welcome-error" role="alert" class="text-sm text-terracotta-deep" hidden={!errorText}>{errorText}</p>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block text-sm font-medium">
@@ -123,7 +140,7 @@ const avatarReady = storedAvatarHasGender(avatar);
               aria-describedby={errorText ? "welcome-error welcome-name-hint" : "welcome-name-hint"}
             />
           </label>
-          <p id="welcome-name-hint" class="text-sm text-ink-soft sm:col-span-2">{t.welcome.nameHint}</p>
+          <p id="welcome-name-hint" class="text-sm text-ink-soft sm:col-span-2">{t.welcome.nameHint}. {t.welcome.namesRequired}</p>
         </div>
         <div>
           <label class="block text-sm font-medium" for="nickname">{t.welcome.nickname}</label>
