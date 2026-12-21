@@ -12,6 +12,7 @@ import { getProfiles, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
 import { loadContinueRows } from "../../lib/study-options";
+import { defaultDeckMode } from "../../lib/ui-language";
 import { fmt, getDict, plural } from "../../i18n";
 
 export const prerender = false;
@@ -54,7 +55,8 @@ const goalPct = Math.min(100, Math.round((progress.doneToday / Math.max(1, progr
 const name = shownName(profile.displayName, email);
 const here = Astro.url.pathname;
 const hasWork = totalDue + totalFresh > 0;
-// New-deck defaults: the direction of the latest deck, the first palette colour not yet in use.
+// New-deck defaults: the direction of the latest deck (or the UI language's pair
+// when there is none), the first palette colour not yet in use.
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
 const used = new Set(decks.map((d) => deckColorFor(d)));
 const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
@@ -73,8 +75,9 @@ const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
   };
 };
 const newDeck = {
-  defaultMode: latest?.mode ?? "fres",
+  defaultMode: defaultDeckMode(Astro.locals.locale, latest?.mode),
   defaultColor: DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0],
+  locale: Astro.locals.locale,
   labels: t.deckUi,
   deckLabels: t.deck,
   articleLabels: t.articles,

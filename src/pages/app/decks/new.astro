@@ -7,7 +7,8 @@ import { DECK_COLOR_KEYS, DECK_COLORS, deckColorFor } from "../../../lib/deck-co
 import { getDeckRepo } from "../../../lib/decks";
 import { getDict } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
-import { DIRECTION_TILES } from "../../../components/deck-directions";
+import { defaultDeckMode } from "../../../lib/ui-language";
+import { directionTilesFor } from "../../../components/deck-directions";
 
 export const prerender = false;
 
@@ -18,7 +19,8 @@ const decks = await getDeckRepo().listDecks(email);
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
 const used = new Set(decks.map((d) => deckColorFor(d)));
 const defaultColor = DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0];
-const defaultMode = latest?.mode ?? "fres";
+const defaultMode = defaultDeckMode(Astro.locals.locale, latest?.mode);
+const directionTiles = directionTilesFor(Astro.locals.locale);
 const back = parentOf(Astro.url.pathname)!;
 ---
 
@@ -33,7 +35,7 @@ const back = parentOf(Astro.url.pathname)!;
     <fieldset class="dir-fieldset">
       <legend class="text-sm font-medium">{t.deckUi.learn}</legend>
       <div class="dir-tiles">
-        {DIRECTION_TILES.map((d) => (
+        {directionTiles.map((d) => (
           <label class="dir-tile">
             <input type="radio" name="mode" value={d.mode} checked={d.mode === defaultMode} />
             <span class="dir-tile-flags"><Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} /></span>

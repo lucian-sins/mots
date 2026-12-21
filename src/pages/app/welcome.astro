@@ -1,6 +1,7 @@
 ---
 import Layout from "../../layouts/Base.astro";
 import AvatarEditor from "../../components/AvatarEditor";
+import Flag from "../../components/Flag.astro";
 import { isSameOrigin } from "../../lib/csrf";
 import { avatarFor, serializeAvatar } from "../../lib/avatar";
 import {
@@ -11,7 +12,8 @@ import {
   nicknameProblem,
   normalizeNickname,
 } from "../../lib/profiles";
-import { getDict, translateMessage } from "../../i18n";
+import { LOCALES, getDict, translateMessage } from "../../i18n";
+import { NATIVE_NAMES } from "../../lib/flag";
 
 export const prerender = false;
 
@@ -51,6 +53,28 @@ const errorText = translateMessage(error, locale);
     <section class="animate-rise-delay-1">
       <h1 class="font-display text-4xl leading-tight tracking-tight">{t.welcome.title}</h1>
       <p class="mt-2 text-ink-soft">{t.welcome.intro}</p>
+    </section>
+
+    <section class="animate-rise-delay-2 mt-8">
+      <h2 class="font-display text-2xl" id="welcome-language">{t.welcome.speak}</h2>
+      <form method="post" action="/api/locale" class="lang-tiles mt-4" aria-labelledby="welcome-language">
+        <input type="hidden" name="redirect" value="/app/welcome" />
+        {LOCALES.map((code) => (
+          <button
+            type="submit"
+            name="locale"
+            value={code}
+            class:list={["lang-tile", { "is-active": code === locale }]}
+            aria-pressed={code === locale ? "true" : "false"}
+          >
+            <Flag lang={code} size={40} />
+            <span>
+              <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
+              <span class="lang-tile-code">{code.toUpperCase()}</span>
+            </span>
+          </button>
+        ))}
+      </form>
     </section>
 
     <section class="animate-rise-delay-2 mt-8 panel">

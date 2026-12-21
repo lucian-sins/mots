@@ -90,6 +90,12 @@ export const en: typeof es = {
     start: "Start",
     skip: "Skip",
     skipHelp: "If you skip, we keep this avatar and a nickname taken from your email.",
+    speak: "I speak:",
+  },
+  uiLangOffer: {
+    message: "Your deck is for English speakers. Switch the interface to English?",
+    switch: "Switch",
+    dismiss: "Keep Spanish",
   },
   avatar: {
     editor: "Avatar editor",
