@@ -121,6 +121,19 @@ function activityText(kind: string, name: string, detail: string): string {
     </div>
   </section>
 
+  {group.kind === "class" && (
+    <section class="class-meta" aria-label={t.groups.tabClass}>
+      <div class="class-meta-line">
+        <span class="chip chip-class">{t.groups.classChip}</span>
+        {group.level && <span class="chip">{group.level}</span>}
+        {group.schedule && <span>{group.schedule}</span>}
+        {group.term && <span>{group.term}</span>}
+        {group.archivedAt && <span class="chip chip-archived">{t.groups.archived}</span>}
+      </div>
+      {group.description && <p class="class-meta-desc">{group.description}</p>}
+    </section>
+  )}
+
   <Notice />
 
   {
@@ -359,19 +372,25 @@ function activityText(kind: string, name: string, detail: string): string {
       <div role="tabpanel" id="panel-class" aria-labelledby="tab-class" data-panel="class" class="space-y-6" hidden>
         <section class="panel class-progress-panel">
           <h2 class="font-display text-2xl">{t.groups.classTitle}</h2>
-          {classProgress.featuredDecks.length === 0 ? (
+          <p class="mt-1 text-sm text-ink-soft">
+            {classProgress.weeklyGoal > 0 ? fmt(t.groups.classWeeklyGoal, { n: classProgress.weeklyGoal }) : t.groups.classNoGoal}
+          </p>
+          {classProgress.featuredDecks.length === 0 && (
             <div class="empty-card mt-4">
               <p class="font-display text-lg">{t.groups.classEmptyTitle}</p>
               <p class="text-sm text-ink-soft">{t.groups.classEmptyHint}</p>
             </div>
-          ) : (
+          )}
+          {classProgress.members.length > 0 && (
             <>
-              <p class="mt-1 text-sm text-ink-soft">{t.groups.classIntro}</p>
+              <p class="mt-3 text-sm text-ink-soft">{t.groups.classIntro}</p>
               <div class="class-progress-scroll">
                 <table class="class-progress-table">
                   <thead>
                     <tr>
                       <th scope="col">{t.groups.classMember}</th>
+                      <th scope="col">{t.groups.classTeacherLevel}</th>
+                      <th scope="col">{t.groups.classTags}</th>
                       <th scope="col">{t.groups.classLastActive}</th>
                       <th scope="col">{t.groups.classReviews7}</th>
                       <th scope="col">{t.groups.classAccuracy7}</th>
@@ -383,17 +402,35 @@ function activityText(kind: string, name: string, detail: string): string {
                   <tbody>
                     {classProgress.members.map((member) => {
                       const memberName = nameOf(member.displayName, member.userId);
+                      const full = member.fullName.trim();
+                      const mainName = full || memberName;
                       return (
                         <tr>
                           <th scope="row" class="class-member-cell">
                             <span class="class-member">
-                              <Avatar name={memberName} seed={member.userId} src={member.avatar} size={28} />
+                              <Avatar name={mainName} seed={member.userId} src={member.avatar} size={28} />
                               <span class="class-member-name">
-                                <span>{memberName}</span>
+                                <span class="person-name">
+                                  <span>{mainName}</span>
+                                  {full && memberName.toLowerCase() !== full.toLowerCase() ? (
+                                    <span class="person-nick">{memberName}</span>
+                                  ) : null}
+                                </span>
                                 {member.teacher && <span class="admin-badge is-role">{t.groups.teacherBadge}</span>}
+                                {member.belowGoal && <span class="admin-badge is-bad">{t.groups.classBelowGoal}</span>}
                               </span>
                             </span>
                           </th>
+                          <td>{member.markers.level || "—"}</td>
+                          <td>
+                            {member.markers.tags.length > 0 ? (
+                              <span class="tag-chips">
+                                {member.markers.tags.map((tag) => <span class="chip">{tag}</span>)}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
                           <td class="tabular-nums">
                             {member.lastActive ? formatDate(member.lastActive, locale, Astro.locals.timeZone) : "—"}
                           </td>
@@ -431,7 +468,7 @@ function activityText(kind: string, name: string, detail: string): string {
           groupId={group.id}
           me={email}
           myRole={group.myRole}
-          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), avatar: m.avatar, role: m.role, level: m.level, teacher: m.teacher }))}
+          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), fullName: m.fullName, avatar: m.avatar, role: m.role, level: m.level, teacher: m.teacher }))}
           invites={invites.map((i) => i.email)}
           labels={{ ui: t.ui, b: t.bulk.members, g: t.groups }}
         />

@@ -16,6 +16,8 @@ import { useSelection } from "./ui/useSelection";
 export interface PanelMember {
   userId: string;
   name: string;
+  /** Real name; only filled when the viewer has teacher powers in this group. */
+  fullName: string;
   avatar: string;
   role: "owner" | "moderator" | "member";
   level: string;
@@ -121,15 +123,20 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
         {members.map((m) => {
           const selectable = removable(m);
           const rp = selectable ? sel.rowProps(member(m.userId)) : null;
+          const full = m.fullName.trim();
+          const main = full || m.name;
           return (
             <li key={m.userId} {...(rp ?? {})} class={`member-row ${rp ? rp.class : sel.active ? "is-locked" : ""}`}>
               {sel.active && selectable ? <SelectCheck selected={sel.isSelected(member(m.userId))} selecting label="" onToggle={() => {}} /> : null}
               <AvatarSvg config={avatarFor(m.avatar, m.userId)} size={36} title={m.name} class="avatar" />
               <span class="min-w-0 flex-1">
                 <span class="member-name-line text-sm font-medium">
-                  <span class="truncate">
-                    {m.name}
-                    {m.userId === me ? ` (${g.you})` : ""}
+                  <span class="person-name min-w-0">
+                    <span class="truncate">
+                      {main}
+                      {m.userId === me ? ` (${g.you})` : ""}
+                    </span>
+                    {full && m.name.toLowerCase() !== full.toLowerCase() ? <span class="person-nick">{m.name}</span> : null}
                   </span>
                   {m.teacher ? <span class="admin-badge is-role">{g.teacherBadge}</span> : null}
                 </span>

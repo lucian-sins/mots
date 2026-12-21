@@ -5,6 +5,7 @@ import Notice from "../../components/Notice.astro";
 import FxPrefs from "../../components/FxPrefs";
 import {
   LEVELS,
+  NAME_MAX,
   NICKNAME_ERRORS,
   NICKNAME_MAX,
   NICKNAME_MIN,
@@ -49,6 +50,31 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
           <div class="mt-4">
             <AvatarEditor client:load initial={profile.avatar} seed={email} labels={t.avatar} />
           </div>
+        </div>
+        <div class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <label class="block text-sm font-medium">
+            {t.profile.firstName}
+            <input
+              class="input mt-1.5"
+              name="firstName"
+              value={profile.firstName}
+              required
+              maxlength={NAME_MAX}
+              autocomplete="given-name"
+            />
+          </label>
+          <label class="block text-sm font-medium">
+            {t.profile.lastName}
+            <input
+              class="input mt-1.5"
+              name="lastName"
+              value={profile.lastName}
+              required
+              maxlength={NAME_MAX}
+              autocomplete="family-name"
+            />
+          </label>
+          <p class="text-xs text-ink-soft sm:col-span-2">{t.profile.nameHint}</p>
         </div>
         <label class="block text-sm font-medium">
           {t.profile.name}

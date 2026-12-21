@@ -5,10 +5,11 @@ import StudySheetHost from "../../components/StudySheetHost.astro";
 import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
+import RealNameNotice from "../../components/RealNameNotice.astro";
 import { getDeckRepo } from "../../lib/decks";
 import { getGroups } from "../../lib/groups";
 import { DECK_COLOR_KEYS, deckColorFor } from "../../lib/deck-colors";
-import { getProfiles, shownName } from "../../lib/profiles";
+import { getProfiles, needsRealName, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
 import { loadContinueRows } from "../../lib/study-options";
@@ -53,6 +54,7 @@ for (const deck of [...decks, ...shared.filter((d) => d.studying)]) {
 }
 const goalPct = Math.min(100, Math.round((progress.doneToday / Math.max(1, progress.goal)) * 100));
 const name = shownName(profile.displayName, email);
+const showNameNotice = needsRealName(profile);
 const here = Astro.url.pathname;
 const hasWork = totalDue + totalFresh > 0;
 // New-deck defaults: the direction of the latest deck (or the UI language's pair
@@ -124,6 +126,8 @@ const newDeck = {
       </div>
     ))}
   </div>
+
+  {showNameNotice && <RealNameNotice />}
 
   <ContinueList client:load compact rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
   <StudySheetHost />
