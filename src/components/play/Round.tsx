@@ -268,8 +268,8 @@ function newRoundId(): string {
 // Small presentational pieces
 // ---------------------------------------------------------------------------
 
-function AudioButton({ card, text, lang = "fr" }: { card?: QueueCard; text: string; lang?: Lang }) {
-  const src = card ? audioFor(card, lang) : "";
+function AudioButton({ card, text, lang = "fr", src: own }: { card?: QueueCard; text: string; lang?: Lang; src?: string }) {
+  const src = own ?? (card ? audioFor(card, lang) : "");
   return <AudioButtonBase src={src} text={text} lang={lang} word={text} play={play} />;
 }
 
@@ -856,12 +856,11 @@ function Feedback({
   const ok = answer.verdict === "correct";
   // The feedback always plays the French word, as on Spanish decks.
   const audioLang: Lang = "fr";
-  const audioText =
-    audioLang === "fr"
-      ? spoken(c, fr.word, "fr", fr.gender)
-      : audioLang === c.targetLang
-        ? spoken(c, c.answer, c.targetLang, c.targetGender)
-        : spoken(c, c.text, c.sourceLang, c.sourceGender);
+  // Feminine and conjugation answers are another form of the word: the card's recording would
+  // say "beau" under "belle", so the voice reads the form that is shown instead.
+  const otherForm = !!task && (item.game === "morph" || item.game === "conjugation");
+  const audioSrc = otherForm ? "" : audioFor(c, audioLang);
+  const audioText = otherForm && task ? task.solution : spoken(c, fr.word, "fr", fr.gender);
   const card = useRef<HTMLDivElement>(null);
   const solutionEl = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -876,7 +875,7 @@ function Feedback({
     }
   }, [item]);
   useEffect(() => {
-    void play(audioFor(c, audioLang), audioText, audioLang);
+    void play(audioSrc, audioText, audioLang);
     function onKey(event: KeyboardEvent) {
       if (event.key === "Enter" || event.code === "Space") {
         event.preventDefault();
@@ -907,10 +906,10 @@ function Feedback({
       </p>
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
-        <AudioButton card={c} text={audioText} lang={audioLang} />
+        <AudioButton card={c} text={audioText} lang={audioLang} src={audioSrc} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
         {answerLang !== "en" && c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
-        {answerLang !== "en" && c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}
+        {answerLang !== "en" && c.femForm && <span class="chip g-f" lang="fr"><span class="chip-tag">{t.gender.tagF}</span> {c.femForm}</span>}
         <span>
           {sayWord(c, c.text, c.sourceLang, c.sourceGender)} → {sayWord(c, c.answer, c.targetLang, c.targetGender)}
         </span>

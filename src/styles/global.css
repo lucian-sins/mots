@@ -480,6 +480,15 @@ body {
   font-size: 0.75rem;
   color: var(--color-ink-soft);
 }
+/* Short label inside a chip ("f. belle"): same line height as the word, so it never pokes out. */
+.chip-tag {
+  font-weight: 600;
+  line-height: 1;
+}
+.chip.g-f {
+  color: var(--color-fem);
+  background: color-mix(in srgb, var(--color-fem) 10%, transparent);
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-pop {
     animation: none;
