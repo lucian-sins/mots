@@ -119,7 +119,7 @@ describe("completeProfileStep", () => {
   it("start saves nickname + avatar and sets profile_done_at", async () => {
     const { profiles, client } = await setup();
     expect(await profiles.needsProfileStep(ANA)).toBe(true);
-    expect(await profiles.completeProfileStep(ANA, { nickname: " Ana  R ", avatar, skip: false })).toBeNull();
+    expect(await profiles.completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: " Ana  R ", avatar, skip: false })).toBeNull();
     const saved = await profiles.get(ANA);
     expect(saved.displayName).toBe("Ana R");
     expect(parseAvatar(saved.avatar).hair).toBe("bun");
@@ -130,8 +130,8 @@ describe("completeProfileStep", () => {
 
   it("start with an invalid or taken nickname saves nothing", async () => {
     const { profiles } = await setup({ [BEN]: "Ben" });
-    expect(await profiles.completeProfileStep(ANA, { nickname: "BEN", avatar, skip: false })).toBe(NICKNAME_ERRORS.taken);
-    expect(await profiles.completeProfileStep(ANA, { nickname: "!", avatar, skip: false })).toBe(NICKNAME_ERRORS.length);
+    expect(await profiles.completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: "BEN", avatar, skip: false })).toBe(NICKNAME_ERRORS.taken);
+    expect(await profiles.completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: "!", avatar, skip: false })).toBe(NICKNAME_ERRORS.length);
     const saved = await profiles.get(ANA);
     expect(saved.displayName).toBe("");
     expect(saved.avatar).toBe("");
@@ -140,7 +140,7 @@ describe("completeProfileStep", () => {
 
   it("skip derives a nickname from the email, keeps the avatar, avoids collisions", async () => {
     const { profiles } = await setup({ [BEN]: "ana" });
-    expect(await profiles.completeProfileStep(ANA, { nickname: "", avatar, skip: true })).toBeNull();
+    expect(await profiles.completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: "", avatar, skip: true })).toBeNull();
     const saved = await profiles.get(ANA);
     expect(saved.displayName).toBe("ana2");
     expect(parseAvatar(saved.avatar).hair).toBe("bun");
@@ -149,7 +149,7 @@ describe("completeProfileStep", () => {
 
   it("skip keeps a valid current name", async () => {
     const { profiles } = await setup({ [ANA]: "Anita" });
-    await profiles.completeProfileStep(ANA, { nickname: "", avatar, skip: true });
+    await profiles.completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: "", avatar, skip: true });
     expect((await profiles.get(ANA)).displayName).toBe("Anita");
   });
 });
@@ -185,7 +185,7 @@ describe("session lookup carries the profile flag", () => {
     if (result.kind !== "authenticated") throw new Error("register failed");
     const hash = hashSessionToken(result.sessionToken);
     expect((await store.getSession(hash))?.profileDone).toBe(false);
-    await new ProfileRepo(client).completeProfileStep(ANA, { nickname: "Ana", avatar: "", skip: false });
+    await new ProfileRepo(client).completeProfileStep(ANA, { firstName: "Ana", lastName: "Ruiz", nickname: "Ana", avatar: "", skip: false });
     expect((await store.getSession(hash))?.profileDone).toBe(true);
   });
 

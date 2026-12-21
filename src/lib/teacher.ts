@@ -9,6 +9,8 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type Group, type GroupResult, GroupRepo } from "./groups";
+import { fullNameOf } from "./real-name";
+import { type StudentMarkers, EMPTY_MARKERS, parseTags } from "./classes";
 
 export { isGroupTeacher } from "./roles";
 
@@ -37,6 +39,8 @@ export interface ClassProgressDeck {
 export interface ClassProgressRow {
   userId: string;
   displayName: string;
+  /** Real name (first + last), "" when not set. Only teachers reach this view. */
+  fullName: string;
   avatar: string;
   role: "owner" | "moderator" | "member";
   /** Teacher flag, so the table can mark the teacher rows. */
@@ -48,11 +52,17 @@ export interface ClassProgressRow {
   accuracy7: number | null;
   /** Per featured deck (same order as `featuredDecks`): cards the member has started. */
   decks: { deckId: string; started: number; total: number }[];
+  /** The viewing teacher's private markers on this member (empty defaults when none). */
+  markers: StudentMarkers;
+  /** A plain member whose reviews7 is under the class weekly goal (false when the class has no goal). */
+  belowGoal: boolean;
 }
 
 export interface ClassProgress {
   featuredDecks: ClassProgressDeck[];
   members: ClassProgressRow[];
+  /** Reviews per student per week the class asks for, 0 = none. */
+  weeklyGoal: number;
 }
 
 const fail = (status: number, error: string) => ({ ok: false as const, status, error });
@@ -215,6 +225,7 @@ export class TeacherRepo {
       sql: `SELECT m.user_id, m.role,
                    COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.teacher, 0) AS teacher,
+                   COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(r.last_at, '') AS last_at, COALESCE(r.n7, 0) AS n7, COALESCE(r.c7, 0) AS c7
             FROM group_members m
             LEFT JOIN users u ON u.email = m.user_id
@@ -258,9 +269,25 @@ export class TeacherRepo {
       for (const row of counts.rows) started.set(`${row.user_id}\u0000${row.deck_id}`, Number(row.n));
     }
 
+    const goal = Number(
+      (await this.client.execute({ sql: "SELECT weekly_goal FROM groups WHERE id = ?", args: [groupId] })).rows[0]?.weekly_goal ?? 0,
+    );
+    const markerRows = await this.client.execute({
+      sql: `SELECT student_id, level, tags, note FROM teacher_students
+            WHERE teacher_id = ? AND student_id IN (SELECT user_id FROM group_members WHERE group_id = ?)`,
+      args: [userId, groupId],
+    });
+    const markers = new Map<string, StudentMarkers>(
+      markerRows.rows.map((row) => [
+        String(row.student_id),
+        { level: String(row.level), tags: parseTags(String(row.tags)), note: String(row.note) },
+      ]),
+    );
+
     return {
       ok: true,
       value: {
+        weeklyGoal: goal,
         featuredDecks,
         members: members.rows.map((row) => {
           const total = Number(row.n7);
@@ -268,12 +295,15 @@ export class TeacherRepo {
           return {
             userId: String(row.user_id),
             displayName: String(row.display_name),
+            fullName: fullNameOf(row.first_name, row.last_name),
             avatar: String(row.avatar),
             role,
             teacher: Number(row.teacher) === 1,
             lastActive: String(row.last_at),
             reviews7: total,
             accuracy7: total > 0 ? Number(row.c7) / total : null,
+            markers: markers.get(String(row.user_id)) ?? { ...EMPTY_MARKERS, tags: [] },
+            belowGoal: role === "member" && goal > 0 && total < goal,
             decks: featuredDecks.map((deck) => ({
               deckId: deck.deckId,
               started: started.get(`${row.user_id}\u0000${deck.deckId}`) ?? 0,

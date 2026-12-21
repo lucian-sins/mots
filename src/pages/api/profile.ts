@@ -13,6 +13,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const pick = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
   const displayName = pick("displayName");
   const error = await getProfiles().update(email, {
+    firstName: pick("firstName"),
+    lastName: pick("lastName"),
     displayName,
     level: pick("level"),
     avatar: pick("avatar"),

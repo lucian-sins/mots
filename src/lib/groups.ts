@@ -13,6 +13,7 @@ import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 import { isGroupTeacher } from "./roles";
+import { fullNameOf } from "./real-name";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -32,6 +33,16 @@ export interface Group {
   deckCount: number;
   /** The viewer has teacher powers here (teacher flag AND owner/moderator in this group). */
   iAmTeacher: boolean;
+  /** 'class' for a teacher's class, 'group' for an ordinary group. */
+  kind: "group" | "class";
+  /** Class metadata (empty / 0 for ordinary groups). */
+  level: string;
+  schedule: string;
+  term: string;
+  description: string;
+  weeklyGoal: number;
+  /** ISO time the class was archived, "" when active. */
+  archivedAt: string;
 }
 
 export interface Member {
@@ -43,6 +54,8 @@ export interface Member {
   level: string;
   /** Carries the global teacher flag (for a badge), whatever their role in this group. */
   teacher: boolean;
+  /** Real name; only filled when the viewer has teacher powers in this group, "" for everyone else. */
+  fullName: string;
 }
 
 export interface Invite {
@@ -114,10 +127,18 @@ function toGroup(row: Row): Group {
     iAmTeacher: isGroupTeacher(Number(row.my_teacher ?? 0) === 1, myRole),
     memberCount: Number(row.member_count ?? 0),
     deckCount: Number(row.deck_count ?? 0),
+    kind: row.kind === "class" ? "class" : "group",
+    level: String(row.level ?? ""),
+    schedule: String(row.schedule ?? ""),
+    term: String(row.term ?? ""),
+    description: String(row.description ?? ""),
+    weeklyGoal: Number(row.weekly_goal ?? 0),
+    archivedAt: String(row.archived_at ?? ""),
   };
 }
 
 const GROUP_SELECT = `g.id, g.name, g.emoji, g.color, g.owner_id, g.created_at, m.role,
+  g.kind, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at,
   COALESCE((SELECT t.teacher FROM users t WHERE t.email = m.user_id), 0) AS my_teacher,
   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
   (SELECT COUNT(*) FROM deck_shares s WHERE s.group_id = g.id) AS deck_count`;
@@ -230,9 +251,10 @@ export class GroupRepo {
   // -- members -------------------------------------------------------------
 
   async listMembers(userId: string, groupId: string): Promise<Member[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+    const group = await this.getGroup(userId, groupId);
+    if (!group) return [];
     const result = await this.client.execute({
-      sql: `SELECT m.user_id, m.role, m.joined_at,
+      sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level,
                    COALESCE(u.teacher, 0) AS teacher
@@ -250,6 +272,7 @@ export class GroupRepo {
       avatar: String(row.avatar),
       level: String(row.level),
       teacher: Number(row.teacher) === 1,
+      fullName: group.iAmTeacher ? fullNameOf(row.first_name, row.last_name) : "",
     }));
   }
 

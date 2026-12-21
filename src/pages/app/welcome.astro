@@ -41,7 +41,13 @@ if (Astro.request.method === "POST") {
     const skip = form.get("action") === "skip";
     if (!skip) nickname = submittedNickname;
     avatar = serializeAvatar(avatarFor(submittedAvatar, email));
-    const result = await profiles.completeProfileStep(email, { nickname: submittedNickname, avatar, skip });
+    const result = await profiles.completeProfileStep(email, {
+      firstName: form.has("firstName") ? String(form.get("firstName") ?? "") : undefined,
+      lastName: form.has("lastName") ? String(form.get("lastName") ?? "") : undefined,
+      nickname: submittedNickname,
+      avatar,
+      skip,
+    });
     if (result === null) return Astro.redirect("/app", 303);
     error = result;
   }
