@@ -185,7 +185,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     try {
       const response = await fetch("/api/study/review", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ cardId: card.id, rating: RATING[kind], durationMs }),
       });
       const data = (await response.json()) as { error?: string };

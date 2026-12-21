@@ -1111,7 +1111,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
     try {
       await fetch("/api/study/review", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // One key per answer: a copy of it (offline replay, double send) is stored once, with or without the service worker.
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newRoundId() },
         body: JSON.stringify({
           cardId: card.id,
           game,

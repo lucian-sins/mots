@@ -42,3 +42,13 @@ describe("client overhead (#30)", () => {
     expect(config).toMatch(/defaultStrategy:\s*"tap"/);
   });
 });
+
+describe("answers carry their own idempotency key (#9)", () => {
+  it("sends one from the games and from the classic review", () => {
+    for (const file of ["../src/components/play/Round.tsx", "../src/components/StudySession.tsx"]) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      const call = source.slice(source.indexOf('fetch("/api/study/review"'));
+      expect(call.slice(0, 400), file).toContain('"Idempotency-Key"');
+    }
+  });
+});
