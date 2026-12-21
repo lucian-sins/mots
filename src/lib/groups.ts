@@ -7,13 +7,14 @@
  * without the admin script.
  */
 
-import type { Client, Row } from "@libsql/client";
+import type { Client, InStatement, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 import { isGroupTeacher } from "./roles";
 import { fullNameOf } from "./real-name";
+import { userKey } from "./user-key";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -143,6 +144,39 @@ const GROUP_SELECT = `g.id, g.name, g.emoji, g.color, g.owner_id, g.created_at, 
   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
   (SELECT COUNT(*) FROM deck_shares s WHERE s.group_id = g.id) AS deck_count`;
 
+/**
+ * Insert a plain member only while the group (members + pending invitations) has room. The size
+ * check and the insert are one statement, so parallel requests cannot overshoot MAX_GROUP_SIZE.
+ * `ownInvite`: the person's own pending invitation is being turned into a membership, so it
+ * must not count against the limit.
+ */
+export function cappedMemberInsert(groupId: string, userId: string, now: string, ownInvite = false) {
+  return {
+    sql: `INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at)
+          SELECT ?, ?, 'member', ?
+          WHERE (SELECT COUNT(*) FROM group_members WHERE group_id = ?)
+              + (SELECT COUNT(*) FROM group_invites WHERE group_id = ?) - ? < ?`,
+    args: [groupId, userId, now, groupId, groupId, ownInvite ? 1 : 0, MAX_GROUP_SIZE],
+  };
+}
+
+/**
+ * Drop "studying" rows of the given decks for everyone who can no longer see them (not the owner and
+ * no group they are in shares the deck). Run after the memberships / shares were removed.
+ */
+function pruneStudyingRows(deckIds: string[]): InStatement[] {
+  if (deckIds.length === 0) return [];
+  return [
+    {
+      sql: `DELETE FROM user_decks WHERE deck_id IN (${deckIds.map(() => "?").join(", ")})
+            AND NOT EXISTS (SELECT 1 FROM decks d WHERE d.id = user_decks.deck_id AND d.user_id = user_decks.user_id)
+            AND NOT EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id
+                            WHERE s.deck_id = user_decks.deck_id AND m.user_id = user_decks.user_id)`,
+      args: deckIds,
+    },
+  ];
+}
+
 const fail = (status: number, error: string) => ({ ok: false as const, status, error });
 
 export class GroupRepo {
@@ -161,29 +195,26 @@ export class GroupRepo {
     await this.schema;
     const name = input.name.trim().slice(0, 60);
     if (!name) return fail(400, "Group name is required.");
-    const owned = await this.client.execute({
-      sql: "SELECT COUNT(*) AS n FROM group_members WHERE user_id = ?",
-      args: [userId],
-    });
-    if (Number(owned.rows[0]?.n ?? 0) >= MAX_GROUPS_PER_USER) {
-      return fail(400, `You can be in at most ${MAX_GROUPS_PER_USER} groups.`);
-    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const emoji = [...(input.emoji ?? "").trim()].slice(0, 2).join("");
-    await this.client.batch(
+    // The count limit is part of the insert, so parallel requests cannot go past it.
+    const [created] = await this.client.batch(
       [
         {
-          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at) VALUES (?, ?, ?, '', ?, ?)`,
-          args: [id, name, emoji, userId, now],
+          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at) SELECT ?, ?, ?, '', ?, ?
+                WHERE (SELECT COUNT(*) FROM group_members WHERE user_id = ?) < ?`,
+          args: [id, name, emoji, userId, now, userId, MAX_GROUPS_PER_USER],
         },
         {
-          sql: `INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`,
-          args: [id, userId, now],
+          sql: `INSERT INTO group_members (group_id, user_id, role, joined_at)
+                SELECT ?, ?, 'owner', ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)`,
+          args: [id, userId, now, id],
         },
       ],
       "write",
     );
+    if (created.rowsAffected === 0) return fail(400, `You can be in at most ${MAX_GROUPS_PER_USER} groups.`);
     await this.addActivity(id, userId, "group_created", "", name);
     const group = await this.getGroup(userId, id);
     return group ? { ok: true, value: group } : fail(500, "Could not create the group.");
@@ -231,6 +262,7 @@ export class GroupRepo {
     if (!group) return fail(404, "Group not found.");
     if (group.myRole !== "owner") return fail(403, "Only the group owner can do that.");
     const pending = await this.invitesOf(groupId);
+    const shared = (await this.client.execute({ sql: "SELECT deck_id FROM deck_shares WHERE group_id = ?", args: [groupId] })).rows.map((r) => String(r.deck_id));
     await this.client.batch(
       [
         { sql: "DELETE FROM group_members WHERE group_id = ?", args: [groupId] },
@@ -241,6 +273,7 @@ export class GroupRepo {
         { sql: "DELETE FROM group_announcements WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_challenges WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM groups WHERE id = ?", args: [groupId] },
+        ...pruneStudyingRows(shared),
       ],
       "write",
     );
@@ -255,7 +288,7 @@ export class GroupRepo {
     if (!group) return [];
     const result = await this.client.execute({
       sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
-                   COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
+                   COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level,
                    COALESCE(u.teacher, 0) AS teacher
             FROM group_members m LEFT JOIN users u ON u.email = m.user_id
@@ -274,6 +307,18 @@ export class GroupRepo {
       teacher: Number(row.teacher) === 1,
       fullName: group.iAmTeacher ? fullNameOf(row.first_name, row.last_name) : "",
     }));
+  }
+
+  /**
+   * Browsers get an opaque key (`userKey`) for other members instead of their email. This maps what a
+   * browser sent (a key, or an email) back to the member's email within one group; unknown refs map to
+   * themselves, so the normal checks in removeMember / setRole answer "not found".
+   */
+  async resolveMemberRefs(groupId: string, refs: string[]): Promise<Map<string, string>> {
+    await this.schema;
+    const rows = await this.client.execute({ sql: "SELECT user_id FROM group_members WHERE group_id = ?", args: [groupId] });
+    const byKey = new Map(rows.rows.map((row) => [userKey(String(row.user_id)), String(row.user_id)]));
+    return new Map(refs.map((ref) => [ref, byKey.get(ref) ?? ref]));
   }
 
   async listInvites(userId: string, groupId: string): Promise<Invite[]> {
@@ -344,28 +389,34 @@ export class GroupRepo {
     if (already.rows.length > 0) return fail(400, "That person is already in the group.");
 
     const now = new Date().toISOString();
+    const fullError = `A group can have at most ${MAX_GROUP_SIZE} people.`;
     const user = await this.client.execute({ sql: "SELECT 1 FROM users WHERE email = ?", args: [email] });
     if (user.rows.length > 0) {
-      await this.client.execute({
-        sql: "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
-        args: [groupId, email, now],
-      });
+      const joined = await this.client.execute(cappedMemberInsert(groupId, email, now));
+      if (joined.rowsAffected === 0) return fail(400, fullError);
       await this.addActivity(groupId, email, "member_joined");
       return { ok: true, value: { joined: true } };
     }
-    await this.client.batch(
-      [
-        {
-          sql: "INSERT OR IGNORE INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?)",
-          args: [email, now, userId],
-        },
-        {
-          sql: "INSERT OR IGNORE INTO group_invites (group_id, email, invited_by, created_at) VALUES (?, ?, ?, ?)",
-          args: [groupId, email, userId, now],
-        },
-      ],
-      "write",
-    );
+    // The invitation itself is inserted under the same size guard; the access-list entry follows only
+    // when the invitation exists, so a refused invite leaves nothing behind.
+    const invited = await this.client.execute({
+      sql: `INSERT OR IGNORE INTO group_invites (group_id, email, invited_by, created_at)
+            SELECT ?, ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM group_members WHERE group_id = ?)
+                + (SELECT COUNT(*) FROM group_invites WHERE group_id = ?) < ?`,
+      args: [groupId, email, userId, now, groupId, groupId, MAX_GROUP_SIZE],
+    });
+    if (invited.rowsAffected === 0) {
+      const exists = await this.client.execute({
+        sql: "SELECT 1 FROM group_invites WHERE group_id = ? AND email = ?",
+        args: [groupId, email],
+      });
+      if (exists.rows.length === 0) return fail(400, fullError);
+    }
+    await this.client.execute({
+      sql: "INSERT OR IGNORE INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?)",
+      args: [email, now, userId],
+    });
     return { ok: true, value: { joined: false } };
   }
 
@@ -394,17 +445,19 @@ export class GroupRepo {
     const now = new Date().toISOString();
     for (const row of invites.rows) {
       const groupId = String(row.group_id);
-      await this.client.batch(
+      const [joined] = await this.client.batch(
         [
+          cappedMemberInsert(groupId, email, now, true),
           {
-            sql: "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
-            args: [groupId, email, now],
+            // Keep the invitation when the group is full (and they are not already in it).
+            sql: `DELETE FROM group_invites WHERE group_id = ? AND email = ?
+                  AND EXISTS (SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?)`,
+            args: [groupId, email, groupId, email],
           },
-          { sql: "DELETE FROM group_invites WHERE group_id = ? AND email = ?", args: [groupId, email] },
         ],
         "write",
       );
-      await this.addActivity(groupId, email, "member_joined");
+      if (joined.rowsAffected > 0) await this.addActivity(groupId, email, "member_joined");
     }
     return invites.rows.length;
   }
@@ -533,6 +586,8 @@ export class GroupRepo {
   }
 
   private async removeMembership(groupId: string, memberId: string): Promise<void> {
+    // Decks of this group whose "studying" rows may go: the ones shared here (by anyone).
+    const shared = (await this.client.execute({ sql: "SELECT deck_id FROM deck_shares WHERE group_id = ?", args: [groupId] })).rows.map((r) => String(r.deck_id));
     await this.client.batch(
       [
         // Decks that member shared stay with the group only while they are in it.
@@ -545,6 +600,7 @@ export class GroupRepo {
           sql: "DELETE FROM group_members WHERE group_id = ? AND user_id = ?",
           args: [groupId, memberId],
         },
+        ...pruneStudyingRows(shared),
       ],
       "write",
     );
@@ -624,7 +680,7 @@ export class GroupRepo {
     if (!(await this.getGroup(userId, groupId))) return [];
     const result = await this.client.execute({
       sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
-                   COALESCE(NULLIF(u.display_name, ''), d.user_id) AS owner_name,
+                   COALESCE(u.display_name, '') AS owner_name,
                    COALESCE(u.avatar, '') AS owner_avatar,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
                    CASE WHEN d.user_id = ? OR ud.deck_id IS NOT NULL THEN 1 ELSE 0 END AS studying
@@ -689,7 +745,7 @@ export class GroupRepo {
     if (!(await this.getGroup(userId, groupId))) return [];
     const result = await this.client.execute({
       sql: `SELECT a.id, a.user_id, a.kind, a.ref_id, a.detail, a.created_at,
-                   COALESCE(NULLIF(u.display_name, ''), a.user_id) AS display_name,
+                   COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar
             FROM group_activity a LEFT JOIN users u ON u.email = a.user_id
             WHERE a.group_id = ?

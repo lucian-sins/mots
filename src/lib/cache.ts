@@ -26,11 +26,19 @@ export async function cacheSet(key: string, value: unknown, ttlSeconds: number, 
 
 /**
  * Increment a counter that resets after `ttlSeconds`; returns the new value.
- * Used for per-user daily AI limits.
+ * One atomic upsert (no read-then-write), so concurrent requests cannot lose increments.
+ * An expired counter restarts at 1.
  */
 export async function bumpCounter(key: string, ttlSeconds: number, client: Client = getDb()): Promise<number> {
-  const current = (await cacheGet<number>(key, client)) ?? 0;
-  const next = current + 1;
-  await cacheSet(key, next, ttlSeconds, client);
-  return next;
+  await ensureSchema(client);
+  const now = Math.floor(Date.now() / 1000);
+  const result = await client.execute({
+    sql: `INSERT INTO cache (key, value, expires_at) VALUES (?, '1', ?)
+          ON CONFLICT(key) DO UPDATE SET
+            value = CASE WHEN cache.expires_at < ? THEN '1' ELSE CAST(CAST(cache.value AS INTEGER) + 1 AS TEXT) END,
+            expires_at = excluded.expires_at
+          RETURNING value`,
+    args: [key, now + ttlSeconds, now],
+  });
+  return Number(result.rows[0]?.value ?? 1);
 }

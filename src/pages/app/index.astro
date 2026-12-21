@@ -137,7 +137,7 @@ const newDeck = {
   <DeckList
     client:load
     decks={decks.map(toRow)}
-    shared={shared.map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName, groups: d.groups.map((g) => g.name).join(", ") }))}
+    shared={shared.map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName || t.groups.someone, groups: d.groups.map((g) => g.name).join(", ") }))}
     archived={archived.map(toRow)}
     groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }))}
     here={here}

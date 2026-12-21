@@ -1,9 +1,10 @@
 /** User profiles: display name, avatar (compact JSON, see avatar.ts) and CEFR level. */
 
-import type { Client } from "@libsql/client";
+import type { Client, Row } from "@libsql/client";
 import { avatarFor, isAvatarJson, MAX_AVATAR_CHARS, parseAvatar, serializeAvatar } from "./avatar";
 import { ensureSchema, getDb } from "./db";
 import { NAME_ERRORS, realNameProblem } from "./real-name";
+import { backfillUserSearch, nicknameKeyOf, searchFoldOf } from "./user-search";
 
 export { NAME_ERRORS, NAME_MAX, fullNameOf, needsRealName, realNameProblem } from "./real-name";
 
@@ -71,12 +72,10 @@ export function nicknameProblem(name: string): null | "length" | "chars" {
   return null;
 }
 
-const nicknameKey = (name: string) => normalizeNickname(name).toLocaleLowerCase();
-
 /**
- * Case-insensitive uniqueness. Folding is done in JS because SQLite `lower()` only
- * handles ASCII. The app is invite-only (few users), so loading every non-empty
- * name is acceptable.
+ * Case-insensitive uniqueness. Folding is done in JS (SQLite `lower()` only handles ASCII) and
+ * stored in the indexed `users.nick_key` when a nickname is saved; users without a key yet are
+ * filled in first. Saving also guards the claim inside the UPDATE (see `claimGuard`).
  */
 export async function isNicknameTaken(
   name: string,
@@ -84,10 +83,19 @@ export async function isNicknameTaken(
   client: Client = getDb(),
 ): Promise<boolean> {
   await ensureSchema(client);
-  const key = nicknameKey(name);
-  const result = await client.execute("SELECT email, display_name FROM users WHERE display_name != ''");
-  return result.rows.some((row) => String(row.email) !== exceptEmail && nicknameKey(String(row.display_name)) === key);
+  await backfillUserSearch(client);
+  const result = await client.execute({
+    sql: "SELECT 1 FROM users WHERE nick_key = ? AND nick_key != '' AND email != ? LIMIT 1",
+    args: [nicknameKeyOf(normalizeNickname(name)), exceptEmail],
+  });
+  return result.rows.length > 0;
 }
+
+/**
+ * Appended to the profile UPDATE when the nickname changes: the write only happens while nobody else
+ * holds the same key, so two parallel saves cannot both claim it (the check above is only a fast path).
+ */
+const NICK_FREE_GUARD = " AND NOT EXISTS (SELECT 1 FROM users o WHERE o.nick_key = ? AND o.nick_key != '' AND o.email != ?)";
 
 /** A valid, free nickname derived from the email's local part (`name`, `name2`, `name3`…). */
 export async function nicknameFromEmail(
@@ -144,15 +152,21 @@ export class ProfileRepo {
   async getMany(emails: string[]): Promise<Map<string, Profile>> {
     await this.schema;
     const out = new Map<string, Profile>();
-    const unique = [...new Set(emails)].slice(0, 200);
+    const unique = [...new Set(emails)];
     for (const email of unique) out.set(email, { email, displayName: "", avatar: "", level: "", firstName: "", lastName: "" });
     if (unique.length === 0) return out;
-    const result = await this.client.execute({
-      sql: `SELECT email, display_name, avatar, level FROM users
-            WHERE email IN (${unique.map(() => "?").join(", ")})`,
-      args: unique,
-    });
-    for (const row of result.rows) {
+    const rows: Row[] = [];
+    // No cap on the number of people (a deck can have many contributors); the query is chunked.
+    for (let i = 0; i < unique.length; i += 400) {
+      const chunk = unique.slice(i, i + 400);
+      const result = await this.client.execute({
+        sql: `SELECT email, display_name, avatar, level FROM users
+              WHERE email IN (${chunk.map(() => "?").join(", ")})`,
+        args: chunk,
+      });
+      rows.push(...result.rows);
+    }
+    for (const row of rows) {
       const level = row.level;
       out.set(String(row.email), {
         email: String(row.email),
@@ -194,10 +208,20 @@ export class ProfileRepo {
     const avatar = patch.avatar === undefined ? current.avatar : serializeAvatar(parseAvatar(patch.avatar));
     const level = patch.level === undefined ? current.level : patch.level;
     if (!isLevel(level)) return "Choose a valid level.";
-    await this.client.execute({
-      sql: "UPDATE users SET display_name = ?, avatar = ?, level = ?, first_name = ?, last_name = ? WHERE email = ?",
-      args: [displayName, avatar, level, firstName, lastName, email],
+    const claiming = displayName !== current.displayName;
+    const key = nicknameKeyOf(displayName);
+    const saved = await this.client.execute({
+      sql: `UPDATE users SET display_name = ?, avatar = ?, level = ?, first_name = ?, last_name = ?, nick_key = ?, search_fold = ?
+            WHERE email = ?${claiming ? NICK_FREE_GUARD : ""}`,
+      args: [
+        displayName, avatar, level, firstName, lastName, key,
+        searchFoldOf(email, displayName, firstName, lastName),
+        email,
+        ...(claiming ? [key, email] : []),
+      ],
     });
+    // Lost the race for the nickname: nothing was saved.
+    if (claiming && saved.rowsAffected === 0) return NICKNAME_ERRORS.taken;
     return nicknameError;
   }
 
@@ -242,10 +266,17 @@ export class ProfileRepo {
       if (problem) return NICKNAME_ERRORS[problem];
       if (await taken(nickname)) return NICKNAME_ERRORS.taken;
     }
-    await this.client.execute({
-      sql: "UPDATE users SET display_name = ?, avatar = ?, profile_done_at = ?, first_name = ?, last_name = ? WHERE email = ?",
-      args: [nickname, serializeAvatar(avatarFor(input.avatar, email)), new Date().toISOString(), firstName, lastName, email],
+    const key = nicknameKeyOf(nickname);
+    const saved = await this.client.execute({
+      sql: `UPDATE users SET display_name = ?, avatar = ?, profile_done_at = ?, first_name = ?, last_name = ?, nick_key = ?, search_fold = ?
+            WHERE email = ?${NICK_FREE_GUARD}`,
+      args: [
+        nickname, serializeAvatar(avatarFor(input.avatar, email)), new Date().toISOString(), firstName, lastName, key,
+        searchFoldOf(email, nickname, firstName, lastName),
+        email, key, email,
+      ],
     });
+    if (saved.rowsAffected === 0) return NICKNAME_ERRORS.taken;
     return null;
   }
 }

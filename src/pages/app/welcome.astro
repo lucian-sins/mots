@@ -2,6 +2,7 @@
 import Layout from "../../layouts/Base.astro";
 import AvatarEditor from "../../components/AvatarEditor";
 import Flag from "../../components/Flag.astro";
+import { readFormData } from "../../lib/api";
 import { isSameOrigin } from "../../lib/csrf";
 import { avatarFor, serializeAvatar } from "../../lib/avatar";
 import { storedAvatarHasGender } from "../../lib/avatar-editor";
@@ -38,7 +39,7 @@ if (Astro.request.method === "POST") {
   if (!isSameOrigin(Astro.request)) {
     error = "Invalid request origin. Please try again.";
   } else {
-    const form = await Astro.request.formData();
+    const form = await readFormData(Astro.request);
     const submittedNickname = String(form.get("nickname") ?? "");
     const submittedAvatar = String(form.get("avatar") ?? "");
     const skip = form.get("action") === "skip";

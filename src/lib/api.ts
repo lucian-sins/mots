@@ -98,6 +98,17 @@ export async function readBody(request: Request, maxBytes: number = MAX_BODY_BYT
   }
 }
 
+/** A form POST read with the body-size cap (page routes use this instead of `request.formData()`). */
+export async function readFormData(request: Request, maxBytes: number = 100_000): Promise<FormData> {
+  const contentType = request.headers.get("content-type") ?? "";
+  const bytes = await readCappedBytes(request, maxBytes);
+  try {
+    return await new Response(bytes, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    return new FormData();
+  }
+}
+
 export function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }

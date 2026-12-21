@@ -12,7 +12,7 @@ import { DefaultScheduler } from "ts-fsrs";
 import { ensureSchema, getDb } from "./db";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
-import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
+import { QUARTER_HOUR_BUCKET_SQL, addDaysToKey, quarterHourBucketStart, startOfZonedDay, zonedDayKey } from "./time";
 
 export interface Intervals {
   again: string;
@@ -589,16 +589,16 @@ export class StudyService {
       total30 > 0 ? Math.round(((total30 - ratingsLast30.again) / total30) * 100) : 0;
 
     // Reviews per UTC hour over the last ~400 days, re-bucketed into local days.
-    // (Hour buckets keep the query small and are exact for whole-hour offsets.)
+    // (Quarter-hour buckets keep the query small and are exact for every real UTC offset.)
     const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
     const hoursResult = await this.client.execute({
-      sql: `SELECT substr(reviewed_at, 1, 13) AS hour, COUNT(*) AS n
+      sql: `SELECT ${QUARTER_HOUR_BUCKET_SQL} AS hour, COUNT(*) AS n
             FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
       args: [userId, since],
     });
     const countsByDay = new Map<string, number>();
     for (const row of hoursResult.rows) {
-      const hourStart = new Date(`${String(row.hour)}:00:00.000Z`);
+      const hourStart = quarterHourBucketStart(String(row.hour));
       if (Number.isNaN(hourStart.getTime())) continue;
       const key = zonedDayKey(hourStart, timeZone);
       countsByDay.set(key, (countsByDay.get(key) ?? 0) + Number(row.n ?? 0));

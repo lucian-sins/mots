@@ -11,8 +11,9 @@ import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { isDeckColor } from "./deck-colors";
 import { foldForSearch } from "./fold";
-import { type Group, type GroupResult, GroupRepo } from "./groups";
+import { type Group, type GroupResult, GroupRepo, MAX_GROUP_SIZE, MAX_GROUPS_PER_USER, cappedMemberInsert } from "./groups";
 import { fullNameOf } from "./real-name";
+import { backfillUserSearch } from "./user-search";
 import { isEmail, normalizeEmail } from "./validate";
 
 export const CLASS_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
@@ -23,8 +24,6 @@ export const MAX_DESCRIPTION = 300;
 export const MAX_WEEKLY_GOAL = 2000;
 export const MAX_ADD_PER_CALL = 50;
 export const MAX_SEARCH_RESULTS = 20;
-/** Users read per search (filtered in JS, see searchUsers). */
-export const MAX_SEARCH_SCAN = 5000;
 export const MIN_SEARCH_LENGTH = 2;
 export const MAX_TAGS = 10;
 export const MAX_TAG_LENGTH = 24;
@@ -83,6 +82,8 @@ export interface AddStudentsResult {
   blocked: string[];
   /** Already in the class (any role). */
   already: string[];
+  /** Not added because the class reached its size limit while adding (a race; normally refused up front). */
+  full?: string[];
 }
 
 export interface RosterRow {
@@ -254,20 +255,23 @@ export class ClassRepo {
     const f = checked.fields as ClassFields;
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    await this.client.batch(
+    // The per-user group limit (same as createGroup) is part of the insert, so it cannot be raced.
+    const [created] = await this.client.batch(
       [
         {
           sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at, kind, level, schedule, term, description, weekly_goal)
-                VALUES (?, ?, ?, ?, ?, ?, 'class', ?, ?, ?, ?, ?)`,
-          args: [id, f.name, f.emoji ?? "", f.color ?? "", teacherId, now, f.level, f.schedule, f.term, f.description, f.weeklyGoal],
+                SELECT ?, ?, ?, ?, ?, ?, 'class', ?, ?, ?, ?, ?
+                WHERE (SELECT COUNT(*) FROM group_members WHERE user_id = ?) < ?`,
+          args: [id, f.name, f.emoji ?? "", f.color ?? "", teacherId, now, f.level, f.schedule, f.term, f.description, f.weeklyGoal, teacherId, MAX_GROUPS_PER_USER],
         },
         {
-          sql: "INSERT INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
-          args: [id, teacherId, now],
+          sql: "INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT ?, ?, 'owner', ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)",
+          args: [id, teacherId, now, id],
         },
       ],
       "write",
     );
+    if (created.rowsAffected === 0) return fail(400, `You can be in at most ${MAX_GROUPS_PER_USER} groups.`);
     await this.groups.addActivity(id, teacherId, "group_created", "", f.name);
     return { ok: true, value: { id } };
   }
@@ -354,26 +358,21 @@ export class ClassRepo {
     if (denied) return denied;
     const q = query.trim();
     if ([...q].length < MIN_SEARCH_LENGTH) return fail(400, `Type at least ${MIN_SEARCH_LENGTH} characters to search.`);
-    // SQL LIKE is neither accent- nor ligature-insensitive: read the (bounded) set of
-    // non-blocked users once and filter with foldForSearch in JS.
+    // LIKE is neither accent- nor ligature-insensitive, so it runs on `users.search_fold`: the folded
+    // email / nickname / real name stored when a profile is saved (users without one are filled in
+    // first). Only matches are read and sorted, and at most MAX_SEARCH_RESULTS of them.
+    await backfillUserSearch(this.client);
     const needle = foldForSearch(q);
     const result = await this.client.execute({
       sql: `SELECT email, display_name, avatar, level, first_name, last_name FROM users
-            WHERE (blocked_at IS NULL OR blocked_at = '')
+            WHERE (blocked_at IS NULL OR blocked_at = '') AND search_fold LIKE ? ESCAPE '\\'
             ORDER BY COALESCE(NULLIF(display_name, ''), email) COLLATE NOCASE, email
             LIMIT ?`,
-      args: [MAX_SEARCH_SCAN],
-    });
-    const rows = result.rows.filter((row) => {
-      const first = String(row.first_name ?? "");
-      const last = String(row.last_name ?? "");
-      return [String(row.email ?? ""), String(row.display_name ?? ""), first, last, `${first} ${last}`].some((field) =>
-        foldForSearch(field).includes(needle),
-      );
+      args: [`%${escapeLike(needle)}%`, MAX_SEARCH_RESULTS],
     });
     return {
       ok: true,
-      value: rows.slice(0, MAX_SEARCH_RESULTS).map((row) => ({
+      value: result.rows.map((row) => ({
         email: String(row.email),
         displayName: String(row.display_name ?? "") || String(row.email),
         avatar: String(row.avatar ?? ""),
@@ -415,26 +414,45 @@ export class ClassRepo {
     const inClass = new Set(members.rows.map((row) => String(row.user_id)));
 
     const now = new Date().toISOString();
-    const statements: { sql: string; args: (string | number)[] }[] = [];
+    const toAdd: { email: string; name: string }[] = [];
     for (const email of emails) {
       const user = known.get(email);
       if (!user) value.unknown.push(email);
       else if (user.blocked_at != null && String(user.blocked_at) !== "") value.blocked.push(email);
       else if (inClass.has(email)) value.already.push(email);
-      else {
-        value.added.push(email);
-        statements.push({
-          sql: "INSERT OR IGNORE INTO group_members (group_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)",
-          args: [classId, email, now],
-        });
-        statements.push({
-          sql: `INSERT INTO group_activity (id, group_id, user_id, kind, ref_id, detail, created_at)
-                VALUES (?, ?, ?, 'member_added', ?, ?, ?)`,
-          args: [crypto.randomUUID(), classId, teacherId, email, String(user.display_name ?? "").slice(0, 200), now],
-        });
-      }
+      else toAdd.push({ email, name: String(user.display_name ?? "").slice(0, 200) });
     }
-    if (statements.length > 0) await this.client.batch(statements, "write");
+    if (toAdd.length === 0) return { ok: true, value };
+
+    // Size limit: refuse up front with a clear message, and keep the same guard inside every insert
+    // (members + pending invitations) so a parallel request cannot push the class past it.
+    const counts = await this.client.execute({
+      sql: `SELECT (SELECT COUNT(*) FROM group_members WHERE group_id = ?) + (SELECT COUNT(*) FROM group_invites WHERE group_id = ?) AS n`,
+      args: [classId, classId],
+    });
+    const room = MAX_GROUP_SIZE - Number(counts.rows[0]?.n ?? 0);
+    if (toAdd.length > room) {
+      return fail(400, room <= 0 ? `This class is full (${MAX_GROUP_SIZE} people).` : `This class has room for ${room} more (${MAX_GROUP_SIZE} people at most).`);
+    }
+    const inserted = await this.client.batch(
+      toAdd.map((entry) => cappedMemberInsert(classId, entry.email, now)),
+      "write",
+    );
+    const activity: { sql: string; args: (string | number)[] }[] = [];
+    toAdd.forEach((entry, index) => {
+      if (inserted[index].rowsAffected === 0) {
+        value.full ??= [];
+        value.full.push(entry.email);
+        return;
+      }
+      value.added.push(entry.email);
+      activity.push({
+        sql: `INSERT INTO group_activity (id, group_id, user_id, kind, ref_id, detail, created_at)
+              VALUES (?, ?, ?, 'member_added', ?, ?, ?)`,
+        args: [crypto.randomUUID(), classId, teacherId, entry.email, entry.name, now],
+      });
+    });
+    if (activity.length > 0) await this.client.batch(activity, "write");
     return { ok: true, value };
   }
 

@@ -237,6 +237,7 @@ export const en: typeof es = {
     decks: { one: "{n} deck", other: "{n} decks" },
     roles: { owner: "Owner", moderator: "Moderator", member: "Member" },
     you: "you",
+    someone: "Someone",
     tabsDecks: "Group decks",
     tabsMembers: "People",
     tabsActivity: "Activity",
@@ -500,6 +501,7 @@ export const en: typeof es = {
   },
   chat: {
     title: "Group chat",
+    someone: "Someone",
     placeholder: "Write in French, Spanish or English… (/reto to start a challenge)",
     send: "Send",
     empty: "No messages yet. Say hello!",

@@ -15,7 +15,7 @@ import { type Mode, MODE_LANGS, isMode, otherLang } from "../../../lib/lang";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
 import { getTeacher, MAX_ANNOUNCEMENT_LENGTH } from "../../../lib/teacher";
-import { shownName } from "../../../lib/profiles";
+import { userKey } from "../../../lib/user-key";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
 
@@ -72,8 +72,10 @@ const editableDecks = [
     .filter((d) => d.access === "edit")
     .map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
 ];
+// Other people are identified to the browser by an opaque key and shown by nickname; never an email.
+const myKey = userKey(email);
 const memberMap = Object.fromEntries(
-  members.map((m) => [m.userId, { name: shownName(m.displayName === m.userId ? "" : m.displayName, m.userId), avatar: m.avatar }]),
+  members.map((m) => [userKey(m.userId), { name: m.displayName && m.displayName !== m.userId ? m.displayName : t.groups.someone, avatar: m.avatar }]),
 );
 const [ranking, challenges] = await Promise.all([
   getProgress().groupRanking(group.id),
@@ -92,7 +94,7 @@ const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
 );
 const here = Astro.url.pathname;
 const back = parentOf(here)!;
-const nameOf = (displayName: string, userId: string) => shownName(displayName === userId ? "" : displayName, userId);
+const nameOf = (displayName: string, userId: string) => (displayName && displayName !== userId ? displayName : t.groups.someone);
 
 function activityText(kind: string, name: string, detail: string): string {
   const templates = t.groups.activity as Record<string, string>;
@@ -215,7 +217,7 @@ function activityText(kind: string, name: string, detail: string): string {
           groupId={group.id}
           groupName={group.name}
           latestDeckMode={latestDeck?.mode}
-          me={email}
+          me={myKey}
           canModerate={canManage}
           members={memberMap}
           myWords={myWords}
@@ -466,10 +468,10 @@ function activityText(kind: string, name: string, detail: string): string {
         <MembersPanel
           client:load
           groupId={group.id}
-          me={email}
+          me={myKey}
           myRole={group.myRole}
-          members={members.map((m) => ({ userId: m.userId, name: nameOf(m.displayName, m.userId), fullName: m.fullName, avatar: m.avatar, role: m.role, level: m.level, teacher: m.teacher }))}
-          invites={invites.map((i) => i.email)}
+          members={members.map((m) => ({ userId: userKey(m.userId), name: nameOf(m.displayName, m.userId), fullName: m.fullName, avatar: m.avatar, role: m.role, level: m.level, teacher: m.teacher }))}
+          invites={canManage ? invites.map((i) => i.email) : []}
           labels={{ ui: t.ui, b: t.bulk.members, g: t.groups }}
         />
 

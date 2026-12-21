@@ -155,7 +155,7 @@ export class TeacherRepo {
     if (!(await this.groups.getGroup(userId, groupId))) return [];
     const result = await this.client.execute({
       sql: `SELECT a.id, a.author_id, a.body, a.pinned, a.created_at,
-                   COALESCE(NULLIF(u.display_name, ''), a.author_id) AS display_name,
+                   COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar
             FROM group_announcements a LEFT JOIN users u ON u.email = a.author_id
             WHERE a.group_id = ? AND a.deleted_at = ''
@@ -223,7 +223,7 @@ export class TeacherRepo {
     // Reviews are limited to the group's shared decks: a teacher sees class work, not private study.
     const members = await this.client.execute({
       sql: `SELECT m.user_id, m.role,
-                   COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
+                   COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.teacher, 0) AS teacher,
                    COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(r.last_at, '') AS last_at, COALESCE(r.n7, 0) AS n7, COALESCE(r.c7, 0) AS c7

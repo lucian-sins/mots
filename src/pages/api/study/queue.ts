@@ -5,6 +5,8 @@ import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
 import { toPlayable as playable } from "../../../lib/study-modes";
 import { type StudyCard, getStudy } from "../../../lib/study";
+import { limitRoute } from "../../../lib/request-limit";
+import { userKey } from "../../../lib/user-key";
 
 export const prerender = false;
 
@@ -28,6 +30,8 @@ const FILTERED: Partial<Record<GameMode, CardGame>> = {
 export const GET: APIRoute = async ({ request, locals }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "queue", 60);
+  if (limited) return limited;
   const url = new URL(request.url);
   const deckId = url.searchParams.get("deck") ?? "";
   const modeParam = url.searchParams.get("mode") ?? "mix";
@@ -71,5 +75,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     }
   }
 
-  return json({ cards: mode === "flip" || cardIds.length ? cards : interleave(cards), deck, mode, challenge });
+  // The deck owner is sent as an opaque key, never an email (shared decks belong to somebody else).
+  const publicDeck = deck ? { ...deck, userId: userKey(deck.userId) } : deck;
+  return json({ cards: mode === "flip" || cardIds.length ? cards : interleave(cards), deck: publicDeck, mode, challenge });
 };

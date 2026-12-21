@@ -5,7 +5,6 @@ import DeckLangs from "./DeckLangs.astro";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../i18n";
 import { isMode } from "../lib/lang";
 import type { GroupDeck } from "../lib/groups";
-import { shownName } from "../lib/profiles";
 import { MAX_FEATURED_NOTE } from "../lib/teacher";
 import { isPastDue } from "./teacher-ui";
 
@@ -22,7 +21,8 @@ interface Props {
 
 const { deck, groupId, me, iAmTeacher, here, today, locale, t } = Astro.props;
 const mine = deck.ownerId === me;
-const owner = shownName(deck.ownerName === deck.ownerId ? "" : deck.ownerName, deck.ownerId);
+// Never the owner's email (or a name derived from it): their nickname, else a neutral word.
+const owner = deck.ownerName && deck.ownerName !== deck.ownerId ? deck.ownerName : t.groups.someone;
 const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, today);
 ---
 

@@ -4,6 +4,7 @@ import { type NewCard, getDeckRepo } from "../../../../lib/decks";
 import { getGroups } from "../../../../lib/groups";
 import { getKaikki } from "../../../../lib/kaikki";
 import { MODE_LANGS, otherLang } from "../../../../lib/lang";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -17,6 +18,8 @@ const MAX_WORDS = 15;
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "harvest", 20);
+  if (limited) return limited;
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return errorResponse("Deck not found.", 404);

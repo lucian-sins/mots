@@ -74,3 +74,16 @@ export function addDaysToKey(dayKey: string, days: number): string {
   const [y, m, d] = dayKey.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d) + days * DAY_MS).toISOString().slice(0, 10);
 }
+
+/**
+ * SQL expression bucketing an ISO `reviewed_at` into UTC quarter-hours ("2026-12-10T18:45"). Every
+ * real UTC offset is a multiple of 15 minutes (+05:30, +05:45, -03:30 ...), so a quarter-hour bucket
+ * always falls inside one local day; hour buckets did not.
+ */
+export const QUARTER_HOUR_BUCKET_SQL = `substr(reviewed_at, 1, 13) || ':' || CASE CAST(substr(reviewed_at, 15, 2) AS INTEGER) / 15
+  WHEN 0 THEN '00' WHEN 1 THEN '15' WHEN 2 THEN '30' ELSE '45' END`;
+
+/** The instant a quarter-hour bucket from QUARTER_HOUR_BUCKET_SQL starts. */
+export function quarterHourBucketStart(bucket: string): Date {
+  return new Date(`${bucket}:00.000Z`);
+}
