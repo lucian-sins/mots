@@ -2,6 +2,7 @@
 import AppShell from "../../layouts/AppShell.astro";
 import AvatarEditor from "../../components/AvatarEditor";
 import Notice from "../../components/Notice.astro";
+import FxPrefs from "../../components/FxPrefs";
 import {
   LEVELS,
   NICKNAME_ERRORS,
@@ -93,6 +94,7 @@ const nickValue = nickError ? (Astro.url.searchParams.get("nick") ?? "").slice(0
         </label>
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
       </form>
+      <FxPrefs client:load labels={t.settings} />
     </section>
   </div>
 </AppShell>

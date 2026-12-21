@@ -7,9 +7,28 @@ import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../.
 import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer } from "../../lib/grading";
 import type { Gender, Lang } from "../../lib/lang";
-import { play, speakText } from "../../lib/speech";
+import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
+import { applyMotionAttr, burst, flip, motionMode, pop, shake, shuffleStack } from "../../lib/motion";
+import { sfx, setSfxEnabled, unlockAudio, whileSpeaking } from "../../lib/sfx";
+import { play as speechPlay, speakText as speechSay } from "../../lib/speech";
 import type { DeckTileDeck } from "../DeckTile";
+import { tilt, useCountUp } from "./fx";
 import { SessionBar, SessionEyebrow } from "./SessionBar";
+
+// Pronunciations: game sounds stay silent while one is playing.
+const play = (...args: Parameters<typeof speechPlay>) => whileSpeaking(speechPlay(...args));
+const speakText = (...args: Parameters<typeof speechSay>) => whileSpeaking(speechSay(...args));
+
+/** Burst colours: the deck's own colour, sage and gold. Set by Round for the current deck. */
+let fxColors = ["#5f7a61", "#d9a441"];
+const sparkle = (el: Element | null | undefined, count = 8, power = 1) => burst(el, fxColors, count, power);
+
+/** Sound of an answer; the combo chime climbs from x3. `combo` is the combo this answer makes. */
+function verdictSound(verdict: Verdict, combo: number) {
+  if (verdict === "wrong") sfx.wrong();
+  else if (combo >= 3) sfx.combo(combo);
+  else sfx.correct();
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -55,7 +74,11 @@ interface Answer {
   typed: string;
   durationMs: number;
   errorKind?: string;
+  /** The game already played the sound and burst when the answer was picked. */
+  sounded?: boolean;
 }
+
+type OnPick = (verdict: Verdict, el: Element | null) => void;
 
 interface Props {
   sounds?: boolean;
@@ -254,7 +277,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
 
   return (
     <form class="game-stage" onSubmit={submit}>
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">{task.question}</p>
       {item.game === "dictation" ? (
         <button type="button" class="big-audio" onClick={() => void play(item.card.audioUrl, frenchSide(item.card).word, "fr")}>
@@ -293,7 +316,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
   );
 }
 
-function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+function ChoiceGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAnswer: (a: Answer) => void; onPick: OnPick }) {
   const c = item.card;
   const started = useRef(Date.now());
   const [picked, setPicked] = useState<string | null>(null);
@@ -319,12 +342,13 @@ function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
     if (picked) return;
     setPicked(option);
     const verdict: Verdict = option === c.answer ? "correct" : "wrong";
-    setTimeout(() => onAnswer({ verdict, typed: option, durationMs: Date.now() - started.current }), 450);
+    onPick(verdict, document.querySelector(`.choice-btn[data-i="${options.indexOf(option)}"]`));
+    setTimeout(() => onAnswer({ verdict, typed: option, durationMs: Date.now() - started.current, sounded: true }), 450);
   }
 
   return (
     <div class="game-stage">
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">{t.whichTranslation}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         <GenderWord word={c.text} lang={c.sourceLang} gender={c.sourceGender} mode={c.articleMode} />
@@ -337,7 +361,10 @@ function ChoiceGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
             key={option}
             type="button"
             class={`choice-btn ${picked && option === c.answer ? "is-right" : ""} ${picked === option && option !== c.answer ? "is-wrong" : ""}`}
+            data-i={i}
             onClick={() => choose(option)}
+            onPointerMove={tilt.onPointerMove}
+            onPointerLeave={tilt.onPointerLeave}
             disabled={picked !== null}
             lang={c.targetLang}
           >
@@ -366,7 +393,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
   const promptIsFrench = c.sourceLang === "fr";
   return (
     <div class="game-stage">
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">✨ {t.discover}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         {shown || promptIsFrench ? (
@@ -427,7 +454,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
   );
 }
 
-function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
+function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAnswer: (a: Answer) => void; onPick: OnPick }) {
   const fr = frenchSide(item.card);
   const started = useRef(Date.now());
   const [drag, setDrag] = useState(0);
@@ -443,8 +470,9 @@ function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
     if (result) return;
     setResult(gender);
     const verdict: Verdict = gender === fr.gender ? "correct" : "wrong";
+    onPick(verdict, document.querySelector(".swipe-card"));
     setTimeout(
-      () => onAnswer({ verdict, typed: gender === "m" ? "le" : "la", durationMs: Date.now() - started.current, errorKind: verdict === "wrong" ? "gender" : "" }),
+      () => onAnswer({ verdict, typed: gender === "m" ? "le" : "la", durationMs: Date.now() - started.current, errorKind: verdict === "wrong" ? "gender" : "", sounded: true }),
       380,
     );
   }
@@ -461,7 +489,7 @@ function GenderGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
   const tint = drag < -20 ? "tint-m" : drag > 20 ? "tint-f" : "";
   return (
     <div class="game-stage">
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">{t.genderTitle}</p>
       <div
         class={`swipe-card ${tint} ${result ? `fly-${result}` : ""}`}
@@ -556,7 +584,7 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
   }
   return (
     <div class="game-stage">
-      <div class="game-card card-enter">
+      <div class="game-card card-deal">
         <p class="game-eyebrow">{t.speakTitle}</p>
         <p class="game-prompt" lang={item.card.sourceLang === "fr" ? item.card.targetLang : item.card.sourceLang}>
           {fr.other}
@@ -598,10 +626,17 @@ function PairsBoard({
   const started = useRef(Date.now());
   const byId = new Map(cards.map((c) => [c.id, c]));
 
-  function pickRight(id: string) {
+  // Tiles are dealt one by one (the CSS cascade): a slap for each.
+  useEffect(() => {
+    const timers = Array.from({ length: cards.length * 2 }, (_, n) => setTimeout(() => sfx.deal(n), n * 55));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  function pickRight(id: string, el?: Element) {
     if (!selected || matched.includes(id)) return;
     if (id === selected) {
       const card = byId.get(id)!;
+      sparkle(el, 6);
       setMatched((m) => [...m, id]);
       onCard(card, {
         verdict: misses.current.has(id) ? "almost" : "correct",
@@ -612,13 +647,14 @@ function PairsBoard({
       if (matched.length + 1 === cards.length) setTimeout(onDone, 700);
     } else {
       misses.current.add(selected);
+      sfx.wrong();
       setWrong(id);
       setTimeout(() => setWrong(null), 400);
     }
   }
 
   return (
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">{matched.length === cards.length ? `🎉 ${t.pairsDone}` : t.pairsTitle}</p>
       <div class="mt-4 grid w-full max-w-xl grid-cols-2 gap-3">
         <div class="space-y-2">
@@ -628,7 +664,10 @@ function PairsBoard({
               <button
                 key={id}
                 type="button"
-                class={`pair-btn ${selected === id ? "is-selected" : ""} ${matched.includes(id) ? "is-matched" : ""}`}
+                class={`pair-btn pair-deal ${selected === id ? "is-selected" : ""} ${matched.includes(id) ? "is-matched" : ""}`}
+                style={{ "--i": left.indexOf(id) * 2 }}
+                onPointerMove={tilt.onPointerMove}
+                onPointerLeave={tilt.onPointerLeave}
                 onClick={() => !matched.includes(id) && setSelected(id)}
                 lang={c.sourceLang}
               >
@@ -644,8 +683,11 @@ function PairsBoard({
               <button
                 key={id}
                 type="button"
-                class={`pair-btn ${matched.includes(id) ? "is-matched" : ""} ${wrong === id ? "shake" : ""}`}
-                onClick={() => pickRight(id)}
+                class={`pair-btn pair-deal ${matched.includes(id) ? "is-matched" : ""} ${wrong === id ? "shake" : ""}`}
+                style={{ "--i": right.indexOf(id) * 2 + 1 }}
+                onPointerMove={tilt.onPointerMove}
+                onPointerLeave={tilt.onPointerLeave}
+                onClick={(e) => pickRight(id, e.currentTarget)}
                 lang={c.targetLang}
               >
                 {c.answer}
@@ -706,7 +748,7 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
   const fr = frenchSide(card);
   return (
     <div class="game-stage">
-    <div class="game-card card-enter">
+    <div class="game-card card-deal">
       <p class="game-eyebrow">🎧 {t.audioTitle} · {index + 1}/{items.length}</p>
       <p class="text-sm text-ink-soft">{t.audioHint}</p>
       <p class="game-prompt mt-4" lang="fr">{fr.word}</p>
@@ -755,6 +797,19 @@ function Feedback({
       : task?.solution ?? withArticle(c.answer, c.targetLang, c.targetGender, c.articleMode);
   const hint = answer.errorKind === "gender" || answer.verdict === "gender" ? genderHint(fr.word) : null;
   const ok = answer.verdict === "correct";
+  const card = useRef<HTMLDivElement>(null);
+  const solutionEl = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (ok) {
+      pop(card.current);
+      if (!answer.sounded) sparkle(card.current);
+    } else if (answer.verdict === "wrong") {
+      shake(card.current);
+      flip(solutionEl.current);
+      const timer = setTimeout(sfx.flip, 140);
+      return () => clearTimeout(timer);
+    }
+  }, [item]);
   useEffect(() => {
     void play(c.audioUrl, withArticle(fr.word, "fr", fr.gender, c.articleMode === "none" ? "definite" : c.articleMode), "fr");
     function onKey(event: KeyboardEvent) {
@@ -772,13 +827,13 @@ function Feedback({
 
   return (
     <div class="game-stage">
-    <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong shake" : "is-almost"}`}>
+    <div ref={card} class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong" : "is-almost"}`}>
       {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
       {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
       <p class="verdict">
         {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
       </p>
-      <p class="mt-2 font-display text-3xl tracking-tight" lang="fr">
+      <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang="fr">
         {item.game === "gender" ? (
           <GenderWord word={fr.word} lang="fr" gender={fr.gender} mode="definite" />
         ) : (
@@ -845,28 +900,52 @@ const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
   color: ["#c4553d", "#5f7a61", "#d9a441", "#3d6e8f", "#a8487a"][i % 5],
 }));
 
-/** Two short tones for right/wrong answers (Web Audio, no files). */
-function beep(ok: boolean) {
-  try {
-    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
-    const notes = ok ? [660, 880] : [300, 220];
-    notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + i * 0.09 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.16);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.09);
-      osc.stop(ctx.currentTime + i * 0.09 + 0.18);
-    });
-    setTimeout(() => void ctx.close(), 600);
-  } catch {
-    // audio is optional
-  }
+/** Intro: a stack of card backs riffles (split and merge, ~700 ms). Any tap or key skips it. */
+function ShuffleIntro({ label, onDone }: { label: string; onDone: () => void }) {
+  const stack = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    const end = () => {
+      if (!live) return;
+      live = false;
+      onDone();
+    };
+    sfx.shuffle();
+    void shuffleStack(Array.from(stack.current?.children ?? [])).then(end);
+    window.addEventListener("keydown", end);
+    return () => {
+      live = false;
+      window.removeEventListener("keydown", end);
+    };
+  }, []);
+  return (
+    <div class="game-card shuffle-intro" onPointerDown={() => onDone()} role="status">
+      <div class="shuffle-stack" ref={stack} aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map((n) => (
+          <span key={n} class="shuffle-card" style={{ zIndex: n, marginTop: -n * 1.5 }} />
+        ))}
+      </div>
+      <p class="mt-6 text-sm text-ink-soft">{label}</p>
+    </div>
+  );
+}
+
+/** A number that counts up from 0 (the XP of the round). */
+function CountUpText({ value, template }: { value: number; template: string }) {
+  const [target, setTarget] = useState(0);
+  useEffect(() => setTarget(value), [value]);
+  return <>{fmt(template, { xp: useCountUp(target, 900) })}</>;
+}
+
+/** Summary choreography: the cards are dealt one by one (slaps), then the fanfare; a level-up adds a big burst. */
+function SummaryFx({ levelUp }: { levelUp: boolean }) {
+  useEffect(() => {
+    const timers = [200, 300, 400].map((ms, i) => setTimeout(() => sfx.deal(i), ms));
+    timers.push(setTimeout(sfx.fanfare, 560));
+    if (levelUp) timers.push(setTimeout(() => sparkle(document.querySelector(".summary-card"), 28, 2.6), 600));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+  return null;
 }
 
 export default function Round({ sounds = true, deckId = "", mode, size, cardIds = "", challengeId = "", title, tile, exitHref, labels: t, shell }: Props) {
@@ -882,10 +961,22 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const [mistakes, setMistakes] = useState<QueueCard[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [practice, setPractice] = useState(false);
+  const [intro, setIntro] = useState(false);
   const roundId = useRef(newRoundId());
   // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
   const pendingSaves = useRef<Promise<unknown>[]>([]);
   const startedAt = useRef(new Date().toISOString());
+  if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#5f7a61", "#d9a441"];
+
+  useEffect(() => {
+    applyMotionAttr();
+    return unlockAudio();
+  }, []);
+  useEffect(() => setSfxEnabled(sounds), [sounds]);
+  // Every new card is slapped onto the table (the pairs board deals its own tiles).
+  useEffect(() => {
+    if (phase === "playing" && !intro && mode !== "pairs" && mode !== "audio") sfx.deal(index);
+  }, [phase, intro, index]);
 
   useEffect(() => {
     let cancelled = false;
@@ -915,6 +1006,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
         setIndex(0);
         roundId.current = newRoundId();
         startedAt.current = new Date().toISOString();
+        setIntro(mode !== "audio" && motionMode() === "full");
         setPhase("playing");
       } catch {
         if (!cancelled) setPhase("error");
@@ -979,9 +1071,15 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   function onAnswer(a: Answer) {
     if (!item) return;
-    if (sounds) beep(a.verdict === "correct");
+    if (!a.sounded) verdictSound(a.verdict, a.verdict === "wrong" ? 0 : statsRef.current.combo + 1);
     setAnswer(a);
   }
+
+  /** Choice/gender: the chime, thud and burst land the moment a card is picked. */
+  const pick: OnPick = (verdict, el) => {
+    verdictSound(verdict, verdict === "wrong" ? 0 : statsRef.current.combo + 1);
+    if (verdict !== "wrong") sparkle(el);
+  };
 
   function next(override = false) {
     if (!item || !answer) return;
@@ -1038,8 +1136,21 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   // ---- render --------------------------------------------------------------
 
   const back = exitHref;
+  // The counter and XP move at the moment of the answer, not when "next" is pressed.
+  const answered = answer && item && answer.verdict !== "wrong";
+  const liveCombo = answer ? (answered ? stats.combo + 1 : 0) : stats.combo;
+  const liveXp = stats.xp + (answered ? lastXpPreview(item.game, answer.verdict, stats.combo + 1) : 0);
   const bar = (progress?: number, extra?: preact.ComponentChildren) => (
-    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} xp={progress === undefined ? undefined : stats.xp} xpTemplate={shell.xp} badges={extra} />
+    <SessionBar
+      exitHref={exitHref}
+      exitLabel={shell.exitSession}
+      progress={progress}
+      xp={progress === undefined ? undefined : liveXp}
+      xpTemplate={shell.xp}
+      badges={extra}
+      combo={progress === undefined ? 0 : liveCombo}
+      comboTemplate={t.combo}
+    />
   );
   if (phase === "loading" || phase === "saving") {
     return (
@@ -1088,21 +1199,22 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
       <div class="session">
         {bar()}
       <div class="relative w-full">
+        <SummaryFx levelUp={!!summary?.levelUp} />
         {celebrate &&
           CONFETTI.map((piece, i) => (
             <span key={i} class="confetti-piece" style={{ left: `${piece.left}%`, backgroundColor: piece.color, animationDelay: `${piece.delay}s` }} />
           ))}
         <div class="game-card summary-card">
           <p class="game-eyebrow">{challengeId ? `🏆 ${t.challenge}` : t.summaryTitle} · {title}</p>
-          <p class="mt-2 font-display text-5xl tracking-tight count-up">{fmt(t.xpEarned, { xp: summary?.xp ?? stats.xp })}</p>
+          <p class="mt-2 font-display text-5xl tracking-tight count-up"><CountUpText value={summary?.xp ?? stats.xp} template={t.xpEarned} /></p>
           {summary?.levelUp && <p class="mt-2 text-lg text-terracotta-deep animate-pop">🎉 {fmt(t.levelUp, { level: summary.level.name })}</p>}
           <div class="mt-6 grid w-full max-w-md grid-cols-3 gap-2 text-sm">
-            <div class="stat-tile"><p class="font-display text-2xl">{accuracy}%</p><p class="text-xs text-ink-soft">{t.accuracy}</p></div>
-            <div class="stat-tile"><p class="font-display text-2xl">{stats.bestCombo}</p><p class="text-xs text-ink-soft">{t.bestCombo}</p></div>
-            <div class="stat-tile"><p class="font-display text-2xl">{stats.newLearned}</p><p class="text-xs text-ink-soft">{t.newLearned}</p></div>
+            <div class="stat-tile fan-in" style={{ "--i": 1 }}><p class="font-display text-2xl">{accuracy}%</p><p class="text-xs text-ink-soft">{t.accuracy}</p></div>
+            <div class="stat-tile fan-in" style={{ "--i": 2 }}><p class="font-display text-2xl">{stats.bestCombo}</p><p class="text-xs text-ink-soft">{t.bestCombo}</p></div>
+            <div class="stat-tile fan-in" style={{ "--i": 3 }}><p class="font-display text-2xl">{stats.newLearned}</p><p class="text-xs text-ink-soft">{t.newLearned}</p></div>
           </div>
           {summary && (
-            <div class="mt-5 w-full max-w-md">
+            <div class="mt-5 w-full max-w-md fan-in" style={{ "--i": 4 }}>
               <div class="goal-ring-row">
                 <span>{goalDone ? `✓ ${t.goalDone}` : fmt(t.goalProgress, { done: summary.doneToday, goal: summary.goal })}</span>
                 <span>🔥 {fmt(t.streakDays, { n: summary.streak })}</span>
@@ -1150,12 +1262,20 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
         progress,
         <>
           {mode === "survival" && <span class="lives">{"❤️".repeat(Math.max(0, lives))}{"🤍".repeat(Math.max(0, 3 - lives))}</span>}
-          {stats.combo >= 3 && <span class="combo-badge static">🔥 {stats.combo}</span>}
         </>,
       )}
       <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: Math.min(index + 1, items.length), n: items.length })}`} />
     </>
   );
+
+  if (intro) {
+    return (
+      <div class="session">
+        {header}
+        <ShuffleIntro label={t.shuffling} onDone={() => setIntro(false)} />
+      </div>
+    );
+  }
 
   if (mode === "pairs") {
     const start = index;
@@ -1170,6 +1290,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           onCard={(card, a) => {
             const combo = record(card, "pairs", a);
             void submit(card, "pairs", a, combo);
+            sfx.snap();
+            if (combo >= 3) sfx.combo(combo);
           }}
           onDone={() => {
             if (start + 5 >= items.length) void finish();
@@ -1190,6 +1312,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           onCard={(card, a) => {
             const combo = record(card, "audio", a);
             void submit(card, "audio", a, combo);
+            verdictSound(a.verdict, combo);
           }}
           onDone={() => void finish()}
         />
@@ -1201,7 +1324,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   return (
     <div class="session">
       {header}
-      <div key={`${item.card.id}-${index}`} class="game-stage">
+      <div key={`${item.card.id}-${index}`} class="game-stage" style={{ "--tilt": index % 2 ? "6deg" : "-6deg" }}>
         {answer ? (
           <Feedback
             item={item}
@@ -1224,9 +1347,9 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
             }}
           />
         ) : item.game === "choice" ? (
-          <ChoiceGame item={item} t={t} onAnswer={onAnswer} />
+          <ChoiceGame item={item} t={t} onAnswer={onAnswer} onPick={pick} />
         ) : item.game === "gender" ? (
-          <GenderGame item={item} t={t} onAnswer={onAnswer} />
+          <GenderGame item={item} t={t} onAnswer={onAnswer} onPick={pick} />
         ) : item.game === "speak" ? (
           <SpeakGame item={item} t={t} onAnswer={onAnswer} />
         ) : (
