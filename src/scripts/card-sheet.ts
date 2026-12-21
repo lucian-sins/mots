@@ -25,6 +25,7 @@ if (dialog) {
     if (!tpl || dialog.open) return;
     body.replaceChildren(tpl.content.cloneNode(true));
     title.textContent = tpl.dataset.title ?? "";
+    title.lang = tpl.dataset.titleLang ?? "";
     dialog.showModal();
     layer = pushLayer(() => {
       layer = null;

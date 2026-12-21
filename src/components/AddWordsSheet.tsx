@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import type { Lang, Mode } from "../lib/lang";
+import { MODE_LANGS } from "../lib/lang";
 import ImportPanel from "./ImportPanel";
 import QuickAdd from "./QuickAdd";
 import TextHarvest from "./TextHarvest";
@@ -39,6 +40,8 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
   }, [segment]);
   const t = l.deckUi;
   const d = l.deck;
+  const { source, target } = MODE_LANGS[mode];
+  const harvestLang = source === "en" ? "en" : "fr";
   const tabs: { id: Segment; label: string }[] = [
     { id: "search", label: t.segSearch },
     { id: "manual", label: t.segManual },
@@ -80,16 +83,19 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
               <input class="input mt-1.5" name="answer" required maxLength={200} />
             </label>
             <div class="grid grid-cols-2 gap-3">
-              {(["sourceGender", "targetGender"] as const).map((field) => (
-                <label key={field} class="block text-sm font-medium">
-                  {field === "sourceGender" ? d.frontGender : d.answerGender}
-                  <select class="input mt-1.5" name={field}>
-                    <option value="">—</option>
-                    <option value="m">{l.gender.masculine}</option>
-                    <option value="f">{l.gender.feminine}</option>
-                  </select>
-                </label>
-              ))}
+              {(["sourceGender", "targetGender"] as const).map((field) => {
+                if ((field === "sourceGender" ? source : target) === "en") return null;
+                return (
+                  <label key={field} class="block text-sm font-medium">
+                    {field === "sourceGender" ? d.frontGender : d.answerGender}
+                    <select class="input mt-1.5" name={field}>
+                      <option value="">—</option>
+                      <option value="m">{l.gender.masculine}</option>
+                      <option value="f">{l.gender.feminine}</option>
+                    </select>
+                  </label>
+                );
+              })}
             </div>
             <label class="block text-sm font-medium">
               {d.ipaOptional}
@@ -105,7 +111,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
         )}
         {seen.includes("text") && (
           <div role="tabpanel" id="add-panel-text" aria-labelledby="add-tab-text" hidden={show("text")}>
-            <TextHarvest deckId={deckId} known={knownWords} labels={l.harvest} />
+            <TextHarvest deckId={deckId} lang={harvestLang} known={knownWords} labels={l.harvest} />
           </div>
         )}
       </div>

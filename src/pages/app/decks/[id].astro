@@ -17,7 +17,7 @@ import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import { MODE_LANGS } from "../../../lib/lang";
+import { MODE_LANGS, otherLang } from "../../../lib/lang";
 import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
@@ -53,7 +53,10 @@ const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0)).remaining;
 const audioCoverage = await repo.audioCoverage(deck.id);
 const canAskAi = canEdit && aiAvailable();
 const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
-const knownWords = cards.map((c) => (frenchIsSource ? c.text : c.answer).toLowerCase());
+const harvestLang = MODE_LANGS[deck.mode].source === "en" ? "en" : "fr";
+const knownWords = cards.map((c) =>
+  (harvestLang === "en" ? c.text : frenchIsSource ? c.text : c.answer).toLowerCase(),
+);
 const familyOf = (c: (typeof cards)[number]) => (c.lemma || (frenchIsSource ? c.text : c.answer)).toLowerCase();
 const families = new Map<string, string[]>();
 for (const c of cards) {
@@ -86,6 +89,7 @@ const cardRows = cards.map((c) => ({
   targetGender: c.targetGender,
   ipa: c.ipa,
   audioUrl: c.audioUrl,
+  audioUrlEs: c.audioUrlEs,
   fr: frenchIsSource ? c.text : c.answer,
   es: frenchIsSource ? c.answer : c.text,
   pos: c.pos,
@@ -94,6 +98,7 @@ const cardRows = cards.map((c) => ({
 }));
 
 const { source: sourceLang, target: targetLang } = MODE_LANGS[deck.mode];
+const other = otherLang(deck.mode);
 
 const added = Number(Astro.url.searchParams.get("added") ?? "0") || 0;
 const skipped = Number(Astro.url.searchParams.get("skipped") ?? "0") || 0;
@@ -230,6 +235,7 @@ const toolLabels = {
       client:load
       cards={cardRows}
       deckName={deck.name}
+      mode={deck.mode}
       canEdit={canEdit}
       targets={targets}
       labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio }}
@@ -254,9 +260,10 @@ const toolLabels = {
       const others = tricks.filter((m) => m.userId !== email);
       const adder = person(card.userId);
       const fr = frenchIsSource ? card.text : card.answer;
+      const otherWord = frenchIsSource ? card.answer : card.text;
       const relatives = (families.get(familyOf(card)) ?? []).filter((w) => w !== fr);
       return (
-        <template data-card-tpl={card.id} data-title={fr}>
+        <template data-card-tpl={card.id} data-title={fr} data-title-lang="fr">
           <p class="card-sheet-words">
             <ArticleWord word={card.text} lang={sourceLang} gender={card.sourceGender} pos={card.pos} mode={deck.articleMode} labels={t.gender} />
             <span class="px-2 text-terracotta" aria-hidden="true">→</span>
@@ -273,6 +280,7 @@ const toolLabels = {
           </p>
           <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
             <AudioButton delegated src={card.audioUrl} text={fr} lang="fr" word={fr} labels={t.audio} size={18} />
+            {other === "en" && <AudioButton delegated src={card.audioUrlEs} text={otherWord} lang="en" word={otherWord} labels={t.audio} size={18} />}
             {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
             {card.sourceGender && showsArticle({ pos: card.pos, gender: card.sourceGender }) && (
               <span class={`gender-chip ${genderClass(card.sourceGender)}`}>
@@ -300,7 +308,7 @@ const toolLabels = {
             <div class="example">
               <p class="flex items-start gap-2" lang="fr">
                 <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" data-kind="sentence" aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
-                <span><em>{card.exampleFr}</em><span class="block text-xs text-ink-soft" lang="es">{card.exampleEs}</span></span>
+                <span><em>{card.exampleFr}</em><span class="block text-xs text-ink-soft" lang={other}>{card.exampleEs}</span></span>
               </p>
             </div>
           )}
@@ -340,29 +348,33 @@ const toolLabels = {
                     {t.deck.ipa}
                     <input class="input mt-1.5 font-ipa" name="ipa" value={card.ipa} maxlength="160" />
                   </label>
-                  <label class="block font-medium">
-                    {t.deck.frontGender}
-                    <select class="input mt-1.5" name="sourceGender">
-                      <option value="" selected={card.sourceGender === ""}>—</option>
-                      <option value="m" selected={card.sourceGender === "m"}>{t.gender.masculine}</option>
-                      <option value="f" selected={card.sourceGender === "f"}>{t.gender.feminine}</option>
-                    </select>
-                  </label>
-                  <label class="block font-medium">
-                    {t.deck.answerGender}
-                    <select class="input mt-1.5" name="targetGender">
-                      <option value="" selected={card.targetGender === ""}>—</option>
-                      <option value="m" selected={card.targetGender === "m"}>{t.gender.masculine}</option>
-                      <option value="f" selected={card.targetGender === "f"}>{t.gender.feminine}</option>
-                    </select>
-                  </label>
+                  {sourceLang !== "en" && (
+                    <label class="block font-medium">
+                      {t.deck.frontGender}
+                      <select class="input mt-1.5" name="sourceGender">
+                        <option value="" selected={card.sourceGender === ""}>—</option>
+                        <option value="m" selected={card.sourceGender === "m"}>{t.gender.masculine}</option>
+                        <option value="f" selected={card.sourceGender === "f"}>{t.gender.feminine}</option>
+                      </select>
+                    </label>
+                  )}
+                  {targetLang !== "en" && (
+                    <label class="block font-medium">
+                      {t.deck.answerGender}
+                      <select class="input mt-1.5" name="targetGender">
+                        <option value="" selected={card.targetGender === ""}>—</option>
+                        <option value="m" selected={card.targetGender === "m"}>{t.gender.masculine}</option>
+                        <option value="f" selected={card.targetGender === "f"}>{t.gender.feminine}</option>
+                      </select>
+                    </label>
+                  )}
                   <label class="block font-medium">
                     {t.card.exampleFr}
                     <input class="input mt-1.5" name="exampleFr" value={card.exampleFr} maxlength="300" lang="fr" />
                   </label>
                   <label class="block font-medium">
                     {t.card.exampleEs}
-                    <input class="input mt-1.5" name="exampleEs" value={card.exampleEs} maxlength="300" />
+                    <input class="input mt-1.5" name="exampleEs" value={card.exampleEs} maxlength="300" lang={other} />
                   </label>
                   <label class="block font-medium">
                     {fmt(t.card.plural, { v: "" })}

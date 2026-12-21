@@ -19,10 +19,15 @@ try {
 // `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` for plain Astro scripts.
 installMotsGlobal();
 
-// No French/Spanish voice on this device: say so once, without blocking anything.
+// No French/Spanish/English voice on this device: say so once, without blocking anything.
 window.addEventListener(NO_VOICE_EVENT, (event) => {
   const lang = (event as CustomEvent<{ lang?: SpeechLang }>).detail?.lang;
-  const message = lang === "es" ? document.body.dataset.noVoiceEs : document.body.dataset.noVoiceFr;
+  const message =
+    lang === "en"
+      ? document.body.dataset.noVoiceEn
+      : lang === "es"
+        ? document.body.dataset.noVoiceEs
+        : document.body.dataset.noVoiceFr;
   if (!message) return;
   // Same behaviour as before (one at a time, 8 s, click to dismiss), now the shared snackbar.
   toast(message, { timeoutMs: 8000 });
@@ -33,7 +38,8 @@ document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audio]");
   if (!button) return;
   event.preventDefault();
-  const lang = button.dataset.lang === "es" ? "es" : "fr";
+  const rawLang = button.dataset.lang;
+  const lang: SpeechLang = rawLang === "en" ? "en" : rawLang === "es" ? "es" : "fr";
   // Nothing to play and no voice: say why (every time) instead of silently doing nothing.
   if (button.dataset.audioState === "none") return notifyNoVoice(lang);
   button.classList.add("is-playing");

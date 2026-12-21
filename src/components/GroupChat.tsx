@@ -1,4 +1,5 @@
-import { type Mode, frenchIsSource, otherLang } from "../lib/lang";
+import { type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
+import { articleFor } from "../lib/articles";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { plural } from "../i18n";
 import { PendingDeletes } from "../lib/undo-delete";
@@ -50,10 +51,17 @@ interface Props {
 interface Popover {
   word: string;
   sentence: string;
+  lang: Lang;
   meanings: string[] | null;
   gender: string;
   status: "" | "adding" | "added";
 }
+
+const EN_STOP = new Set(
+  ("a an the and or but if of to in on at for with from by as is are was were be been being am do does did " +
+    "have has had not no yes this that these those it its i you he she we they his her their our your my me him them us " +
+    "what which who whom whose where when why how there here very just can will would could should may might must").split(" "),
+);
 
 function Avatar({ id, member }: { id: string; member?: Member }) {
   const name = member?.name ?? id;
@@ -189,11 +197,20 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
     });
   }
 
-  async function openWord(word: string, sentence: string) {
-    setPopover({ word, sentence, meanings: null, gender: "", status: "" });
-    // Chat words are French: look them up in the language of the deck they will be added to.
+  async function openWord(word: string, sentence: string, sentenceLang?: string) {
+    const detected = sentenceLang || guessLanguage(sentence);
+    const lang: Lang = detected === "en" ? "en" : detected === "es" ? "es" : "fr";
+    setPopover({ word, sentence, lang, meanings: null, gender: "", status: "" });
+    // Look the word up in its own language, using the deck's language pair when French is clicked.
     const target = decks.find((d) => d.id === deckId);
-    const lookupMode: Mode = target && otherLang(target.mode) === "en" ? "fren" : "fres";
+    const lookupMode: Mode =
+      lang === "fr"
+        ? target && otherLang(target.mode) === "en"
+          ? "fren"
+          : "fres"
+        : lang === "en"
+          ? "enfr"
+          : "esfr";
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",
@@ -212,9 +229,10 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
     const deck = decks.find((d) => d.id === deckId);
     if (!deck) return;
     setPopover({ ...popover, status: "adding" });
-    const frenchIsText = frenchIsSource(deck.mode);
+    const source = MODE_LANGS[deck.mode].source;
+    const clickedIsSource = popover.lang === source;
     const sentence = guessLanguage(popover.sentence) === "fr" && popover.sentence.length <= 200 ? popover.sentence : "";
-    const item = frenchIsText
+    const item = clickedIsSource
       ? { text: popover.word, answer: meaning, sourceGender: popover.gender, exampleFr: sentence }
       : { text: meaning, answer: popover.word, targetGender: popover.gender, exampleFr: sentence };
     const response = await fetch(`/api/decks/${deck.id}/cards`, {
@@ -231,20 +249,23 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
   }
 
   function renderBody(message: Message, plain = false) {
-    const french = guessLanguage(message.body) === "fr";
+    const lang = guessLanguage(message.body);
+    const wordLang = lang === "fr" || lang === "es" || lang === "en" ? lang : undefined;
+    const highlight = lang === "fr" || lang === "en";
     return tokenize(message.body).map((token, i) => {
       if (!token.isWord) return <span key={i}>{token.text}</span>;
       const word = token.word;
+      const stop = lang === "en" ? EN_STOP.has(word.toLowerCase()) : isStopword(word);
       const kind = mine.has(word) || added.includes(word)
         ? "w-mine"
         : shared.has(word)
           ? "w-group"
-          : french && word.length > 2 && !isStopword(word)
+          : highlight && word.length > 2 && !stop
             ? "w-new"
             : "";
       if (!kind || plain) return <span key={i}>{token.text}</span>;
       return (
-        <button key={i} type="button" class={`chat-word ${kind}`} onClick={() => void openWord(word, message.body)} lang="fr">
+        <button key={i} type="button" class={`chat-word ${kind}`} onClick={() => void openWord(word, message.body, wordLang)} lang={wordLang}>
           {token.text}
         </button>
       );
@@ -286,7 +307,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
             return (
               <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
                 {check}
-                <span class="chip">⭐ {t.wordOfDay}</span> <span lang="fr">{renderBody(m, sel.active)}</span>
+                <span class="chip">⭐ {t.wordOfDay}</span> <span lang={guessLanguage(m.body) || "fr"}>{renderBody(m, sel.active)}</span>
               </div>
             );
           }
@@ -320,11 +341,14 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
         />
       ) : null}
 
-      {popover && (
+      {popover && (() => {
+        const article = articleFor(popover.word, popover.lang, popover.gender === "m" || popover.gender === "f" ? popover.gender : "", "definite");
+        const joiner = article && !article.endsWith("'") ? " " : "";
+        return (
         <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })}>
           <div class="flex items-start justify-between gap-3">
-            <p class="font-display text-xl" lang="fr">
-              {popover.gender && <span class={`g-${popover.gender}`}>{popover.gender === "m" ? "le " : "la "}</span>}
+            <p class="font-display text-xl" lang={popover.lang}>
+              {article && <span class={popover.gender ? `g-${popover.gender}` : ""}>{article}</span>}{joiner}
               {popover.word}
             </p>
             <button type="button" class="text-sm text-ink-soft" onClick={() => setPopover(null)} aria-label={t.close}>✕</button>
@@ -357,7 +381,8 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       <form class="chat-composer flex gap-2" onSubmit={send}>
         <input

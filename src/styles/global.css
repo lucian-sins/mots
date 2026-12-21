@@ -1387,7 +1387,9 @@ a.deck-card:hover,
 .sentence[open] > summary {
   background: rgb(95 122 97 / 0.12);
 }
-.sentence-es {
+.sentence-es,
+.sentence-en,
+.sentence-other {
   display: block;
   margin: 0.2rem 0 0.6rem;
   border-left: 3px solid var(--color-sage);
@@ -3944,7 +3946,8 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.card-row-es {
+.card-row-es,
+.card-row-en {
   overflow: hidden;
   font-size: 0.9375rem;
   color: var(--color-sage-deep);

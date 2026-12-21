@@ -1,16 +1,23 @@
 import { useMemo, useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
 import { contentWords } from "../lib/french";
+import type { Lang } from "../lib/lang";
 
 interface Props {
   deckId: string;
+  lang: Lang;
   known: string[];
   labels: Dict["harvest"];
 }
 
 const MAX = 15;
+const EN_STOP = new Set(
+  ("a an the and or but if of to in on at for with from by as is are was were be been being am do does did " +
+    "have has had not no yes this that these those it its i you he she we they his her their our your my me him them us " +
+    "what which who whom whose where when why how there here very just can will would could should may might must").split(" "),
+);
 
-export default function TextHarvest({ deckId, known, labels: t }: Props) {
+export default function TextHarvest({ deckId, lang, known, labels: t }: Props) {
   const knownSet = useMemo(() => new Set(known.map((k) => k.toLowerCase())), [known]);
   const [text, setText] = useState("");
   const [words, setWords] = useState<string[] | null>(null);
@@ -20,7 +27,9 @@ export default function TextHarvest({ deckId, known, labels: t }: Props) {
   const [error, setError] = useState("");
 
   function find() {
-    const found = contentWords(text).filter((w) => !knownSet.has(w));
+    const found = contentWords(text).filter(
+      (w) => !knownSet.has(w) && !(lang === "en" && EN_STOP.has(w.toLowerCase())),
+    );
     setWords(found);
     setPicked([]);
     setResult(null);
@@ -65,7 +74,7 @@ export default function TextHarvest({ deckId, known, labels: t }: Props) {
         value={text}
         onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)}
         placeholder={t.placeholder}
-        lang="fr"
+        lang={lang}
       />
       <button class="btn-ghost btn-sm mt-3" type="button" onClick={find} disabled={!text.trim()}>
         {t.find}
@@ -82,7 +91,7 @@ export default function TextHarvest({ deckId, known, labels: t }: Props) {
                 class={`word-chip ${picked.includes(word) ? "is-picked" : ""}`}
                 onClick={() => toggle(word)}
                 aria-pressed={picked.includes(word)}
-                lang="fr"
+                lang={lang}
               >
                 {word}
               </button>

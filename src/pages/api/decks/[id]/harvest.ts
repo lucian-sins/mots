@@ -10,7 +10,7 @@ export const prerender = false;
 const MAX_WORDS = 15;
 
 /**
- * POST /api/decks/[id]/harvest  { words: string[] }  (French words from a text)
+ * POST /api/decks/[id]/harvest  { words: string[] }  (words in the deck's source language)
  * Adds one card per word with its first Wiktionary meaning. Words without a
  * meaning are returned in `missing` so the user can add them by hand.
  */
@@ -30,17 +30,21 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (words.length === 0) return errorResponse("Nothing to add.", 400);
 
   const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
+  const englishDeck = otherLang(deck.mode) === "en";
   const kaikki = getKaikki();
   const items: NewCard[] = [];
   const missing: string[] = [];
   for (const word of words) {
     try {
-      const [meaning] = await kaikki.meanings(word, otherLang(deck.mode) === "en" ? "fren" : "fres");
+      const mode = englishDeck ? deck.mode : otherLang(deck.mode) === "en" ? "fren" : "fres";
+      const [meaning] = await kaikki.meanings(word, mode);
       if (!meaning) {
         missing.push(word);
         continue;
       }
-      items.push(frenchIsSource ? { text: word, answer: meaning.term } : { text: meaning.term, answer: word });
+      // French↔English harvests the deck's source language (English→French or French→English);
+      // Spanish↔French keeps its French-text harvest in both directions.
+      items.push(englishDeck || frenchIsSource ? { text: word, answer: meaning.term } : { text: meaning.term, answer: word });
     } catch {
       missing.push(word);
     }

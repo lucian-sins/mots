@@ -2,7 +2,9 @@
 import AppShell from "../../layouts/AppShell.astro";
 import Notice from "../../components/Notice.astro";
 import { aiAvailable } from "../../lib/ai";
+import { getDeckRepo } from "../../lib/decks";
 import { getReadings } from "../../lib/readings";
+import { otherLang } from "../../lib/lang";
 import { formatDate, getDict } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 
@@ -13,6 +15,9 @@ const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const readings = await getReadings().list(email);
+const studyDecks = await getDeckRepo().listStudyDecks(email);
+const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length;
+const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const ai = aiAvailable();
 const back = parentOf(Astro.url.pathname)!;
 ---
@@ -41,7 +46,7 @@ const back = parentOf(Astro.url.pathname)!;
             {reading.sentences.map((s) => (
               <details class="sentence">
                 <summary>{s.fr}</summary>
-                <span class="sentence-es" lang="es">{s.es}</span>
+                <span class={`sentence-${translationLang}`} lang={translationLang}>{s.es}</span>
               </details>
             ))}
           </div>

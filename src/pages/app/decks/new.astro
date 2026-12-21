@@ -7,6 +7,7 @@ import { DECK_COLOR_KEYS, DECK_COLORS, deckColorFor } from "../../../lib/deck-co
 import { getDeckRepo } from "../../../lib/decks";
 import { getDict } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
+import { DIRECTION_TILES } from "../../../components/deck-directions";
 
 export const prerender = false;
 
@@ -19,10 +20,6 @@ const used = new Set(decks.map((d) => deckColorFor(d)));
 const defaultColor = DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0];
 const defaultMode = latest?.mode ?? "fres";
 const back = parentOf(Astro.url.pathname)!;
-const directions = [
-  { mode: "esfr", from: "es", to: "fr", name: t.deckUi.dirEsFr, hint: t.deckUi.dirEsFrHint },
-  { mode: "fres", from: "fr", to: "es", name: t.deckUi.dirFrEs, hint: t.deckUi.dirFrEsHint },
-] as const;
 ---
 
 <AppShell title={`${t.deckUi.newDeck} — Mots`} back={back} width="3xl">
@@ -36,12 +33,12 @@ const directions = [
     <fieldset class="dir-fieldset">
       <legend class="text-sm font-medium">{t.deckUi.learn}</legend>
       <div class="dir-tiles">
-        {directions.map((d) => (
+        {DIRECTION_TILES.map((d) => (
           <label class="dir-tile">
             <input type="radio" name="mode" value={d.mode} checked={d.mode === defaultMode} />
             <span class="dir-tile-flags"><Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} /></span>
-            <span class="dir-tile-name">{d.name}</span>
-            <span class="dir-tile-hint">{d.hint}</span>
+            <span class="dir-tile-name">{t.deckUi[d.name]}</span>
+            <span class="dir-tile-hint">{t.deckUi[d.hint]}</span>
           </label>
         ))}
       </div>

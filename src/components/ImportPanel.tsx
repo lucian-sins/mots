@@ -84,7 +84,7 @@ export default function ImportPanel({ deckId, labels: t }: Props) {
         class="input mt-3 h-36 font-mono text-sm"
         value={tsv}
         onInput={(event) => setTsv((event.currentTarget as HTMLTextAreaElement).value)}
-        placeholder={"gato\tchat\tm\tm\t[ɡato]\nhola\tsalut"}
+        placeholder={"text\tanswer\tm\tm\t[ˈwɜːd]\nthe dog\tle chien"}
         spellcheck={false}
         aria-label={t.contentLabel}
       />

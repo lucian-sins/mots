@@ -6,6 +6,7 @@ import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Flag } from "./Flag";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
+import { DIRECTION_TILES } from "./deck-directions";
 
 
 interface Props {
@@ -22,11 +23,6 @@ interface Props {
   openLabel: string;
   articlesLabel: string;
 }
-
-const DIRECTIONS: { mode: Mode; from: "es" | "fr"; to: "es" | "fr" }[] = [
-  { mode: "esfr", from: "es", to: "fr" },
-  { mode: "fres", from: "fr", to: "es" },
-];
 
 /**
  * "+ Nuevo": the new-deck form in a sheet (proposal §c.2). The trigger is a real
@@ -117,14 +113,14 @@ export default function NewDeckSheet({
           <fieldset class="dir-fieldset">
             <legend class="text-sm font-medium">{t.learn}</legend>
             <div class="dir-tiles">
-              {DIRECTIONS.map((d) => (
+              {DIRECTION_TILES.map((d) => (
                 <label key={d.mode} class="dir-tile">
                   <input type="radio" name="mode" value={d.mode} checked={mode === d.mode} onChange={() => setMode(d.mode)} />
                   <span class="dir-tile-flags">
                     <Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} />
                   </span>
-                  <span class="dir-tile-name">{d.mode === "esfr" ? t.dirEsFr : t.dirFrEs}</span>
-                  <span class="dir-tile-hint">{d.mode === "esfr" ? t.dirEsFrHint : t.dirFrEsHint}</span>
+                  <span class="dir-tile-name">{t[d.name]}</span>
+                  <span class="dir-tile-hint">{t[d.hint]}</span>
                 </label>
               ))}
             </div>

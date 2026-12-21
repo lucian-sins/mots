@@ -4,7 +4,8 @@ import { genderClass, showsArticle } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
 import { matchesCard } from "../lib/card-search";
-import type { Gender } from "../lib/lang";
+import type { Gender, Mode } from "../lib/lang";
+import { otherLang } from "../lib/lang";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
 import AudioButton from "./AudioButton";
@@ -30,7 +31,8 @@ export interface CardRow {
   targetGender: Gender;
   ipa: string;
   audioUrl: string;
-  /** French / Spanish side, already resolved for the deck's direction. */
+  audioUrlEs: string;
+  /** French / other-language side, already resolved for the deck's direction. */
   fr: string;
   es: string;
   frGender: Gender;
@@ -46,6 +48,7 @@ export interface MoveTarget extends DeckTileDeck {
 interface Props {
   cards: CardRow[];
   deckName: string;
+  mode: Mode;
   canEdit: boolean;
   /** Own decks with the same direction as this one, this deck excluded. */
   targets: MoveTarget[];
@@ -82,8 +85,9 @@ function downloadTsv(name: string, rows: CardRow[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CardList({ cards, deckName, canEdit, targets, labels }: Props) {
+export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Props) {
   const { ui, cs, deckUi, plurals, audio } = labels;
+  const other = otherLang(mode);
   const [rows, setRows] = useState(cards);
   const pending = useRef(new PendingDeletes()).current;
   /** Ids whose delete request is in flight: still hidden until the answer. */
@@ -334,11 +338,14 @@ export function CardList({ cards, deckName, canEdit, targets, labels }: Props) {
                 <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(deckUi.openCard, { word: `${card.fr} — ${card.es}` })}>
                   <span class={`gender-dot ${showsArticle({ pos: card.pos, gender: card.frGender }) ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
                   <span class="card-row-words">
-                    <span class="card-row-fr">{card.fr}</span>
-                    <span class="card-row-es">{card.es}</span>
+                    <span class="card-row-fr" lang="fr">{card.fr}</span>
+                    <span class={`card-row-${other}`} lang={other}>{card.es}</span>
                   </span>
                 </button>
                 <AudioButton delegated class="card-row-audio" src={card.audioUrl} text={card.fr} lang="fr" word={card.fr} labels={audio} size={22} />
+                {other === "en" && (
+                  <AudioButton delegated class="card-row-audio" src={card.audioUrlEs} text={card.es} lang="en" word={card.es} labels={audio} size={22} />
+                )}
               </li>
             );
           })}

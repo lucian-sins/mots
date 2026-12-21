@@ -23,7 +23,7 @@ export function ArticleWord({ word, lang, gender, pos, mode, labels, class: cls 
   const parts = articleParts(word, lang, gender, effective);
   const tag = genderTag(word, lang, gender, effective);
   return (
-    <span class={cls}>
+    <span class={cls} lang={lang}>
       {parts.article ? <span class={genderClass(gender)}>{parts.article}</span> : null}
       {parts.joiner}
       {parts.word}

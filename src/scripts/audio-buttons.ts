@@ -17,7 +17,8 @@ function labels(): AudioLabels {
 export function syncAudioButtons(root: ParentNode = document): void {
   const names = labels();
   for (const button of root.querySelectorAll<HTMLElement>("[data-audio]")) {
-    const lang = button.dataset.lang === "es" ? "es" : "fr";
+    const rawLang = button.dataset.lang;
+    const lang = rawLang === "en" ? "en" : rawLang === "es" ? "es" : "fr";
     const kind = button.dataset.kind === "sentence" ? "sentence" : "word";
     const state = audioState({ src: button.dataset.src ?? "", text: button.dataset.text ?? "", lang, kind, hasVoice: hasVoice(lang) });
     if (button.dataset.audioState === state && button.classList.contains(`is-${state}`)) continue;

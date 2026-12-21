@@ -60,8 +60,13 @@ function normalizeForCompare(text: string): string {
     .trim();
 }
 
-function stripLeadingArticle(text: string): string {
-  return text.replace(/^(el|la|los|las|un|una|le|les|une|l'|des|du)\s*/, "");
+function stripLeadingArticle(text: string, lang: Lang): string {
+  return text.replace(
+    lang === "en"
+      ? /^(?:the|an|a)\s+/i
+      : /^(?:el|la|los|las|un|una|le|les|une|l'|des|du)\s*/i,
+    "",
+  );
 }
 
 function typedCorrect(typed: string, card: StudyCard): boolean {
@@ -75,7 +80,8 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   ];
   return candidates.some(
     (candidate) =>
-      candidate === t || stripLeadingArticle(candidate) === stripLeadingArticle(t),
+      candidate === t ||
+      stripLeadingArticle(candidate, card.targetLang) === stripLeadingArticle(t, card.targetLang),
   );
 }
 
@@ -395,6 +401,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
                     setTyped((event.currentTarget as HTMLInputElement).value)
                   }
                   placeholder={t.typePlaceholder}
+                  lang={card.targetLang}
                   autoComplete="off"
                   autoCapitalize="off"
                   spellcheck={false}

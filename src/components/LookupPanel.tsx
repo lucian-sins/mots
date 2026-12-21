@@ -1,4 +1,5 @@
 import type { Mode } from "../lib/lang";
+import { MODE_LANGS } from "../lib/lang";
 import { useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
 
@@ -98,6 +99,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
   const selectedCount = result
     ? result.meanings.filter((_, index) => picked[index]).length
     : 0;
+  const { source: sourceLang, target: targetLang } = MODE_LANGS[mode];
 
   return (
     <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
@@ -133,7 +135,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
       {result && (
         <div class="mt-5">
           <div class="flex flex-wrap items-center gap-2 text-sm">
-            <span class="font-medium">{result.word}</span>
+            <span class="font-medium" lang={sourceLang}>{result.word}</span>
             {result.source.gender && (
               <span class={`gender-chip g-${result.source.gender}`}>
                 {result.source.gender === "m" ? t.masculine : t.feminine}
@@ -164,7 +166,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
                         }
                       />
                       <span class="min-w-0">
-                        <span class="font-medium text-sage-deep">{meaning.term}</span>
+                        <span class="font-medium text-sage-deep" lang={targetLang}>{meaning.term}</span>
                         <span class="ml-2 text-xs text-ink-soft">({meaning.source})</span>
                         {meaning.verified && (
                           <span class="ml-2 text-xs font-medium text-sage-deep" title={t.verified}>

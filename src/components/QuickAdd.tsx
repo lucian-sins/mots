@@ -29,7 +29,7 @@ const LANG_KEY = "mots.quickadd.lang";
 let nextId = 1;
 
 export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlurals }: Props) {
-  const [typed, setTyped] = useState<Lang>("fr");
+  const [typed, setTyped] = useState<Lang>(() => (mode === "enfr" ? "en" : "fr"));
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [saving, setSaving] = useState(false);
@@ -218,8 +218,11 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
               <li key={row.id} class="qa-row animate-pop">
                 <div class="qa-word">
                   <span class="font-medium">
-                    {row.gender && (
-                      <span class={`qa-article g-${row.gender}`} title={row.gender === "m" ? t.m : t.f}>
+                    {(row.gender || typed === "en") && (
+                      <span
+                        class={`qa-article ${row.gender ? `g-${row.gender}` : ""}`}
+                        title={row.gender === "m" ? t.m : row.gender === "f" ? t.f : undefined}
+                      >
                         {articleFor(row.word, typed, row.gender, "definite").trim()}
                         {articleFor(row.word, typed, row.gender, "definite").endsWith("'") ? "" : " "}
                       </span>

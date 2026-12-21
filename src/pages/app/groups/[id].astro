@@ -8,10 +8,9 @@ import MembersPanel from "../../../components/MembersPanel";
 import GroupDanger from "../../../components/GroupDanger";
 import { getChallenges } from "../../../lib/challenges";
 import { getProgress } from "../../../lib/progress";
-import { MODE_LANGS } from "../../../lib/lang";
+import { type Mode, MODE_LANGS, isMode, otherLang } from "../../../lib/lang";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import { type Mode, isMode } from "../../../lib/lang";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import { shownName } from "../../../lib/profiles";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
@@ -37,17 +36,21 @@ const [members, invites, decks, activity, myDecks] = await Promise.all([
 ]);
 const canManage = group.myRole !== "member";
 const deckRepo = getDeckRepo();
-const frenchWordsOf = async (deckIdList: { id: string; mode: Mode }[]) => {
+const chatWordsOf = async (deckIdList: { id: string; mode: Mode }[]) => {
   const words: string[] = [];
   for (const d of deckIdList) {
     const frenchIsText = MODE_LANGS[d.mode].source === "fr";
-    for (const c of await deckRepo.listCards(email, d.id)) words.push((frenchIsText ? c.text : c.answer).toLowerCase());
+    const other = otherLang(d.mode);
+    for (const c of await deckRepo.listCards(email, d.id)) {
+      words.push((frenchIsText ? c.text : c.answer).toLowerCase());
+      if (other === "en") words.push((frenchIsText ? c.answer : c.text).toLowerCase());
+    }
   }
   return [...new Set(words)];
 };
 const studyDecks = await deckRepo.listStudyDecks(email);
-const myWords = await frenchWordsOf(studyDecks);
-const groupWords = await frenchWordsOf(
+const myWords = await chatWordsOf(studyDecks);
+const groupWords = await chatWordsOf(
   decks.filter((d) => isMode(d.mode)).map((d) => ({ id: d.deckId, mode: d.mode as Mode })),
 );
 const editableDecks = [

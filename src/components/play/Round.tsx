@@ -112,11 +112,25 @@ const frenchSide = (c: QueueCard) => {
   const isText = c.sourceLang === "fr";
   return {
     word: isText ? c.text : c.answer,
+    lang: "fr" as Lang,
     gender: (isText ? c.sourceGender : c.targetGender) as Gender,
     other: isText ? c.answer : c.text,
     otherGender: (isText ? c.targetGender : c.sourceGender) as Gender,
   };
 };
+
+/** The non-French side (Spanish or English). */
+const otherSide = (c: QueueCard) => {
+  const isText = c.sourceLang !== "fr";
+  return {
+    word: isText ? c.text : c.answer,
+    lang: (isText ? c.sourceLang : c.targetLang) as Lang,
+    gender: (isText ? c.sourceGender : c.targetGender) as Gender,
+  };
+};
+
+const audioFor = (c: QueueCard, lang: Lang): string => (lang === "fr" ? c.audioUrl : c.audioUrlEs);
+const speechLocale = (lang: Lang): string => (lang === "en" ? "en-GB" : lang === "es" ? "es-ES" : "fr-FR");
 
 const withArt = (word: string, lang: Lang, gender: Gender, mode: QueueCard["articleMode"]) =>
   withArticle(word, lang, gender, mode === "none" ? "definite" : mode);
@@ -193,7 +207,8 @@ function typingTask(item: Item, t: Labels) {
       return {
         prompt: sayWord(c, c.answer, c.targetLang, c.targetGender),
         promptLang: c.targetLang,
-        question: c.sourceLang === "fr" ? t.whichFrench : t.whichTranslation,
+        question:
+          c.sourceLang === "fr" ? t.whichFrench : c.sourceLang === "en" ? t.whichEnglish : t.whichTranslation,
         ...answersFor(c, c.text, c.sourceLang, c.sourceGender),
         answerLang: c.sourceLang,
         solution: sayWord(c, c.text, c.sourceLang, c.sourceGender),
@@ -254,7 +269,7 @@ function newRoundId(): string {
 // ---------------------------------------------------------------------------
 
 function AudioButton({ card, text, lang = "fr" }: { card?: QueueCard; text: string; lang?: Lang }) {
-  const src = card ? (lang === "fr" ? card.audioUrl : card.audioUrlEs) : "";
+  const src = card ? audioFor(card, lang) : "";
   return <AudioButtonBase src={src} text={text} lang={lang} word={text} play={play} />;
 }
 
@@ -277,13 +292,16 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
     setTyped("");
     started.current = Date.now();
     input.current?.focus();
-    if (item.game === "dictation") void play(item.card.audioUrl, frenchSide(item.card).word, "fr");
+    if (item.game === "dictation") void play(audioFor(item.card, "fr"), frenchSide(item.card).word, "fr");
   }, [item]);
 
   function submit(event?: Event, giveUp = false) {
     event?.preventDefault();
-    const verdict: Verdict = giveUp ? "wrong" : gradeAnswer(typed, task.accepted, task.require);
-    const articleMissing = !giveUp && task.require && verdict === "almost" && !hasArticle(typed);
+    const verdict: Verdict = giveUp
+      ? "wrong"
+      : gradeAnswer(typed, task.accepted, task.require, task.answerLang);
+    const articleMissing =
+      !giveUp && task.require && verdict === "almost" && !hasArticle(typed, task.answerLang);
     onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current, articleMissing });
   }
 
@@ -292,7 +310,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
     <div class="game-card card-deal">
       <p class="game-eyebrow">{task.question}</p>
       {item.game === "dictation" ? (
-        <button type="button" class="big-audio" onClick={() => void play(item.card.audioUrl, frenchSide(item.card).word, "fr")}>
+        <button type="button" class="big-audio" onClick={() => void play(audioFor(item.card, "fr"), frenchSide(item.card).word, "fr")}>
           <Icon name="volume" size={44} /> <span class="sr-only">{t.playAgain}</span>
         </button>
       ) : (
@@ -300,7 +318,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
           {task.prompt}
         </p>
       )}
-      {"sub" in task && task.sub && <p class="mt-2 text-sm text-ink-soft">{task.sub}</p>}
+      {"sub" in task && task.sub && <p class="mt-2 text-sm text-ink-soft" lang={otherSide(item.card).lang}>{task.sub}</p>}
       <div class="mt-6 flex w-full max-w-md flex-col gap-3">
         <input
           ref={input}
@@ -308,7 +326,13 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
           value={typed}
           lang={task.answerLang}
           onInput={(e) => setTyped((e.currentTarget as HTMLInputElement).value)}
-          placeholder={task.answerLang === "fr" ? t.typeFrench : t.typeAnswer}
+          placeholder={
+            task.answerLang === "fr"
+              ? t.typeFrench
+              : task.answerLang === "en"
+                ? t.typeEnglish
+                : t.typeAnswer
+          }
           autoComplete="off"
           autoCapitalize="off"
           spellcheck={false}
@@ -400,7 +424,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
     setGuess("");
   }, [item]);
   useEffect(() => {
-    if (shown) void play(c.audioUrl, fr.word, "fr");
+    if (shown) void play(audioFor(c, "fr"), fr.word, "fr");
   }, [shown]);
   const promptIsFrench = c.sourceLang === "fr";
   return (
@@ -437,15 +461,15 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
           <p class="font-display text-3xl text-sage-deep" lang={c.targetLang}>
             <GenderWord c={c} word={c.answer} lang={c.targetLang} gender={c.targetGender} labels={t.gender} />
           </p>
-          {guess.trim() && gradeAnswer(guess, [c.answer]) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
+          {guess.trim() && gradeAnswer(guess, [c.answer], false, c.targetLang) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
           <div class="mt-3 flex items-center justify-center gap-2">
-            <AudioButton card={c} text={fr.word} />
+            <AudioButton card={c} text={fr.word} lang="fr" />
             {c.ipa && <span class="font-ipa text-ink-soft">{c.ipa}</span>}
           </div>
           {c.exampleFr && (
             <p class="example mt-3 text-left" lang="fr">
               <em>{c.exampleFr}</em>
-              <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
+              <span class="block text-xs text-ink-soft" lang={otherSide(c).lang}>{c.exampleEs}</span>
             </p>
           )}
         </div>
@@ -552,7 +576,20 @@ interface SpeechRecognitionLike {
 }
 
 function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
-  const fr = frenchSide(item.card);
+  const c = item.card;
+  const fr = frenchSide(c);
+  const other = otherSide(c);
+  // French exercises keep their default (say the French word); with an English deck, speak the answer side.
+  const expected =
+    other.lang === "en"
+      ? { prompt: c.text, promptLang: c.sourceLang, word: c.answer, lang: c.targetLang, gender: c.targetGender }
+      : {
+          prompt: fr.other,
+          promptLang: c.sourceLang === "fr" ? c.targetLang : c.sourceLang,
+          word: fr.word,
+          lang: "fr" as Lang,
+          gender: fr.gender,
+        };
   const [state, setState] = useState<"idle" | "listening">("idle");
   const started = useRef(Date.now());
   const Recognition =
@@ -579,15 +616,15 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
   }
   function listen() {
     const recognizer = new (Recognition as new () => SpeechRecognitionLike)();
-    recognizer.lang = "fr-FR";
+    recognizer.lang = speechLocale(expected.lang);
     recognizer.interimResults = false;
     recognizer.maxAlternatives = 3;
     recognizer.onresult = (event) => {
       const alternatives = Array.from(event.results[0] ?? []).map((r) => r.transcript);
-      const { accepted } = answersFor(item.card, fr.word, "fr", fr.gender, true);
-      const best = alternatives.find((a) => gradeAnswer(a, accepted) !== "wrong");
+      const { accepted } = answersFor(item.card, expected.word, expected.lang, expected.gender, true);
+      const best = alternatives.find((a) => gradeAnswer(a, accepted, false, expected.lang) !== "wrong");
       const heard = best ?? alternatives[0] ?? "";
-      const verdict: Verdict = best ? gradeAnswer(best, accepted) : "wrong";
+      const verdict: Verdict = best ? gradeAnswer(best, accepted, false, expected.lang) : "wrong";
       onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: heard, durationMs: Date.now() - started.current });
     };
     recognizer.onerror = () => setState("idle");
@@ -599,8 +636,8 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
     <div class="game-stage">
       <div class="game-card card-deal">
         <p class="game-eyebrow">{t.speakTitle}</p>
-        <p class="game-prompt" lang={item.card.sourceLang === "fr" ? item.card.targetLang : item.card.sourceLang}>
-          {fr.other}
+        <p class="game-prompt" lang={expected.promptLang}>
+          {expected.prompt}
         </p>
         <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={listen} disabled={state === "listening"}>
           🎙️ {state === "listening" ? t.speakListening : t.speakStart}
@@ -729,11 +766,12 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
     (async () => {
       setStage("question");
       const fr = frenchSide(card);
-      await play(card.audioUrl, spoken(card, fr.word, "fr", fr.gender), "fr");
+      const other = otherSide(card);
+      await play(audioFor(card, "fr"), spoken(card, fr.word, "fr", fr.gender), "fr");
       await new Promise((r) => setTimeout(r, 3500));
       if (cancelled) return;
       setStage("answer");
-      await speakText(spoken(card, fr.other, card.sourceLang === "fr" ? card.targetLang : card.sourceLang, fr.otherGender), card.sourceLang === "fr" ? card.targetLang : card.sourceLang);
+      await speakText(spoken(card, other.word, other.lang, other.gender), other.lang);
     })();
     return () => {
       cancelled = true;
@@ -765,7 +803,7 @@ function AudioLoop({ items, t, onCard, onDone }: { items: Item[]; t: Labels; onC
       <p class="game-eyebrow">🎧 {t.audioTitle} · {index + 1}/{items.length}</p>
       <p class="text-sm text-ink-soft">{t.audioHint}</p>
       <p class="game-prompt mt-4" lang="fr">{fr.word}</p>
-      {stage === "answer" && <p class="mt-2 text-xl text-sage-deep animate-pop">{fr.other}</p>}
+      {stage === "answer" && <p class="mt-2 text-xl text-sage-deep animate-pop" lang={otherSide(card).lang}>{fr.other}</p>}
     </div>
     <div class="session-controls">
       <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
@@ -803,13 +841,31 @@ function Feedback({
 }) {
   const c = item.card;
   const fr = frenchSide(c);
+  const other = otherSide(c);
   const task = typingTask(item, t);
+  const answerLang: Lang =
+    item.game === "speak"
+      ? other.lang === "en"
+        ? c.targetLang
+        : "fr"
+      : task?.answerLang ?? (item.game === "gender" ? "fr" : c.targetLang);
+  const solutionLang: Lang = item.game === "gender" ? "fr" : task?.answerLang ?? answerLang;
   const solution =
     item.game === "gender"
       ? withArticle(fr.word, "fr", fr.gender, "definite")
       : task?.solution ?? sayWord(c, c.answer, c.targetLang, c.targetGender);
-  const hint = answer.errorKind === "gender" || answer.verdict === "gender" ? genderHint(fr.word) : null;
+  const hint =
+    answerLang !== "en" && (answer.errorKind === "gender" || answer.verdict === "gender")
+      ? genderHint(fr.word)
+      : null;
   const ok = answer.verdict === "correct";
+  const audioLang: Lang = other.lang === "en" ? solutionLang : "fr";
+  const audioText =
+    audioLang === "fr"
+      ? spoken(c, fr.word, "fr", fr.gender)
+      : audioLang === c.targetLang
+        ? spoken(c, c.answer, c.targetLang, c.targetGender)
+        : spoken(c, c.text, c.sourceLang, c.sourceGender);
   const card = useRef<HTMLDivElement>(null);
   const solutionEl = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -824,7 +880,7 @@ function Feedback({
     }
   }, [item]);
   useEffect(() => {
-    void play(c.audioUrl, spoken(c, fr.word, "fr", fr.gender), "fr");
+    void play(audioFor(c, audioLang), audioText, audioLang);
     function onKey(event: KeyboardEvent) {
       if (event.key === "Enter" || event.code === "Space") {
         event.preventDefault();
@@ -846,7 +902,7 @@ function Feedback({
       <p class="verdict">
         {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${answer.articleMissing ? t.articleMissing : t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
       </p>
-      <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang="fr">
+      <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang={solutionLang}>
         {item.game === "gender" ? (
           <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" mode="definite" labels={t.gender} />
         ) : (
@@ -855,10 +911,10 @@ function Feedback({
       </p>
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
-        <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} />
+        <AudioButton card={c} text={audioText} lang={audioLang} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
-        {c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
-        {c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}
+        {answerLang !== "en" && c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
+        {answerLang !== "en" && c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}
         <span>
           {sayWord(c, c.text, c.sourceLang, c.sourceGender)} → {sayWord(c, c.answer, c.targetLang, c.targetGender)}
         </span>
@@ -876,7 +932,7 @@ function Feedback({
       {c.exampleFr && item.game !== "cloze" && (
         <p class="example mt-3 max-w-md text-left" lang="fr">
           <em>{c.exampleFr}</em>
-          <span class="block text-xs text-ink-soft" lang="es">{c.exampleEs}</span>
+          <span class="block text-xs text-ink-soft" lang={other.lang}>{c.exampleEs}</span>
         </p>
       )}
     </div>
