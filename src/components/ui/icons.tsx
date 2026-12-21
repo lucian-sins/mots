@@ -1,9 +1,10 @@
 /** Line icons for the shared UI kit: one 24px grid, 1.75 stroke, round caps. */
 
-export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "pin" | "share";
+export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "pin" | "share" | "search";
 
 const PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2L20 20",
   check: "M5 12.5l4.5 4.5L19 7.5",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   trash: "M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5",

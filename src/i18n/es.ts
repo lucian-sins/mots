@@ -869,6 +869,11 @@ export const es = {
     resetConfirm: "Reiniciar {cards}",
     resetDone: "Progreso reiniciado en {cards}",
     viewerNote: "Este deck es de solo lectura: puedes copiar y exportar.",
+    searchPlaceholder: "Buscar en el deck",
+    searchLabel: "Buscar tarjetas",
+    clearSearch: "Borrar búsqueda",
+    searchCount: "{n} de {total}",
+    noMatches: "Ninguna tarjeta coincide con «{q}»",
   },
   // Acciones en lote sobre decks de Inicio, miembros del grupo y mensajes del chat (DeckList, MembersPanel, GroupChat)
   bulk: {

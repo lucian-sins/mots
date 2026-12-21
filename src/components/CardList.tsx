@@ -3,6 +3,7 @@ import { fmt, plural, type Dict } from "../i18n";
 import { articleParts, genderClass } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
+import { matchesCard } from "../lib/card-search";
 import type { ArticleMode, Gender } from "../lib/lang";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
@@ -21,6 +22,9 @@ export interface CardRow {
   id: string;
   text: string;
   answer: string;
+  plural: string;
+  femForm: string;
+  note: string;
   sourceGender: Gender;
   targetGender: Gender;
   ipa: string;
@@ -55,6 +59,8 @@ interface Props {
 const LONG_PRESS_MS = 500;
 const UNDO_MS = 6000;
 const BULK_URL = "/api/cards/bulk";
+const SEARCH_MIN_CARDS = 8;
+const TYPING = /^(input|textarea|select)$/i;
 
 function Term({ word, lang, gender, mode, class: cls }: { word: string; lang: "fr" | "es"; gender: Gender; mode: ArticleMode; class: string }) {
   const parts = articleParts(word, lang, gender, mode);
@@ -95,11 +101,43 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
 
   const hidden = new Set([...pending.hidden(), ...inflight.current]);
   const visible = rows.filter((row) => !hidden.has(row.id));
-  const sel = useSelection({ ids: visible.map((row) => row.id), label: cs.list, longPressMs: LONG_PRESS_MS });
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const showSearch = rows.length >= SEARCH_MIN_CARDS;
+  const activeQuery = showSearch ? query : "";
+  const filtering = activeQuery.trim().length > 0;
+  const filtered = filtering ? visible.filter((row) => matchesCard(row, activeQuery)) : visible;
+  const sel = useSelection({ ids: filtered.map((row) => row.id), label: cs.list, longPressMs: LONG_PRESS_MS });
   const [pick, setPick] = useState<"move" | "copy" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
   const allowed = allowedCardActions(canEdit);
+
+  function clearSearch() {
+    setQuery("");
+    searchRef.current?.focus();
+  }
+
+  // "/" focuses the search on desktop; Esc clears it when focus is not in a field.
+  useEffect(() => {
+    if (!showSearch) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const target = event.target as HTMLElement | null;
+      const typing = !!target && (TYPING.test(target.tagName) || target.isContentEditable);
+      if (event.key === "/" && !typing && window.matchMedia("(min-width: 768px)").matches) {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (event.key === "Escape" && !typing && !sel.active && activeQuery) {
+        event.preventDefault();
+        setQuery("");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showSearch, sel.active, activeQuery]);
 
   /** Send a delete batch. Rows leave the list only when the server says so; on failure they come back. */
   async function sendDelete(ids: string[], keepalive = false) {
@@ -185,7 +223,7 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
 
   function exportSelected() {
     const chosen = new Set(sel.selected);
-    const list = visible.filter((row) => chosen.has(row.id));
+    const list = filtered.filter((row) => chosen.has(row.id));
     downloadTsv(deckName, list);
     toast(plural(cs.exported, list.length));
     sel.clear();
@@ -221,12 +259,48 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
         <h2 class="section-title">
           {deckUi.cardsHead} <span class="section-count">{visible.length}</span>
         </h2>
-        {visible.length > 0 && !sel.active ? (
+        {filtered.length > 0 && !sel.active ? (
           <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
             {cs.select}
           </button>
         ) : null}
       </div>
+      {showSearch ? (
+        <div class="card-search">
+          <div class="card-search-field">
+            <span class="card-search-icon" aria-hidden="true">
+              <Icon name="search" size={20} />
+            </span>
+            <input
+              ref={searchRef}
+              type="search"
+              class="card-search-input"
+              value={query}
+              placeholder={cs.searchPlaceholder}
+              aria-label={cs.searchLabel}
+              autocomplete="off"
+              onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setQuery("");
+                }
+              }}
+            />
+            {query ? (
+              <button type="button" class="card-search-clear" aria-label={cs.clearSearch} onClick={clearSearch}>
+                <Icon name="close" size={20} />
+              </button>
+            ) : null}
+          </div>
+          {filtering ? (
+            <p class="card-search-status" role="status" aria-live="polite">
+              {fmt(cs.searchCount, { n: filtered.length, total: visible.length })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {sel.active && !canEdit ? <p class="card-select-note">{cs.viewerNote}</p> : null}
 
       {visible.length === 0 ? (
@@ -239,9 +313,16 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
             </button>
           )}
         </div>
+      ) : filtered.length === 0 ? (
+        <div class="empty-card" role="status">
+          <p class="font-display text-2xl">{fmt(cs.noMatches, { q: activeQuery.trim() })}</p>
+          <button type="button" class="btn-ghost" onClick={clearSearch}>
+            {cs.clearSearch}
+          </button>
+        </div>
       ) : (
         <ul {...sel.containerProps} class={`card-rows ${sel.containerProps.class}`}>
-          {visible.map((card) => {
+          {filtered.map((card) => {
             const rp = sel.rowProps(card.id);
             return (
               <li

@@ -867,6 +867,11 @@ export const en: typeof es = {
     resetConfirm: "Reset {cards}",
     resetDone: "Progress reset on {cards}",
     viewerNote: "This deck is read-only: you can copy and export.",
+    searchPlaceholder: "Search this deck",
+    searchLabel: "Search cards",
+    clearSearch: "Clear search",
+    searchCount: "{n} of {total}",
+    noMatches: "No cards match “{q}”",
   },
   // Bulk actions on Home decks, group members and chat messages (DeckList, MembersPanel, GroupChat)
   bulk: {
