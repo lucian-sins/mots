@@ -73,7 +73,45 @@
     };
   }
 
+  /** Most /app pages kept for offline use, and how long one is kept. */
+  const PAGES_MAX = 60;
+  const PAGE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+  /**
+   * Which cached pages to drop: those older than PAGE_MAX_AGE_MS, then the oldest beyond PAGES_MAX.
+   * `entries` are `{ url, at }` (at = when the server sent the page, ms; 0 = unknown, kept as new as now);
+   * the paths in `keep` (the tab roots) are never dropped.
+   */
+  function pagesToEvict(entries, now, keep) {
+    const kept = new Set(keep || []);
+    const dropped = [];
+    const live = [];
+    entries.forEach(function (entry) {
+      if (kept.has(entry.url)) return;
+      const at = entry.at > 0 ? entry.at : now;
+      if (now - at > PAGE_MAX_AGE_MS) dropped.push(entry.url);
+      else live.push({ url: entry.url, at: at });
+    });
+    live.sort(function (a, b) {
+      return a.at - b.at;
+    });
+    const over = live.length - PAGES_MAX;
+    for (let i = 0; i < over; i++) dropped.push(live[i].url);
+    return dropped;
+  }
+
+  /** Warming the tab roots costs four page renders: not on data-saver or a slow connection. */
+  function mayWarm(connection) {
+    if (!connection) return true;
+    if (connection.saveData) return false;
+    return !/(^|-)2g$/.test(String(connection.effectiveType || ""));
+  }
+
   root.MotsRules = {
+    PAGES_MAX: PAGES_MAX,
+    PAGE_MAX_AGE_MS: PAGE_MAX_AGE_MS,
+    pagesToEvict: pagesToEvict,
+    mayWarm: mayWarm,
     QUEUED_PATHS: QUEUED_PATHS,
     ownerAction: ownerAction,
     mayServePrivate: mayServePrivate,

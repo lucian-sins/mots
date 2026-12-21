@@ -77,14 +77,31 @@ async function storePrivate(cacheName, request, response, seen) {
   return true;
 }
 
+/** Keep the page cache small: expired pages and the oldest beyond the limit go (the tab roots stay). */
+async function trimPages(cache) {
+  const entries = [];
+  for (const request of await cache.keys()) {
+    const hit = await cache.match(request);
+    const sent = hit ? Date.parse(hit.headers.get("date") || "") : NaN;
+    entries.push({ url: request.url, at: Number.isNaN(sent) ? 0 : sent });
+  }
+  const roots = TAB_ROOTS.map((path) => new URL(path, self.location.origin).href);
+  for (const url of rules.pagesToEvict(entries, Date.now(), roots)) await cache.delete(url);
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function warmTabRoots() {
   if (warmed) return;
+  if (!rules.mayWarm(self.navigator && self.navigator.connection)) return;
   warmed = true;
   const cache = await caches.open(PAGES);
   for (const path of TAB_ROOTS) {
     try {
       if (await cache.match(path)) continue;
-      const response = await fetch(path, { credentials: "same-origin" });
+      // One at a time and not at once with the page the person is looking at: a few seconds apart, low priority.
+      await pause(3000);
+      const response = await fetch(path, { credentials: "same-origin", priority: "low" });
       if (response.ok && !response.redirected) await storePrivate(PAGES, path, response, response.headers.get(UID_HEADER) || "");
     } catch {
       warmed = false; // offline: try again after the next page load
@@ -350,7 +367,9 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok && url.pathname.startsWith("/app")) {
             event.waitUntil(
-              storePrivate(PAGES, request, response.clone(), response.headers.get(UID_HEADER) || "").then(() => warmTabRoots()),
+              storePrivate(PAGES, request, response.clone(), response.headers.get(UID_HEADER) || "")
+                .then(() => caches.open(PAGES).then(trimPages))
+                .then(() => warmTabRoots()),
             );
           }
           return response;

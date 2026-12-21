@@ -14,6 +14,10 @@ const rules = sandbox.MotsRules as {
   flushableItems(items: { key: number; value: Record<string, unknown> }[], userId: string): { key: number }[];
   flushDecision(status: number): "done" | "drop" | "stop";
   singleFlight<T>(fn: () => Promise<T>): () => Promise<T>;
+  PAGES_MAX: number;
+  PAGE_MAX_AGE_MS: number;
+  pagesToEvict(entries: { url: string; at: number }[], now: number, keep?: string[]): string[];
+  mayWarm(connection?: { saveData?: boolean; effectiveType?: string } | null): boolean;
 };
 
 const item = (key: number, userId: string, url = "/api/study/review", body = "{}") => ({
@@ -105,5 +109,37 @@ describe("service worker: offline queue", () => {
     });
     await expect(flush()).rejects.toThrow("offline");
     expect(await flush()).toBe(2);
+  });
+});
+
+describe("service worker: page cache limits (#26)", () => {
+  const NOW = 1_800_000_000_000;
+  const DAY = 86_400_000;
+
+  it("drops pages older than the age limit, never the tab roots", () => {
+    const entries = [
+      { url: "https://x/app", at: NOW - 100 * DAY },
+      { url: "https://x/app/decks/old", at: NOW - 15 * DAY },
+      { url: "https://x/app/decks/new", at: NOW - 1 * DAY },
+    ];
+    expect(rules.pagesToEvict(entries, NOW, ["https://x/app"])).toEqual(["https://x/app/decks/old"]);
+  });
+
+  it("drops the oldest beyond the size limit", () => {
+    const entries = Array.from({ length: rules.PAGES_MAX + 3 }, (_, i) => ({ url: `https://x/app/d/${i}`, at: NOW - (rules.PAGES_MAX + 3 - i) * 1000 }));
+    expect(rules.pagesToEvict(entries, NOW, [])).toEqual(["https://x/app/d/0", "https://x/app/d/1", "https://x/app/d/2"]);
+    expect(rules.pagesToEvict(entries.slice(0, rules.PAGES_MAX), NOW, [])).toEqual([]);
+  });
+
+  it("treats a page without a date as fresh", () => {
+    expect(rules.pagesToEvict([{ url: "https://x/app/a", at: 0 }], NOW, [])).toEqual([]);
+  });
+
+  it("does not warm the tab roots on data saver or a 2g connection", () => {
+    expect(rules.mayWarm(undefined)).toBe(true);
+    expect(rules.mayWarm({ effectiveType: "4g" })).toBe(true);
+    expect(rules.mayWarm({ saveData: true, effectiveType: "4g" })).toBe(false);
+    expect(rules.mayWarm({ effectiveType: "2g" })).toBe(false);
+    expect(rules.mayWarm({ effectiveType: "slow-2g" })).toBe(false);
   });
 });
