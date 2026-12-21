@@ -19,6 +19,7 @@ import ScreenBar from "../components/ScreenBar.astro";
 import TabBar from "../components/TabBar.astro";
 import { getDict } from "../i18n";
 import type { Parent, TabKey } from "../lib/nav";
+import { actorFor, canManage } from "../lib/admin";
 import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
 
@@ -54,7 +55,11 @@ const menu = [
   { href: "/app/profile", label: t.nav.profile },
   { href: "/app/stats", label: t.nav.stats },
   { href: "/app/read", label: t.reading.title },
-] as const;
+  // Admins and the superuser also reach the admin panel from here (same rule as the Tú hub).
+  ...(email && canManage(actorFor(email, Astro.locals.user?.role ?? "member"))
+    ? [{ href: "/app/admin", label: t.admin.title }]
+    : []),
+];
 ---
 
 <Base title={title} description={description}>
