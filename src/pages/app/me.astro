@@ -101,7 +101,7 @@ const actor = actorFor(email, Astro.locals.user?.role ?? "member");
       </a>
     </li>
     <li>
-      <form action="/logout" method="post">
+      <form action="/logout" method="post" data-astro-prefetch="false">
         <button type="submit" class="me-row is-signout">
           <span class="me-row-icon"><NavIcon name="logout" size={22} /></span>
           <span class="me-row-label">{t.common.signOut}</span>

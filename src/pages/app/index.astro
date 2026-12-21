@@ -24,18 +24,25 @@ if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 
 const repo = getDeckRepo();
-const [decks, shared, groups, profile, allOwn] = await Promise.all([
-  repo.listDecks(email),
-  repo.listSharedDecks(email),
+const decksPromise = repo.listDecks(email);
+const sharedPromise = repo.listSharedDecks(email);
+const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, shared]) =>
+  getStudy().deckCounts(email, new Date(), [
+    ...decks.map((d) => d.id),
+    ...shared.map((d) => d.id),
+  ]),
+);
+const [decks, shared, groups, profile, allOwn, counts, progress, continueRows] = await Promise.all([
+  decksPromise,
+  sharedPromise,
   getGroups().listGroups(email),
   getProfiles().get(email),
   repo.listDecks(email, { includeArchived: true }),
+  countsPromise,
+  getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
+  loadContinueRows(email),
 ]);
 const archived = allOwn.filter((d) => d.archivedAt !== null);
-const counts = await getStudy().deckCounts(email, new Date(), [
-  ...decks.map((d) => d.id),
-  ...shared.map((d) => d.id),
-]);
 let totalDue = 0;
 let totalFresh = 0;
 for (const deck of [...decks, ...shared.filter((d) => d.studying)]) {
@@ -43,11 +50,9 @@ for (const deck of [...decks, ...shared.filter((d) => d.studying)]) {
   totalDue += c.due;
   totalFresh += c.fresh;
 }
-const progress = await getProgress().getProgress(email, new Date(), Astro.locals.timeZone);
 const goalPct = Math.min(100, Math.round((progress.doneToday / Math.max(1, progress.goal)) * 100));
 const name = shownName(profile.displayName, email);
 const here = Astro.url.pathname;
-const continueRows = await loadContinueRows(email);
 const hasWork = totalDue + totalFresh > 0;
 // New-deck defaults: the direction of the latest deck, the first palette colour not yet in use.
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);

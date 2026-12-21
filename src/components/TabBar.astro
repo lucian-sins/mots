@@ -25,6 +25,7 @@ const labels: Record<TabKey, string> = {
         href={tab.href}
         class:list={["tab-item", { "is-active": tab.key === active }]}
         aria-current={tab.key === active ? "page" : undefined}
+        data-astro-prefetch="viewport"
         data-tab-link
       >
         <span class="tab-pill"><NavIcon name={tab.key} /></span>

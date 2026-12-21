@@ -43,9 +43,11 @@ const activeTab: TabKey | null = tab ?? back?.tab ?? null;
 
 const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
-const profile = showBar && email ? await getProfiles().get(email) : null;
+const profilePromise = showBar && email ? getProfiles().get(email) : Promise.resolve(null);
+const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
+const [profile, appSettings] = await Promise.all([profilePromise, settingsPromise]);
 const name = profile ? shownName(profile.displayName, email) : "";
-const announcement = showBar ? (await getAppSettings()).announcement : "";
+const announcement = appSettings ? appSettings.announcement : "";
 const desktopLinks = [
   { key: "decks", href: "/app", label: t.nav.decks },
   { key: "groups", href: "/app/groups", label: t.nav.groups },
@@ -107,7 +109,7 @@ const menu = [
                       {menu.map((item) => (
                         <a href={item.href} class="user-menu-item">{item.label}</a>
                       ))}
-                      <form action="/logout" method="post">
+                      <form action="/logout" method="post" data-astro-prefetch="false">
                         <button type="submit" class="user-menu-item is-signout">{t.common.signOut}</button>
                       </form>
                     </div>

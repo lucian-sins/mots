@@ -12,6 +12,10 @@ export default defineConfig({
   site: appUrl,
   output: "server",
   adapter: vercel(),
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: "hover",
+  },
   integrations: [preact()],
   vite: {
     plugins: [tailwindcss()],

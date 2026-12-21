@@ -131,7 +131,7 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
           {items.map((item) => (
             <li key={item.id}>
               {item.href ? (
-                <a class="sheet-item" href={item.href} onClick={close}>
+                <a class="sheet-item" href={item.href} data-astro-prefetch="false" onClick={close}>
                   <span>{item.label}</span>
                 </a>
               ) : (
