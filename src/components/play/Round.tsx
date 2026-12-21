@@ -82,6 +82,8 @@ interface Answer {
   sounded?: boolean;
   /** "Practise" setting: the word was right but a noun's article was missing. */
   articleMissing?: boolean;
+  /** The learner tapped "I was right": sent so the server accepts the claim as unverified. */
+  override?: boolean;
 }
 
 type OnPick = (verdict: Verdict, el: Element | null) => void;
@@ -1118,6 +1120,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           game,
           verdict: a.verdict,
           typed: a.typed,
+          ...(a.override ? { override: true } : {}),
           durationMs: a.durationMs,
           roundId: roundId.current,
           combo,
@@ -1194,7 +1197,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
 
   function next(override = false) {
     if (!item || !answer) return;
-    const final: Answer = override ? { ...answer, verdict: "correct" } : answer;
+    const final: Answer = override ? { ...answer, verdict: "correct", override: true } : answer;
     const combo = record(item.card, item.game, final);
     void submit(item.card, item.game, final, combo);
     const failed = final.verdict === "wrong";

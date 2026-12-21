@@ -89,6 +89,8 @@ export interface AnswerInput {
   verdict?: Verdict;
   /** What the learner typed, so the server can grade typed games itself. */
   typed?: string;
+  /** The learner tapped "I was right" after a miss the grader did not accept (a synonym or variant). */
+  override?: boolean;
   /** Classic 1–4 self rating. */
   rating?: number;
   durationMs?: number;
@@ -516,11 +518,17 @@ export class StudyService {
     // `unchecked` when the client sent no text (an old queued answer or a forged request).
     const gradeable = TYPED_GAMES.has(game) && acceptedFor(card, deck, game) !== null;
     let checked = false;
+    let overridden = false;
     if (verdict && gradeable && typeof input.typed === "string") {
       const graded = gradeTyped(card, deck, game, input.typed);
       if (graded) {
-        verdict = lowerVerdict(verdict, graded);
-        checked = true;
+        if (input.override === true && verdict === "correct" && graded !== "correct") {
+          // "I was right": accepted, but as an unverified claim (no Easy, no production or combo bonus).
+          overridden = true;
+        } else {
+          verdict = lowerVerdict(verdict, graded);
+          checked = true;
+        }
       }
     }
     // An unchecked claim in a typed game is worth what a recognition answer is.
@@ -542,7 +550,7 @@ export class StudyService {
 
     let xp = 0;
     if (verdict) {
-      const claimed = Math.max(0, Math.min(MAX_COMBO, Math.floor(Number(input.combo) || 0)));
+      const claimed = overridden ? 0 : Math.max(0, Math.min(MAX_COMBO, Math.floor(Number(input.combo) || 0)));
       const combo = claimed >= 3 ? await this.supportedCombo(userId, roundId, claimed, idemKey) : claimed;
       xp = xpFor(game, verdict, combo, production);
     } else if (correct) {

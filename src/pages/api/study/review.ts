@@ -39,6 +39,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       game: str(data.game) || "flip",
       verdict,
       typed: typeof data.typed === "string" ? data.typed : undefined,
+      override: data.override === true,
       rating: Number(data.rating),
       durationMs: Number(data.durationMs ?? 0),
       combo: Number(data.combo),

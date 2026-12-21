@@ -126,6 +126,27 @@ describe("server-graded answers (#9, #10)", () => {
     expect(log.rows[0]).toMatchObject({ rating: 1, xp: 0, correct: 0 });
   });
 
+  it("keeps the 'I was right' override: recorded correct, but as an unverified claim", async () => {
+    const { study, card, client } = await one();
+    const key = "3f2504e0-4f89-11d3-9a0c-0305e82c3302";
+    const input = { cardId: card.id, game: "write", verdict: "correct" as const, typed: "felin", override: true, durationMs: 2000, combo: 50, roundId: "o", idemKey: key };
+    const out = await study.submitAnswer(USER, input, NOW);
+    expect(out).toMatchObject({ ok: true, verdict: "correct", xp: 10 });
+    expect((out as { rating: number }).rating).toBeLessThanOrEqual(3);
+    const again = await study.submitAnswer(USER, input, NOW);
+    expect(again).toMatchObject({ ok: true, duplicate: true });
+    const log = await client.execute("SELECT rating, xp, correct, counted FROM review_logs");
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0]).toMatchObject({ correct: 1, xp: 10 });
+    expect(Number(log.rows[0].rating)).toBeLessThanOrEqual(3);
+    // Without the flag the same forged claim is still lowered.
+    const forged = await study.submitAnswer(USER, { ...input, override: false, idemKey: undefined }, NOW);
+    expect(forged).toMatchObject({ ok: true, verdict: "wrong", rating: 1, xp: 0 });
+    // The flag does not raise a wrong claim, and counts toward the practice cap like any answer.
+    const wrong = await study.submitAnswer(USER, { ...input, verdict: "wrong", idemKey: undefined }, NOW);
+    expect(wrong).toMatchObject({ ok: true, verdict: "wrong", xp: 0 });
+  });
+
   it("pays production XP for a checked answer and Easy only for a plausible fast one", async () => {
     const { study, repo, deck } = await one();
     await repo.addCards(USER, deck.id, [{ text: "casa", answer: "maison" }, { text: "perro", answer: "chien" }]);
