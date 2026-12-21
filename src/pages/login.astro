@@ -5,6 +5,7 @@ import { COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from "../lib/conf
 import { isSameOrigin } from "../lib/csrf";
 import { getAppSettings } from "../lib/app-settings";
 import { getStore } from "../lib/store";
+import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
 import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
 import { getUserLocale } from "../lib/prefs";
@@ -73,12 +74,8 @@ const [introBefore, introAfter] = (
 <Layout title={`${heading} — Mots`}>
   <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
     <div class="animate-rise mb-10 flex items-center justify-between gap-3">
-    <a href="/" class="flex w-fit items-center gap-3 no-underline">
-      <span
-        class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card"
-        >M</span
-      >
-      <span class="font-display text-2xl tracking-tight">Mots</span>
+    <a href="/" class="block w-fit no-underline" aria-label="Mots">
+      <Logo variant="wordmark" class="h-14 w-auto" />
     </a>
     <LangSwitch />
     </div>

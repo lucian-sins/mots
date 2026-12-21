@@ -2277,18 +2277,10 @@ body {
   text-decoration: none;
 }
 .app-logo {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 0.6rem;
-  background: var(--color-terracotta);
-  color: var(--color-paper);
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 1.125rem;
-  line-height: 1;
-  box-shadow: var(--shadow-card);
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: none;
 }
 .app-brand-name {
   font-family: var(--font-display);
@@ -2328,8 +2320,8 @@ body {
     gap: 1rem;
   }
   .app-logo {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
   .app-nav {
     display: flex;
