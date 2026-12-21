@@ -12,6 +12,7 @@
 import Base from "./Base.astro";
 import AnnouncementBanner from "../components/AnnouncementBanner.astro";
 import Avatar from "../components/Avatar.astro";
+import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
 import NavIcon from "../components/NavIcon.astro";
 import ScreenBar from "../components/ScreenBar.astro";
@@ -63,7 +64,7 @@ const menu = [
         <header class:list={["app-bar", { "app-bar-depth": mode === "depth" }]}>
           <div class="app-bar-inner">
             <a href="/app" class:list={["app-brand", { "desktop-only": tab === "me" }]} aria-label="Mots">
-              <span class="app-logo" aria-hidden="true">M</span>
+              <Logo class="app-logo" />
               <span class="app-brand-name">Mots</span>
             </a>
             {tab === "me" && <span class="app-bar-title phone-only">{t.shell.me}</span>}

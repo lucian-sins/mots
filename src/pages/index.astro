@@ -1,5 +1,6 @@
 ---
 import Layout from "../layouts/Base.astro";
+import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
 import { getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
@@ -24,12 +25,8 @@ const markers = ["text-terracotta", "text-sage", "text-gold", "text-ink-soft"];
 <Layout title={t.home.title}>
   <main class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
     <header class="animate-rise flex items-center justify-between gap-3">
-      <span class="flex items-center gap-3">
-        <span
-          class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card"
-          >M</span
-        >
-        <span class="font-display text-2xl tracking-tight">Mots</span>
+      <span class="block" role="img" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
       </span>
       <LangSwitch />
     </header>

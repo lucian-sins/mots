@@ -8,7 +8,7 @@ importScripts("/sw-rules.js");
 const rules = self.MotsRules;
 
 // Bumping the version drops every cache of older workers (they may hold another account's pages).
-const VERSION = "mots-v4";
+const VERSION = "mots-v5";
 // The four tab roots. They need a session, so they are not precached at install (that would
 // store the login redirect); they are warmed after the first signed-in page load instead.
 const TAB_ROOTS = ["/app", "/app/study", "/app/groups", "/app/me"];
