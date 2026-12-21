@@ -223,7 +223,7 @@ function hairTop(c: AvatarConfig, p: Palette): SvgNode[] {
   switch (c.hair) {
     case "short":
       return [
-        path("M-31,-12 Q-31,-45 0,-46 Q31,-45 31,-12 Q22,-28 0,-28 Q-18,-32 -31,-12Z", h),
+        path("M-31,-12 Q-31,-44 0,-46 Q31,-45 31,-12 Q22,-28 0,-28 Q-18,-32 -31,-12Z", h),
         path("M-22,-40 Q-6,-55 14,-48 Q25,-44 26,-35 Q4,-44 -22,-40Z", h),
         stroke("M-14,-39 Q-4,-44 8,-41", d, 1.6),
       ];
