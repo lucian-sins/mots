@@ -1114,6 +1114,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           cardId: card.id,
           game,
           verdict: a.verdict,
+          typed: a.typed,
           durationMs: a.durationMs,
           roundId: roundId.current,
           combo,

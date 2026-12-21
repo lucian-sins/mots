@@ -1,0 +1,73 @@
+/**
+ * Server-side check of typed answers, so XP and the FSRS grade do not rest on
+ * a verdict the client claims. Uses the same `gradeAnswer` rules as the games.
+ */
+
+import { type Card, type Deck } from "./decks";
+import { showsArticle, withArticle } from "./articles";
+import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
+import { type Verdict, gradeAnswer } from "./grading";
+import { type Gender, type Lang, MODE_LANGS } from "./lang";
+
+/** Games whose answer is typed text the server can grade from the card. */
+export const TYPED_GAMES: ReadonlySet<string> = new Set(["write", "write-rev", "dictation", "cloze", "morph", "conjugation"]);
+
+const RANK: Record<Verdict, number> = { wrong: 0, almost: 1, gender: 1, correct: 2 };
+
+/** A noun may be typed bare or with its article; anything else is bare. */
+function accepted(card: Card, deck: Deck, word: string, lang: Lang, gender: Gender): string[] {
+  if (!showsArticle({ pos: card.pos, gender })) return [word];
+  const mode = deck.articleMode === "none" ? "definite" : deck.articleMode;
+  return [word, withArticle(word, lang, gender, mode)];
+}
+
+/** Accepted answers and their language for a typed game, or null when the server cannot tell. */
+export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: string[]; lang: Lang } | null {
+  const { source, target } = MODE_LANGS[deck.mode];
+  const frenchIsText = source === "fr";
+  const french = frenchIsText ? card.text : card.answer;
+  const frenchGender = frenchIsText ? card.sourceGender : card.targetGender;
+  switch (game) {
+    case "write":
+      return { accepted: accepted(card, deck, card.answer, target, card.targetGender), lang: target };
+    case "write-rev":
+      return { accepted: accepted(card, deck, card.text, source, card.sourceGender), lang: source };
+    case "dictation":
+      return { accepted: accepted(card, deck, french, "fr", frenchGender), lang: "fr" };
+    case "cloze":
+      return french ? { accepted: [french], lang: "fr" } : null;
+    case "morph":
+      return card.femForm ? { accepted: [card.femForm], lang: "fr" } : null;
+    case "conjugation": {
+      // The client picks person and tense per day; any form of the verb can be right.
+      const verb = french.toLowerCase();
+      const forms = new Set<string>();
+      for (const tense of ["present", "passe"] as Tense[]) {
+        for (let person = 0; person < PRONOUNS.length; person++) {
+          const form = conjugate(verb, tense, person as Person);
+          if (form) {
+            forms.add(form);
+            forms.add(withPronoun(person as Person, form));
+          }
+        }
+      }
+      return forms.size > 0 ? { accepted: [...forms], lang: "fr" } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The server's own verdict for a typed answer; null when it cannot grade this game or card. */
+export function gradeTyped(card: Card, deck: Deck, game: string, typed: string): Verdict | null {
+  if (!TYPED_GAMES.has(game)) return null;
+  const spec = acceptedFor(card, deck, game);
+  if (!spec) return null;
+  // The server is lenient about articles; the client may be stricter ("Practise" mode) and that stands.
+  return gradeAnswer(typed.slice(0, 200), spec.accepted, false, spec.lang);
+}
+
+/** The lower of two verdicts: a client can ask for less than the server grants, never more. */
+export function lowerVerdict(claimed: Verdict, graded: Verdict): Verdict {
+  return RANK[graded] < RANK[claimed] ? graded : claimed;
+}

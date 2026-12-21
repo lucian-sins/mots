@@ -11,6 +11,20 @@ export function xpFor(_game: string, verdict: Verdict, combo: number, production
   return base + bonus + comboBonus;
 }
 
+/** Most XP one answer can earn (base 10 + production 5 + combo 5). */
+export const MAX_ANSWER_XP = 20;
+/** Longest combo the server believes in one answer (rounds hold at most 50 cards). */
+export const MAX_COMBO = 50;
+/** Answers faster than this are not humanly possible; their duration counts as unknown (never Easy). */
+export const MIN_PLAUSIBLE_MS = 400;
+/** Longest duration stored for one answer. */
+export const MAX_DURATION_MS = 3_600_000;
+/**
+ * XP per day that answers outside the schedule (practice on cards that are not
+ * due) can earn. Scheduled reviews are limited by FSRS itself, so they are not capped.
+ */
+export const PRACTICE_XP_DAILY_CAP = 400;
+
 /** FSRS grade (1–4) for a game answer; recognition games cap at Good. */
 export function gradeFor(verdict: Verdict, durationMs: number, recognition: boolean): 1 | 2 | 3 | 4 {
   if (verdict === "wrong") return 1;

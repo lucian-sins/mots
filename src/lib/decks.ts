@@ -591,6 +591,65 @@ export class DeckRepo {
     return result.rows.map(toCard);
   }
 
+  /**
+   * Cards of several decks in one query, grouped by deck, same order as
+   * `listCards`. The caller passes ids it already got from a visibility-checked
+   * deck query (`getDeck`, `listStudyDecks`, `getDecks`), so no access check here.
+   */
+  async listCardsForDecks(userId: string, deckIds: string[], direction = "fwd"): Promise<Map<string, Card[]>> {
+    await this.schema;
+    const out = new Map<string, Card[]>();
+    const ids = [...new Set(deckIds)];
+    for (const id of ids) out.set(id, []);
+    if (ids.length === 0) return out;
+    const result = await this.client.execute({
+      sql: `SELECT ${CARD_SELECT}
+            FROM cards c
+            LEFT JOIN card_progress p
+              ON p.card_id = c.id AND p.user_id = ? AND p.direction = ?
+            WHERE c.deck_id IN (${ids.map(() => "?").join(", ")})
+            ORDER BY c.created_at DESC, c.text COLLATE NOCASE ASC`,
+      args: [userId, direction, ...ids],
+    });
+    for (const row of result.rows) {
+      const card = toCard(row);
+      out.get(card.deckId)?.push(card);
+    }
+    return out;
+  }
+
+  /** The decks among `deckIds` that the user can see, in one query. */
+  async getDecks(userId: string, deckIds: string[]): Promise<Deck[]> {
+    await this.schema;
+    const ids = [...new Set(deckIds)];
+    if (ids.length === 0) return [];
+    const result = await this.client.execute({
+      sql: `SELECT ${DECK_SELECT}, ${ACCESS_SQL} AS access
+            FROM decks d
+            LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+            WHERE d.id IN (${ids.map(() => "?").join(", ")}) AND ${VISIBLE_SQL}`,
+      args: [userId, userId, userId, ...ids, userId, userId],
+    });
+    return result.rows.map(toDeck);
+  }
+
+  /** Visible cards among `cardIds` (with the user's progress), in one query. */
+  async getCards(userId: string, cardIds: string[], direction = "fwd"): Promise<Card[]> {
+    await this.schema;
+    const ids = [...new Set(cardIds)];
+    if (ids.length === 0) return [];
+    const result = await this.client.execute({
+      sql: `SELECT ${CARD_SELECT}
+            FROM cards c
+            JOIN decks d ON d.id = c.deck_id
+            LEFT JOIN card_progress p
+              ON p.card_id = c.id AND p.user_id = ? AND p.direction = ?
+            WHERE c.id IN (${ids.map(() => "?").join(", ")}) AND ${VISIBLE_SQL}`,
+      args: [userId, direction, ...ids, userId, userId],
+    });
+    return result.rows.map(toCard);
+  }
+
   /** A card in a deck the user can see, with the user's progress. */
   async getCard(userId: string, cardId: string, direction = "fwd"): Promise<Card | null> {
     await this.schema;
@@ -1134,14 +1193,22 @@ export class DeckRepo {
    */
   async listMnemonics(userId: string, deckId: string): Promise<Map<string, Mnemonic[]>> {
     await this.schema;
+    if (!(await this.getDeck(userId, deckId))) return new Map<string, Mnemonic[]>();
+    return this.mnemonicsForDecks(userId, [deckId]);
+  }
+
+  /** Same as `listMnemonics` for decks the caller already checked access to, in one query. */
+  async mnemonicsForDecks(userId: string, deckIds: string[]): Promise<Map<string, Mnemonic[]>> {
+    await this.schema;
     const out = new Map<string, Mnemonic[]>();
-    if (!(await this.getDeck(userId, deckId))) return out;
+    const ids = [...new Set(deckIds)];
+    if (ids.length === 0) return out;
     const result = await this.client.execute({
       sql: `SELECT e.card_id, e.user_id, e.mnemonic,
                    COALESCE(NULLIF(u.display_name, ''), e.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar
             FROM user_card_extras e
-            JOIN cards c ON c.id = e.card_id AND c.deck_id = ?
+            JOIN cards c ON c.id = e.card_id AND c.deck_id IN (${ids.map(() => "?").join(", ")})
             JOIN decks d ON d.id = c.deck_id
             LEFT JOIN users u ON u.email = e.user_id
             WHERE e.mnemonic != '' AND (
@@ -1151,7 +1218,7 @@ export class DeckRepo {
                 JOIN group_members m2 ON m2.group_id = s.group_id AND m2.user_id = e.user_id
                 WHERE s.deck_id = d.id))
             ORDER BY CASE WHEN e.user_id = ? THEN 0 ELSE 1 END, e.updated_at DESC`,
-      args: [deckId, userId, userId, userId],
+      args: [...ids, userId, userId, userId],
     });
     for (const row of result.rows) {
       const cardId = String(row.card_id);
