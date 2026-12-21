@@ -59,6 +59,10 @@ const name = shownName(profile.displayName, email);
 const showNameNotice = needsRealName(profile);
 const here = Astro.url.pathname;
 const hasWork = totalDue + totalFresh > 0;
+// "Practise whenever" only makes sense with something to study: an own deck with cards or a shared deck already in study.
+const studyable = decks.some((d) => d.cardCount > 0) || shared.some((d) => d.studying && d.cardCount > 0);
+// Only shared decks that were never added to study: send the learner to the deck, where its own Estudiar action is.
+const firstShared = !studyable ? shared.find((d) => d.cardCount > 0) : undefined;
 // New-deck defaults: the direction of the latest deck (or the UI language's pair
 // when there is none), the first palette colour not yet in use.
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
@@ -113,7 +117,7 @@ const newDeck = {
         )}
       </div>
     </div>
-    {decks.length + shared.length > 0 && (hasWork ? (
+    {studyable && (hasWork ? (
       <a href="/app/study" class="cta-card" data-study-open data-deck="">
         <span class="cta-text">
           <span class="cta-title">{t.dashboard.studyNow}</span>
@@ -127,6 +131,15 @@ const newDeck = {
         <a href="/app/study" class="btn-ghost btn-sm">{t.nav.study}</a>
       </div>
     ))}
+    {firstShared && (
+      <a href={`/app/decks/${firstShared.id}`} class="cta-card">
+        <span class="cta-text">
+          <span class="cta-title">{t.dashboard.studySharedTitle}</span>
+          <span class="cta-sub">{fmt(t.dashboard.studySharedSub, { name: firstShared.name })}</span>
+        </span>
+        <span class="cta-go"><NavIcon name="chevron" /></span>
+      </a>
+    )}
   </div>
 
   {showNameNotice && <RealNameNotice />}

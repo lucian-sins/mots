@@ -4,6 +4,7 @@ import { done, failed } from "../../../../lib/forms";
 import { type GroupRole, getGroups, isSharePermission } from "../../../../lib/groups";
 import { getChat } from "../../../../lib/chat";
 import { getTeacher } from "../../../../lib/teacher";
+import { groupBack } from "../../../../lib/group-tabs";
 
 export const prerender = false;
 
@@ -27,7 +28,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
   const groupId = params.id ?? "";
-  const back = `/app/groups/${groupId}`;
+  const back = groupBack(groupId, params.action);
   const groups = getGroups();
   const { isJson, data } = await readBody(request);
 

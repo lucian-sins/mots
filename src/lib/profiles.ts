@@ -188,7 +188,8 @@ export class ProfileRepo {
     let lastName = current.lastName;
     for (const key of ["firstName", "lastName"] as const) {
       const raw = patch[key];
-      if (raw === undefined) continue;
+      // Names are checked only when provided: an empty box never blocks saving avatar, nickname or level.
+      if (raw === undefined || raw.trim() === "") continue;
       const checked = realNameProblem(raw);
       if (!checked.ok) return checked.error;
       if (key === "firstName") firstName = checked.name;
@@ -248,7 +249,8 @@ export class ProfileRepo {
     let lastName = stored.lastName;
     for (const key of ["firstName", "lastName"] as const) {
       const raw = input[key];
-      if (raw === undefined) continue;
+      // Blank counts as "not given": the stored name (if any) is used, else the clear "required" message.
+      if (raw === undefined || raw.trim() === "") continue;
       const checked = realNameProblem(raw);
       if (!checked.ok) return checked.error;
       if (key === "firstName") firstName = checked.name;

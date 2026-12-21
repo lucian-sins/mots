@@ -73,7 +73,7 @@ describe("profile save and completion", () => {
     const { profiles } = await setup();
     expect(await profiles.update("nn@x.com", { firstName: "  Noa ", lastName: "Peña" })).toBeNull();
     expect(await profiles.get("nn@x.com")).toMatchObject({ firstName: "Noa", lastName: "Peña" });
-    expect(await profiles.update("nn@x.com", { firstName: "" })).toBe(NAME_ERRORS.length);
+    expect(await profiles.update("nn@x.com", { firstName: "" })).toBeNull(); // blank = not provided
     expect(await profiles.update("nn@x.com", { lastName: "x".repeat(41) })).toBe(NAME_ERRORS.length);
     expect(await profiles.update("nn@x.com", { lastName: "R2D2" })).toBe(NAME_ERRORS.chars);
     expect(await profiles.get("nn@x.com")).toMatchObject({ firstName: "Noa", lastName: "Peña" });
@@ -94,6 +94,22 @@ describe("profile save and completion", () => {
     expect(await profiles.needsProfileStep("nn@x.com")).toBe(false);
     // a user who already has names can complete without sending them (and skip works)
     expect(await profiles.completeProfileStep(STU, { nickname: "", avatar: "", skip: true })).toBeNull();
+  });
+
+  it("blank names never block a profile save, and onboarding says 'required' for blank names", async () => {
+    const { profiles } = await setup();
+    expect(await profiles.update("nn@x.com", { firstName: "", lastName: "  ", level: "A2" })).toBeNull();
+    expect(await profiles.get("nn@x.com")).toMatchObject({ level: "A2" });
+    // a blank box does not erase a stored name either
+    expect(await profiles.update(STU, { firstName: "", lastName: "", level: "B2" })).toBeNull();
+    expect(await profiles.get(STU)).toMatchObject({ level: "B2" });
+    expect((await profiles.get(STU)).firstName).not.toBe("");
+    // invalid (non-blank) names are still refused
+    expect(await profiles.update("nn@x.com", { firstName: "R2" })).toBe(NAME_ERRORS.chars);
+    // onboarding: skip with blank names -> the clear "required" message; with names -> skips optional parts
+    expect(await profiles.completeProfileStep("nn@x.com", { firstName: "", lastName: "", nickname: "", avatar: "", skip: true })).toBe(NAME_ERRORS.required);
+    expect(await profiles.completeProfileStep("nn@x.com", { firstName: "Noa", lastName: "Peña", nickname: "", avatar: "", skip: true })).toBeNull();
+    expect(await profiles.needsProfileStep("nn@x.com")).toBe(false);
   });
 
   it("keeps the names out of getMany", async () => {

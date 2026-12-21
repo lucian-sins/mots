@@ -11,7 +11,7 @@ export function safeReturn(value: unknown, fallback: string): string {
 function withParam(path: string, key: string, value: string): string {
   const url = new URL(path, "http://x");
   url.searchParams.set(key, value);
-  return url.pathname + url.search;
+  return url.pathname + url.search + url.hash;
 }
 
 /** Reply to a JSON or form request after a successful action. */

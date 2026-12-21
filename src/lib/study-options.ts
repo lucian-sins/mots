@@ -23,8 +23,10 @@ export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
     getStudy().deckCounts(email, new Date(), decks.map((d) => d.id)),
     repo.listCardsForDecks(email, decks.map((d) => d.id)),
   ]);
+  // A deck without cards has nothing to study: it would only lead to an empty round.
+  const withCards = decks.filter((d) => (cardsByDeck.get(d.id) ?? []).length > 0);
   return Promise.all(
-    decks.map(async (d) => ({
+    withCards.map(async (d) => ({
       id: d.id,
       name: d.name,
       emoji: d.emoji,

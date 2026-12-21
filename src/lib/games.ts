@@ -6,6 +6,7 @@
 
 import { showsArticle } from "./articles";
 import { isConjugable } from "./conjugate";
+import { foldForSearch } from "./fold";
 
 export const GAME_MODES = [
   "mix",
@@ -66,6 +67,22 @@ export interface PlayableCard {
   exampleFr: string;
 }
 
+/**
+ * Is `fem` a real feminine inflection of `masc` (chat → chatte, beau → belle, un → une)?
+ * Wiktionary also stores lexical counterparts (père → mère, homme → femme, il → elle): different
+ * words, not forms, and the game would teach the wrong idea. A real inflection keeps the start of the
+ * word, so the rule is: after folding accents and case, both words share at least 2 leading letters
+ * and at least half of the shorter word.
+ */
+export function isFeminineInflection(masc: string, fem: string): boolean {
+  const a = foldForSearch(masc);
+  const b = foldForSearch(fem);
+  if (!a || !b || a === b || a.includes(" ") || b.includes(" ")) return false;
+  let shared = 0;
+  while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared++;
+  return shared >= 2 && shared >= Math.ceil(Math.min(a.length, b.length) / 2);
+}
+
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
   switch (game) {
     case "gender":
@@ -73,7 +90,7 @@ export function canPlay(game: CardGame, card: PlayableCard): boolean {
     case "cloze":
       return card.exampleFr !== "" && card.exampleFr.toLowerCase().includes(card.french.toLowerCase());
     case "morph":
-      return card.femForm !== "" && card.femForm !== card.french;
+      return card.femForm !== "" && isFeminineInflection(card.french, card.femForm);
     case "conjugation":
       return card.pos === "verb" && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
     default:
