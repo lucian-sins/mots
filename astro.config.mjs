@@ -14,7 +14,9 @@ export default defineConfig({
   adapter: vercel(),
   prefetch: {
     prefetchAll: true,
-    defaultStrategy: "hover",
+    // "tap": a page is fetched when a link is pressed, not for every link the pointer passes over
+    // (hovering a deck link used to start the whole deck-page query cascade without a click).
+    defaultStrategy: "tap",
   },
   integrations: [preact()],
   vite: {

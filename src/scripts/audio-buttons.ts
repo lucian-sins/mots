@@ -5,6 +5,7 @@
  * that appear later (the sheet fills itself from a <template>), and again when voices load.
  */
 import { audioLabel, audioState, type AudioLabels } from "../lib/audio-state";
+import { outermost } from "../lib/dom-batch";
 import { hasVoice, onVoicesChange } from "../lib/speech";
 import { ICON_PATHS } from "../components/ui/icons";
 import { AUDIO_ICON } from "../components/AudioButton";
@@ -36,11 +37,23 @@ export function syncAudioButtons(root: ParentNode = document): void {
 export function startAudioButtons(): void {
   syncAudioButtons();
   onVoicesChange(() => syncAudioButtons());
+  // Added nodes are collected and scanned once per frame, outermost first: a page that renders
+  // thousands of cards adds thousands of nodes, and scanning each on its own is quadratic work.
+  const pending = new Set<HTMLElement>();
+  let scheduled = false;
+  const flush = () => {
+    scheduled = false;
+    const nodes = outermost(pending).filter((node) => node.isConnected);
+    pending.clear();
+    for (const node of nodes) syncAudioButtons(node.matches("[data-audio]") ? (node.parentElement ?? document) : node);
+  };
   new MutationObserver((records) => {
     for (const record of records) {
-      for (const node of record.addedNodes) {
-        if (node instanceof HTMLElement) syncAudioButtons(node.matches("[data-audio]") ? (node.parentElement ?? document) : node);
-      }
+      for (const node of record.addedNodes) if (node instanceof HTMLElement) pending.add(node);
+    }
+    if (pending.size > 0 && !scheduled) {
+      scheduled = true;
+      requestAnimationFrame(flush);
     }
   }).observe(document.body, { childList: true, subtree: true });
 }
