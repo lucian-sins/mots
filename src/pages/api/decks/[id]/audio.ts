@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { errorResponse, json } from "../../../../lib/api";
+import { errorResponse, json, readBody } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { retryDeckAudio } from "../../../../lib/enrich";
 
@@ -21,12 +21,9 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
   if (!deck) return errorResponse("Deck not found.", 404);
   if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
   let before: string | undefined;
-  try {
-    const body = (await request.json()) as { before?: unknown };
-    const time = typeof body.before === "string" ? Date.parse(body.before) : NaN;
-    if (!Number.isNaN(time)) before = new Date(Math.min(time, Date.now())).toISOString();
-  } catch {
-    // no body: the 7-day window
-  }
+  // No body (or no JSON): the 7-day window. `readBody` caps the size of what is read.
+  const { data } = await readBody(request, 4096);
+  const time = typeof data.before === "string" ? Date.parse(data.before) : NaN;
+  if (!Number.isNaN(time)) before = new Date(Math.min(time, Date.now())).toISOString();
   return json(await retryDeckAudio(deck, 2, before, repo));
 };
