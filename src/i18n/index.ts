@@ -65,6 +65,7 @@ const ES_RULES: Rule[] = [
   [/^Invalid request origin\..*$/, () => "Origen de la petición no válido. Inténtalo de nuevo."],
   [/^Enter a word to look up\.$/, () => "Escribe una palabra para buscar."],
   [/^Unknown direction\.$/, () => "Dirección desconocida."],
+  [/^Wiktionary lookup failed: try again in a moment\.$/, () => "La búsqueda en Wiktionary falló: inténtalo de nuevo en un momento."],
   [/^Wiktionary lookup failed: (.*)$/, (m) => `La búsqueda en Wiktionary falló: ${m[1]}`],
   [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
   [/^Deck not found\.$/, () => "Deck no encontrado."],

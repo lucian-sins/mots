@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { errorResponse, json } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { enricherFor, enrichDeck } from "../../../../lib/enrich";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -13,6 +14,8 @@ export const prerender = false;
 export const POST: APIRoute = async ({ locals, params }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "enrich", 90);
+  if (limited) return limited;
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return errorResponse("Deck not found.", 404);

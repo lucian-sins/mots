@@ -2,6 +2,7 @@
 
 import type { Client } from "@libsql/client";
 import { bumpCounter } from "./cache";
+import { userKey } from "./user-key";
 import { ChallengeRepo } from "./challenges";
 import { ensureSchema, getDb } from "./db";
 import { GroupRepo } from "./groups";
@@ -17,6 +18,11 @@ export interface Message {
   kind: "text" | "word" | "challenge";
   refId: string;
   createdAt: string;
+}
+
+/** A message as sent to browsers: the author is an opaque key, never an email ("mots" stays as is). */
+export function toPublicMessage(message: Message): Message {
+  return message.userId === SYSTEM_USER ? message : { ...message, userId: userKey(message.userId) };
 }
 
 export interface ChatBulkResult {
@@ -159,7 +165,7 @@ export class ChatRepo {
   private async ensureWordOfDay(groupId: string): Promise<void> {
     const today = new Date().toISOString().slice(0, 10);
     const exists = await this.client.execute({
-      sql: "SELECT 1 FROM group_messages WHERE group_id = ? AND kind = 'word' AND created_at >= ? LIMIT 1",
+      sql: "SELECT 1 FROM group_messages WHERE group_id = ? AND kind = 'word' AND deleted_at = '' AND created_at >= ? LIMIT 1",
       args: [groupId, `${today}T00:00:00.000Z`],
     });
     if (exists.rows.length > 0) return;

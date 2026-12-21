@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
-import { errorResponse, json } from "../../../../lib/api";
+import { errorResponse, json, readBody } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { retryDeckAudio } from "../../../../lib/enrich";
+import { limitRoute } from "../../../../lib/request-limit";
 
 export const prerender = false;
 
@@ -16,17 +17,16 @@ export const prerender = false;
 export const POST: APIRoute = async ({ locals, params, request }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
+  const limited = await limitRoute(email, "deck-audio", 60);
+  if (limited) return limited;
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return errorResponse("Deck not found.", 404);
   if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
   let before: string | undefined;
-  try {
-    const body = (await request.json()) as { before?: unknown };
-    const time = typeof body.before === "string" ? Date.parse(body.before) : NaN;
-    if (!Number.isNaN(time)) before = new Date(Math.min(time, Date.now())).toISOString();
-  } catch {
-    // no body: the 7-day window
-  }
+  // Capped body read; no body (or not JSON) means the 7-day window.
+  const { data } = await readBody(request, 4_000);
+  const time = typeof data.before === "string" ? Date.parse(data.before) : NaN;
+  if (!Number.isNaN(time)) before = new Date(Math.min(time, Date.now())).toISOString();
   return json(await retryDeckAudio(deck, 2, before, repo));
 };

@@ -1,7 +1,6 @@
 ---
 /** One announcement card on the group page: author, date, body and teacher actions. */
 import { formatDate, type Dict, type Locale } from "../i18n";
-import { shownName } from "../lib/profiles";
 import type { Announcement } from "../lib/teacher";
 import Avatar from "./Avatar.astro";
 
@@ -15,7 +14,8 @@ interface Props {
 }
 
 const { announcement: item, groupId, iAmTeacher, locale, timeZone, t } = Astro.props;
-const author = shownName(item.displayName === item.authorId ? "" : item.displayName, item.authorId);
+// The author's nickname, never their email or a name derived from it.
+const author = item.displayName && item.displayName !== item.authorId ? item.displayName : t.groups.someone;
 ---
 
 <article class:list={["announcement-card", item.pinned && "is-pinned"]}>

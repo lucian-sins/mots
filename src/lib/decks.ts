@@ -301,7 +301,7 @@ export class DeckRepo {
     const result = await this.client.execute({
       sql: `SELECT ${DECK_SELECT}, ${ACCESS_SQL} AS access,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
-                   COALESCE(NULLIF(u.display_name, ''), d.user_id) AS owner_name,
+                   COALESCE(u.display_name, '') AS owner_name,
                    (SELECT json_group_array(json_object('id', g.id, 'name', g.name))
                       FROM deck_shares s
                       JOIN group_members m ON m.group_id = s.group_id AND m.user_id = ?
@@ -484,6 +484,7 @@ export class DeckRepo {
         { sql: `DELETE FROM user_card_extras WHERE card_id IN (${cardIds})`, args: [deckId] },
         { sql: "DELETE FROM cards WHERE deck_id = ?", args: [deckId] },
         { sql: "DELETE FROM deck_shares WHERE deck_id = ?", args: [deckId] },
+        { sql: "DELETE FROM group_activity WHERE ref_id = ?", args: [deckId] },
         { sql: "DELETE FROM user_decks WHERE deck_id = ?", args: [deckId] },
         { sql: "DELETE FROM decks WHERE id = ? AND user_id = ?", args: [deckId, userId] },
       ],
@@ -635,9 +636,9 @@ export class DeckRepo {
     const statements: InStatement[] = inputs.map((input, index) => ({
       sql: `INSERT OR IGNORE INTO cards
               (id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
-               pos, lemma, family, fem_form, plural, audio_url, example_fr, example_es,
-               false_friend, note, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               pos, lemma, family, fem_form, plural, audio_url, audio_url_es, audio_credit, audio_credit_es,
+               audio_checked_at, example_fr, example_es, false_friend, note, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         ids[index],
         deckId,
@@ -653,6 +654,10 @@ export class DeckRepo {
         input.femForm ?? "",
         input.plural ?? "",
         input.audioUrl ?? "",
+        input.audioUrlEs ?? "",
+        input.audioCredit ?? "",
+        input.audioCreditEs ?? "",
+        input.audioCheckedAt ?? "",
         input.exampleFr ?? "",
         input.exampleEs ?? "",
         input.falseFriend ? 1 : 0,
@@ -713,14 +718,26 @@ export class DeckRepo {
     // The French word's audio and word data no longer describe the new spelling.
     const frenchChanged = frenchIsSource(deck.mode) ? textChanged : answerChanged;
     if (frenchChanged) {
-      updated.audioUrl = patch.audioUrl ?? "";
-      updated.audioCredit = patch.audioCredit ?? "";
+      // The edit form re-submits every derived field with its OLD value, so only a value that really
+      // differs from the stored one counts as typed by the user; everything else is reset and re-enriched.
+      const typed = (value: string | undefined, old: string) => (value !== undefined && value !== old ? value : "");
+      updated.audioUrl = typed(patch.audioUrl, existing.audioUrl);
+      updated.audioCredit = typed(patch.audioCredit, existing.audioCredit);
       updated.audioCheckedAt = "";
-      updated.ipa = patch.ipa ?? "";
-      updated.plural = patch.plural ?? "";
-      updated.femForm = patch.femForm ?? "";
-      updated.exampleFr = patch.exampleFr ?? "";
-      updated.exampleEs = patch.exampleEs ?? "";
+      updated.ipa = typed(patch.ipa, existing.ipa);
+      updated.plural = typed(patch.plural, existing.plural);
+      updated.femForm = typed(patch.femForm, existing.femForm);
+      updated.exampleFr = typed(patch.exampleFr, existing.exampleFr);
+      updated.exampleEs = typed(patch.exampleEs, existing.exampleEs);
+      updated.pos = typed(patch.pos, existing.pos);
+      updated.lemma = typed(patch.lemma, existing.lemma);
+      updated.family = typed(patch.family, existing.family);
+      // The French word's own gender (front gender in fr→es decks, answer gender otherwise).
+      if (frenchIsSource(deck.mode)) {
+        updated.sourceGender = patch.sourceGender !== undefined && patch.sourceGender !== existing.sourceGender ? patch.sourceGender : "";
+      } else {
+        updated.targetGender = patch.targetGender !== undefined && patch.targetGender !== existing.targetGender ? patch.targetGender : "";
+      }
     }
     // The Spanish word was edited: its recording belongs to the old spelling (the background retry finds a new one).
     const spanishChanged = frenchIsSource(deck.mode) ? answerChanged : textChanged;
@@ -1138,7 +1155,7 @@ export class DeckRepo {
     if (!(await this.getDeck(userId, deckId))) return out;
     const result = await this.client.execute({
       sql: `SELECT e.card_id, e.user_id, e.mnemonic,
-                   COALESCE(NULLIF(u.display_name, ''), e.user_id) AS display_name,
+                   COALESCE(u.display_name, '') AS display_name,
                    COALESCE(u.avatar, '') AS avatar
             FROM user_card_extras e
             JOIN cards c ON c.id = e.card_id AND c.deck_id = ?

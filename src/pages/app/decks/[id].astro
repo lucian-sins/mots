@@ -68,7 +68,8 @@ for (const c of cards) {
 const people = await getProfiles().getMany([deck.userId, ...cards.map((c) => c.userId)]);
 const person = (id: string) => {
   const p = people.get(id);
-  return { name: shownName(p?.displayName ?? "", id), avatar: p?.avatar ?? "" };
+  // Other people appear by nickname only; never their email or a name derived from it.
+  return { name: p?.displayName || (id === email ? shownName("", id) : t.groups.someone), avatar: p?.avatar ?? "" };
 };
 const owner = person(deck.userId);
 const isShared = !isOwner || shares.length > 0;
@@ -341,7 +342,7 @@ const toolLabels = {
           {others.map((m) => (
             <p class="mnemonic-line mnemonic-other mt-1">
               <Avatar name={m.displayName} seed={m.userId} src={m.avatar} size={16} />
-              <span><strong>{shownName(m.displayName === m.userId ? "" : m.displayName, m.userId)}:</strong> {m.mnemonic}</span>
+              <span><strong>{m.displayName && m.displayName !== m.userId ? m.displayName : t.groups.someone}:</strong> {m.mnemonic}</span>
             </p>
           ))}
 

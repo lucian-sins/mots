@@ -46,9 +46,10 @@ export class ReadingRepo {
             JOIN decks d ON d.id = c.deck_id
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
             LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ?
-            WHERE d.user_id = ? OR ud.deck_id IS NOT NULL
+            WHERE (d.user_id = ? AND d.archived_at IS NULL)
+               OR (d.user_id <> ? AND ud.deck_id IS NOT NULL AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?))
             ORDER BY RANDOM() LIMIT 200`,
-      args: [userId, userId, userId],
+      args: [userId, userId, userId, userId, userId],
     });
     const known = rows.rows.filter((r) => Number(r.known) === 1).map((r) => String(r.fr));
     const fresh = rows.rows.filter((r) => Number(r.known) === 0).map((r) => String(r.fr));

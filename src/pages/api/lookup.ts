@@ -2,12 +2,17 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../lib/api";
 import { getKaikki, KaikkiError } from "../../lib/kaikki";
 import { isMode } from "../../lib/lang";
+import { limitRoute } from "../../lib/request-limit";
 
 export const prerender = false;
 
 /** POST /api/lookup  { word, mode }  -> { word, source: { gender, ipa }, meanings[] } */
 export const POST: APIRoute = async ({ request, locals }) => {
-  if (!locals.user) return errorResponse("Not signed in.", 401);
+  const email = locals.user?.email;
+  if (!email) return errorResponse("Not signed in.", 401);
+  // 120 a minute: adding 50 words in a row stays far below it; a script hammering Wiktionary does not.
+  const limited = await limitRoute(email, "lookup", 120);
+  if (limited) return limited;
 
   const { data } = await readBody(request);
   const word = str(data.word).normalize("NFC").split(/\s+/).filter(Boolean).join(" ").slice(0, 120);
@@ -20,7 +25,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return json(result);
   } catch (error) {
     if (error instanceof KaikkiError) {
-      return errorResponse("Wiktionary lookup failed: " + error.message, 502);
+      // The upstream detail (status codes, hosts) stays in the server log, not in the response.
+      console.error("lookup upstream failure", error.message);
+      return errorResponse("Wiktionary lookup failed: try again in a moment.", 502);
     }
     console.error("lookup failed", error);
     return errorResponse("Lookup failed unexpectedly.", 500);

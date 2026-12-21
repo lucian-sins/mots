@@ -2,7 +2,6 @@ import type { APIRoute } from "astro";
 import { errorResponse, readBody, str } from "../../../../lib/api";
 import { done, failed } from "../../../../lib/forms";
 import { type GroupRole, getGroups, isSharePermission } from "../../../../lib/groups";
-import { getChallenges } from "../../../../lib/challenges";
 import { getChat } from "../../../../lib/chat";
 import { getTeacher } from "../../../../lib/teacher";
 
@@ -44,7 +43,9 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
       return done(isJson, back, "invite-cancelled");
     }
     case "member": {
-      const memberId = str(data.memberId);
+      // The browser names the member by an opaque key (or an email); resolve it inside this group.
+      const memberRef = str(data.memberId);
+      const memberId = (await groups.resolveMemberRefs(groupId, [memberRef])).get(memberRef) ?? memberRef;
       const op = str(data.op);
       const result =
         op === "remove"
@@ -65,7 +66,6 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     case "challenge": {
       const result = await getChat().post(email, groupId, `/reto ${str(data.title)}`);
       if (!result.ok) return failed(isJson, back, result.error, result.status);
-      void getChallenges;
       return done(isJson, back, "challenge-created");
     }
     case "announce": {
@@ -92,7 +92,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
       return done(isJson, back, "deck-featured");
     }
     case "rename": {
-      const result = await groups.renameGroup(email, groupId, str(data.name), str(data.emoji));
+      const result = await groups.renameGroup(email, groupId, str(data.name), data.emoji === undefined ? undefined : str(data.emoji));
       if (!result.ok) return failed(isJson, back, result.error, result.status);
       return done(isJson, back, "group-updated");
     }

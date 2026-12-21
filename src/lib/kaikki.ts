@@ -494,14 +494,40 @@ export function parseWiktionaryTitles(body: string): string[] {
   }
 }
 
+/** Most external requests one Kaikki instance has in flight at once (a lookup can fan out to dozens). */
+export const MAX_CONCURRENT_FETCHES = 6;
+
+/** Results of whole lookups: short enough that a degraded answer (an upstream hiccup) does not stick. */
+const LOOKUP_TTL = 24 * 60 * 60;
+const LOOKUP_MISS_TTL = 60 * 60;
+
+/** Wrap a fetcher so at most `limit` calls run at once; the rest wait their turn. */
+export function limitFetcher(fetcher: Fetcher, limit: number): Fetcher {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async (url) => {
+    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    active++;
+    try {
+      return await fetcher(url);
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
+}
+
 export class Kaikki {
   private readonly schema: Promise<void>;
+  private readonly fetcher: Fetcher;
+  private readonly inFlight = new Map<string, Promise<LookupResult>>();
 
   constructor(
     private readonly client: Client = getDb(),
-    private readonly fetcher: Fetcher = createHttpFetcher(),
+    fetcher: Fetcher = createHttpFetcher(),
   ) {
     this.schema = ensureSchema(client);
+    this.fetcher = limitFetcher(fetcher, MAX_CONCURRENT_FETCHES);
   }
 
   // -- cache -------------------------------------------------------------
@@ -898,6 +924,25 @@ export class Kaikki {
    * as `suggestions` (several); a word that already has meanings never triggers the extra search.
    */
   async lookup(typed: string, mode: Mode): Promise<LookupResult> {
+    // The whole result is cached by (direction, typed word) and identical lookups that are still
+    // running share one run, so repeating a lookup costs one read instead of dozens of requests.
+    const key = `lookup1:${mode}:${typed}`;
+    const cached = await this.cacheGetJson<LookupResult>(key);
+    if (cached) return cached;
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const run = this.lookupUncached(typed, mode)
+      .then(async (result) => {
+        const found = result.meanings.length > 0 || (result.suggestions?.length ?? 0) > 0;
+        await this.cacheSet(key, result, found ? LOOKUP_TTL : LOOKUP_MISS_TTL);
+        return result;
+      })
+      .finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, run);
+    return run;
+  }
+
+  private async lookupUncached(typed: string, mode: Mode): Promise<LookupResult> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
     // "ÉCOLE" or "Ecole": when the capitalized form has no entry of its own, use the lowercase one.
     let word = typed;
