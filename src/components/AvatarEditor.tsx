@@ -17,14 +17,23 @@ import {
   HEADS,
   MOUTHS,
   NECKS,
-  randomAvatar,
   serializeAvatar,
   switchBody,
   SKINS,
   TOPS,
   type AvatarConfig,
+  type BodyKey,
   type Swatch,
 } from "../lib/avatar";
+import {
+  AVATAR_TABS,
+  canRandomizeAvatar,
+  canSaveAvatar,
+  randomizeAvatar,
+  storedAvatarHasGender,
+  tabIsLocked,
+  type AvatarTab,
+} from "../lib/avatar-editor";
 import AvatarSvg from "./AvatarSvg";
 
 interface Props {
@@ -36,12 +45,10 @@ interface Props {
   name?: string;
 }
 
-type TabId = "skin" | "hair" | "face" | "accessories" | "clothes" | "background";
-const TABS: readonly TabId[] = ["skin", "hair", "face", "accessories", "clothes", "background"];
 const MAX_UNDO = 30;
 const THUMB = 56;
-/** Thumbnail crops: the head (with room for hats and afro), or shoulders and neck. */
-const CROPS = { head: "-52 -70 104 104", bust: "-44 4 88 88" } as const;
+/** Thumbnail crops: head (with room for hats and afro), face, or shoulders and neck. */
+const CROPS = { head: "-52 -70 104 104", face: "-40 -38 80 80", bust: "-44 4 88 88" } as const;
 
 interface Ctx {
   config: AvatarConfig;
@@ -103,28 +110,33 @@ function Swatches({
   const { set } = useContext(EditorContext);
   return (
     <>
-      {items.map((swatch, index) => (
-        <button
-          type="button"
-          key={swatch.nameKey}
-          class="avatar-editor-swatch"
-          style={{ background: swatch.hex }}
-          aria-pressed={current === index}
-          aria-label={names[swatch.nameKey]}
-          title={names[swatch.nameKey]}
-          onClick={() => set({ [field]: index })}
-        />
-      ))}
+      {items.map((swatch, index) => {
+        const label = names[swatch.nameKey] ?? swatch.nameKey;
+        return (
+          <button
+            type="button"
+            key={swatch.nameKey}
+            class="avatar-editor-swatch"
+            style={{ background: swatch.hex }}
+            aria-pressed={current === index}
+            aria-label={label}
+            title={label}
+            onClick={() => set({ [field]: index })}
+          />
+        );
+      })}
     </>
   );
 }
 
 export default function AvatarEditor({ initial, seed, labels: t, name = "avatar" }: Props) {
   const [config, setConfig] = useState<AvatarConfig>(() => avatarFor(initial, seed));
+  const [hasGender, setHasGender] = useState<boolean>(() => storedAvatarHasGender(initial));
   const [history, setHistory] = useState<AvatarConfig[]>([]);
-  const [tab, setTab] = useState<TabId>("skin");
+  const [tab, setTab] = useState<AvatarTab>("gender");
   const [pops, setPops] = useState(0);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const rootRef = useRef<HTMLDivElement>(null);
   const uid = `ave${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
 
   function commit(next: AvatarConfig) {
@@ -134,6 +146,17 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
   }
   const set = (patch: Partial<AvatarConfig>) => commit({ ...config, ...patch });
 
+  function chooseBody(body: BodyKey) {
+    if (!hasGender) {
+      // First choice: no undo entry, because the undecided state has no gender to return to.
+      setConfig(switchBody(config, body));
+      setHasGender(true);
+      setPops((n) => n + 1);
+    } else if (config.body !== body) {
+      commit(switchBody(config, body));
+    }
+  }
+
   function undo() {
     const previous = history[history.length - 1];
     if (!previous) return;
@@ -141,6 +164,22 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
     setConfig(previous);
     setPops((n) => n + 1);
   }
+
+  // Keep the Save/Start button outside the editor in sync with the mandatory gender step.
+  useEffect(() => {
+    const form = rootRef.current?.closest("form");
+    if (!form) return;
+    const toggles = form.querySelectorAll<HTMLButtonElement>("[data-avatar-save]");
+    for (const control of toggles) control.disabled = !canSaveAvatar(hasGender);
+    const onSubmit = (event: SubmitEvent) => {
+      if (canSaveAvatar(hasGender)) return;
+      const submitter = event.submitter;
+      if (submitter instanceof HTMLElement && submitter.hasAttribute("formnovalidate")) return;
+      event.preventDefault();
+    };
+    form.addEventListener("submit", onSubmit);
+    return () => form.removeEventListener("submit", onSubmit);
+  }, [hasGender]);
 
   // Keep the selected tab visible in the scrollable tab row (horizontal only, never moves the page).
   useEffect(() => {
@@ -152,22 +191,57 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
       row.scrollLeft = el.offsetLeft + el.offsetWidth - row.clientWidth;
   }, [tab]);
 
-  function onTabKey(event: KeyboardEvent, index: number) {
+  function onTabKey(event: KeyboardEvent, id: AvatarTab) {
+    const enabled = AVATAR_TABS.filter((tabId) => !tabIsLocked(tabId, hasGender));
+    const index = enabled.indexOf(id);
+    if (index < 0) return;
     let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    if (event.key === "ArrowRight") next = (index + 1) % enabled.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + enabled.length) % enabled.length;
     else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = TABS.length - 1;
+    else if (event.key === "End") next = enabled.length - 1;
     else return;
     event.preventDefault();
-    setTab(TABS[next]);
-    tabRefs.current[TABS[next]]?.focus();
+    const target = enabled[next];
+    setTab(target);
+    tabRefs.current[target]?.focus();
   }
 
   const hairs = hairsFor(config.body);
   const facials = facialsFor(config.body);
 
-  const panel: Record<TabId, ComponentChildren> = {
+  const panel: Record<AvatarTab, ComponentChildren> = {
+    gender: (
+      <div class="avatar-editor-gender">
+        <p class="avatar-editor-gender-hint">{t.genderHint}</p>
+        <div class="avatar-editor-gender-grid" role="group" aria-label={t.groups.gender}>
+          {BODIES.map((body) => {
+            const selected = hasGender && config.body === body.key;
+            const preview = switchBody(config, body.key);
+            return (
+              <button
+                type="button"
+                key={body.key}
+                class="avatar-editor-gender-tile"
+                aria-pressed={selected}
+                aria-label={t.body[body.key]}
+                onClick={() => chooseBody(body.key)}
+              >
+                <span class="avatar-editor-gender-art">
+                  <AvatarSvg config={preview} size={148} decorative />
+                </span>
+                <span class="avatar-editor-gender-name">{t.body[body.key]}</span>
+                {selected && (
+                  <span class="avatar-editor-gender-check" aria-hidden="true">
+                    ✓
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ),
     skin: (
       <Group id="skin" title={t.groups.skin}>
         <Swatches items={SKINS} names={t.skins} current={config.skin} field="skin" />
@@ -175,27 +249,9 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
     ),
     hair: (
       <>
-        <div class="avatar-editor-group" role="group" aria-labelledby={`${uid}-g-look`}>
-          <p class="avatar-editor-group-title" id={`${uid}-g-look`}>
-            {t.groups.look}
-          </p>
-          <div class="flex flex-wrap gap-2">
-            {BODIES.map((body) => (
-              <button
-                type="button"
-                key={body.key}
-                class="avatar-editor-chip"
-                aria-pressed={config.body === body.key}
-                onClick={() => commit(switchBody(config, body.key))}
-              >
-                {t.body[body.key]}
-              </button>
-            ))}
-          </div>
-        </div>
         <Group id="hairstyle" title={t.groups.hairstyle}>
           {hairs.map((h) => (
-            <Option key={h.key} label={t.hair[h.key]} pressed={config.hair === h.key} patch={{ hair: h.key }} />
+            <Option key={h.key} label={t.hair[h.key]} pressed={config.hair === h.key} patch={{ hair: h.key }} crop="head" />
           ))}
         </Group>
         <Group id="hairColor" title={t.groups.hairColor}>
@@ -207,23 +263,23 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
       <>
         <Group id="eyes" title={t.groups.eyes}>
           {EYES.map((o) => (
-            <Option key={o.key} label={t.eyes[o.key]} pressed={config.eyes === o.key} patch={{ eyes: o.key }} />
+            <Option key={o.key} label={t.eyes[o.key]} pressed={config.eyes === o.key} patch={{ eyes: o.key }} crop="face" />
           ))}
         </Group>
         <Group id="brows" title={t.groups.brows}>
           {BROWS.map((o) => (
-            <Option key={o.key} label={t.brows[o.key]} pressed={config.brows === o.key} patch={{ brows: o.key }} />
+            <Option key={o.key} label={t.brows[o.key]} pressed={config.brows === o.key} patch={{ brows: o.key }} crop="face" />
           ))}
         </Group>
         <Group id="mouth" title={t.groups.mouth}>
           {MOUTHS.map((o) => (
-            <Option key={o.key} label={t.mouths[o.key]} pressed={config.mouth === o.key} patch={{ mouth: o.key }} />
+            <Option key={o.key} label={t.mouths[o.key]} pressed={config.mouth === o.key} patch={{ mouth: o.key }} crop="face" />
           ))}
         </Group>
         {facials.length > 1 && (
           <Group id="facial" title={t.groups.facial}>
             {facials.map((o) => (
-              <Option key={o.key} label={t.facials[o.key]} pressed={config.facial === o.key} patch={{ facial: o.key }} />
+              <Option key={o.key} label={t.facials[o.key]} pressed={config.facial === o.key} patch={{ facial: o.key }} crop="face" />
             ))}
           </Group>
         )}
@@ -231,7 +287,7 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
           {EXTRAS.map((o) => {
             const on = config.extras.includes(o.key);
             const extras = EXTRAS.filter((e) => (e.key === o.key ? !on : config.extras.includes(e.key))).map((e) => e.key);
-            return <Option key={o.key} label={t.extras[o.key]} pressed={on} patch={{ extras }} />;
+            return <Option key={o.key} label={t.extras[o.key]} pressed={on} patch={{ extras }} crop="face" />;
           })}
         </Group>
       </>
@@ -240,17 +296,17 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
       <>
         <Group id="glasses" title={t.groups.glasses}>
           {GLASSES.map((o) => (
-            <Option key={o.key} label={t.glasses[o.key]} pressed={config.glasses === o.key} patch={{ glasses: o.key }} />
+            <Option key={o.key} label={t.glasses[o.key]} pressed={config.glasses === o.key} patch={{ glasses: o.key }} crop="face" />
           ))}
         </Group>
         <Group id="earrings" title={t.groups.earrings}>
           {EARRINGS.map((o) => (
-            <Option key={o.key} label={t.earrings[o.key]} pressed={config.earrings === o.key} patch={{ earrings: o.key }} />
+            <Option key={o.key} label={t.earrings[o.key]} pressed={config.earrings === o.key} patch={{ earrings: o.key }} crop="face" />
           ))}
         </Group>
         <Group id="headwear" title={t.groups.headwear}>
           {HEADS.map((o) => (
-            <Option key={o.key} label={t.heads[o.key]} pressed={config.head === o.key} patch={{ head: o.key }} />
+            <Option key={o.key} label={t.heads[o.key]} pressed={config.head === o.key} patch={{ head: o.key }} crop="head" />
           ))}
         </Group>
         <Group id="accColor" title={t.groups.accessoryColor}>
@@ -283,49 +339,77 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
   };
 
   return (
-    <div class="avatar-editor" aria-label={t.editor} role="group">
+    <div class="avatar-editor" aria-label={t.editor} role="group" ref={rootRef}>
       <EditorContext.Provider value={{ config, uid, set }}>
-      <input type="hidden" name={name} value={serializeAvatar(config)} />
-      <div class="avatar-editor-side">
-        <div class="avatar-editor-preview" key={pops}>
-          <div class={pops > 0 ? "avatar-editor-pop" : ""}>
-            <AvatarSvg config={config} size={160} title={t.preview} />
+        <input type="hidden" name={name} value={hasGender ? serializeAvatar(config) : ""} />
+        <div class="avatar-editor-side">
+          <div class="avatar-editor-preview" key={pops}>
+            <div class={pops > 0 ? "avatar-editor-pop" : ""}>
+              <AvatarSvg config={config} size={200} title={t.preview} />
+            </div>
           </div>
-        </div>
-        <div class="flex flex-wrap justify-center gap-2">
-          <button type="button" class="btn-ghost btn-sm avatar-editor-btn" onClick={() => commit(randomAvatar(undefined, config.body))}>
-            {t.random}
-          </button>
-          <button type="button" class="btn-ghost btn-sm avatar-editor-btn" onClick={undo} disabled={history.length === 0}>
-            {t.undo}
-          </button>
-        </div>
-      </div>
-      <div class="avatar-editor-main">
-        <div class="avatar-editor-tabs" role="tablist" aria-label={t.editor}>
-          {TABS.map((id, index) => (
+          <div class="avatar-editor-actions">
             <button
               type="button"
-              role="tab"
-              id={`${uid}-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`${uid}-panel`}
-              tabIndex={tab === id ? 0 : -1}
-              class="avatar-editor-tab"
-              ref={(el) => {
-                tabRefs.current[id] = el;
-              }}
-              onClick={() => setTab(id)}
-              onKeyDown={(e) => onTabKey(e, index)}
+              class="btn-ghost btn-sm avatar-editor-btn"
+              onClick={() => commit(randomizeAvatar(config.body))}
+              disabled={!canRandomizeAvatar(hasGender)}
+              aria-label={t.random}
+              title={t.random}
             >
-              {t.tabs[id]}
+              <span aria-hidden="true">🎲</span>
+              <span>{t.random}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              class="btn-ghost btn-sm avatar-editor-btn"
+              onClick={undo}
+              disabled={history.length === 0}
+              aria-label={t.undo}
+              title={t.undo}
+            >
+              {t.undo}
+            </button>
+          </div>
         </div>
-        <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${tab}`} class="avatar-editor-panel">
-          {panel[tab]}
+        <div class="avatar-editor-main">
+          <div class="avatar-editor-tabs" role="tablist" aria-label={t.editor}>
+            {AVATAR_TABS.map((id) => {
+              const locked = tabIsLocked(id, hasGender);
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${uid}-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls={`${uid}-panel`}
+                  aria-disabled={locked ? "true" : undefined}
+                  disabled={locked}
+                  title={locked ? t.lockedHint : undefined}
+                  tabIndex={tab === id ? 0 : -1}
+                  class="avatar-editor-tab"
+                  ref={(el) => {
+                    tabRefs.current[id] = el;
+                  }}
+                  onClick={() => !locked && setTab(id)}
+                  onKeyDown={(e) => onTabKey(e, id)}
+                >
+                  {t.tabs[id]}
+                </button>
+              );
+            })}
+          </div>
+          {!hasGender && (
+            <p class="avatar-editor-lock-hint" role="status">
+              <span aria-hidden="true">🔒</span> {t.lockedHint}
+            </p>
+          )}
+          <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${tab}`} class="avatar-editor-panel">
+            <div class="avatar-editor-panel-inner" key={tab}>
+              {panel[tab]}
+            </div>
+          </div>
         </div>
-      </div>
       </EditorContext.Provider>
     </div>
   );

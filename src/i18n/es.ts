@@ -102,7 +102,10 @@ export const es = {
   avatar: {
     editor: "Editor de avatar",
     preview: "Vista previa de tu avatar",
+    genderHint: "Elige cómo quieres que sea tu avatar. Podrás cambiarlo cuando quieras.",
+    lockedHint: "Elige Mujer u Hombre para desbloquear el resto de opciones.",
     tabs: {
+      gender: "Género",
       skin: "Piel",
       hair: "Pelo",
       face: "Cara",
@@ -111,6 +114,7 @@ export const es = {
       background: "Fondo",
     },
     groups: {
+      gender: "Elige tu avatar",
       skin: "Tono de piel",
       look: "Aspecto",
       hairstyle: "Peinado",
@@ -129,9 +133,9 @@ export const es = {
       neckwear: "Cuello",
       background: "Color de fondo",
     },
-    random: "🎲 Aleatorio",
+    random: "Aleatorio",
     undo: "Deshacer",
-    body: { f: "Femenino", m: "Masculino" },
+    body: { f: "Mujer", m: "Hombre" },
     skins: {
       skin1: "Porcelana",
       skin2: "Marfil",
