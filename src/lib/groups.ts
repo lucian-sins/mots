@@ -32,6 +32,16 @@ export interface Group {
   deckCount: number;
   /** The viewer has teacher powers here (teacher flag AND owner/moderator in this group). */
   iAmTeacher: boolean;
+  /** 'class' for a teacher's class, 'group' for an ordinary group. */
+  kind: "group" | "class";
+  /** Class metadata (empty / 0 for ordinary groups). */
+  level: string;
+  schedule: string;
+  term: string;
+  description: string;
+  weeklyGoal: number;
+  /** ISO time the class was archived, "" when active. */
+  archivedAt: string;
 }
 
 export interface Member {
@@ -114,10 +124,18 @@ function toGroup(row: Row): Group {
     iAmTeacher: isGroupTeacher(Number(row.my_teacher ?? 0) === 1, myRole),
     memberCount: Number(row.member_count ?? 0),
     deckCount: Number(row.deck_count ?? 0),
+    kind: row.kind === "class" ? "class" : "group",
+    level: String(row.level ?? ""),
+    schedule: String(row.schedule ?? ""),
+    term: String(row.term ?? ""),
+    description: String(row.description ?? ""),
+    weeklyGoal: Number(row.weekly_goal ?? 0),
+    archivedAt: String(row.archived_at ?? ""),
   };
 }
 
 const GROUP_SELECT = `g.id, g.name, g.emoji, g.color, g.owner_id, g.created_at, m.role,
+  g.kind, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at,
   COALESCE((SELECT t.teacher FROM users t WHERE t.email = m.user_id), 0) AS my_teacher,
   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
   (SELECT COUNT(*) FROM deck_shares s WHERE s.group_id = g.id) AS deck_count`;

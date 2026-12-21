@@ -229,6 +229,16 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     deleted_at TEXT NOT NULL DEFAULT ''
   )`,
   `CREATE INDEX IF NOT EXISTS idx_announcements_group ON group_announcements (group_id, created_at)`,
+  // A teacher's private markers on a student, shared across all that teacher's classes (never shown to the student).
+  `CREATE TABLE IF NOT EXISTS teacher_students (
+    teacher_id TEXT NOT NULL,
+    student_id TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (teacher_id, student_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS readings (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -327,6 +337,14 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE deck_shares ADD COLUMN featured_note TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE deck_shares ADD COLUMN due_at TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE deck_shares ADD COLUMN featured_at TEXT NOT NULL DEFAULT ''",
+  // Classes: a group with kind = 'class' plus class metadata.
+  "ALTER TABLE groups ADD COLUMN kind TEXT NOT NULL DEFAULT 'group'",
+  "ALTER TABLE groups ADD COLUMN level TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE groups ADD COLUMN schedule TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE groups ADD COLUMN term TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE groups ADD COLUMN description TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE groups ADD COLUMN weekly_goal INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE groups ADD COLUMN archived_at TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
