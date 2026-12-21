@@ -18,6 +18,7 @@ export interface UserItem {
   createdAt: string;
   lastActive: string;
   decks: number;
+  teacher: boolean;
 }
 
 interface Props {
@@ -55,9 +56,9 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
 
   const problem = (user: UserItem, action: UserAction) => userActionProblem(actor, user, action);
 
-  async function run(op: UserAction, user: UserItem, role?: "admin" | "member") {
+  async function run(op: UserAction, user: UserItem, extra: { role?: "admin" | "member"; teacher?: boolean } = {}) {
     setError("");
-    const result = await postAdmin<{ temporaryPassword?: string }>("/api/admin/users", { op, email: user.email, role }, networkError);
+    const result = await postAdmin<{ temporaryPassword?: string }>("/api/admin/users", { op, email: user.email, ...extra }, networkError);
     if (!result.ok) return toast(result.error);
     const name = nameOf(user);
     if (op === "block") {
@@ -70,9 +71,15 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
       toast(fmt(labels.signedOutDone, { name }));
     } else if (op === "reset-password") {
       setTemp({ name, password: result.data.temporaryPassword ?? "" });
-    } else if (role) {
-      patch(user.email, { role });
-      toast(fmt(role === "admin" ? labels.adminDone : labels.memberDone, { name }));
+    } else if (op === "set-teacher") {
+      const teacher = !!extra.teacher;
+      patch(user.email, { teacher });
+      toast(fmt(teacher ? labels.teacherDone : labels.teacherRemovedDone, { name }));
+      // The Teachers & groups section below loads its own list with the page: reload to refresh it.
+      window.setTimeout(() => window.location.reload(), 700);
+    } else if (extra.role) {
+      patch(user.email, { role: extra.role });
+      toast(fmt(extra.role === "admin" ? labels.adminDone : labels.memberDone, { name }));
     }
   }
 
@@ -88,7 +95,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
     if (op === "block") void run("block", user);
     else if (op === "sign-out") void run("sign-out", user);
     else if (op === "reset-password") void run("reset-password", user);
-    else void run("set-role", user, op === "make-admin" ? "admin" : "member");
+    else void run("set-role", user, { role: op === "make-admin" ? "admin" : "member" });
   }
 
   const copy = async () => {
@@ -161,6 +168,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
                   <span class="admin-row-title">
                     {nameOf(user)}
                     <span class={user.role === "admin" || user.superuser ? "admin-badge is-role" : "admin-badge"}>{roleBadge(user)}</span>
+                    {user.teacher ? <span class="admin-badge is-ok">{labels.teacherBadge}</span> : null}
                     {user.blocked ? <span class="admin-badge is-bad">{labels.blocked}</span> : null}
                   </span>
                   <span class="admin-row-meta">{user.email}</span>
@@ -181,6 +189,7 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
           <>
             <p class="admin-row-meta admin-sheet-who">
               {open.email} · {roleBadge(open)}
+              {open.teacher ? ` · ${labels.teacherBadge}` : ""}
               {open.blocked ? ` · ${labels.blocked}` : ""}
             </p>
             <ul class="sheet-list">
@@ -193,6 +202,15 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
                 : item(labels.block, () => ask("block"), { destructive: true, disabled: !!problem(open, "block") })}
               {item(labels.signOut, () => ask("sign-out"), { disabled: !!problem(open, "sign-out") })}
               {item(labels.resetPassword, () => ask("reset-password"), { disabled: !!problem(open, "reset-password") })}
+              {item(
+                open.teacher ? labels.removeTeacher : labels.makeTeacher,
+                () => {
+                  const user = open;
+                  setOpenEmail(null);
+                  void run("set-teacher", user, { teacher: !user.teacher });
+                },
+                { disabled: !!problem(open, "set-teacher") },
+              )}
               {canSetRole(actor) && !open.superuser
                 ? open.role === "admin"
                   ? item(labels.removeAdmin, () => ask("remove-admin"))
