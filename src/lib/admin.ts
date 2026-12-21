@@ -216,13 +216,15 @@ export async function runAllowlist(client: Client, actor: Actor, data: Record<st
     const added: string[] = [];
     const existing: string[] = [];
     const now = new Date().toISOString();
-    for (const email of parsed.valid) {
-      const res = await client.execute({
+    // One write for the whole list; each statement still reports on its own whether the address was new.
+    const results = await client.batch(
+      parsed.valid.map((email) => ({
         sql: "INSERT INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING",
         args: [email, now, actor.email],
-      });
-      (Number(res.rowsAffected) > 0 ? added : existing).push(email);
-    }
+      })),
+      "write",
+    );
+    parsed.valid.forEach((email, i) => (Number(results[i]!.rowsAffected) > 0 ? added : existing).push(email));
     if (added.length) await logAdmin(client, actor.email, "allowlist.add", "", `${added.length}: ${listDetail(added)}`);
     return ok({ added, existing, invalid: parsed.invalid });
   }
@@ -233,30 +235,39 @@ export async function runAllowlist(client: Client, actor: Actor, data: Record<st
     if (emails.length > MAX_ADMIN_ITEMS) return fail(TOO_MANY, 400);
     const removed: AllowRow[] = [];
     const skipped: { email: string; reason: "protected" | "missing" }[] = [];
+    // The superuser and the actor keep their own way in: removing it would lock them out.
+    const removable = emails.filter((email) => !(isSuperuser(email, env) || email === actor.email));
+    const found = new Map<string, Record<string, unknown>>();
+    if (removable.length > 0) {
+      const rows = await client.execute({
+        sql: `SELECT a.email, a.created_at, a.added_by, EXISTS (SELECT 1 FROM users u WHERE u.email = a.email) AS registered
+              FROM allowed_emails a WHERE a.email IN (${removable.map(() => "?").join(", ")})`,
+        args: removable,
+      });
+      for (const row of rows.rows) found.set(String(row.email), row);
+    }
     for (const email of emails) {
-      // The superuser and the actor keep their own way in: removing it would lock them out.
       if (isSuperuser(email, env) || email === actor.email) {
         skipped.push({ email, reason: "protected" });
         continue;
       }
-      const row = (
-        await client.execute({
-          sql: `SELECT a.email, a.created_at, a.added_by, EXISTS (SELECT 1 FROM users u WHERE u.email = a.email) AS registered
-                FROM allowed_emails a WHERE a.email = ?`,
-          args: [email],
-        })
-      ).rows[0];
+      const row = found.get(email);
       if (!row) {
         skipped.push({ email, reason: "missing" });
         continue;
       }
-      await client.execute({ sql: "DELETE FROM allowed_emails WHERE email = ?", args: [email] });
       removed.push({
         email,
         createdAt: String(row.created_at),
         addedBy: String(row.added_by),
         registered: Number(row.registered) === 1,
       });
+    }
+    if (removed.length > 0) {
+      await client.batch(
+        removed.map((row) => ({ sql: "DELETE FROM allowed_emails WHERE email = ?", args: [row.email] })),
+        "write",
+      );
     }
     if (removed.length) {
       await logAdmin(client, actor.email, "allowlist.remove", "", `${removed.length}: ${listDetail(removed.map((r) => r.email))}`);
@@ -270,6 +281,7 @@ export async function runAllowlist(client: Client, actor: Actor, data: Record<st
     if (!items || items.length === 0) return fail("Nothing selected.", 400);
     if (items.length > MAX_ADMIN_ITEMS) return fail(TOO_MANY, 400);
     const restored: string[] = [];
+    const inserts: { email: string; sql: string; args: string[] }[] = [];
     for (const item of items) {
       const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
       const email = typeof row.email === "string" ? normalizeEmail(row.email) : "";
@@ -277,11 +289,20 @@ export async function runAllowlist(client: Client, actor: Actor, data: Record<st
       const createdAt =
         typeof row.createdAt === "string" && !Number.isNaN(Date.parse(row.createdAt)) ? row.createdAt : new Date().toISOString();
       const addedBy = typeof row.addedBy === "string" && row.addedBy.length <= 254 ? row.addedBy : actor.email;
-      const res = await client.execute({
+      inserts.push({
+        email,
         sql: "INSERT INTO allowed_emails (email, created_at, added_by) VALUES (?, ?, ?) ON CONFLICT(email) DO NOTHING",
         args: [email, createdAt, addedBy],
       });
-      if (Number(res.rowsAffected) > 0) restored.push(email);
+    }
+    if (inserts.length > 0) {
+      const results = await client.batch(
+        inserts.map(({ sql, args }) => ({ sql, args })),
+        "write",
+      );
+      inserts.forEach((insert, i) => {
+        if (Number(results[i]!.rowsAffected) > 0) restored.push(insert.email);
+      });
     }
     if (restored.length) {
       await logAdmin(client, actor.email, "allowlist.restore", "", `${restored.length}: ${listDetail(restored)}`);
@@ -389,20 +410,28 @@ export async function listAdminGroups(
   client: Client = getDb(),
 ): Promise<{ groups: AdminGroup[]; teachers: AdminTeacherGroups[] }> {
   await ensureSchema(client);
-  const groups = await client.execute(
-    `SELECT g.id, g.name, g.emoji, g.owner_id,
-            (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
-     FROM groups g ORDER BY g.name COLLATE NOCASE LIMIT 2000`,
-  );
-  const teachers = await client.execute(
-    `SELECT u.email, u.display_name FROM users u WHERE u.teacher = 1 ORDER BY u.email LIMIT 2000`,
-  );
-  const powers = await client.execute(
-    `SELECT m.user_id, m.role, g.id, g.name
-     FROM group_members m JOIN groups g ON g.id = m.group_id
-     JOIN users u ON u.email = m.user_id AND u.teacher = 1
-     WHERE m.role IN ('owner', 'moderator') ORDER BY g.name COLLATE NOCASE`,
-  );
+  // The three reads are independent: they go out together.
+  const [groups, teachers, powers] = await Promise.all([
+    client.execute(
+      `SELECT g.id, g.name, g.emoji, g.owner_id,
+              (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS member_count
+       FROM groups g ORDER BY g.name COLLATE NOCASE LIMIT 2000`,
+    ),
+    client.execute(`SELECT u.email, u.display_name FROM users u WHERE u.teacher = 1 ORDER BY u.email LIMIT 2000`),
+    client.execute(
+      `SELECT m.user_id, m.role, g.id, g.name
+       FROM group_members m JOIN groups g ON g.id = m.group_id
+       JOIN users u ON u.email = m.user_id AND u.teacher = 1
+       WHERE m.role IN ('owner', 'moderator') ORDER BY g.name COLLATE NOCASE`,
+    ),
+  ]);
+  // Group the powers by teacher once, instead of filtering all of them for every teacher.
+  const powersOf = new Map<string, { id: string; name: string; role: "owner" | "moderator" }[]>();
+  for (const p of powers.rows) {
+    const list = powersOf.get(String(p.user_id)) ?? [];
+    list.push({ id: String(p.id), name: String(p.name), role: p.role === "owner" ? "owner" : "moderator" });
+    powersOf.set(String(p.user_id), list);
+  }
   return {
     groups: groups.rows.map((row) => ({
       id: String(row.id),
@@ -414,9 +443,7 @@ export async function listAdminGroups(
     teachers: teachers.rows.map((row) => ({
       email: String(row.email),
       displayName: String(row.display_name ?? ""),
-      groups: powers.rows
-        .filter((p) => String(p.user_id) === String(row.email))
-        .map((p) => ({ id: String(p.id), name: String(p.name), role: p.role === "owner" ? ("owner" as const) : ("moderator" as const) })),
+      groups: powersOf.get(String(row.email)) ?? [],
     })),
   };
 }
