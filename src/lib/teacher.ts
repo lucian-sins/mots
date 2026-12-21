@@ -9,6 +9,7 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type Group, type GroupResult, GroupRepo } from "./groups";
+import { fullNameOf } from "./real-name";
 import { type StudentMarkers, EMPTY_MARKERS, parseTags } from "./classes";
 
 export { isGroupTeacher } from "./roles";
@@ -38,6 +39,8 @@ export interface ClassProgressDeck {
 export interface ClassProgressRow {
   userId: string;
   displayName: string;
+  /** Real name (first + last), "" when not set. Only teachers reach this view. */
+  fullName: string;
   avatar: string;
   role: "owner" | "moderator" | "member";
   /** Teacher flag, so the table can mark the teacher rows. */
@@ -222,6 +225,7 @@ export class TeacherRepo {
       sql: `SELECT m.user_id, m.role,
                    COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.teacher, 0) AS teacher,
+                   COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(r.last_at, '') AS last_at, COALESCE(r.n7, 0) AS n7, COALESCE(r.c7, 0) AS c7
             FROM group_members m
             LEFT JOIN users u ON u.email = m.user_id
@@ -291,6 +295,7 @@ export class TeacherRepo {
           return {
             userId: String(row.user_id),
             displayName: String(row.display_name),
+            fullName: fullNameOf(row.first_name, row.last_name),
             avatar: String(row.avatar),
             role,
             teacher: Number(row.teacher) === 1,

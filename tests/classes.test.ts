@@ -145,7 +145,7 @@ describe("searchUsers", () => {
     expect(await classes.searchUsers(TEA, "s")).toMatchObject({ ok: false, status: 400 });
     expect(await classes.searchUsers(TEA, " s ")).toMatchObject({ ok: false, status: 400 });
     const byName = await classes.searchUsers(TEA, "ana");
-    expect(byName.ok && byName.value).toEqual([{ email: STU, displayName: "Stu Ana", avatar: "", level: "" }]);
+    expect(byName.ok && byName.value).toEqual([{ email: STU, displayName: "Stu Ana", avatar: "", level: "", fullName: "" }]);
     const byEmail = await classes.searchUsers(TEA, "stv@");
     expect(byEmail.ok && byEmail.value.map((u) => u.email)).toEqual([STV]);
     const blocked = await classes.searchUsers(TEA, "blk@");

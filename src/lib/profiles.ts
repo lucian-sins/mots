@@ -3,6 +3,9 @@
 import type { Client } from "@libsql/client";
 import { avatarFor, isAvatarJson, MAX_AVATAR_CHARS, parseAvatar, serializeAvatar } from "./avatar";
 import { ensureSchema, getDb } from "./db";
+import { NAME_ERRORS, realNameProblem } from "./real-name";
+
+export { NAME_ERRORS, NAME_MAX, fullNameOf, needsRealName, realNameProblem } from "./real-name";
 
 export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export type Level = (typeof LEVELS)[number] | "";
@@ -14,9 +17,14 @@ export interface Profile {
   displayName: string;
   avatar: string;
   level: Level;
+  /** Real name of the user themself (for prefilled forms). Empty from getMany: never expose it for others. */
+  firstName: string;
+  lastName: string;
 }
 
 export interface ProfilePatch {
+  firstName?: string;
+  lastName?: string;
   displayName?: string;
   avatar?: string;
   level?: string;
@@ -99,6 +107,9 @@ export async function nicknameFromEmail(
 }
 
 export interface ProfileStepInput {
+  /** Real name; when omitted the stored one is used. One must exist (stored or given) to complete the step. */
+  firstName?: string;
+  lastName?: string;
   nickname: string;
   avatar: string;
   skip: boolean;
@@ -114,7 +125,7 @@ export class ProfileRepo {
   async get(email: string): Promise<Profile> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT display_name, avatar, level FROM users WHERE email = ?",
+      sql: "SELECT display_name, avatar, level, first_name, last_name FROM users WHERE email = ?",
       args: [email],
     });
     const row = result.rows[0];
@@ -124,6 +135,8 @@ export class ProfileRepo {
       displayName: String(row?.display_name ?? ""),
       avatar: String(row?.avatar ?? ""),
       level: isLevel(level) ? level : "",
+      firstName: String(row?.first_name ?? ""),
+      lastName: String(row?.last_name ?? ""),
     };
   }
 
@@ -132,7 +145,7 @@ export class ProfileRepo {
     await this.schema;
     const out = new Map<string, Profile>();
     const unique = [...new Set(emails)].slice(0, 200);
-    for (const email of unique) out.set(email, { email, displayName: "", avatar: "", level: "" });
+    for (const email of unique) out.set(email, { email, displayName: "", avatar: "", level: "", firstName: "", lastName: "" });
     if (unique.length === 0) return out;
     const result = await this.client.execute({
       sql: `SELECT email, display_name, avatar, level FROM users
@@ -146,6 +159,8 @@ export class ProfileRepo {
         displayName: String(row.display_name ?? ""),
         avatar: String(row.avatar ?? ""),
         level: isLevel(level) ? level : "",
+        firstName: "",
+        lastName: "",
       });
     }
     return out;
@@ -155,6 +170,16 @@ export class ProfileRepo {
   async update(email: string, patch: ProfilePatch): Promise<string | null> {
     await this.schema;
     const current = await this.get(email);
+    let firstName = current.firstName;
+    let lastName = current.lastName;
+    for (const key of ["firstName", "lastName"] as const) {
+      const raw = patch[key];
+      if (raw === undefined) continue;
+      const checked = realNameProblem(raw);
+      if (!checked.ok) return checked.error;
+      if (key === "firstName") firstName = checked.name;
+      else lastName = checked.name;
+    }
     let displayName = current.displayName;
     let nicknameError: string | null = null;
     // Only a changed name is validated; an unchanged legacy name is left alone.
@@ -170,8 +195,8 @@ export class ProfileRepo {
     const level = patch.level === undefined ? current.level : patch.level;
     if (!isLevel(level)) return "Choose a valid level.";
     await this.client.execute({
-      sql: "UPDATE users SET display_name = ?, avatar = ?, level = ? WHERE email = ?",
-      args: [displayName, avatar, level, email],
+      sql: "UPDATE users SET display_name = ?, avatar = ?, level = ?, first_name = ?, last_name = ? WHERE email = ?",
+      args: [displayName, avatar, level, firstName, lastName, email],
     });
     return nicknameError;
   }
@@ -194,6 +219,18 @@ export class ProfileRepo {
   async completeProfileStep(email: string, input: ProfileStepInput): Promise<string | null> {
     await this.schema;
     const taken = (name: string) => isNicknameTaken(name, email, this.client);
+    const stored = await this.get(email);
+    let firstName = stored.firstName;
+    let lastName = stored.lastName;
+    for (const key of ["firstName", "lastName"] as const) {
+      const raw = input[key];
+      if (raw === undefined) continue;
+      const checked = realNameProblem(raw);
+      if (!checked.ok) return checked.error;
+      if (key === "firstName") firstName = checked.name;
+      else lastName = checked.name;
+    }
+    if (!firstName || !lastName) return NAME_ERRORS.required;
     let nickname: string;
     if (input.skip) {
       const current = normalizeNickname((await this.get(email)).displayName);
@@ -206,8 +243,8 @@ export class ProfileRepo {
       if (await taken(nickname)) return NICKNAME_ERRORS.taken;
     }
     await this.client.execute({
-      sql: "UPDATE users SET display_name = ?, avatar = ?, profile_done_at = ? WHERE email = ?",
-      args: [nickname, serializeAvatar(avatarFor(input.avatar, email)), new Date().toISOString(), email],
+      sql: "UPDATE users SET display_name = ?, avatar = ?, profile_done_at = ?, first_name = ?, last_name = ? WHERE email = ?",
+      args: [nickname, serializeAvatar(avatarFor(input.avatar, email)), new Date().toISOString(), firstName, lastName, email],
     });
     return null;
   }

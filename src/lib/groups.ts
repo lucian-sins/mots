@@ -13,6 +13,7 @@ import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 import { isGroupTeacher } from "./roles";
+import { fullNameOf } from "./real-name";
 
 export type GroupRole = "owner" | "moderator" | "member";
 export type SharePermission = "view" | "edit";
@@ -53,6 +54,8 @@ export interface Member {
   level: string;
   /** Carries the global teacher flag (for a badge), whatever their role in this group. */
   teacher: boolean;
+  /** Real name; only filled when the viewer has teacher powers in this group, "" for everyone else. */
+  fullName: string;
 }
 
 export interface Invite {
@@ -248,9 +251,10 @@ export class GroupRepo {
   // -- members -------------------------------------------------------------
 
   async listMembers(userId: string, groupId: string): Promise<Member[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+    const group = await this.getGroup(userId, groupId);
+    if (!group) return [];
     const result = await this.client.execute({
-      sql: `SELECT m.user_id, m.role, m.joined_at,
+      sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(NULLIF(u.display_name, ''), m.user_id) AS display_name,
                    COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level,
                    COALESCE(u.teacher, 0) AS teacher
@@ -268,6 +272,7 @@ export class GroupRepo {
       avatar: String(row.avatar),
       level: String(row.level),
       teacher: Number(row.teacher) === 1,
+      fullName: group.iAmTeacher ? fullNameOf(row.first_name, row.last_name) : "",
     }));
   }
 

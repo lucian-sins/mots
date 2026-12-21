@@ -345,6 +345,9 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE groups ADD COLUMN description TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE groups ADD COLUMN weekly_goal INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE groups ADD COLUMN archived_at TEXT NOT NULL DEFAULT ''",
+  // Real names, private: only admins and teachers of the person's classes see them.
+  "ALTER TABLE users ADD COLUMN first_name TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN last_name TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

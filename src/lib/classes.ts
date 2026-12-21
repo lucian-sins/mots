@@ -11,6 +11,7 @@ import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { isDeckColor } from "./deck-colors";
 import { type Group, type GroupResult, GroupRepo } from "./groups";
+import { fullNameOf } from "./real-name";
 import { isEmail, normalizeEmail } from "./validate";
 
 export const CLASS_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
@@ -68,6 +69,8 @@ export interface UserHit {
   avatar: string;
   /** Self-declared level (users.level). */
   level: string;
+  /** Real name (first + last), "" when not set. */
+  fullName: string;
 }
 
 export interface AddStudentsResult {
@@ -82,6 +85,8 @@ export interface AddStudentsResult {
 export interface RosterRow {
   email: string;
   displayName: string;
+  /** Real name (first + last), "" when not set. */
+  fullName: string;
   avatar: string;
   /** Self-declared level (users.level). */
   selfLevel: string;
@@ -348,12 +353,14 @@ export class ClassRepo {
     if ([...q].length < MIN_SEARCH_LENGTH) return fail(400, `Type at least ${MIN_SEARCH_LENGTH} characters to search.`);
     const like = `%${escapeLike(q)}%`;
     const result = await this.client.execute({
-      sql: `SELECT email, display_name, avatar, level FROM users
+      sql: `SELECT email, display_name, avatar, level, first_name, last_name FROM users
             WHERE (blocked_at IS NULL OR blocked_at = '')
-              AND (email LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+              AND (email LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\'
+                   OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\'
+                   OR (first_name || ' ' || last_name) LIKE ? ESCAPE '\\')
             ORDER BY COALESCE(NULLIF(display_name, ''), email) COLLATE NOCASE, email
             LIMIT ?`,
-      args: [like, like, MAX_SEARCH_RESULTS],
+      args: [like, like, like, like, like, MAX_SEARCH_RESULTS],
     });
     return {
       ok: true,
@@ -362,6 +369,7 @@ export class ClassRepo {
         displayName: String(row.display_name ?? "") || String(row.email),
         avatar: String(row.avatar ?? ""),
         level: String(row.level ?? ""),
+        fullName: fullNameOf(row.first_name, row.last_name),
       })),
     };
   }
@@ -526,7 +534,8 @@ export class ClassRepo {
     const members = await this.client.execute({
       sql: `SELECT s.user_id, g.id AS class_id, g.name AS class_name, g.weekly_goal,
                    COALESCE(NULLIF(u.display_name, ''), s.user_id) AS display_name,
-                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS self_level
+                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS self_level,
+                   COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name
             FROM groups g
             JOIN group_members t ON t.group_id = g.id AND t.user_id = ? AND t.role IN ('owner', 'moderator')
             JOIN group_members s ON s.group_id = g.id AND s.role = 'member'
@@ -569,6 +578,7 @@ export class ClassRepo {
         entry = {
           email,
           displayName: String(row.display_name),
+          fullName: fullNameOf(row.first_name, row.last_name),
           avatar: String(row.avatar),
           selfLevel: String(row.self_level),
           markers: markers.get(email) ?? { level: "", tags: [], note: "" },

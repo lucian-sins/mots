@@ -18,6 +18,7 @@ import { randomInt } from "node:crypto";
 import type { Client } from "@libsql/client";
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody } from "./api";
+import { fullNameOf } from "./real-name";
 import { MAX_ADMIN_ITEMS, parseEmailList } from "./email-list";
 import { getAppSettings, getTtsUsage, saveSettings, validateSettingsPatch } from "./app-settings";
 import { ensureSchema, getDb } from "./db";
@@ -144,12 +145,14 @@ export interface AdminUser {
   decks: number;
   /** Global teacher flag (teacher powers apply only in groups they own or moderate). */
   teacher: boolean;
+  /** Real name (first + last), "" when not set. Admins only. */
+  fullName: string;
 }
 
 export async function listUsers(client: Client = getDb(), env: Env = process.env): Promise<AdminUser[]> {
   await ensureSchema(client);
   const result = await client.execute(
-    `SELECT u.email, u.display_name, u.avatar, u.role, u.created_at, u.blocked_at, u.teacher,
+    `SELECT u.email, u.display_name, u.avatar, u.role, u.created_at, u.blocked_at, u.teacher, u.first_name, u.last_name,
             (SELECT COUNT(*) FROM decks d WHERE d.user_id = u.email) AS decks,
             (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.email) AS last_login,
             (SELECT MAX(r.reviewed_at) FROM review_logs r WHERE r.user_id = u.email) AS last_review
@@ -169,6 +172,7 @@ export async function listUsers(client: Client = getDb(), env: Env = process.env
       lastActive: times[1] ?? "",
       decks: Number(row.decks),
       teacher: Number(row.teacher) === 1,
+      fullName: fullNameOf(row.first_name, row.last_name),
     };
   });
 }
