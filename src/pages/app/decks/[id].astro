@@ -124,7 +124,17 @@ const openAdd = Astro.url.searchParams.get("add") === "1";
 const studyTotal = deckCounts.due + deckCounts.fresh;
 const shareGroups = myGroups.map((g) => {
   const share = shares.find((x) => x.groupId === g.id);
-  return { id: g.id, name: g.name, emoji: g.emoji, shared: !!share, permission: (share?.permission ?? "view") as "view" | "edit" };
+  return {
+    id: g.id,
+    name: g.name,
+    emoji: g.emoji,
+    shared: !!share,
+    permission: (share?.permission ?? "view") as "view" | "edit",
+    memberCount: g.memberCount,
+    kind: g.kind,
+    level: g.level,
+    schedule: g.schedule,
+  };
 });
 const sharedNames = shares.map((x) => x.name).join(", ");
 const editable = {

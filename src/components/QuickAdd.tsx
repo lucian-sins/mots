@@ -81,7 +81,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
         meanings: Array<{ term: string }>;
         suggestions?: string[];
       };
-      const options = [...new Set(data.meanings.map((m) => m.term.trim()).filter(Boolean))].slice(0, 6);
+      const options = [...new Set(data.meanings.map((m) => m.term.trim()).filter(Boolean))].slice(0, 12);
       const gender = (data.source.gender === "m" || data.source.gender === "f" ? data.source.gender : "") as Gender;
       setRows((current) =>
         current.map((r) =>
@@ -228,7 +228,10 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
       {rows.length > 0 && (
         <div class="mt-5">
           <ul class="qa-list">
-            {rows.map((row) => (
+            {rows.map((row) => {
+              const primaryOptions = row.options.slice(0, 3);
+              const extraOptions = row.options.slice(3);
+              return (
               <li key={row.id} class="qa-row animate-pop">
                 <div class="qa-word">
                   <span class="font-medium">
@@ -266,8 +269,9 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                   {row.status === "loading" && <span class="qa-spinner" aria-hidden="true" />}
                   {row.options.length > 1 && (
                     <div class="qa-options">
-                      {row.options.map((option) => (
+                      {primaryOptions.map((option) => (
                         <button
+                          key={option}
                           type="button"
                           class={`chip-btn ${option === row.translation ? "chip-on" : ""}`}
                           onClick={() => update(row.id, { translation: option })}
@@ -276,6 +280,23 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                         </button>
                       ))}
                     </div>
+                  )}
+                  {extraOptions.length > 0 && (
+                    <details class="qa-more">
+                      <summary>{t.moreSenses}</summary>
+                      <div class="qa-options">
+                        {extraOptions.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            class={`chip-btn ${option === row.translation ? "chip-on" : ""}`}
+                            onClick={() => update(row.id, { translation: option })}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
+                    </details>
                   )}
                   {row.status === "none" && !row.translation && !row.suggestions?.length && <p class="qa-note">{t.notFound}</p>}
                   {row.status === "error" && !row.translation && <p class="qa-note">{t.lookupFailed}</p>}
@@ -289,7 +310,8 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                   ×
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
 
           {error && <p role="alert" class="notice notice-error mt-3">{error}</p>}

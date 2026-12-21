@@ -85,7 +85,12 @@ describe("i18n dictionaries", () => {
     ).toBe("Demasiados intentos. Espera 1 minuto y vuelve a intentarlo.");
     expect(
       translateMessage("Password must be at least 12 characters, passwords must match.", "es"),
-    ).toBe("La contraseña debe tener al menos 12 caracteres, ambas contraseñas iguales.");
+    ).toBe("La contraseña debe tener al menos 12 caracteres; las contraseñas no coinciden.");
+    expect(translateMessage("Password must be passwords must match.", "es")).toBe("Las contraseñas no coinciden.");
+    expect(translateMessage("Password must be passwords must match.", "en")).toBe("Passwords do not match.");
+    expect(
+      translateMessage("Password must be at least 12 characters, passwords must match.", "en"),
+    ).toBe("Password must be at least 12 characters, and both passwords must match.");
     expect(translateMessage("duplicate of line 3 (ignored)", "es")).toBe(
       "duplicada de la línea 3 (ignorada)",
     );

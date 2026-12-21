@@ -94,6 +94,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [popover, setPopover] = useState<Popover | null>(null);
+  const [popKey, setPopKey] = useState(0);
+  const popRef = useRef<HTMLDivElement>(null);
+  const wordButtonRef = useRef<HTMLButtonElement | null>(null);
   const [allDecks, setAllDecks] = useState<DeckOption[]>(decks);
   const [deckId, setDeckId] = useState(decks[0]?.id ?? "");
   const [newDeckOpen, setNewDeckOpen] = useState(decks.length === 0);
@@ -146,6 +149,59 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
   }, [messages.length]);
 
+  const popOpen = popover !== null;
+  const closePopover = () => {
+    setPopover(null);
+    const button = wordButtonRef.current;
+    if (button?.isConnected) button.focus();
+  };
+
+  useEffect(() => {
+    if (!popOpen) return;
+    popRef.current?.focus();
+  }, [popKey]);
+
+  useEffect(() => {
+    if (!popOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closePopover();
+        return;
+      }
+      if (event.key !== "Tab" || !popRef.current) return;
+      const focusable = Array.from(
+        popRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === popRef.current)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (popRef.current?.contains(target)) return;
+      if (target.closest(".chat-word")) return;
+      closePopover();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [popOpen]);
+
   async function send(event: Event) {
     event.preventDefault();
     const text = body.trim();
@@ -159,7 +215,16 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       });
       const data = (await response.json()) as { message?: Message; error?: string };
       if (!response.ok || !data.message) {
-        setError(data.error ?? t.sendFailed);
+        const raw = data.error ?? "";
+        const combinedChallenge =
+          raw === "Only the owner or a moderator can start a challenge, and the group needs shared words." ||
+          raw === "Solo el dueño o un moderador puede lanzar un reto, y el grupo necesita palabras compartidas.";
+        const challengeError = combinedChallenge
+          ? canModerate
+            ? t.challengeNeedWords
+            : t.challengeNeedPermission
+          : raw;
+        setError(challengeError || t.sendFailed);
         return;
       }
       setBody("");
@@ -218,10 +283,12 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     });
   }
 
-  async function openWord(word: string, sentence: string, sentenceLang?: string) {
+  async function openWord(word: string, sentence: string, sentenceLang?: string, button?: HTMLButtonElement | null) {
+    if (button) wordButtonRef.current = button;
     const detected = sentenceLang || guessLanguage(sentence);
     const lang: Lang = detected === "en" ? "en" : detected === "es" ? "es" : "fr";
     setPopover({ word, sentence, lang, meanings: null, gender: "", status: "", error: "", chosen: "" });
+    setPopKey((n) => n + 1);
     setNewDeckOpen(allDecks.length === 0);
     setNewDeckName(defaultDeckName());
     setNewDeckMode(chatDeckMode(locale, latestDeckMode));
@@ -332,7 +399,13 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
             : "";
       if (!kind || plain) return <span key={i}>{token.text}</span>;
       return (
-        <button key={i} type="button" class={`chat-word ${kind}`} onClick={() => void openWord(word, message.body, wordLang)} lang={wordLang}>
+        <button
+          key={i}
+          type="button"
+          class={`chat-word ${kind}`}
+          onClick={(event) => void openWord(word, message.body, wordLang, event.currentTarget as HTMLButtonElement)}
+          lang={wordLang}
+        >
           {token.text}
         </button>
       );
@@ -412,13 +485,13 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
         const article = articleFor(popover.word, popover.lang, popover.gender === "m" || popover.gender === "f" ? popover.gender : "", "definite");
         const joiner = article && !article.endsWith("'") ? " " : "";
         return (
-        <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })}>
+        <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })} ref={popRef} tabIndex={-1}>
           <div class="flex items-start justify-between gap-3">
             <p class="font-display text-xl" lang={popover.lang}>
               {article && <span class={popover.gender ? `g-${popover.gender}` : ""}>{article}</span>}{joiner}
               {popover.word}
             </p>
-            <button type="button" class="text-sm text-ink-soft" onClick={() => setPopover(null)} aria-label={t.close}>✕</button>
+            <button type="button" class="text-sm text-ink-soft" onClick={closePopover} aria-label={t.close}>✕</button>
           </div>
           {mine.has(popover.word) && <p class="mt-1 text-xs text-sage-deep">{t.already}</p>}
           {!mine.has(popover.word) && shared.has(popover.word) && <p class="mt-1 text-xs text-ink-soft">{t.inGroup}</p>}
@@ -526,6 +599,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
         );
       })()}
 
+      <p class="chat-reto-hint">{t.retoHint}</p>
       <form class="chat-composer flex gap-2" onSubmit={send}>
         <input
           class="input"

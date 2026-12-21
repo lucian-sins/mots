@@ -932,11 +932,17 @@ a.deck-card:hover,
   }
 }
 .word-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   border-radius: 999px;
   border: 1px solid var(--color-line);
   background: #fff;
-  padding: 0.2rem 0.7rem;
+  padding: 0.45rem 0.8rem;
   font-size: 0.9rem;
+  line-height: 1.2;
+  text-align: left;
   transition:
     background 160ms var(--ease-out-soft),
     transform 160ms var(--ease-out-soft),
@@ -1438,21 +1444,28 @@ a.deck-card:hover,
   font-size: 0.85rem;
 }
 .chat-word {
+  display: inline-block;
+  min-height: 40px;
   border-radius: 0.3rem;
-  padding: 0 0.1rem;
-  text-decoration: underline;
+  padding: 0.45rem 0.2rem;
+  line-height: 1.35;
+  vertical-align: middle;
+  text-decoration-line: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
   transition: background 160ms ease;
 }
 .chat-word.w-mine {
   text-decoration-color: var(--color-sage);
+  text-decoration-style: solid;
 }
 .chat-word.w-group {
   text-decoration-color: var(--color-gold);
+  text-decoration-style: dotted;
 }
 .chat-word.w-new {
   text-decoration-color: var(--color-terracotta);
+  text-decoration-style: wavy;
   background: rgb(196 85 61 / 0.07);
 }
 .chat-word:hover {
@@ -1776,10 +1789,15 @@ select.input {
   margin-top: 0.4rem;
 }
 .chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   border: 1px solid var(--color-line);
   border-radius: 999px;
-  padding: 0.15rem 0.6rem;
+  padding: 0.45rem 0.75rem;
   font-size: 0.8rem;
+  line-height: 1.2;
   background: white;
 }
 .chip-btn:hover {
@@ -1795,8 +1813,8 @@ select.input {
   color: var(--color-ink-soft);
 }
 .qa-remove {
-  width: 2.2rem;
-  height: 2.4rem;
+  width: 40px;
+  height: 40px;
   border-radius: 0.6rem;
   font-size: 1.3rem;
   color: var(--color-ink-soft);
@@ -3990,11 +4008,23 @@ body {
 .share-emoji {
   font-size: 1.375rem;
 }
-.share-name {
+.share-name-wrap {
+  display: grid;
   flex: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.share-name {
   min-width: 0;
   overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-meta {
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5131,7 +5161,7 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--color-terracotta);
+  color: var(--color-terracotta-deep);
 }
 .mix-card-head {
   display: flex;
@@ -5222,10 +5252,22 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
 }
 .chip-audio {
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  color: var(--color-ink);
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0.35rem 0.75rem;
+}
+.chip-audio::after {
+  content: "›";
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
 }
 .chip-audio:hover {
-  border-color: var(--color-line);
+  border-color: var(--color-terracotta);
+  background: var(--color-cream);
 }
 
 /* ===========================================================================
@@ -5639,6 +5681,7 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   gap: 0.25rem;
 }
 .tag-chip-remove {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 18px;
@@ -5647,6 +5690,11 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   line-height: 1;
   font-size: 0.95rem;
   color: var(--color-ink-soft);
+}
+.tag-chip-remove::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
 }
 .tag-chip-remove:hover {
   background: color-mix(in srgb, var(--color-terracotta) 16%, transparent);
@@ -5905,4 +5953,194 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   background: white;
   color: var(--color-ink);
   cursor: pointer;
+}
+
+/* ===========================================================================
+ * UX surface fixes: compact group announcements, stacked tables, touch targets
+ * ========================================================================= */
+.chat-tab .announcements {
+  margin: 0.75rem 0 1rem;
+}
+.announcement-composer-mobile,
+.announcement-pinned-mobile {
+  display: none;
+}
+.announcement-composer-mobile > summary,
+.announcement-see-all > summary {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+.announcement-composer-mobile > summary::-webkit-details-marker,
+.announcement-see-all > summary::-webkit-details-marker {
+  display: none;
+}
+.announcement-composer-mobile > summary {
+  min-height: 40px;
+}
+.announcement-composer-mobile[open] > summary {
+  margin-bottom: 0.5rem;
+}
+.announcement-see-all > summary {
+  min-height: 44px;
+  padding: 0 0.15rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.announcement-see-all[open] > summary {
+  margin-bottom: 0.5rem;
+}
+.announcement-see-all > .announcement-list {
+  margin-top: 0.25rem;
+}
+
+.chat-reto-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+
+.qa-more {
+  margin-top: 0.35rem;
+}
+.qa-more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 0.1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  list-style: none;
+}
+.qa-more > summary::-webkit-details-marker {
+  display: none;
+}
+.qa-more > summary::after {
+  content: "▾";
+  margin-left: 0.35rem;
+  font-size: 0.75rem;
+  transition: transform 140ms var(--ease-out-soft);
+}
+.qa-more[open] > summary::after {
+  transform: rotate(180deg);
+}
+.qa-options .chip-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.class-deck-value {
+  display: inline-grid;
+  gap: 0.2rem;
+  justify-items: start;
+}
+
+@media (max-width: 639px) {
+  .announcement-composer-desktop,
+  .announcement-pinned-desktop {
+    display: none;
+  }
+  .announcement-composer-mobile {
+    display: block;
+  }
+  .announcement-pinned-mobile {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  /* Roster and class-progress tables become stacked cards on phones (#10). */
+  .class-progress-scroll {
+    overflow-x: visible;
+  }
+  .class-progress-table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .class-progress-table thead {
+    display: none;
+  }
+  .class-progress-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .class-progress-table tr {
+    display: block;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+    background: rgb(255 255 255 / 0.7);
+  }
+  .class-progress-table th,
+  .class-progress-table td {
+    display: block;
+    width: auto;
+    padding: 0.3rem 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .class-progress-table th.class-member-cell {
+    padding: 0 0 0.5rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .class-progress-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .class-progress-table td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 55%;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-ink-soft);
+  }
+  .class-progress-table td > * {
+    min-width: 0;
+    text-align: right;
+  }
+  .class-progress-table .class-deck-cell {
+    align-items: center;
+  }
+  .class-progress-table .class-deck-value {
+    justify-items: end;
+  }
+  .class-progress-table .class-progress-bar {
+    margin-top: 0;
+  }
+  .class-progress-table .tag-chips {
+    justify-content: flex-end;
+  }
+  .class-progress-table td.roster-edit-cell {
+    display: block;
+    padding-top: 0.5rem;
+  }
+  .class-progress-table td.roster-edit-cell::before {
+    content: none;
+  }
+  .class-progress-table td.roster-edit-cell .btn-ghost {
+    width: 100%;
+  }
+
+  /* Avatar editor: wrap the category tabs so every category is visible (#18). */
+  .avatar-editor-tabs {
+    flex-wrap: wrap;
+    gap: 0.15rem 0.2rem;
+    overflow-x: visible;
+    padding-bottom: 0.15rem;
+  }
+  .avatar-editor-tab {
+    flex: 1 0 auto;
+    padding: 0 0.5rem;
+    font-size: 0.8125rem;
+  }
 }

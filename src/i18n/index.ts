@@ -155,8 +155,7 @@ const ES_RULES: Rule[] = [
       "La contraseña debe tener " +
       m[1]
         .replace(/at least (\d+) characters/, "al menos $1 caracteres")
-        .replace(/at most (\d+) characters/, "como máximo $1 caracteres")
-        .replace(/passwords must match/, "ambas contraseñas iguales") +
+        .replace(/at most (\d+) characters/, "como máximo $1 caracteres") +
       ".",
   ],
   // admin panel
@@ -231,9 +230,31 @@ const ES_RULES: Rule[] = [
   [/^duplicate of line (\d+) \(ignored\)$/, (m) => `duplicada de la línea ${m[1]} (ignorada)`],
 ];
 
+/** "Password must be …" with a confirmation mismatch, written as a real sentence in both languages. */
+function passwordMismatchMessage(problems: string, locale: Locale): string {
+  const parts = problems.split(",").map((part) => part.trim()).filter(Boolean);
+  const others = parts.filter((part) => part !== "passwords must match");
+  if (locale === "en") {
+    if (others.length === 0) return "Passwords do not match.";
+    return `Password must be ${others.join(", ")}, and both passwords must match.`;
+  }
+  if (others.length === 0) return "Las contraseñas no coinciden.";
+  const translated = others.map((part) =>
+    part
+      .replace(/at least (\d+) characters/, "al menos $1 caracteres")
+      .replace(/at most (\d+) characters/, "como máximo $1 caracteres"),
+  );
+  return `La contraseña debe tener ${translated.join(" y ")}; las contraseñas no coinciden.`;
+}
+
 /** Translate a library message into the UI language (unknown messages pass through). */
 export function translateMessage(message: string, locale: Locale): string {
-  if (locale === "en" || !message) return message;
+  if (!message) return message;
+  const password = message.match(/^Password must be (.*)\.$/);
+  if (password && password[1].includes("passwords must match")) {
+    return passwordMismatchMessage(password[1], locale);
+  }
+  if (locale === "en") return message;
   for (const [pattern, render] of ES_RULES) {
     const match = message.match(pattern);
     if (match) return render(match);

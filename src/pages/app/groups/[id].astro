@@ -102,7 +102,7 @@ function activityText(kind: string, name: string, detail: string): string {
     const [count, deck] = detail.split("|");
     return fmt(templates.cards_added, { name, count: plural(t.plurals.cards, Number(count) || 0), deck: deck ?? "" });
   }
-  if (kind === "challenge_created") return `${name} 🏆 ${detail}`;
+  if (kind === "challenge_created") return fmt(templates.challenge_created, { name, detail });
   return fmt(templates[kind] ?? kind, { name, detail });
 }
 ---
@@ -138,69 +138,6 @@ function activityText(kind: string, name: string, detail: string): string {
 
   <Notice />
 
-  {
-    (announcements.length > 0 || group.iAmTeacher) && (
-      <section class="announcements" aria-label={t.groups.announcementsTitle}>
-        <h2 class="sr-only">{t.groups.announcementsTitle}</h2>
-        {group.iAmTeacher && (
-          <form method="post" action={`/api/groups/${group.id}/announce`} class="panel announcement-form">
-            <textarea
-              class="input announcement-input"
-              name="body"
-              required
-              maxlength={MAX_ANNOUNCEMENT_LENGTH}
-              rows={2}
-              aria-label={t.groups.announcementPlaceholder}
-              placeholder={t.groups.announcementPlaceholder}
-            ></textarea>
-            <div class="announcement-form-row">
-              <label class="announcement-pin-check">
-                <input type="checkbox" name="pinned" value="1" />
-                <span>{t.groups.announcementPin}</span>
-              </label>
-              <button class="btn-primary btn-sm" type="submit">{t.groups.announcementPost}</button>
-            </div>
-          </form>
-        )}
-        {pinnedAnnouncements.length > 0 && (
-          <ul class="announcement-list">
-            {pinnedAnnouncements.map((item) => (
-              <li>
-                <GroupAnnouncement
-                  announcement={item}
-                  groupId={group.id}
-                  iAmTeacher={group.iAmTeacher}
-                  locale={locale}
-                  timeZone={Astro.locals.timeZone}
-                  t={t}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {earlierAnnouncements.length > 0 && (
-          <details class="announcement-earlier" open={pinnedAnnouncements.length === 0}>
-            <summary>{fmt(t.groups.announcementsEarlier, { n: earlierAnnouncements.length })}</summary>
-            <ul class="announcement-list">
-              {earlierAnnouncements.map((item) => (
-                <li>
-                  <GroupAnnouncement
-                    announcement={item}
-                    groupId={group.id}
-                    iAmTeacher={group.iAmTeacher}
-                    locale={locale}
-                    timeZone={Astro.locals.timeZone}
-                    t={t}
-                  />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </section>
-    )
-  }
-
   <div class="group-tabs segmented" role="tablist" aria-label={t.shell.groupTabs} data-tabs>
     <button type="button" role="tab" id="tab-chat" class="segmented-item" aria-controls="panel-chat" aria-selected="true" data-tab="chat">{t.shell.tabChat}</button>
     <button type="button" role="tab" id="tab-decks" class="segmented-item" aria-controls="panel-decks" aria-selected="false" tabindex="-1" data-tab="decks">{t.shell.tabDecks}</button>
@@ -212,7 +149,131 @@ function activityText(kind: string, name: string, detail: string): string {
   </div>
 
   <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" class="chat-tab" data-panel="chat">
-        <GroupChat
+    {
+      (announcements.length > 0 || group.iAmTeacher) && (
+        <section class="announcements" aria-label={t.groups.announcementsTitle}>
+          <h2 class="sr-only">{t.groups.announcementsTitle}</h2>
+          {group.iAmTeacher && (
+            <>
+              <form method="post" action={`/api/groups/${group.id}/announce`} class="panel announcement-form announcement-composer-desktop">
+                <textarea
+                  class="input announcement-input"
+                  name="body"
+                  required
+                  maxlength={MAX_ANNOUNCEMENT_LENGTH}
+                  rows={2}
+                  aria-label={t.groups.announcementPlaceholder}
+                  placeholder={t.groups.announcementPlaceholder}
+                ></textarea>
+                <div class="announcement-form-row">
+                  <label class="announcement-pin-check">
+                    <input type="checkbox" name="pinned" value="1" />
+                    <span>{t.groups.announcementPin}</span>
+                  </label>
+                  <button class="btn-primary btn-sm" type="submit">{t.groups.announcementPost}</button>
+                </div>
+              </form>
+              <details class="announcement-composer-mobile">
+                <summary class="btn-ghost btn-sm">{t.groups.announcementNew}</summary>
+                <form method="post" action={`/api/groups/${group.id}/announce`} class="panel announcement-form">
+                  <textarea
+                    class="input announcement-input"
+                    name="body"
+                    required
+                    maxlength={MAX_ANNOUNCEMENT_LENGTH}
+                    rows={2}
+                    aria-label={t.groups.announcementPlaceholder}
+                    placeholder={t.groups.announcementPlaceholder}
+                  ></textarea>
+                  <div class="announcement-form-row">
+                    <label class="announcement-pin-check">
+                      <input type="checkbox" name="pinned" value="1" />
+                      <span>{t.groups.announcementPin}</span>
+                    </label>
+                    <button class="btn-primary btn-sm" type="submit">{t.groups.announcementPost}</button>
+                  </div>
+                </form>
+              </details>
+            </>
+          )}
+          {pinnedAnnouncements.length > 0 && (
+            <>
+              <div class="announcement-pinned-desktop">
+                <ul class="announcement-list">
+                  {pinnedAnnouncements.map((item) => (
+                    <li>
+                      <GroupAnnouncement
+                        announcement={item}
+                        groupId={group.id}
+                        iAmTeacher={group.iAmTeacher}
+                        locale={locale}
+                        timeZone={Astro.locals.timeZone}
+                        t={t}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div class="announcement-pinned-mobile">
+                <ul class="announcement-list">
+                  {pinnedAnnouncements.slice(0, 1).map((item) => (
+                    <li>
+                      <GroupAnnouncement
+                        announcement={item}
+                        groupId={group.id}
+                        iAmTeacher={group.iAmTeacher}
+                        locale={locale}
+                        timeZone={Astro.locals.timeZone}
+                        t={t}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {pinnedAnnouncements.length > 1 && (
+                  <details class="announcement-see-all">
+                    <summary>{t.groups.announcementsSeeAll}</summary>
+                    <ul class="announcement-list">
+                      {pinnedAnnouncements.slice(1).map((item) => (
+                        <li>
+                          <GroupAnnouncement
+                            announcement={item}
+                            groupId={group.id}
+                            iAmTeacher={group.iAmTeacher}
+                            locale={locale}
+                            timeZone={Astro.locals.timeZone}
+                            t={t}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            </>
+          )}
+          {earlierAnnouncements.length > 0 && (
+            <details class="announcement-earlier" open={pinnedAnnouncements.length === 0}>
+              <summary>{plural(t.groups.announcementsEarlier, earlierAnnouncements.length)}</summary>
+              <ul class="announcement-list">
+                {earlierAnnouncements.map((item) => (
+                  <li>
+                    <GroupAnnouncement
+                      announcement={item}
+                      groupId={group.id}
+                      iAmTeacher={group.iAmTeacher}
+                      locale={locale}
+                      timeZone={Astro.locals.timeZone}
+                      t={t}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )
+    }
+    <GroupChat
           client:load
           groupId={group.id}
           groupName={group.name}
@@ -339,6 +400,7 @@ function activityText(kind: string, name: string, detail: string): string {
 
         <section class="panel">
           <h2 class="font-display text-2xl">{t.challenges.title}</h2>
+          <p class="mt-1 text-sm text-ink-soft">{t.challenges.howTo}</p>
           {challenges.length === 0 && <p class="mt-3 text-sm text-ink-soft">{t.challenges.none}</p>}
           <ul class="mt-3 space-y-3">
             {challenges.map((c) => {
@@ -359,9 +421,12 @@ function activityText(kind: string, name: string, detail: string): string {
             })}
           </ul>
           {canManage && (totalGroupCards >= 3 ? (
-            <form method="post" action={`/api/groups/${group.id}/challenge`} class="mt-4 flex gap-2">
-              <input class="input" name="title" maxlength="80" placeholder={t.challenges.namePlaceholder} aria-label={t.challenges.name} />
-              <button class="btn-ghost btn-sm whitespace-nowrap" type="submit">+ {t.challenges.title}</button>
+            <form method="post" action={`/api/groups/${group.id}/challenge`} class="mt-4 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+              <label class="block text-sm font-medium">
+                {t.challenges.name}
+                <input class="input mt-1.5" name="title" maxlength="80" placeholder={t.challenges.namePlaceholder} />
+              </label>
+              <button class="btn-ghost btn-sm whitespace-nowrap" type="submit">{t.challenges.create}</button>
             </form>
           ) : (
             <p class="mt-3 text-xs text-ink-soft">{t.challenges.needWords}</p>
@@ -375,7 +440,7 @@ function activityText(kind: string, name: string, detail: string): string {
         <section class="panel class-progress-panel">
           <h2 class="font-display text-2xl">{t.groups.classTitle}</h2>
           <p class="mt-1 text-sm text-ink-soft">
-            {classProgress.weeklyGoal > 0 ? fmt(t.groups.classWeeklyGoal, { n: classProgress.weeklyGoal }) : t.groups.classNoGoal}
+            {classProgress.weeklyGoal > 0 ? plural(t.groups.classWeeklyGoal, classProgress.weeklyGoal) : t.groups.classNoGoal}
           </p>
           {classProgress.featuredDecks.length === 0 && (
             <div class="empty-card mt-4">
@@ -423,8 +488,8 @@ function activityText(kind: string, name: string, detail: string): string {
                               </span>
                             </span>
                           </th>
-                          <td>{member.markers.level || "—"}</td>
-                          <td>
+                          <td data-label={t.groups.classTeacherLevel}>{member.markers.level || "—"}</td>
+                          <td data-label={t.groups.classTags}>
                             {member.markers.tags.length > 0 ? (
                               <span class="tag-chips">
                                 {member.markers.tags.map((tag) => <span class="chip">{tag}</span>)}
@@ -433,20 +498,22 @@ function activityText(kind: string, name: string, detail: string): string {
                               "—"
                             )}
                           </td>
-                          <td class="tabular-nums">
+                          <td class="tabular-nums" data-label={t.groups.classLastActive}>
                             {member.lastActive ? formatDate(member.lastActive, locale, Astro.locals.timeZone) : "—"}
                           </td>
-                          <td class="tabular-nums">{member.reviews7}</td>
-                          <td class="tabular-nums">{accuracyPercent(member.accuracy7)}</td>
+                          <td class="tabular-nums" data-label={t.groups.classReviews7}>{member.reviews7}</td>
+                          <td class="tabular-nums" data-label={t.groups.classAccuracy7}>{accuracyPercent(member.accuracy7)}</td>
                           {classProgress.featuredDecks.map((deck) => {
                             const stat = member.decks.find((entry) => entry.deckId === deck.deckId);
                             const started = stat?.started ?? 0;
                             const total = stat?.total ?? deck.cardCount;
                             return (
-                              <td class="class-deck-cell">
-                                <span class="class-deck-count tabular-nums">{started}/{total}</span>
-                                <span class="class-progress-bar" aria-hidden="true">
-                                  <span style={`width:${progressPercent(started, total)}%`}></span>
+                              <td class="class-deck-cell" data-label={deck.name}>
+                                <span class="class-deck-value">
+                                  <span class="class-deck-count tabular-nums">{started}/{total}</span>
+                                  <span class="class-progress-bar" aria-hidden="true">
+                                    <span style={`width:${progressPercent(started, total)}%`}></span>
+                                  </span>
                                 </span>
                               </td>
                             );

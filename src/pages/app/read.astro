@@ -2,6 +2,7 @@
 import AppShell from "../../layouts/AppShell.astro";
 import Notice from "../../components/Notice.astro";
 import { aiAvailable } from "../../lib/ai";
+import { actorFor, canManage } from "../../lib/admin";
 import { getDeckRepo } from "../../lib/decks";
 import { getReadings } from "../../lib/readings";
 import { otherLang } from "../../lib/lang";
@@ -19,6 +20,7 @@ const studyDecks = await getDeckRepo().listStudyDecks(email);
 const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length;
 const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const ai = aiAvailable();
+const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
 const back = parentOf(Astro.url.pathname)!;
 ---
 
@@ -32,7 +34,7 @@ const back = parentOf(Astro.url.pathname)!;
           <button class="btn-primary" type="submit">✨ {t.reading.generate}</button>
         </form>
       ) : (
-        <p class="mt-5 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">{t.reading.noAi}</p>
+        <p class="mt-5 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">{canManageSettings ? t.reading.noAiAdmin : t.reading.noAi}</p>
       )}
     </section>
     <Notice extra={{ "reading-created": "✓" }} />
