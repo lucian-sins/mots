@@ -206,7 +206,7 @@ function hairKnots(c: AvatarConfig, p: Palette): SvgNode[] {
 
 /** Temple locks that stay visible below a cap or beanie. */
 function sideLocks(fill: string): SvgNode[] {
-  return [1, -1].map((s) => path(`M${31 * s},-20 L${33 * s},0 Q${27 * s},-2 ${25 * s},-10 Q${25 * s},-16 ${27 * s},-20Z`, fill));
+  return [1, -1].map((s) => path(`M${29 * s},-21 L${30.6 * s},-3 L${27.6 * s},-5 Q${27.4 * s},-14 ${28 * s},-21Z`, fill));
 }
 
 /** A shape and its mirror image around x = 0 (the path is written for the left side). */
@@ -222,9 +222,13 @@ function hairTop(c: AvatarConfig, p: Palette): SvgNode[] {
   const d = p.hairDark;
   switch (c.hair) {
     case "short":
-      return [path("M-31,-12 Q-31,-44 0,-42 Q31,-44 31,-12 Q22,-28 0,-28 Q-18,-32 -31,-12Z", h)];
+      return [
+        path("M-31,-12 Q-31,-45 0,-46 Q31,-45 31,-12 Q22,-28 0,-28 Q-18,-32 -31,-12Z", h),
+        path("M-22,-40 Q-6,-55 14,-48 Q25,-44 26,-35 Q4,-44 -22,-40Z", h),
+        stroke("M-14,-39 Q-4,-44 8,-41", d, 1.6),
+      ];
     case "buzz":
-      return [path("M-30,-14 Q-31,-41 0,-41 Q31,-41 30,-14 Q22,-25 0,-26 Q-22,-25 -30,-14Z", h, { opacity: 0.9 })];
+      return [path("M-29.5,-15 Q-31,-39 0,-39.5 Q31,-39 29.5,-15 Q22,-27 0,-28 Q-22,-27 -29.5,-15Z", h, { opacity: 0.45 })];
     case "wavy":
       return [
         path(
@@ -252,9 +256,9 @@ function hairTop(c: AvatarConfig, p: Palette): SvgNode[] {
       ];
     case "middle-part":
       return [
-        ...pair("M-1,-44 Q-35,-48 -32,-6 Q-31,-14 -27,-19 Q-10,-17 -1,-35Z", h),
-        stroke("M-4,-41 Q-18,-36 -25,-27", d, 1.5),
-        stroke("M4,-41 Q18,-36 25,-27", d, 1.5),
+        path("M-32,-6 Q-37,-49 0,-49 Q37,-49 32,-6 Q31,-14 27,-19 Q10,-18 0,-34 Q-10,-18 -27,-19 Q-31,-14 -32,-6Z", h),
+        stroke("M0,-33 L0,-48", p.skin, 1.8),
+        stroke("M-5,-44 Q-17,-38 -24,-26 M5,-44 Q17,-38 24,-26", d, 1.5),
       ];
     case "pompadour":
       return [
@@ -511,10 +515,10 @@ export function glasses(c: AvatarConfig): SvgNode[] {
 
 export function earrings(c: AvatarConfig): SvgNode[] {
   if (c.earrings === "hoops") {
-    return [-29.5, 29.5].map((x) => circle(x, 5.5, 5, "none", { stroke: GOLD, "stroke-width": 2.4 }));
+    return [-32, 32].map((x) => circle(x, 7.5, 5.5, "none", { stroke: GOLD, "stroke-width": 2.6 }));
   }
   if (c.earrings === "studs") {
-    return [-29, 29].flatMap((x) => [circle(x, 0, 2.7, GOLD), circle(x - 0.7, -0.7, 0.9, "#FFF3C9")]);
+    return [-31.5, 31.5].flatMap((x) => [circle(x, 1.5, 3, GOLD), circle(x - 0.8, 0.7, 1, "#FFF3C9")]);
   }
   return [];
 }
@@ -590,11 +594,13 @@ export function neckwear(c: AvatarConfig, p: Palette): SvgNode[] {
     ];
   }
   if (c.neck === "bowtie") {
+    // Big wings with a dark outline so it reads on any shirt colour, and a prominent knot.
+    const line = darken(p.acc, 55);
     return [
-      path("M-2,38 L-18,29 Q-21.5,38 -18,47Z", p.acc),
-      path("M2,38 L18,29 Q21.5,38 18,47Z", p.acc),
-      stroke("M-13,33 L-8,37.5 M-13,43 L-8,38.5 M13,33 L8,37.5 M13,43 L8,38.5", p.accDark, 1.3),
-      path("M-3.5,38 Q0,33.5 3.5,38 Q0,42.5 -3.5,38Z", p.accDark),
+      path("M-3,40 L-24,28 Q-28,40 -24,52Z", p.acc, { stroke: line, "stroke-width": 1.8, "stroke-linejoin": "round" }),
+      path("M3,40 L24,28 Q28,40 24,52Z", p.acc, { stroke: line, "stroke-width": 1.8, "stroke-linejoin": "round" }),
+      stroke("M-9,40 L-20,34 M-9,40 L-20,46 M9,40 L20,34 M9,40 L20,46", p.accDark, 1.4),
+      rect(-5, 34, 10, 12, 3.5, p.accDark, { stroke: line, "stroke-width": 1.2 }),
     ];
   }
   return [];
