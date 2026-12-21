@@ -2,8 +2,8 @@ import { createClient } from "@libsql/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ensureSchema } from "../src/lib/db";
 import { DeckRepo } from "../src/lib/decks";
-import { isSingleEmoji } from "../src/lib/deck-colors";
-import { SUGGESTED_EMOJI } from "../src/components/DeckIdentityPicker";
+import { normalizeDeckIdentity } from "../src/lib/deck-colors";
+import { DECK_ICON_KEYS, deckIconValue } from "../src/lib/deck-icons";
 
 const ANA = "ana@example.com";
 let repo: DeckRepo;
@@ -30,9 +30,12 @@ async function post(body: BodyInit, contentType: string) {
 }
 
 describe("the new-deck sheet's request", () => {
-  it("offers nine suggested icons and every one is a single emoji", () => {
-    expect(SUGGESTED_EMOJI).toHaveLength(9);
-    for (const emoji of SUGGESTED_EMOJI) expect(isSingleEmoji(emoji)).toBe(true);
+  it("offers only drawn icons, and every one is accepted as a deck identity", () => {
+    expect(DECK_ICON_KEYS.length).toBeGreaterThanOrEqual(18);
+    for (const key of DECK_ICON_KEYS) {
+      const value = deckIconValue(key);
+      expect(normalizeDeckIdentity({ emoji: value }).value.emoji).toBe(value);
+    }
   });
 
   it("creates the deck with its emoji, colour and direction (JSON, as the sheet sends it)", async () => {

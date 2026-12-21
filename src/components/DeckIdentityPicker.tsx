@@ -1,17 +1,12 @@
-import { useState } from "preact/hooks";
 import {
   DECK_COLOR_KEYS,
   DECK_COLORS,
-  isDeckIconValue,
-  isSingleEmoji,
   type DeckColorKey,
 } from "../lib/deck-colors";
 import { DECK_ICON_KEYS, deckIconValue } from "../lib/deck-icons";
 import type { Dict } from "../i18n";
 import { DeckGlyph } from "./DeckGlyph";
 import { DeckTile } from "./DeckTile";
-
-export const SUGGESTED_EMOJI = ["📚", "🍽️", "✈️", "🏠", "💼", "🎵", "🌿", "⚽", "🎓"];
 
 interface Props {
   /** Seed for the tile's derived colour / initial while the name is empty. */
@@ -22,26 +17,18 @@ interface Props {
   onEmoji: (emoji: string) => void;
   onColor: (color: DeckColorKey) => void;
   labels: Dict["deckUi"];
-  /** Tells the form that the typed emoji is not (yet) a single emoji. */
+  /** Kept for the sheets' API; the picker no longer takes typed emoji, so it is never called. */
   onInvalid?: (invalid: boolean) => void;
 }
 
 /**
- * Live tile preview, the 16 drawn deck icons, a small emoji section (9
- * suggestions + "más…" that takes any one emoji) and the 8 deck colours.
+ * Live tile preview, the drawn deck icons and the 8 deck colours. Emoji are no
+ * longer offered; a deck that already has one keeps showing it until changed.
  * Shared by the new-deck and edit-deck sheets.
  */
-export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColor, labels: t, onInvalid }: Props) {
-  const custom = emoji !== "" && !isDeckIconValue(emoji) && !SUGGESTED_EMOJI.includes(emoji);
-  const [typing, setTyping] = useState(custom);
-  const [draft, setDraft] = useState(custom ? emoji : "");
-  const invalid = draft.trim() !== "" && !isSingleEmoji(draft.trim());
-
+export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColor, labels: t }: Props) {
   function pick(value: string) {
     onEmoji(emoji === value ? "" : value);
-    setTyping(false);
-    setDraft("");
-    onInvalid?.(false);
   }
 
   return (
@@ -68,51 +55,6 @@ export function DeckIdentityPicker({ deckId, name, emoji, color, onEmoji, onColo
             );
           })}
         </div>
-        <p class="identity-sublabel">{t.emojiSection}</p>
-        <div class="emoji-strip" role="group" aria-label={t.emojiStrip}>
-          {SUGGESTED_EMOJI.map((e) => (
-            <button
-              key={e}
-              type="button"
-              class="emoji-btn"
-              aria-pressed={emoji === e}
-              onClick={() => pick(e)}
-            >
-              {e}
-            </button>
-          ))}
-          <button
-            type="button"
-            class="emoji-btn emoji-more"
-            aria-pressed={typing}
-            aria-expanded={typing}
-            onClick={() => setTyping(!typing)}
-          >
-            {t.emojiMore}
-          </button>
-        </div>
-        {typing && (
-          <div class="emoji-custom">
-            <input
-              class="input"
-              value={draft}
-              maxLength={32}
-              aria-label={t.emojiInput}
-              aria-invalid={invalid}
-              placeholder="🙂"
-              data-autofocus
-              onInput={(event) => {
-                const value = (event.currentTarget as HTMLInputElement).value;
-                setDraft(value);
-                const trimmed = value.trim();
-                onInvalid?.(trimmed !== "" && !isSingleEmoji(trimmed));
-                if (trimmed === "") onEmoji("");
-                else if (isSingleEmoji(trimmed)) onEmoji(trimmed);
-              }}
-            />
-            {invalid && <p class="field-error" role="alert">{t.emojiInvalid}</p>}
-          </div>
-        )}
         <div class="swatches" role="radiogroup" aria-label={t.colorGroup}>
           {DECK_COLOR_KEYS.map((key) => (
             <button
