@@ -12,7 +12,7 @@ import { useSelection } from "./ui/useSelection";
 import { type Dict, fmt } from "../i18n";
 import { avatarFor } from "../lib/avatar";
 import AvatarSvg from "./AvatarSvg";
-import { guessLanguage, isStopword, tokenize } from "../lib/french";
+import { chatLanguage, guessLanguage, isStopword, tokenize } from "../lib/french";
 
 interface Message {
   id: string;
@@ -36,6 +36,8 @@ interface DeckOption {
 
 interface Props {
   groupId: string;
+  groupName?: string;
+  latestDeckMode?: Mode;
   me: string;
   canModerate: boolean;
   members: Record<string, Member>;
@@ -55,6 +57,16 @@ interface Popover {
   meanings: string[] | null;
   gender: string;
   status: "" | "adding" | "added";
+  error: string;
+  chosen: string;
+}
+
+const NEW_DECK = "__new__";
+
+/** New-deck default in chat: French → the UI language, or the latest deck's other language. */
+export function chatDeckMode(locale: string, latestMode?: Mode | null): Mode {
+  const other = latestMode ? otherLang(latestMode) : locale === "en" ? "en" : "es";
+  return other === "en" ? "fren" : "fres";
 }
 
 const EN_STOP = new Set(
@@ -75,12 +87,19 @@ function Avatar({ id, member }: { id: string; member?: Member }) {
   return <AvatarSvg config={avatarFor(member?.avatar, id)} size={30} title={name} class="avatar" />;
 }
 
-export default function GroupChat({ groupId, me, canModerate, members, myWords, groupWords, decks, labels: t, bulk, ui, locale }: Props) {
+export default function GroupChat({ groupId, groupName, latestDeckMode, me, canModerate, members, myWords, groupWords, decks, labels: t, bulk, ui, locale }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [popover, setPopover] = useState<Popover | null>(null);
+  const [allDecks, setAllDecks] = useState<DeckOption[]>(decks);
   const [deckId, setDeckId] = useState(decks[0]?.id ?? "");
+  const [newDeckOpen, setNewDeckOpen] = useState(decks.length === 0);
+  const [newDeckName, setNewDeckName] = useState(() => fmt(t.newDeckName, { name: groupName?.trim() ?? "" }));
+  const [newDeckMode, setNewDeckMode] = useState<Mode>(() => chatDeckMode(locale, latestDeckMode));
+  const [newDeckError, setNewDeckError] = useState("");
+  const [creatingDeck, setCreatingDeck] = useState(false);
+  const defaultDeckName = () => fmt(t.newDeckName, { name: groupName?.trim() ?? "" });
   const mine = useMemo(() => new Set(myWords.map((w) => w.toLowerCase())), [myWords]);
   const shared = useMemo(() => new Set(groupWords.map((w) => w.toLowerCase())), [groupWords]);
   const [added, setAdded] = useState<string[]>([]);
@@ -200,9 +219,14 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
   async function openWord(word: string, sentence: string, sentenceLang?: string) {
     const detected = sentenceLang || guessLanguage(sentence);
     const lang: Lang = detected === "en" ? "en" : detected === "es" ? "es" : "fr";
-    setPopover({ word, sentence, lang, meanings: null, gender: "", status: "" });
+    setPopover({ word, sentence, lang, meanings: null, gender: "", status: "", error: "", chosen: "" });
+    setNewDeckOpen(allDecks.length === 0);
+    setNewDeckName(defaultDeckName());
+    setNewDeckMode(chatDeckMode(locale, latestDeckMode));
+    setNewDeckError("");
+    setCreatingDeck(false);
     // Look the word up in its own language, using the deck's language pair when French is clicked.
-    const target = decks.find((d) => d.id === deckId);
+    const target = allDecks.find((d) => d.id === deckId);
     const lookupMode: Mode =
       lang === "fr"
         ? target && otherLang(target.mode) === "en"
@@ -218,39 +242,80 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
         body: JSON.stringify({ word, mode: lookupMode }),
       });
       const data = (await response.json()) as { meanings?: { term: string }[]; source?: { gender: string } };
-      setPopover((p) => p && p.word === word ? { ...p, meanings: (data.meanings ?? []).map((m) => m.term).slice(0, 4), gender: data.source?.gender ?? "" } : p);
+      const terms = (data.meanings ?? []).map((m) => m.term).slice(0, 4);
+      setPopover((p) => (p && p.word === word ? { ...p, meanings: terms, chosen: terms[0] ?? "", gender: data.source?.gender ?? "" } : p));
     } catch {
-      setPopover((p) => (p ? { ...p, meanings: [] } : p));
+      setPopover((p) => (p ? { ...p, meanings: [], chosen: "" } : p));
+    }
+  }
+
+  function itemFor(deck: DeckOption, meaning: string, current: Popover) {
+    const source = MODE_LANGS[deck.mode].source;
+    const clickedIsSource = current.lang === source;
+    const sentence = guessLanguage(current.sentence) === "fr" && current.sentence.length <= 200 ? current.sentence : "";
+    return clickedIsSource
+      ? { text: current.word, answer: meaning, sourceGender: current.gender, exampleFr: sentence }
+      : { text: meaning, answer: current.word, targetGender: current.gender, exampleFr: sentence };
+  }
+
+  async function addWordTo(deck: DeckOption, meaning: string, current: Popover) {
+    setPopover((p) => (p && p.word === current.word ? { ...p, status: "adding", error: "" } : p));
+    try {
+      const response = await fetch(`/api/decks/${deck.id}/cards`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [itemFor(deck, meaning, current)], enrich: true }),
+      });
+      if (!response.ok) {
+        setPopover((p) => (p && p.word === current.word ? { ...p, status: "", error: t.addFailed } : p));
+        return false;
+      }
+      setAdded((a) => [...a, current.word]);
+      setPopover((p) => (p && p.word === current.word ? { ...p, status: "added", error: "" } : p));
+      return true;
+    } catch {
+      setPopover((p) => (p && p.word === current.word ? { ...p, status: "", error: t.addFailed } : p));
+      return false;
     }
   }
 
   async function addWord(meaning: string) {
     if (!popover) return;
-    const deck = decks.find((d) => d.id === deckId);
+    const deck = allDecks.find((d) => d.id === deckId);
     if (!deck) return;
-    setPopover({ ...popover, status: "adding" });
-    const source = MODE_LANGS[deck.mode].source;
-    const clickedIsSource = popover.lang === source;
-    const sentence = guessLanguage(popover.sentence) === "fr" && popover.sentence.length <= 200 ? popover.sentence : "";
-    const item = clickedIsSource
-      ? { text: popover.word, answer: meaning, sourceGender: popover.gender, exampleFr: sentence }
-      : { text: meaning, answer: popover.word, targetGender: popover.gender, exampleFr: sentence };
-    const response = await fetch(`/api/decks/${deck.id}/cards`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: [item], enrich: true }),
-    });
-    if (response.ok) {
-      setAdded((a) => [...a, popover.word]);
-      setPopover({ ...popover, status: "added" });
-    } else {
-      setPopover({ ...popover, status: "" });
+    await addWordTo(deck, meaning, popover);
+  }
+
+  async function createDeckAndAdd(event: Event) {
+    event.preventDefault();
+    if (!popover || creatingDeck) return;
+    const name = newDeckName.trim();
+    if (!name) {
+      setNewDeckError(t.deckNameRequired);
+      return;
+    }
+    const meaning = popover.chosen || popover.meanings?.[0] || "";
+    if (!meaning) return;
+    const snapshot = popover;
+    setCreatingDeck(true);
+    setNewDeckError("");
+    try {
+      const { id } = await postJson<{ id: string }>("/api/decks", { name, mode: newDeckMode }, t.createFailed);
+      const created: DeckOption = { id, name, mode: newDeckMode };
+      setAllDecks((current) => [...current, created]);
+      setDeckId(id);
+      setNewDeckOpen(false);
+      await addWordTo(created, meaning, snapshot);
+    } catch (err) {
+      setNewDeckError(err instanceof Error ? err.message : t.createFailed);
+    } finally {
+      setCreatingDeck(false);
     }
   }
 
   function renderBody(message: Message, plain = false) {
-    const lang = guessLanguage(message.body);
-    const wordLang = lang === "fr" || lang === "es" || lang === "en" ? lang : undefined;
+    const lang = chatLanguage(message.body);
+    const wordLang: Lang = lang;
     const highlight = lang === "fr" || lang === "en";
     return tokenize(message.body).map((token, i) => {
       if (!token.isWord) return <span key={i}>{token.text}</span>;
@@ -307,7 +372,7 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
             return (
               <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
                 {check}
-                <span class="chip">⭐ {t.wordOfDay}</span> <span lang={guessLanguage(m.body) || "fr"}>{renderBody(m, sel.active)}</span>
+                <span class="chip">⭐ {t.wordOfDay}</span> <span lang={chatLanguage(m.body)}>{renderBody(m, sel.active)}</span>
               </div>
             );
           }
@@ -361,23 +426,83 @@ export default function GroupChat({ groupId, me, canModerate, members, myWords, 
             <p class="mt-2 text-sm text-ink-soft">{t.noMeaning}</p>
           ) : popover.status === "added" ? (
             <p class="mt-2 text-sm text-sage-deep">{t.added}</p>
-          ) : decks.length === 0 ? (
-            <p class="mt-2 text-sm text-ink-soft">{t.noDecks}</p>
           ) : (
             <div class="mt-3">
-              <label class="block text-xs text-ink-soft">
-                {t.toDeck}
-                <select class="input mt-1" value={deckId} onChange={(e) => setDeckId((e.currentTarget as HTMLSelectElement).value)}>
-                  {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </label>
-              <div class="mt-3 flex flex-wrap gap-2">
-                {popover.meanings.map((meaning) => (
-                  <button key={meaning} type="button" class="word-chip" onClick={() => void addWord(meaning)} disabled={popover.status === "adding"}>
-                    + {meaning}
+              {allDecks.length > 0 && (
+                <label class="block text-xs text-ink-soft">
+                  {t.toDeck}
+                  <select
+                    class="input mt-1"
+                    value={newDeckOpen ? NEW_DECK : deckId}
+                    onChange={(e) => {
+                      const value = (e.currentTarget as HTMLSelectElement).value;
+                      if (value === NEW_DECK) {
+                        setNewDeckOpen(true);
+                        setNewDeckError("");
+                        if (!newDeckName.trim()) setNewDeckName(defaultDeckName());
+                      } else {
+                        setNewDeckOpen(false);
+                        setNewDeckError("");
+                        setDeckId(value);
+                      }
+                    }}
+                  >
+                    {allDecks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    <option value={NEW_DECK}>{t.newDeckOption}</option>
+                  </select>
+                </label>
+              )}
+              {newDeckOpen ? (
+                <form class="mt-3" onSubmit={createDeckAndAdd}>
+                  <label class="block text-xs text-ink-soft">
+                    {t.deckName}
+                    <input
+                      class="input mt-1"
+                      value={newDeckName}
+                      maxLength={80}
+                      required
+                      onInput={(e) => setNewDeckName((e.currentTarget as HTMLInputElement).value)}
+                    />
+                  </label>
+                  <label class="mt-2 block text-xs text-ink-soft">
+                    {t.direction}
+                    <select
+                      class="input mt-1"
+                      value={newDeckMode}
+                      onChange={(e) => setNewDeckMode((e.currentTarget as HTMLSelectElement).value as Mode)}
+                    >
+                      <option value="fres">{t.dirFres}</option>
+                      <option value="fren">{t.dirFren}</option>
+                    </select>
+                  </label>
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    {popover.meanings.map((meaning) => (
+                      <button
+                        key={meaning}
+                        type="button"
+                        class={`word-chip ${popover.chosen === meaning ? "is-picked" : ""}`}
+                        onClick={() => setPopover((p) => (p ? { ...p, chosen: meaning } : p))}
+                        disabled={creatingDeck || popover.status === "adding"}
+                      >
+                        {meaning}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="submit" class="btn-primary btn-sm mt-3" disabled={creatingDeck || popover.status === "adding" || !newDeckName.trim()}>
+                    {creatingDeck ? t.creating : t.createAndAdd}
                   </button>
-                ))}
-              </div>
+                  {newDeckError && <p class="notice notice-error mt-2" role="alert">{newDeckError}</p>}
+                </form>
+              ) : (
+                <div class="mt-3 flex flex-wrap gap-2">
+                  {popover.meanings.map((meaning) => (
+                    <button key={meaning} type="button" class="word-chip" onClick={() => void addWord(meaning)} disabled={popover.status === "adding"}>
+                      + {meaning}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {popover.error && <p class="notice notice-error mt-2" role="alert">{popover.error}</p>}
             </div>
           )}
         </div>

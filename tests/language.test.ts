@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { conjugate, isConjugable, withPronoun } from "../src/lib/conjugate";
 import { DeckRepo } from "../src/lib/decks";
 import { buildEnrichment, enrichDeck } from "../src/lib/enrich";
-import { contentWords, guessLanguage, tokenize } from "../src/lib/french";
+import { chatLanguage, contentWords, guessLanguage, tokenize } from "../src/lib/french";
+import { chatDeckMode } from "../src/components/GroupChat";
 import { genderHint } from "../src/lib/gender-hints";
 import { gradeAnswer, levenshtein } from "../src/lib/grading";
 import { containsWord, pickExample } from "../src/lib/tatoeba";
@@ -20,6 +21,34 @@ describe("french text", () => {
     expect(guessLanguage("¿Dónde está la estación?")).toBe("es");
     expect(guessLanguage("Hola, ¿qué tal estás?")).toBe("es");
     expect(guessLanguage("C'est très joli")).toBe("fr");
+  });
+
+  it("counts greetings and courtesies as language evidence", () => {
+    expect(guessLanguage("Bonjour")).toBe("fr");
+    expect(guessLanguage("Hola")).toBe("es");
+    expect(guessLanguage("Hello")).toBe("en");
+    expect(guessLanguage("Merci")).toBe("fr");
+    expect(guessLanguage("Gracias")).toBe("es");
+    expect(guessLanguage("Thanks")).toBe("en");
+    expect(guessLanguage("s'il vous plaît")).toBe("fr");
+    expect(guessLanguage("Buenos días")).toBe("es");
+    expect(guessLanguage("Bye")).toBe("en");
+  });
+
+  it("treats unsure chat messages as French", () => {
+    expect(chatLanguage("Bonjour")).toBe("fr");
+    expect(chatLanguage("Hola")).toBe("es");
+    expect(chatLanguage("Hello")).toBe("en");
+    expect(chatLanguage("chat")).toBe("fr");
+  });
+
+  it("prefers a French-first direction for a chat deck", () => {
+    expect(chatDeckMode("es", undefined)).toBe("fres");
+    expect(chatDeckMode("en", undefined)).toBe("fren");
+    expect(chatDeckMode("es", "enfr")).toBe("fren");
+    expect(chatDeckMode("en", "esfr")).toBe("fres");
+    expect(chatDeckMode("es", "fren")).toBe("fren");
+    expect(chatDeckMode("en", "fres")).toBe("fres");
   });
 
   it("extracts content words", () => {

@@ -73,6 +73,10 @@ const totalGroupCards = decks.reduce((sum, d) => sum + d.cardCount, 0);
 const isOwner = group.myRole === "owner";
 const sharedIds = new Set(decks.map((d) => d.deckId));
 const shareable = myDecks.filter((d) => !sharedIds.has(d.id));
+const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
+  (best, d) => (!best || d.createdAt > best.createdAt ? d : best),
+  null,
+);
 const here = Astro.url.pathname;
 const back = parentOf(here)!;
 const nameOf = (displayName: string, userId: string) => shownName(displayName === userId ? "" : displayName, userId);
@@ -117,6 +121,8 @@ function activityText(kind: string, name: string, detail: string): string {
         <GroupChat
           client:load
           groupId={group.id}
+          groupName={group.name}
+          latestDeckMode={latestDeck?.mode}
           me={email}
           canModerate={canManage}
           members={memberMap}

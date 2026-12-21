@@ -24,6 +24,13 @@ const EN_STOP = new Set(
 const FR_CHARS = /[àâçèêëîïôœùûÿ]|\b(qu|l|d|j|n|c|s|m|t)'/i;
 const ES_CHARS = /[ñ¿¡]|[áíóú]/i;
 
+/** Greetings and courtesies that count as language evidence (not stopwords). */
+const FR_GREET = new Set([
+  "bonjour", "bonsoir", "salut", "merci", "coucou", "bienvenue", "bisous", "pardon", "s'il", "plaît", "plait",
+]);
+const ES_GREET = new Set(["hola", "gracias", "buenos", "buenas", "adiós", "adios"]);
+const EN_GREET = new Set(["hello", "hi", "thanks", "bye"]);
+
 export interface Token {
   text: string;
   /** Normalised word (lowercase, elided article removed): "l'école" → "école". */
@@ -62,14 +69,23 @@ export function guessLanguage(text: string): "fr" | "es" | "en" | "" {
   let en = 0;
   for (const word of words) {
     const bare = word.replace(/^(?:qu|[ldjncsmt])'/, "");
-    if (FR_STOP.has(word) || FR_STOP.has(bare) || word !== bare) fr += 1;
+    const frStop = FR_STOP.has(word) || FR_STOP.has(bare);
+    if (frStop || word !== bare) fr += 1;
+    else if (FR_GREET.has(word) || FR_GREET.has(bare)) fr += 1;
     if (ES_STOP.has(word)) es += 1;
+    else if (ES_GREET.has(word)) es += 1;
     if (EN_STOP.has(word)) en += 1;
+    else if (EN_GREET.has(word)) en += 1;
   }
   const best = Math.max(fr, es, en);
   if (best === 0) return "";
   const winners = [fr === best && "fr", es === best && "es", en === best && "en"].filter(Boolean);
   return winners.length === 1 ? (winners[0] as "fr" | "es" | "en") : "";
+}
+
+/** Chat messages with no clear language are treated as French (everyone here learns French). */
+export function chatLanguage(text: string): "fr" | "es" | "en" {
+  return guessLanguage(text) || "fr";
 }
 
 /** Distinct French content words of a text (stopwords removed), in order of appearance. */
