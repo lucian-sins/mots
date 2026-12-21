@@ -310,6 +310,10 @@ tests/                 vitest suite (no network, no accounts)
 
 ## Roadmap (optional, not implemented)
 
+- Neural voice (Azure Speech F0): the code is in place (`src/lib/tts.ts`,
+  `/api/audio`); turning it on needs an Azure account (card for verification)
+  and real `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` values in Vercel
+  (placeholders are there now, so it stays off).
 - Phrase translation providers (Apertium APy / LibreTranslate / opt-in DeepL).
 - `.apkg` Anki import/export, per-user FSRS parameter tuning, email password
   reset (use `node scripts/admin.mjs reset-password <email>` meanwhile).
