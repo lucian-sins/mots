@@ -18,6 +18,7 @@ import { moveTargets } from "../../../lib/card-actions";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
 import { MODE_LANGS, otherLang } from "../../../lib/lang";
+import { offeredUiLocale } from "../../../lib/ui-language";
 import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
@@ -40,13 +41,14 @@ if (!deck) return Astro.redirect("/app");
 const isOwner = deck.access === "owner";
 const canEdit = deck.access !== "view";
 const groupsRepo = getGroups();
-const [cards, countsMap, mnemonics, shares, myGroups, myDecks] = await Promise.all([
+const [cards, countsMap, mnemonics, shares, myGroups, myDecks, ownDecks] = await Promise.all([
   repo.listCards(email, deckId),
   getStudy().deckCounts(email, new Date(), [deck.id]),
   repo.listMnemonics(email, deckId),
   isOwner ? groupsRepo.listDeckShares(email, deckId) : Promise.resolve([]),
   isOwner ? groupsRepo.listGroups(email) : Promise.resolve([]),
   repo.listDecks(email),
+  repo.listDecks(email, { includeArchived: true }),
 ]);
 const deckCounts = countsMap.get(deck.id) ?? { due: 0, fresh: 0 };
 const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0)).remaining;
@@ -99,6 +101,9 @@ const cardRows = cards.map((c) => ({
 
 const { source: sourceLang, target: targetLang } = MODE_LANGS[deck.mode];
 const other = otherLang(deck.mode);
+const offerTarget =
+  isOwner && other !== locale ? offeredUiLocale(locale, ownDecks.map((d) => d.mode)) : null;
+const offerLabels = offerTarget ? getDict(offerTarget).uiLangOffer : null;
 
 const added = Number(Astro.url.searchParams.get("added") ?? "0") || 0;
 const skipped = Number(Astro.url.searchParams.get("skipped") ?? "0") || 0;
@@ -230,6 +235,23 @@ const toolLabels = {
         "card-deleted": t.deck.cardDeleted,
       }}
     />
+    {
+      offerTarget && offerLabels && (
+        <div class="notice notice-ok ui-lang-offer animate-pop" data-ui-lang-offer={offerTarget} lang={offerTarget}>
+          <p>{offerLabels.message}</p>
+          <div class="ui-lang-offer-actions">
+            <form method="post" action="/api/locale">
+              <input type="hidden" name="locale" value={offerTarget} />
+              <input type="hidden" name="redirect" value={here} />
+              <button type="submit" class="btn-primary btn-sm">{offerLabels.switch}</button>
+            </form>
+            <button type="button" class="btn-ghost btn-sm" data-ui-lang-offer-dismiss>
+              {offerLabels.dismiss}
+            </button>
+          </div>
+        </div>
+      )
+    }
 
     <CardList
       client:load
@@ -421,5 +443,6 @@ const toolLabels = {
   <script>
     import "../../../scripts/card-sheet.ts";
     import "../../../scripts/deck-live.ts";
+    import "../../../scripts/ui-lang-offer.ts";
   </script>
 </AppShell>

@@ -2,7 +2,7 @@ import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import NewDeckSheet from "../src/components/NewDeckSheet";
-import { DIRECTION_TILES } from "../src/components/deck-directions";
+import { DIRECTION_TILES, directionTilesFor } from "../src/components/deck-directions";
 import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
 import { MODE_LANGS, MODES } from "../src/lib/lang";
@@ -46,5 +46,25 @@ describe("new-deck direction tiles", () => {
     expect(html).toContain("#flag-es");
     expect(html).toContain("#flag-fr");
     expect(html).toContain("#flag-en");
+  });
+
+  it("puts the UI language's two tiles first", () => {
+    expect(directionTilesFor("es").map((t) => t.mode)).toEqual(["esfr", "fres", "enfr", "fren"]);
+    expect(directionTilesFor("en").map((t) => t.mode)).toEqual(["enfr", "fren", "esfr", "fres"]);
+    const html = render(
+      h(NewDeckSheet, {
+        labels: en.deckUi,
+        deckLabels: en.deck,
+        articleLabels: en.articles,
+        closeLabel: en.ui.close,
+        defaultMode: "fren",
+        defaultColor: "terracotta",
+        locale: "en",
+        openLabel: en.shell.newShort,
+        articlesLabel: en.dashboard.articles,
+      }),
+    );
+    expect(html.indexOf('value="enfr"')).toBeLessThan(html.indexOf('value="esfr"'));
+    expect(html.indexOf('value="fren"')).toBeLessThan(html.indexOf('value="esfr"'));
   });
 });

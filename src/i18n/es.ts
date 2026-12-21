@@ -92,6 +92,12 @@ export const es = {
     start: "Empezar",
     skip: "Saltar",
     skipHelp: "Si saltas, usaremos este avatar y un apodo sacado de tu email.",
+    speak: "Hablo:",
+  },
+  uiLangOffer: {
+    message: "Tu deck es para hispanohablantes. ¿Cambiar la interfaz a español?",
+    switch: "Cambiar",
+    dismiss: "Mantener inglés",
   },
   avatar: {
     editor: "Editor de avatar",

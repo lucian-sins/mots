@@ -1,12 +1,12 @@
 import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
 import type { DeckColorKey } from "../lib/deck-colors";
-import type { Dict } from "../i18n";
+import type { Dict, Locale } from "../i18n";
 import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Flag } from "./Flag";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
-import { DIRECTION_TILES } from "./deck-directions";
+import { directionTilesFor } from "./deck-directions";
 
 
 interface Props {
@@ -14,8 +14,10 @@ interface Props {
   deckLabels: Dict["deck"];
   articleLabels: Dict["articles"];
   closeLabel: string;
-  /** Direction of the user's last deck (preselected). */
+  /** Direction of the user's last deck, or the UI language's pair when there is none. */
   defaultMode: Mode;
+  /** Interface language, to list its two direction tiles first. */
+  locale?: Locale;
   /** The first palette colour no deck of theirs uses yet. */
   defaultColor: DeckColorKey;
   /** "ghost" = the + Nuevo button; "primary" = the empty-state call to action. */
@@ -35,6 +37,7 @@ export default function NewDeckSheet({
   closeLabel,
   defaultMode,
   defaultColor,
+  locale = "es",
   variant = "ghost",
   openLabel,
   articlesLabel,
@@ -113,7 +116,7 @@ export default function NewDeckSheet({
           <fieldset class="dir-fieldset">
             <legend class="text-sm font-medium">{t.learn}</legend>
             <div class="dir-tiles">
-              {DIRECTION_TILES.map((d) => (
+              {directionTilesFor(locale).map((d) => (
                 <label key={d.mode} class="dir-tile">
                   <input type="radio" name="mode" value={d.mode} checked={mode === d.mode} onChange={() => setMode(d.mode)} />
                   <span class="dir-tile-flags">

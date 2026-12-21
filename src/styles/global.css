@@ -418,6 +418,22 @@ body {
   background: rgb(196 85 61 / 0.1);
   color: var(--color-terracotta-deep);
 }
+.ui-lang-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.ui-lang-offer[hidden] {
+  display: none;
+}
+.ui-lang-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
 .toast {
   position: fixed;
   bottom: 1.25rem;
