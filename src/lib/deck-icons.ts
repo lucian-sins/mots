@@ -12,7 +12,7 @@ import { en } from "../i18n/en";
 
 export const DECK_ICONS = {
   speech: {
-    path: "M5 4.5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6.5L8 19v-3.5H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 14l1.7-5 1.7 5M7.6 12.4h2.2M16.7 10.6a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM18.6 10.6v3.8",
+    path: "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8.5L7 19.5V16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6.5 12.5l2-5 2 5M7.3 10.8h2.4M15 9.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM16.6 9.4v3.1",
     label_es: es.deckUi.iconNames.speech,
     label_en: en.deckUi.iconNames.speech,
   },
@@ -47,7 +47,7 @@ export const DECK_ICONS = {
     label_en: en.deckUi.iconNames.pencil,
   },
   chat: {
-    path: "M5 4.5h9a1.5 1.5 0 0 1 1.5 1.5v5.5A1.5 1.5 0 0 1 14 13h-6l-3.2 2.7V13H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5zM12 10.5h7a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-.5v2.7L15.7 18.5H12a1.5 1.5 0 0 1-1.5-1.5v-5a1.5 1.5 0 0 1 1.5-1.5z",
+    path: "M15 8V6a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2v4.5a2 2 0 0 0 2 2H6V15l2.5-2.5M12 9.5h6.5a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H18v3l-3.5-3H12a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z",
     label_es: es.deckUi.iconNames.chat,
     label_en: en.deckUi.iconNames.chat,
   },
