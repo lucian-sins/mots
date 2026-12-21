@@ -86,6 +86,10 @@ export interface Card {
   femForm: string;
   plural: string;
   audioUrl: string;
+  audioUrlEs: string;
+  audioCredit: string;
+  audioCreditEs: string;
+  audioCheckedAt: string;
   exampleFr: string;
   exampleEs: string;
   falseFriend: boolean;
@@ -104,6 +108,10 @@ export interface NewCard {
   femForm?: string;
   plural?: string;
   audioUrl?: string;
+  audioUrlEs?: string;
+  audioCredit?: string;
+  audioCreditEs?: string;
+  audioCheckedAt?: string;
   exampleFr?: string;
   exampleEs?: string;
   falseFriend?: boolean;
@@ -133,6 +141,10 @@ export interface CardPatch {
   femForm?: string;
   plural?: string;
   audioUrl?: string;
+  audioUrlEs?: string;
+  audioCredit?: string;
+  audioCreditEs?: string;
+  audioCheckedAt?: string;
   exampleFr?: string;
   exampleEs?: string;
   falseFriend?: boolean;
@@ -201,6 +213,10 @@ function toCard(row: Row): Card {
     femForm: String(row.fem_form ?? ""),
     plural: String(row.plural ?? ""),
     audioUrl: String(row.audio_url ?? ""),
+    audioUrlEs: String(row.audio_url_es ?? ""),
+    audioCredit: String(row.audio_credit ?? ""),
+    audioCreditEs: String(row.audio_credit_es ?? ""),
+    audioCheckedAt: String(row.audio_checked_at ?? ""),
     exampleFr: String(row.example_fr ?? ""),
     exampleEs: String(row.example_es ?? ""),
     falseFriend: Number(row.false_friend ?? 0) !== 0,
@@ -229,7 +245,7 @@ const DECK_SELECT = `d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_
 
 const CARD_SELECT = `c.id, c.deck_id, c.user_id, c.text, c.answer, c.source_gender,
   c.target_gender, c.ipa, c.created_at, c.updated_at, c.pos, c.lemma, c.family,
-  c.fem_form, c.plural, c.audio_url, c.example_fr, c.example_es, c.false_friend, c.note,
+  c.fem_form, c.plural, c.audio_url, c.audio_url_es, c.audio_credit, c.audio_credit_es, c.audio_checked_at, c.example_fr, c.example_es, c.false_friend, c.note,
   p.fsrs AS p_fsrs, p.due AS p_due`;
 
 const CARD_FIELDS: [keyof NewCard, string][] = [
@@ -239,6 +255,10 @@ const CARD_FIELDS: [keyof NewCard, string][] = [
   ["femForm", "fem_form"],
   ["plural", "plural"],
   ["audioUrl", "audio_url"],
+  ["audioUrlEs", "audio_url_es"],
+  ["audioCredit", "audio_credit"],
+  ["audioCreditEs", "audio_credit_es"],
+  ["audioCheckedAt", "audio_checked_at"],
   ["exampleFr", "example_fr"],
   ["exampleEs", "example_es"],
   ["note", "note"],
@@ -677,6 +697,10 @@ export class DeckRepo {
       femForm: patch.femForm ?? existing.femForm,
       plural: patch.plural ?? existing.plural,
       audioUrl: patch.audioUrl ?? existing.audioUrl,
+      audioUrlEs: patch.audioUrlEs ?? existing.audioUrlEs,
+      audioCredit: patch.audioCredit ?? existing.audioCredit,
+      audioCreditEs: patch.audioCreditEs ?? existing.audioCreditEs,
+      audioCheckedAt: patch.audioCheckedAt ?? existing.audioCheckedAt,
       exampleFr: patch.exampleFr ?? existing.exampleFr,
       exampleEs: patch.exampleEs ?? existing.exampleEs,
       falseFriend: patch.falseFriend ?? existing.falseFriend,
@@ -689,11 +713,20 @@ export class DeckRepo {
     const frenchChanged = deck.mode === "fres" ? textChanged : answerChanged;
     if (frenchChanged) {
       updated.audioUrl = patch.audioUrl ?? "";
+      updated.audioCredit = patch.audioCredit ?? "";
+      updated.audioCheckedAt = "";
       updated.ipa = patch.ipa ?? "";
       updated.plural = patch.plural ?? "";
       updated.femForm = patch.femForm ?? "";
       updated.exampleFr = patch.exampleFr ?? "";
       updated.exampleEs = patch.exampleEs ?? "";
+    }
+    // The Spanish word was edited: its recording belongs to the old spelling (the background retry finds a new one).
+    const spanishChanged = deck.mode === "fres" ? answerChanged : textChanged;
+    if (spanishChanged) {
+      updated.audioUrlEs = patch.audioUrlEs ?? "";
+      updated.audioCreditEs = patch.audioCreditEs ?? "";
+      updated.audioCheckedAt = "";
     }
     const sets = ["text = ?", "answer = ?", "source_gender = ?", "target_gender = ?", "ipa = ?"];
     const args: (string | number)[] = [
@@ -984,6 +1017,41 @@ export class DeckRepo {
       args: [deckId],
     });
     return { cards: result.rows.map(toCard), remaining: Number(count.rows[0]?.n ?? 0) };
+  }
+
+  /**
+   * Enriched cards still without a recording (either language) that were last looked up before
+   * `cutoff` (an ISO time; never looked up counts as before). `remaining` counts all of them.
+   */
+  async cardsToRetryAudio(deckId: string, limit: number, cutoff: string): Promise<{ cards: Card[]; remaining: number }> {
+    await this.schema;
+    const where = `c.deck_id = ? AND c.enriched_at <> '' AND (c.audio_url = '' OR c.audio_url_es = '')
+                   AND (c.audio_checked_at = '' OR c.audio_checked_at < ?)`;
+    const result =
+      limit > 0
+        ? await this.client.execute({
+            sql: `SELECT ${CARD_SELECT} FROM cards c LEFT JOIN card_progress p ON 0
+                  WHERE ${where} ORDER BY c.audio_checked_at ASC, c.created_at ASC LIMIT ?`,
+            args: [deckId, cutoff, limit],
+          })
+        : { rows: [] };
+    const count = await this.client.execute({ sql: `SELECT COUNT(*) AS n FROM cards c WHERE ${where}`, args: [deckId, cutoff] });
+    return { cards: result.rows.map(toCard), remaining: Number(count.rows[0]?.n ?? 0) };
+  }
+
+  /** How many cards of a deck have a native recording of the French word. */
+  async audioCoverage(deckId: string): Promise<{ total: number; withRecording: number; retryable: number }> {
+    await this.schema;
+    const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const result = await this.client.execute({
+      sql: `SELECT COUNT(*) AS total, SUM(audio_url <> '') AS rec,
+                   SUM(enriched_at <> '' AND (audio_url = '' OR audio_url_es = '')
+                       AND (audio_checked_at = '' OR audio_checked_at < ?)) AS retry
+            FROM cards WHERE deck_id = ?`,
+      args: [cutoff, deckId],
+    });
+    const row = result.rows[0];
+    return { total: Number(row?.total ?? 0), withRecording: Number(row?.rec ?? 0), retryable: Number(row?.retry ?? 0) };
   }
 
   /** Write automatically found word data; only empty fields are filled unless `overwrite`. */

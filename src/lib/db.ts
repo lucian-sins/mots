@@ -260,6 +260,11 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE cards ADD COLUMN fem_form TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN plural TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN audio_url TEXT NOT NULL DEFAULT ''",
+  // Native recording of the Spanish word, credits ("speaker · license") and the last lookup of missing audio
+  "ALTER TABLE cards ADD COLUMN audio_url_es TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN audio_credit TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN audio_credit_es TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE cards ADD COLUMN audio_checked_at TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN example_fr TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN example_es TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE cards ADD COLUMN false_friend INTEGER NOT NULL DEFAULT 0",

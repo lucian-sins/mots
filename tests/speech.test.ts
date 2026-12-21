@@ -296,6 +296,25 @@ describe("speak (strict voice)", () => {
     expect((dispatched[0] as CustomEvent).detail).toEqual({ lang: "fr" });
   });
 
+  it("hasVoice follows the voice list, and a listener that asks hasVoice does not loop", async () => {
+    const { dispatched } = fakeBrowser(FR);
+    const { hasVoice, onVoicesChange, notifyNoVoice } = await import("../src/lib/speech");
+    let calls = 0;
+    const off = onVoicesChange(() => {
+      calls += 1;
+      hasVoice("fr"); // what the audio buttons do on every change
+    });
+    expect(hasVoice("fr")).toBe(true);
+    expect(hasVoice("es")).toBe(false);
+    expect(calls).toBeLessThan(5);
+    off();
+    // A tap on a muted button explains why, every time (the notice after a failed play is once per session).
+    notifyNoVoice("es");
+    notifyNoVoice("es");
+    expect(dispatched).toHaveLength(2);
+    expect((dispatched[0] as CustomEvent).detail).toEqual({ lang: "es" });
+  });
+
   it("never calls speak when the voice list is empty or speech synthesis is missing", async () => {
     const { synth } = fakeBrowser([]);
     const { speakText } = await import("../src/lib/speech");

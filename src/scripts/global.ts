@@ -1,4 +1,5 @@
-import { NO_VOICE_EVENT, play, type SpeechLang } from "../lib/speech";
+import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
+import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
@@ -32,13 +33,17 @@ document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audio]");
   if (!button) return;
   event.preventDefault();
-  button.classList.add("is-playing");
   const lang = button.dataset.lang === "es" ? "es" : "fr";
+  // Nothing to play and no voice: say why (every time) instead of silently doing nothing.
+  if (button.dataset.audioState === "none") return notifyNoVoice(lang);
+  button.classList.add("is-playing");
   const kind = button.dataset.kind === "sentence" ? "sentence" : "word";
   void play(button.dataset.src ?? "", button.dataset.text ?? "", lang, kind).finally(() =>
     button.classList.remove("is-playing"),
   );
 });
+
+startAudioButtons();
 
 // "Another sentence (AI)": <button data-new-example="cardId" data-loading="…">
 document.addEventListener("click", async (event) => {

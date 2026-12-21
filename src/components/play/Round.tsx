@@ -15,6 +15,7 @@ import { ArticleWord } from "../ArticleWord";
 import type { DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
 import { tilt, useCountUp } from "./fx";
+import AudioButtonBase from "../AudioButton";
 import { SessionBar, SessionEyebrow } from "./SessionBar";
 
 // Pronunciations: game sounds stay silent while one is playing.
@@ -56,6 +57,7 @@ export interface QueueCard {
   exampleFr: string;
   exampleEs: string;
   audioUrl: string;
+  audioUrlEs: string;
   falseFriend: boolean;
   note: string;
   mnemonic: string;
@@ -249,21 +251,9 @@ function newRoundId(): string {
 // Small presentational pieces
 // ---------------------------------------------------------------------------
 
-function AudioButton({ card, text, lang = "fr", label }: { card?: QueueCard; text: string; lang?: Lang; label: string }) {
-  const [playing, setPlaying] = useState(false);
-  return (
-    <button
-      type="button"
-      class={`audio-btn ${playing ? "is-playing" : ""}`}
-      aria-label={label}
-      onClick={() => {
-        setPlaying(true);
-        void play(card && lang === "fr" ? card.audioUrl : "", text, lang).finally(() => setPlaying(false));
-      }}
-    >
-      <Icon name="volume" size={20} />
-    </button>
-  );
+function AudioButton({ card, text, lang = "fr" }: { card?: QueueCard; text: string; lang?: Lang }) {
+  const src = card ? (lang === "fr" ? card.audioUrl : card.audioUrlEs) : "";
+  return <AudioButtonBase src={src} text={text} lang={lang} word={text} play={play} />;
 }
 
 /** A card word in a prompt: the noun with its article, any other word bare. */
@@ -447,7 +437,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
           </p>
           {guess.trim() && gradeAnswer(guess, [c.answer]) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
           <div class="mt-3 flex items-center justify-center gap-2">
-            <AudioButton card={c} text={fr.word} label={t.playAgain} />
+            <AudioButton card={c} text={fr.word} />
             {c.ipa && <span class="font-ipa text-ink-soft">{c.ipa}</span>}
           </div>
           {c.exampleFr && (
@@ -863,7 +853,7 @@ function Feedback({
       </p>
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(t.youTyped, { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
-        <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} label={t.playAgain} />
+        <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
         {c.plural && <span class="chip" lang="fr">pl. {c.plural}</span>}
         {c.femForm && <span class="chip g-f" lang="fr">♀ {c.femForm}</span>}

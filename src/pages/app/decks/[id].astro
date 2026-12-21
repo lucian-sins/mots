@@ -6,6 +6,8 @@ import DeckTile from "../../../components/DeckTile.astro";
 import CardList from "../../../components/CardList";
 import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
+import AudioFinder from "../../../components/AudioFinder";
+import AudioButton from "../../../components/AudioButton";
 import NavIcon from "../../../components/NavIcon.astro";
 import Notice from "../../../components/Notice.astro";
 import { ArticleWord } from "../../../components/ArticleWord";
@@ -47,6 +49,7 @@ const [cards, countsMap, mnemonics, shares, myGroups, myDecks] = await Promise.a
 ]);
 const deckCounts = countsMap.get(deck.id) ?? { due: 0, fresh: 0 };
 const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0)).remaining;
+const audioCoverage = await repo.audioCoverage(deck.id);
 const canAskAi = canEdit && aiAvailable();
 const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
 const knownWords = cards.map((c) => (frenchIsSource ? c.text : c.answer).toLowerCase());
@@ -136,6 +139,7 @@ const toolLabels = {
   harvest: t.harvest,
   lang: t.lang,
   plurals: t.plurals,
+  audio: t.audio,
 };
 ---
 
@@ -160,6 +164,11 @@ const toolLabels = {
       <p class="deck-chips-row" data-deck-live="chips">
         {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{plural(t.plurals.due, deckCounts.due)}</span>}
         {deck.studying && deckCounts.fresh > 0 && <span class="chip">{plural(t.plurals.fresh, deckCounts.fresh)}</span>}
+        {canEdit && audioCoverage.total > 0 && (
+          <button type="button" class="chip chip-audio" data-open="find-audio" title={t.audio.coverageHint}>
+            {fmt(t.audio.coverage, { n: audioCoverage.withRecording, total: audioCoverage.total })}
+          </button>
+        )}
         {sharedNames && <span class="chip">{fmt(t.deckUi.chipShared, { groups: sharedNames })}</span>}
         {deck.archivedAt && <span class="chip">{t.deckUi.archivedBanner}</span>}
       </p>
@@ -206,6 +215,7 @@ const toolLabels = {
     )}
     {added > 0 && <p class="notice notice-ok animate-pop" role="status">{addedText}</p>}
     {canEdit && <EnrichRunner client:idle deckId={deck.id} pending={pendingEnrich} labels={{ completing: t.card.completing, completed: t.card.completed }} />}
+    {canEdit && <AudioFinder client:idle deckId={deck.id} retryable={audioCoverage.retryable} labels={t.audio} />}
     <Notice
       extra={{
         "deck-updated": t.deck.deckUpdated,
@@ -220,7 +230,7 @@ const toolLabels = {
       deckName={deck.name}
       canEdit={canEdit}
       targets={targets}
-      labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals }}
+      labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio }}
     />
 
     <dialog class="sheet" id="card-sheet" aria-labelledby="card-sheet-title">
@@ -250,20 +260,18 @@ const toolLabels = {
             <span class="px-2 text-terracotta" aria-hidden="true">→</span>
             <ArticleWord class="text-sage-deep" word={card.answer} lang={targetLang} gender={card.targetGender} pos={card.pos} mode={deck.articleMode} labels={t.gender} />
           </p>
-          <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-            <button
-              type="button"
-              class="audio-btn"
-              data-audio
-              data-src={card.audioUrl}
-              data-text={fr}
-              data-lang="fr"
-              title={card.audioUrl ? t.card.nativeAudio : t.card.listen}
-              aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
-            {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
-            {card.audioUrl && recordingPage(card.audioUrl) && (
-              <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">{t.card.recordingCredit}</a>
+          <p class="mt-2 text-xs text-ink-soft" data-audio-line>
+            {recordingPage(card.audioUrl) ? (
+              <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">
+                {card.audioCredit ? fmt(t.audio.sheetNativeCredit, { credit: card.audioCredit }) : t.audio.sheetNative}
+              </a>
+            ) : (
+              t.audio.sheetDevice
             )}
+          </p>
+          <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+            <AudioButton delegated src={card.audioUrl} text={fr} lang="fr" word={fr} labels={t.audio} size={18} />
+            {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
             {card.sourceGender && showsArticle({ pos: card.pos, gender: card.sourceGender }) && (
               <span class={`gender-chip ${genderClass(card.sourceGender)}`}>
                 {fmt(t.deck.frontGenderShort, { g: t.gender[card.sourceGender] })}

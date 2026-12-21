@@ -45,6 +45,7 @@ export interface StudyCard {
   exampleFr: string;
   exampleEs: string;
   audioUrl: string;
+  audioUrlEs: string;
   falseFriend: boolean;
   note: string;
   /** The learner's own memory trick. */
@@ -345,6 +346,7 @@ export class StudyService {
         exampleFr: item.card.exampleFr,
         exampleEs: item.card.exampleEs,
         audioUrl: item.card.audioUrl,
+        audioUrlEs: item.card.audioUrlEs,
         falseFriend: item.card.falseFriend,
         note: item.card.note,
         mnemonic: tricks.get(item.card.id) ?? "",

@@ -1,4 +1,5 @@
-import { play, speakText } from "../lib/speech";
+import { play } from "../lib/speech";
+import AudioButton from "./AudioButton";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { showsArticle, withArticle } from "../lib/articles";
 import { ArticleWord } from "./ArticleWord";
@@ -16,6 +17,7 @@ interface Intervals {
 
 interface StudyCard {
   audioUrl?: string;
+  audioUrlEs?: string;
   id: string;
   deckId: string;
   deckName: string;
@@ -77,10 +79,14 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   );
 }
 
-/** French side: native recording when the card has one; otherwise the browser voice. */
+/** A native recording of that side's word when the card has one; otherwise the browser voice. */
 function speak(text: string, lang: Lang, audioUrl = ""): void {
-  void (lang === "fr" ? play(audioUrl, text, "fr") : speakText(text, lang));
+  void play(audioUrl, text, lang);
 }
+
+/** The recording of a card's word in `lang`, or "". */
+const recordingFor = (card: { audioUrl?: string; audioUrlEs?: string }, lang: Lang): string =>
+  (lang === "fr" ? card.audioUrl : card.audioUrlEs) ?? "";
 
 const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
   left: (i * 41) % 100,
@@ -161,7 +167,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     speak(
       said(card, "answer"),
       card.targetLang,
-      card.targetLang === "fr" ? card.audioUrl : "",
+      recordingFor(card, card.targetLang),
     );
   }
 
@@ -362,14 +368,17 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
             <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
               {front}
             </p>
-            <button
-              type="button"
-              class="btn-ghost btn-sm mt-5"
-              onClick={() => speak(frontText, card.sourceLang, card.sourceLang === "fr" ? card.audioUrl : "")}
-              aria-label={t.listenLabel}
+            <AudioButton
+              base="btn-ghost btn-sm"
+              class="mt-5 inline-flex items-center gap-2"
+              src={recordingFor(card, card.sourceLang)}
+              text={frontText}
+              lang={card.sourceLang}
+              word={frontText}
+              size={18}
             >
-              {t.listen}
-            </button>
+              {t.listen.replace(/^🔊\s*/u, "")}
+            </AudioButton>
             {card.typingMode && (
               <form
                 class="mt-5 w-full max-w-sm"
@@ -412,14 +421,17 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
             {card.targetGender && showsArticle({ pos: card.pos, gender: card.targetGender }) && (
               <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
             )}
-            <button
-              type="button"
-              class="btn-ghost btn-sm mt-4"
-              onClick={() => speak(answerText, card.targetLang, card.targetLang === "fr" ? card.audioUrl : "")}
-              aria-label={t.listenAnswerLabel}
+            <AudioButton
+              base="btn-ghost btn-sm"
+              class="mt-4 inline-flex items-center gap-2"
+              src={recordingFor(card, card.targetLang)}
+              text={answerText}
+              lang={card.targetLang}
+              word={answerText}
+              size={18}
             >
-              {t.listen}
-            </button>
+              {t.listen.replace(/^🔊\s*/u, "")}
+            </AudioButton>
             {card.typingMode && typeVerdict && (
               <p
                 aria-live="polite"
