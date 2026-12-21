@@ -26,7 +26,8 @@ if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 
 const repo = getDeckRepo();
-const decksPromise = repo.listDecks(email);
+const ownPromise = repo.listDecks(email, { includeArchived: true });
+const decksPromise = ownPromise.then((own) => own.filter((d) => d.archivedAt === null));
 const sharedPromise = repo.listSharedDecks(email);
 const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, shared]) =>
   getStudy().deckCounts(email, new Date(), [
@@ -34,15 +35,16 @@ const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, s
     ...shared.map((d) => d.id),
   ]),
 );
+// The home page needs today/streak only, and shows one saved session (compact list).
 const [decks, shared, groups, profile, allOwn, counts, progress, continueRows] = await Promise.all([
   decksPromise,
   sharedPromise,
   getGroups().listGroups(email),
   getProfiles().get(email),
-  repo.listDecks(email, { includeArchived: true }),
+  ownPromise,
   countsPromise,
-  getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
-  loadContinueRows(email),
+  getProgress().getTodaySummary(email, new Date(), Astro.locals.timeZone),
+  loadContinueRows(email, 1),
 ]);
 const archived = allOwn.filter((d) => d.archivedAt !== null);
 let totalDue = 0;

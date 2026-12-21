@@ -87,9 +87,9 @@ export class TeacherRepo {
   }
 
   /** The group when the user has teacher powers in it, else the failure to return. */
-  private async teacherGroup(userId: string, groupId: string): Promise<GroupResult<Group>> {
+  private async teacherGroup(userId: string, groupId: string, known?: Group): Promise<GroupResult<Group>> {
     await this.schema;
-    const group = await this.groups.getGroup(userId, groupId);
+    const group = known ?? (await this.groups.getGroup(userId, groupId));
     if (!group) return fail(404, "Group not found.");
     if (!group.iAmTeacher) return fail(403, "Only a teacher of this group can do that.");
     return { ok: true, value: group };
@@ -150,9 +150,9 @@ export class TeacherRepo {
   }
 
   /** For every member: pinned first, then newest; deleted ones are left out. */
-  async listAnnouncements(userId: string, groupId: string): Promise<Announcement[]> {
+  async listAnnouncements(userId: string, groupId: string, known?: Group): Promise<Announcement[]> {
     await this.schema;
-    if (!(await this.groups.getGroup(userId, groupId))) return [];
+    if (!(known ?? (await this.groups.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: `SELECT a.id, a.author_id, a.body, a.pinned, a.created_at,
                    COALESCE(NULLIF(u.display_name, ''), a.author_id) AS display_name,
@@ -215,8 +215,8 @@ export class TeacherRepo {
   // -- class progress -----------------------------------------------------------
 
   /** Teacher-only. Three queries however many members and highlighted decks there are. */
-  async classProgress(userId: string, groupId: string, now = new Date()): Promise<GroupResult<ClassProgress>> {
-    const auth = await this.teacherGroup(userId, groupId);
+  async classProgress(userId: string, groupId: string, now = new Date(), known?: Group): Promise<GroupResult<ClassProgress>> {
+    const auth = await this.teacherGroup(userId, groupId, known);
     if (!auth.ok) return auth;
     const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
 

@@ -13,6 +13,7 @@ import { ensureSchema, getDb } from "./db";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
+import { loadActivityDays } from "./activity";
 import { TYPED_GAMES, acceptedFor, gradeTyped, lowerVerdict } from "./answer-check";
 import { PRODUCTION, RECOGNITION } from "./games";
 import {
@@ -722,8 +723,16 @@ export class StudyService {
     return counts;
   }
 
-  /** Aggregate study statistics for the stats page (days follow `timeZone`). */
-  async getStats(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<StudyStats> {
+  /**
+   * Aggregate study statistics for the stats page (days follow `timeZone`).
+   * `sharedDays`: the 400-day per-day counts when the caller already loads them (the stats page shares them with getProgress).
+   */
+  async getStats(
+    userId: string,
+    now: Date = new Date(),
+    timeZone = "UTC",
+    sharedDays?: Promise<Map<string, number>>,
+  ): Promise<StudyStats> {
     await this.schema;
     const todayKey = zonedDayKey(now, timeZone);
     const todayStart = startOfZonedDay(now, timeZone).toISOString();
@@ -777,21 +786,8 @@ export class StudyService {
     const retentionLast30 =
       total30 > 0 ? Math.round(((total30 - ratingsLast30.again) / total30) * 100) : 0;
 
-    // Reviews per UTC hour over the last ~400 days, re-bucketed into local days.
-    // (Hour buckets keep the query small and are exact for whole-hour offsets.)
-    const since = new Date(now.getTime() - 400 * DAY_MS).toISOString();
-    const hoursResult = await this.client.execute({
-      sql: `SELECT substr(reviewed_at, 1, 13) AS hour, COUNT(*) AS n
-            FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY hour`,
-      args: [userId, since],
-    });
-    const countsByDay = new Map<string, number>();
-    for (const row of hoursResult.rows) {
-      const hourStart = new Date(`${String(row.hour)}:00:00.000Z`);
-      if (Number.isNaN(hourStart.getTime())) continue;
-      const key = zonedDayKey(hourStart, timeZone);
-      countsByDay.set(key, (countsByDay.get(key) ?? 0) + Number(row.n ?? 0));
-    }
+    // Reviews per local day over the last ~400 days.
+    const countsByDay = await (sharedDays ?? loadActivityDays(this.client, userId, now, timeZone));
 
     // 14-day activity (local days, oldest first)
     const activity: ActivityDay[] = [];

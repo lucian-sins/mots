@@ -618,6 +618,26 @@ export class DeckRepo {
     return out;
   }
 
+  /**
+   * The two sides of every card of several decks in one query (no progress, no access check:
+   * pass ids from a visibility-checked deck query). Used for word lists, not for study.
+   */
+  async cardWordsForDecks(deckIds: string[]): Promise<Map<string, { text: string; answer: string }[]>> {
+    await this.schema;
+    const out = new Map<string, { text: string; answer: string }[]>();
+    const ids = [...new Set(deckIds)];
+    for (const id of ids) out.set(id, []);
+    if (ids.length === 0) return out;
+    const result = await this.client.execute({
+      sql: `SELECT deck_id, text, answer FROM cards WHERE deck_id IN (${ids.map(() => "?").join(", ")})`,
+      args: ids,
+    });
+    for (const row of result.rows) {
+      out.get(String(row.deck_id))?.push({ text: String(row.text), answer: String(row.answer) });
+    }
+    return out;
+  }
+
   /** The decks among `deckIds` that the user can see, in one query. */
   async getDecks(userId: string, deckIds: string[]): Promise<Deck[]> {
     await this.schema;

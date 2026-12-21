@@ -31,15 +31,22 @@ const group = await repo.getGroup(email, groupId);
 if (!group) return Astro.redirect("/app/groups");
 
 const teacherRepo = getTeacher();
-const [members, invites, decks, activity, myDecks, announcements, progressResult] = await Promise.all([
-  repo.listMembers(email, groupId),
-  repo.listInvites(email, groupId),
-  repo.listGroupDecks(email, groupId),
-  repo.listActivity(email, groupId, 25),
-  getDeckRepo().listDecks(email),
-  teacherRepo.listAnnouncements(email, groupId),
-  group.iAmTeacher ? teacherRepo.classProgress(email, groupId) : Promise.resolve(null),
-]);
+const deckRepo = getDeckRepo();
+// `group` is passed on so the helpers do not look it up again.
+const [members, invites, decks, activity, myDecks, announcements, progressResult, studyDecks, sharedWithMe, ranking, challenges] =
+  await Promise.all([
+    repo.listMembers(email, groupId, group),
+    repo.listInvites(email, groupId, group),
+    repo.listGroupDecks(email, groupId, group),
+    repo.listActivity(email, groupId, 25, group),
+    deckRepo.listDecks(email),
+    teacherRepo.listAnnouncements(email, groupId, group),
+    group.iAmTeacher ? teacherRepo.classProgress(email, groupId, new Date(), group) : Promise.resolve(null),
+    deckRepo.listStudyDecks(email),
+    deckRepo.listSharedDecks(email),
+    getProgress().groupRanking(group.id),
+    getChallenges().list(email, group.id, 5, group),
+  ]);
 const classProgress = progressResult && progressResult.ok ? progressResult.value : null;
 const pinnedAnnouncements = announcements.filter((item) => item.pinned).slice(0, 3);
 const pinnedIds = new Set(pinnedAnnouncements.map((item) => item.id));
@@ -48,37 +55,30 @@ const featuredDecks = decks.filter((deck) => deck.featured);
 const regularDecks = decks.filter((deck) => !deck.featured);
 const today = todayInTimeZone(Astro.locals.timeZone);
 const canManage = group.myRole !== "member";
-const deckRepo = getDeckRepo();
-const chatWordsOf = async (deckIdList: { id: string; mode: Mode }[]) => {
-  const words: string[] = [];
+// Words for the chat's "already in my decks / in this group" check: one query for every deck involved.
+const groupWordDecks = decks.filter((d) => isMode(d.mode)).map((d) => ({ id: d.deckId, mode: d.mode as Mode }));
+const wordsByDeck = await deckRepo.cardWordsForDecks([...studyDecks.map((d) => d.id), ...groupWordDecks.map((d) => d.id)]);
+const chatWordsOf = (deckIdList: { id: string; mode: Mode }[]) => {
+  const words = new Set<string>();
   for (const d of deckIdList) {
     const frenchIsText = MODE_LANGS[d.mode].source === "fr";
     const other = otherLang(d.mode);
-    for (const c of await deckRepo.listCards(email, d.id)) {
-      words.push((frenchIsText ? c.text : c.answer).toLowerCase());
-      if (other === "en") words.push((frenchIsText ? c.answer : c.text).toLowerCase());
+    for (const c of wordsByDeck.get(d.id) ?? []) {
+      words.add((frenchIsText ? c.text : c.answer).toLowerCase());
+      if (other === "en") words.add((frenchIsText ? c.answer : c.text).toLowerCase());
     }
   }
-  return [...new Set(words)];
+  return [...words];
 };
-const studyDecks = await deckRepo.listStudyDecks(email);
-const myWords = await chatWordsOf(studyDecks);
-const groupWords = await chatWordsOf(
-  decks.filter((d) => isMode(d.mode)).map((d) => ({ id: d.deckId, mode: d.mode as Mode })),
-);
+const myWords = chatWordsOf(studyDecks);
+const groupWords = chatWordsOf(groupWordDecks);
 const editableDecks = [
   ...myDecks.map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
-  ...(await deckRepo.listSharedDecks(email))
-    .filter((d) => d.access === "edit")
-    .map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
+  ...sharedWithMe.filter((d) => d.access === "edit").map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
 ];
 const memberMap = Object.fromEntries(
   members.map((m) => [m.userId, { name: shownName(m.displayName === m.userId ? "" : m.displayName, m.userId), avatar: m.avatar }]),
 );
-const [ranking, challenges] = await Promise.all([
-  getProgress().groupRanking(group.id),
-  getChallenges().list(email, group.id, 5),
-]);
 const challengeResults = new Map(
   await Promise.all(challenges.map(async (c) => [c.id, await getProgress().challengeResults(c.id)] as const)),
 );

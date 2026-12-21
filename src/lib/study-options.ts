@@ -37,10 +37,24 @@ export interface ContinueRow {
   deck: { id: string; name: string; emoji: string; color: string } | null;
 }
 
-/** The user's unfinished sessions with their deck (a deck deleted meanwhile drops its sessions from the list). */
-export async function loadContinueRows(email: string): Promise<ContinueRow[]> {
+/**
+ * The user's unfinished sessions with their deck (a deck deleted meanwhile drops its sessions from the list).
+ * With `limit`, decks are only looked up until that many rows are found (the home page shows one).
+ */
+export async function loadContinueRows(email: string, limit?: number): Promise<ContinueRow[]> {
   const repo = getDeckRepo();
   const sessions = await getStudySessions().listUnfinished(email);
+  if (limit !== undefined) {
+    const rows: ContinueRow[] = [];
+    for (const session of sessions) {
+      if (rows.length >= limit) break;
+      const deckId = session.deckIds[0] ?? "";
+      const deck = deckId ? await repo.getDeck(email, deckId) : null;
+      if (deckId && !deck) continue;
+      rows.push({ session, deck: deck && { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color } });
+    }
+    return rows;
+  }
   const decks = await Promise.all(
     sessions.map((session) => {
       const deckId = session.deckIds[0] ?? "";

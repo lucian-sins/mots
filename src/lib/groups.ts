@@ -250,8 +250,9 @@ export class GroupRepo {
 
   // -- members -------------------------------------------------------------
 
-  async listMembers(userId: string, groupId: string): Promise<Member[]> {
-    const group = await this.getGroup(userId, groupId);
+  /** `known`: the user's own `getGroup` result, when the caller has it already (saves a query). */
+  async listMembers(userId: string, groupId: string, known?: Group): Promise<Member[]> {
+    const group = known ?? (await this.getGroup(userId, groupId));
     if (!group) return [];
     const result = await this.client.execute({
       sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
@@ -276,8 +277,8 @@ export class GroupRepo {
     }));
   }
 
-  async listInvites(userId: string, groupId: string): Promise<Invite[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listInvites(userId: string, groupId: string, known?: Group): Promise<Invite[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     return this.invitesOf(groupId);
   }
 
@@ -620,8 +621,8 @@ export class GroupRepo {
     }));
   }
 
-  async listGroupDecks(userId: string, groupId: string): Promise<GroupDeck[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listGroupDecks(userId: string, groupId: string, known?: Group): Promise<GroupDeck[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
                    COALESCE(NULLIF(u.display_name, ''), d.user_id) AS owner_name,
@@ -685,8 +686,8 @@ export class GroupRepo {
     }
   }
 
-  async listActivity(userId: string, groupId: string, limit = 30): Promise<Activity[]> {
-    if (!(await this.getGroup(userId, groupId))) return [];
+  async listActivity(userId: string, groupId: string, limit = 30, known?: Group): Promise<Activity[]> {
+    if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
       sql: `SELECT a.id, a.user_id, a.kind, a.ref_id, a.detail, a.created_at,
                    COALESCE(NULLIF(u.display_name, ''), a.user_id) AS display_name,

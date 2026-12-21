@@ -15,9 +15,12 @@ const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const tz = Astro.locals.timeZone;
+// Both views need the same 400-day activity: it is loaded once and shared.
+const now = new Date();
+const activity = getProgress().activityDays(email, now, tz);
 const [stats, progress] = await Promise.all([
-  getStudy().getStats(email, new Date(), tz),
-  getProgress().getProgress(email, new Date(), tz),
+  getStudy().getStats(email, now, tz, activity),
+  getProgress().getProgress(email, now, tz, activity),
 ]);
 const maxCount = Math.max(1, ...stats.activity.map((day) => day.count));
 const ratingRows = [
