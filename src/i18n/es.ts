@@ -54,6 +54,8 @@ export const es = {
   plurals: {
     cards: { one: "{n} tarjeta", other: "{n} tarjetas" },
     reviews: { one: "{n} repaso", other: "{n} repasos" },
+    due: { one: "{n} pendiente", other: "{n} pendientes" },
+    fresh: { one: "{n} nueva", other: "{n} nuevas" },
     days: { one: "{n} día", other: "{n} días" },
     lines: { one: "{n} línea omitida", other: "{n} líneas omitidas" },
     duplicates: { one: "{n} duplicada omitida", other: "{n} duplicadas omitidas" },
@@ -861,7 +863,7 @@ export const es = {
     delete: "Eliminar",
     move: "Mover a…",
     copy: "Copiar a…",
-    export: "Exportar TSV",
+    export: "Exportar",
     reset: "Reiniciar progreso",
     pickMove: "Mover a…",
     pickCopy: "Copiar a…",

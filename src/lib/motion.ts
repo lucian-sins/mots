@@ -82,12 +82,12 @@ export function comboTier(combo: number): 0 | 1 | 2 | 3 {
   return combo >= 10 ? 3 : combo >= 5 ? 2 : combo >= 3 ? 1 : 0;
 }
 
-/** Particle layout: n small dots spread around the circle with a stable pseudo-random spread. */
+/** Particle layout: n dots (10-16 px) spread around the circle with a stable pseudo-random spread. */
 export function particleVectors(count: number): { dx: number; dy: number; size: number; spin: number }[] {
   return Array.from({ length: count }, (_, i) => {
     const angle = i * 2.399963 + 0.4; // golden angle: even spread, never a regular star
-    const reach = 46 + ((i * 29) % 34);
-    return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach - 10, size: 7 + ((i * 7) % 5), spin: ((i * 53) % 90) - 45 };
+    const reach = 64 + ((i * 29) % 56);
+    return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach - 14, size: 10 + ((i * 7) % 7), spin: ((i * 53) % 240) - 120 };
   });
 }
 
@@ -128,10 +128,19 @@ export function shuffleStack(cards: Element[]): Promise<unknown> {
   );
 }
 
-/** Correct: the card pops 1.04 and settles. */
+/** Correct: the card pops 1.07 with a sage glow and settles. */
 export function pop(el: Element | null | undefined) {
   if (motionMode() === "reduced") return null;
-  return run(el, [{ transform: "scale(1)" }, { transform: "scale(1.04)", offset: 0.4 }, { transform: "scale(1)" }], { duration: 260, easing: SPRING });
+  const glow = (a: number, spread: number) => `0 0 0 ${spread}px rgb(95 122 97 / ${a})`;
+  return run(
+    el,
+    [
+      { transform: "scale(1) rotate(0)", boxShadow: glow(0, 0) },
+      { transform: "scale(1.07) rotate(-0.8deg)", boxShadow: glow(0.5, 8), offset: 0.35 },
+      { transform: "scale(1) rotate(0)", boxShadow: glow(0, 14) },
+    ],
+    { duration: 480, easing: SPRING },
+  );
 }
 
 /** Wrong: 3 horizontal cycles of 6 px. */
@@ -171,25 +180,43 @@ export function deflate(el: Element | null | undefined) {
   return run(el, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.4) rotate(-12deg)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" });
 }
 
-/** Small dots flying out of an element (fixed, above everything, removed when done). */
-export function burst(el: Element | null | undefined, colors: string[], count = 8, power = 1) {
+/** Confetti dots and squares flying out of an element, plus a ring (fixed, above everything, removed when done; <= 800 ms). */
+export function burst(el: Element | null | undefined, colors: string[], count = 14, power = 1) {
   if (!el || motionMode() === "reduced" || typeof document === "undefined") return;
   const rect = el.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
+  const ring = document.createElement("span");
+  ring.setAttribute("aria-hidden", "true");
+  ring.className = "fx-ring";
+  ring.style.cssText = `left:${cx}px;top:${cy}px;border-color:${colors[0]}`;
+  document.body.appendChild(ring);
+  const r = run(
+    ring,
+    [
+      { opacity: 0.9, transform: "translate(-50%,-50%) scale(0.3)", easing: SOFT },
+      { opacity: 0.7, transform: `translate(-50%,-50%) scale(${1.6 * Math.min(power, 1.6)})`, offset: 0.4 },
+      { opacity: 0, transform: `translate(-50%,-50%) scale(${2.4 * Math.min(power, 1.6)})` },
+    ],
+    { duration: 560, easing: "linear", fill: "forwards" },
+  );
+  if (r) r.onfinish = () => ring.remove();
+  else ring.remove();
   particleVectors(count).forEach((p, i) => {
     const dot = document.createElement("span");
     dot.setAttribute("aria-hidden", "true");
-    dot.className = "fx-dot";
+    dot.className = i % 3 === 0 ? "fx-dot fx-square" : "fx-dot";
     dot.style.cssText = `left:${cx}px;top:${cy}px;width:${p.size}px;height:${p.size}px;background:${colors[i % colors.length]}`;
     document.body.appendChild(dot);
     const a = run(
       dot,
       [
-        { opacity: 1, transform: "translate(-50%,-50%) scale(1)" },
-        { opacity: 0, transform: `translate(calc(-50% + ${p.dx * power}px), calc(-50% + ${p.dy * power + 18}px)) rotate(${p.spin}deg) scale(0.4)` },
+        { opacity: 1, transform: "translate(-50%,-50%) scale(0.5)", easing: SOFT },
+        { opacity: 1, transform: `translate(calc(-50% + ${p.dx * power * 0.7}px), calc(-50% + ${p.dy * power * 0.7}px)) rotate(${p.spin / 2}deg) scale(1.2)`, offset: 0.3, easing: "ease-out" },
+        { opacity: 1, transform: `translate(calc(-50% + ${p.dx * power * 0.9}px), calc(-50% + ${p.dy * power * 0.9 + 6}px)) rotate(${p.spin * 0.8}deg) scale(1)`, offset: 0.62, easing: "ease-in" },
+        { opacity: 0, transform: `translate(calc(-50% + ${p.dx * power}px), calc(-50% + ${p.dy * power + 28}px)) rotate(${p.spin}deg) scale(0.35)` },
       ],
-      { duration: 620 + (i % 3) * 60, easing: SOFT, fill: "forwards" },
+      { duration: 700 + (i % 4) * 50, easing: "linear", fill: "forwards" },
     );
     if (a) a.onfinish = () => dot.remove();
     else dot.remove();

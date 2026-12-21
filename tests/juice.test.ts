@@ -78,6 +78,6 @@ describe("burst layout", () => {
     const dots = particleVectors(8);
     expect(dots).toHaveLength(8);
     expect(new Set(dots.map((d) => `${d.dx.toFixed(1)},${d.dy.toFixed(1)}`)).size).toBe(8);
-    expect(dots.every((d) => d.size >= 7 && d.size <= 11)).toBe(true);
+    expect(dots.every((d) => d.size >= 10 && d.size <= 16)).toBe(true);
   });
 });

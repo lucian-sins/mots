@@ -47,6 +47,15 @@ describe("i18n dictionaries", () => {
     expect(plural(en.plurals.cards, 0)).toBe("0 cards");
   });
 
+  it("agrees due/new counts with the number (1 nueva, 4 nuevas, 1 pendiente)", () => {
+    expect(plural(es.plurals.fresh, 1)).toBe("1 nueva");
+    expect(plural(es.plurals.fresh, 4)).toBe("4 nuevas");
+    expect(plural(es.plurals.due, 1)).toBe("1 pendiente");
+    expect(plural(es.plurals.due, 0)).toBe("0 pendientes");
+    expect(plural(en.plurals.fresh, 1)).toBe("1 new");
+    expect(plural(en.plurals.due, 3)).toBe("3 due");
+  });
+
   it("localises the landing tagline, invite placeholder and XP label", () => {
     expect(es.home.taglineEm).toBe("recuerdas");
     expect(en.home.taglineEm).toBe("remember");

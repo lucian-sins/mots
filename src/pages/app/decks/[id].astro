@@ -21,6 +21,7 @@ import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
+import { Icon } from "../../../components/ui/icons";
 
 export const prerender = false;
 
@@ -156,8 +157,8 @@ const toolLabels = {
       </div>
       {deck.description && <p class="deck-band-desc">{deck.description}</p>}
       <p class="deck-chips-row" data-deck-live="chips">
-        {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{fmt(t.deckUi.chipDue, { n: deckCounts.due })}</span>}
-        {deck.studying && deckCounts.fresh > 0 && <span class="chip">{fmt(t.deckUi.chipFresh, { n: deckCounts.fresh })}</span>}
+        {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{plural(t.plurals.due, deckCounts.due)}</span>}
+        {deck.studying && deckCounts.fresh > 0 && <span class="chip">{plural(t.plurals.fresh, deckCounts.fresh)}</span>}
         {sharedNames && <span class="chip">{fmt(t.deckUi.chipShared, { groups: sharedNames })}</span>}
         {deck.archivedAt && <span class="chip">{t.deckUi.archivedBanner}</span>}
       </p>
@@ -258,7 +259,7 @@ const toolLabels = {
               data-text={fr}
               data-lang="fr"
               title={card.audioUrl ? t.card.nativeAudio : t.card.listen}
-              aria-label={t.card.listen}>🔊</button>
+              aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
             {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
             {card.audioUrl && recordingPage(card.audioUrl) && (
               <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">{t.card.recordingCredit}</a>
@@ -288,7 +289,7 @@ const toolLabels = {
           {card.exampleFr && (
             <div class="example">
               <p class="flex items-start gap-2" lang="fr">
-                <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" data-kind="sentence" aria-label={t.card.listen}>🔊</button>
+                <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" data-kind="sentence" aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
                 <span><em>{card.exampleFr}</em><span class="block text-xs text-ink-soft" lang="es">{card.exampleEs}</span></span>
               </p>
             </div>

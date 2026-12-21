@@ -356,7 +356,7 @@ export function CardList({ cards, deckName, articleMode, canEdit, targets, label
                   title={card.audioUrl ? cardT.nativeAudio : cardT.listen}
                   aria-label={`${cardT.listen}: ${card.fr}`}
                 >
-                  🔊
+                  <Icon name="volume" size={22} />
                 </button>
               </li>
             );

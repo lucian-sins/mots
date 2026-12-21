@@ -52,6 +52,8 @@ export const en: typeof es = {
   plurals: {
     cards: { one: "{n} card", other: "{n} cards" },
     reviews: { one: "{n} review", other: "{n} reviews" },
+    due: { one: "{n} due", other: "{n} due" },
+    fresh: { one: "{n} new", other: "{n} new" },
     days: { one: "{n} day", other: "{n} days" },
     lines: { one: "{n} line skipped", other: "{n} lines skipped" },
     duplicates: { one: "{n} duplicate skipped", other: "{n} duplicates skipped" },
@@ -859,7 +861,7 @@ export const en: typeof es = {
     delete: "Delete",
     move: "Move to…",
     copy: "Copy to…",
-    export: "Export TSV",
+    export: "Export",
     reset: "Reset progress",
     pickMove: "Move to…",
     pickCopy: "Copy to…",

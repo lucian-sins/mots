@@ -46,9 +46,8 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
 
 <AppShell title={`${t.statsPage.title} — Mots`} back={back}>
   <div>
-    <section class="animate-rise-delay-1 mt-2">
-      <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">{t.statsPage.eyebrow}</p>
-      <h1 class="mt-1 font-display text-4xl leading-tight tracking-tight">{t.statsPage.title}</h1>
+    <section class="animate-rise-delay-1 mt-4">
+      <h1 class="font-display text-4xl leading-tight tracking-tight">{t.statsPage.title}</h1>
     </section>
 
     <section class="animate-rise-delay-2 mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -124,7 +123,7 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
                 class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-terracotta/80" : "bg-line"]}
                 style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxCount) * 100))}%`}
               />
-              <span class="text-[10px] text-ink-soft">{day.day.slice(8)}</span>
+              <span class="text-[11px] text-ink-soft">{day.day.slice(8)}</span>
             </div>
           ))}
         </div>
@@ -135,9 +134,9 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
         <div class="mt-5 flex h-32 items-end gap-2">
           {progress.forecast.map((day) => (
             <div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day.day}: ${day.count}`}>
-              <span class="text-[10px] text-ink-soft tabular-nums">{day.count}</span>
+              <span class="text-[11px] text-ink-soft tabular-nums">{day.count}</span>
               <div class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-sage/80" : "bg-line"]} style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxForecast) * 100))}%`} />
-              <span class="text-[10px] text-ink-soft">{weekday.format(new Date(`${day.day}T12:00:00Z`))}</span>
+              <span class="text-[11px] text-ink-soft">{weekday.format(new Date(`${day.day}T12:00:00Z`))}</span>
             </div>
           ))}
         </div>

@@ -237,6 +237,9 @@ body {
     transform: translateY(-10vh) rotate(0deg);
     opacity: 1;
   }
+  70% {
+    opacity: 1;
+  }
   100% {
     transform: translateY(105vh) rotate(560deg);
     opacity: 0;
@@ -245,10 +248,9 @@ body {
 .confetti-piece {
   position: fixed;
   top: 0;
-  width: 8px;
-  height: 14px;
+  width: 10px;
+  height: 18px;
   border-radius: 2px;
-  opacity: 0.9;
   pointer-events: none;
   z-index: 20;
   animation: confetti-fall 2.6s ease-in both;
@@ -459,7 +461,7 @@ body {
   border-radius: 999px;
   background: var(--color-cream);
   padding: 0.1rem 0.55rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--color-ink-soft);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -579,19 +581,16 @@ a.deck-card:hover,
   cursor: not-allowed;
 }
 .avatar-editor-tabs {
-  display: flex;
+  display: grid;
   position: relative;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 0.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0 0.25rem;
   border-bottom: 1px solid var(--color-line);
 }
 .avatar-editor-tabs::-webkit-scrollbar {
   display: none;
 }
 .avatar-editor-tab {
-  flex: none;
   min-height: 44px;
   padding: 0 0.75rem;
   border-radius: 0.6rem 0.6rem 0 0;
@@ -726,11 +725,15 @@ a.deck-card:hover,
   border-radius: 999px;
   border: 1px solid var(--color-line);
   background: #fff;
+  color: var(--color-ink);
   font-size: 0.85rem;
   transition: transform 160ms var(--ease-out-soft);
 }
 .audio-btn:hover {
   transform: scale(1.08);
+}
+.audio-btn .ui-icon {
+  display: block;
 }
 .audio-btn.is-playing {
   border-color: var(--color-sage);
@@ -842,8 +845,8 @@ a.deck-card:hover,
 .choice-btn.is-right,
 .pair-btn.is-matched {
   border-color: var(--color-sage);
-  background: rgb(95 122 97 / 0.12);
-  animation: pulse-ok 420ms var(--ease-spring);
+  background: rgb(95 122 97 / 0.2);
+  animation: pulse-ok 560ms var(--ease-spring);
 }
 .pair-btn.is-matched {
   opacity: 0.55;
@@ -863,8 +866,15 @@ a.deck-card:hover,
   box-shadow: 0 0 0 3px rgb(196 85 61 / 0.18);
 }
 @keyframes pulse-ok {
-  50% {
-    transform: scale(1.04);
+  0% {
+    box-shadow: 0 0 0 0 rgb(95 122 97 / 0.55);
+  }
+  40% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 8px rgb(95 122 97 / 0.28);
+  }
+  to {
+    box-shadow: 0 0 0 14px rgb(95 122 97 / 0);
   }
 }
 @keyframes shake {
@@ -909,8 +919,9 @@ a.deck-card:hover,
   position: absolute;
   top: 1rem;
   right: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
-  color: var(--color-gold);
+  color: #8a6418;
   animation: xp-float 1100ms var(--ease-out-soft) forwards;
 }
 @keyframes xp-float {
@@ -959,7 +970,7 @@ a.deck-card:hover,
   justify-content: center;
   border-radius: 999px;
   background: var(--color-cream);
-  font-size: 2rem;
+  color: var(--color-ink);
   transition: transform 200ms var(--ease-spring);
 }
 .big-audio:hover {
@@ -1574,6 +1585,32 @@ select.input {
   }
 }
 
+/* Disclosure panels (create group, group settings): one chevron, same 44px row. */
+details.panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  list-style: none;
+}
+details.panel > summary::-webkit-details-marker {
+  display: none;
+}
+details.panel > summary::after {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.25rem;
+  border-right: 2px solid var(--color-ink-soft);
+  border-bottom: 2px solid var(--color-ink-soft);
+  transform: rotate(45deg);
+  transition: transform 160ms var(--ease-out-soft);
+}
+details.panel[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
 /* Advanced, collapsed sections */
 .advanced > summary {
   cursor: pointer;
@@ -1793,13 +1830,14 @@ body:has(dialog.sheet[open]) {
   gap: 0.75rem;
   width: 100%;
   min-height: 52px;
-  padding: 0 0.5rem;
+  padding: 0;
   border-radius: 0.75rem;
   font-weight: 600;
   text-align: left;
 }
 .sheet-item:hover:not(:disabled) {
   background: var(--color-cream);
+  box-shadow: -0.375rem 0 0 var(--color-cream), 0.375rem 0 0 var(--color-cream);
 }
 .sheet-item:disabled {
   opacity: 0.5;
@@ -1808,7 +1846,7 @@ body:has(dialog.sheet[open]) {
   color: var(--color-terracotta-deep);
 }
 .sheet-item-reason {
-  margin: -0.25rem 0 0.5rem 2.75rem;
+  margin: -0.25rem 0 0.5rem 2.25rem;
   font-size: 0.8125rem;
   color: var(--color-ink-soft);
 }
@@ -2069,6 +2107,12 @@ body:has(dialog.sheet[open]) {
   font-weight: 600;
   transition: background 140ms var(--ease-out-soft);
 }
+.action-bar-btn > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .action-bar-btn:hover:not(:disabled) {
   background: rgb(255 255 255 / 0.07);
 }
@@ -2137,7 +2181,7 @@ body:has(dialog.sheet[open]) {
 .deck-tint[data-color="umber"] { --c: var(--deck-umber); }
 /* Header wash behind a deck page: 14% colour fading to paper. */
 .deck-wash {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c, var(--deck-terracotta)) 14%, transparent), transparent);
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--c, var(--deck-terracotta)) 14%, transparent) 1.5rem, transparent);
 }
 
 /* The global :focus-visible sets a 4px radius; keep each control's own shape. */
@@ -2508,6 +2552,22 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* Phones: back | title | actions on a 1fr-auto-1fr grid, so the title is centred on the screen. */
+@media (max-width: 767px) {
+  .screen-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .screen-title {
+    max-width: 56vw;
+  }
+  .screen-back {
+    justify-self: start;
+  }
+  .screen-actions {
+    justify-self: end;
+  }
+}
 .screen-title {
   margin: 0;
   overflow: hidden;
@@ -2558,7 +2618,7 @@ body {
 .home-greeting {
   margin: 0.75rem 0 0;
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: 2.25rem;
   line-height: 1.15;
   letter-spacing: -0.01em;
 }
@@ -2904,7 +2964,7 @@ body {
   gap: 1rem;
   width: 100%;
   min-height: 64px;
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem 0;
   border-bottom: 1px solid var(--color-line);
   color: inherit;
   font-size: 1.125rem;
@@ -2914,6 +2974,7 @@ body {
 }
 .me-row:hover {
   background: color-mix(in srgb, var(--color-cream) 55%, transparent);
+  box-shadow: -0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent), 0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent);
 }
 .me-row-icon {
   display: grid;
@@ -3029,7 +3090,7 @@ body {
 .picker-title {
   margin: 0.125rem 0 0;
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: 2.25rem;
   line-height: 1.2;
   font-weight: 400;
 }
@@ -3355,8 +3416,8 @@ body {
   z-index: 5;
   display: grid;
   gap: 0.625rem;
-  margin-top: auto;
-  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
+  margin: auto -1.25rem 0;
+  padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--color-paper) 70%, transparent);
 }
 .session-controls .btn-primary,
@@ -3801,6 +3862,12 @@ body {
 .deck-chips-row:empty {
   display: none;
 }
+.deck-chips-row .chip {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--color-line);
+  background: rgb(255 255 255 / 0.7);
+  font-size: 0.8125rem;
+}
 .chip-due {
   color: var(--color-terracotta-deep);
   font-weight: 600;
@@ -4001,7 +4068,7 @@ body {
 }
 .card-search-status {
   margin: 0.375rem 0 0;
-  padding: 0 0.25rem;
+  padding: 0;
   font-size: 0.875rem;
   color: var(--color-ink-soft);
 }
@@ -4059,6 +4126,8 @@ body {
 /* ---- Admin panel (/app/admin): tabs, paste box, chips, rows, settings, log --- */
 .admin-title {
   margin-top: 1rem;
+  font-size: 2.25rem;
+  line-height: 1.2;
 }
 .admin-tabs {
   margin-top: 0.75rem;
@@ -4161,6 +4230,14 @@ body {
 .admin-count {
   margin: 0;
   font-weight: 600;
+}
+/* With a "Seleccionar" button: count and button share the first row, the search gets its own. */
+.admin-toolbar:has(.btn-ghost) .admin-count {
+  flex: 1;
+}
+.admin-toolbar:has(.btn-ghost) .admin-search {
+  flex-basis: 100%;
+  order: 3;
 }
 .admin-search {
   flex: 1 1 12rem;
@@ -4367,6 +4444,7 @@ body {
   align-items: center;
   gap: 0.75rem;
   min-height: 44px;
+  margin-inline: -0.5rem;
   padding: 0.25rem 0.5rem;
   border: 1px solid transparent;
   border-radius: 0.75rem;
@@ -4607,6 +4685,20 @@ summary.text-2xl {
 .fx-dot {
   position: fixed;
   z-index: 60;
+  border-radius: 999px;
+  box-shadow: 0 1px 3px rgb(30 27 22 / 0.25);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.fx-dot.fx-square {
+  border-radius: 3px;
+}
+.fx-ring {
+  position: fixed;
+  z-index: 59;
+  width: 56px;
+  height: 56px;
+  border: 3px solid;
   border-radius: 999px;
   pointer-events: none;
   will-change: transform, opacity;

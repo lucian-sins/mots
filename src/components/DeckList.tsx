@@ -273,9 +273,9 @@ export default function DeckList({ decks, shared, archived, groups, here, newDec
               <Langs mode={row.mode} />
               <span>{plural(plurals.cards, row.cardCount)}</span>
               {showStatus && row.due > 0 ? (
-                <span class="deck-row-due deck-row-status">{fmt(shell.due, { n: row.due })}</span>
+                <span class="deck-row-due deck-row-status">{plural(plurals.due, row.due)}</span>
               ) : showStatus && row.fresh > 0 ? (
-                <span class="deck-row-status">{fmt(shell.fresh, { n: row.fresh })}</span>
+                <span class="deck-row-status">{plural(plurals.fresh, row.fresh)}</span>
               ) : null}
             </span>
             {isShared ? (

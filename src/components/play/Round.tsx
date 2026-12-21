@@ -12,6 +12,7 @@ import { applyMotionAttr, burst, flip, motionMode, pop, shake, shuffleStack } fr
 import { sfx, setSfxEnabled, unlockAudio, whileSpeaking } from "../../lib/sfx";
 import { play as speechPlay, speakText as speechSay } from "../../lib/speech";
 import type { DeckTileDeck } from "../DeckTile";
+import { Icon } from "../ui/icons";
 import { tilt, useCountUp } from "./fx";
 import { SessionBar, SessionEyebrow } from "./SessionBar";
 
@@ -20,8 +21,8 @@ const play = (...args: Parameters<typeof speechPlay>) => whileSpeaking(speechPla
 const speakText = (...args: Parameters<typeof speechSay>) => whileSpeaking(speechSay(...args));
 
 /** Burst colours: the deck's own colour, sage and gold. Set by Round for the current deck. */
-let fxColors = ["#5f7a61", "#d9a441"];
-const sparkle = (el: Element | null | undefined, count = 8, power = 1) => burst(el, fxColors, count, power);
+let fxColors = ["#4f9a63", "#e0a52b", "#c4553d"];
+const sparkle = (el: Element | null | undefined, count = 14, power = 1) => burst(el, fxColors, count, power);
 
 /** Sound of an answer; the combo chime climbs from x3. `combo` is the combo this answer makes. */
 function verdictSound(verdict: Verdict, combo: number) {
@@ -236,7 +237,7 @@ function AudioButton({ card, text, lang = "fr", label }: { card?: QueueCard; tex
         void play(card && lang === "fr" ? card.audioUrl : "", text, lang).finally(() => setPlaying(false));
       }}
     >
-      🔊
+      <Icon name="volume" size={20} />
     </button>
   );
 }
@@ -281,7 +282,7 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
       <p class="game-eyebrow">{task.question}</p>
       {item.game === "dictation" ? (
         <button type="button" class="big-audio" onClick={() => void play(item.card.audioUrl, frenchSide(item.card).word, "fr")}>
-          🔊 <span class="sr-only">{t.playAgain}</span>
+          <Icon name="volume" size={44} /> <span class="sr-only">{t.playAgain}</span>
         </button>
       ) : (
         <p class="game-prompt" lang={task.promptLang}>
@@ -636,7 +637,7 @@ function PairsBoard({
     if (!selected || matched.includes(id)) return;
     if (id === selected) {
       const card = byId.get(id)!;
-      sparkle(el, 6);
+      sparkle(el, 10);
       setMatched((m) => [...m, id]);
       onCard(card, {
         verdict: misses.current.has(id) ? "almost" : "correct",
@@ -966,7 +967,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
   const pendingSaves = useRef<Promise<unknown>[]>([]);
   const startedAt = useRef(new Date().toISOString());
-  if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#5f7a61", "#d9a441"];
+  if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#4f9a63", "#e0a52b", "#c4553d"];
 
   useEffect(() => {
     applyMotionAttr();
