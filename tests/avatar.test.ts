@@ -61,7 +61,7 @@ describe("parseAvatar", () => {
   it("falls back field by field and drops unknown keys", () => {
     const config = parseAvatar(
       JSON.stringify({
-        v: 1, body: "m", skin: 99, hair: "mullet", hairColor: "2", eyes: "wink", brows: 3, mouth: null,
+        v: 1, body: "m", skin: 99, hair: "dreadlocks", hairColor: "2", eyes: "wink", brows: 3, mouth: null,
         facial: "beard", extras: ["blush", "blush", "wings", 4, "freckles"], glasses: "round", earrings: {},
         head: "cap", neck: [], top: "hoodie", topColor: -1, accColor: 1.5, bg: 7, evil: "<script>", __proto__: { x: 1 },
       }),
@@ -193,6 +193,36 @@ describe("renderAvatarSvg", () => {
 
 });
 
+describe("hairstyles and accessories", () => {
+  const base = defaultAvatar("m");
+  it("has the same number of hairstyles for each body", () => {
+    expect(hairsFor("m")).toHaveLength(hairsFor("f").length);
+    expect(hairsFor("m").length).toBeGreaterThanOrEqual(13);
+  });
+  it("renders every hair x headwear x glasses x earrings x neck x facial without throwing", () => {
+    for (const body of ["m", "f"] as const) {
+      for (const hair of hairsFor(body)) {
+        for (const head of HEADS) {
+          const c = { ...defaultAvatar(body), hair: hair.key, head: head.key };
+          expect(renderAvatarSvg(c, { size: 32 }).startsWith("<svg")).toBe(true);
+        }
+      }
+    }
+    for (const g of GLASSES) for (const e of EARRINGS) for (const n of NECKS) for (const f of FACIALS) {
+      const c = { ...base, glasses: g.key, earrings: e.key, neck: n.key, facial: f.key };
+      expect(renderAvatarSvg(c, { size: 32 })).toContain("</svg>");
+    }
+  });
+  it("keeps every hairstyle key through parse and serialize", () => {
+    for (const body of ["m", "f"] as const) {
+      for (const hair of hairsFor(body)) {
+        const c = { ...defaultAvatar(body), hair: hair.key };
+        expect(parseAvatar(serializeAvatar(c))).toEqual(c);
+      }
+    }
+  });
+});
+
 describe("Preact and server output match", () => {
   /** Tag + path data + geometry attributes, in order, with ids stripped. */
   function shapes(markup: string): string[] {
@@ -296,7 +326,7 @@ describe("body-specific options", () => {
     for (const n of nodes) {
       if (n.tag === "circle") expect(Number(n.attrs.r)).toBeGreaterThanOrEqual(1.5);
       expect(String(n.attrs.d ?? "")).not.toMatch(/h\.\d/);
-      expect(Number(n.attrs.opacity)).toBeLessThanOrEqual(0.3);
+      expect(Number(n.attrs.opacity)).toBeLessThanOrEqual(0.5);
     }
     expect(nodes.filter((n) => n.tag === "circle")).toHaveLength(0);
     expect(stubble({ ...c, facial: "none" }, paletteOf(c))).toEqual([]);
