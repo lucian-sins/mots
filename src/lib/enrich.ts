@@ -10,17 +10,56 @@
 
 import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
-import { type Kaikki, bareTerm, getKaikki, posHint } from "./kaikki";
-import { type Gender, MODE_LANGS } from "./lang";
+import { type Kaikki, RECORDING_MATCH, bareTerm, getKaikki, posHint, recordingScore } from "./kaikki";
+import { type Gender, type Lang, MODE_LANGS } from "./lang";
+import { type LinguaLibreHints, type Recording, RETRY_DAYS, findLinguaLibre } from "./lingualibre";
+
+const RETRY_WINDOW_MS = RETRY_DAYS * 86_400_000;
 import { findExample } from "./tatoeba";
 
 export interface Enricher {
   kaikki: Pick<Kaikki, "details">;
   example: typeof findExample;
   ai: typeof enrichWithAi;
+  /** Lingua Libre recordings (Wikimedia Commons). Throws when Commons cannot be reached. */
+  lingua?: (word: string, lang: Lang, hints: LinguaLibreHints) => Promise<Recording | null>;
 }
 
-const defaultEnricher = (): Enricher => ({ kaikki: getKaikki(), example: findExample, ai: enrichWithAi });
+const defaultEnricher = (): Enricher => ({ kaikki: getKaikki(), example: findExample, ai: enrichWithAi, lingua: findLinguaLibre });
+
+type Details = Awaited<ReturnType<Enricher["kaikki"]["details"]>>;
+
+/**
+ * A native recording for one word: the Wiktionary one when its file name says the word,
+ * else Lingua Libre (trying spelling variants), else a weaker Wiktionary one.
+ * `unreachable` means Commons could not be asked, so the word must not count as "looked up".
+ */
+async function lookupRecording(
+  word: string,
+  lang: Lang,
+  enricher: Enricher,
+  details: Details | null,
+): Promise<{ recording: Recording | null; unreachable: boolean }> {
+  if (details?.audioUrl && recordingScore(details.audioUrl, word, lang) >= RECORDING_MATCH) {
+    return { recording: { url: details.audioUrl, credit: "" }, unreachable: false };
+  }
+  let unreachable = false;
+  if (enricher.lingua) {
+    try {
+      const found = await enricher.lingua(word, lang, { lemma: details?.lemma, guessSingular: !!details && !details.pos });
+      if (found) return { recording: found, unreachable };
+    } catch {
+      unreachable = true;
+    }
+  }
+  return { recording: details?.audioUrl ? { url: details.audioUrl, credit: "" } : null, unreachable };
+}
+
+/** A single word worth a recording lookup ("chien (animal)" → "chien"); "" for phrases. */
+function singleWord(text: string): string {
+  const word = bareTerm(text);
+  return word && !word.includes(" ") ? word : "";
+}
 
 /**
  * The AI step only runs while `allowed()` says yes (one call counted per word), so
@@ -54,6 +93,34 @@ export function sides(card: Card, deck: Pick<Deck, "mode">) {
   };
 }
 
+/**
+ * Look up the recordings a card still lacks (either side), for the 7-day retry and "Buscar
+ * audios que faltan". `audioCheckedAt` is set unless Commons was unreachable.
+ */
+export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher: Enricher): Promise<CardPatch> {
+  const side = sides(card, deck);
+  const patch: CardPatch = {};
+  let unreachable = false;
+  const ask = async (text: string, lang: Lang) => {
+    const word = singleWord(text);
+    if (!word) return null;
+    const details = await enricher.kaikki.details(word, lang, "").catch(() => null);
+    const result = await lookupRecording(word, lang, enricher, details);
+    unreachable ||= result.unreachable;
+    return result.recording;
+  };
+  if (!card.audioUrl) {
+    const found = await ask(side.fr, "fr");
+    if (found) Object.assign(patch, { audioUrl: found.url, audioCredit: found.credit });
+  }
+  if (!card.audioUrlEs) {
+    const found = await ask(side.es, "es");
+    if (found) Object.assign(patch, { audioUrlEs: found.url, audioCreditEs: found.credit });
+  }
+  if (!unreachable) patch.audioCheckedAt = new Date().toISOString();
+  return patch;
+}
+
 export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enricher: Enricher): Promise<CardPatch> {
   const side = sides(card, deck);
   const patch: CardPatch = {};
@@ -68,15 +135,24 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       if (details.pos) patch.pos = details.pos;
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
-      if (details.audioUrl) patch.audioUrl = details.audioUrl;
+      const french = await lookupRecording(frWord, "fr", enricher, details);
+      if (french.recording) Object.assign(patch, { audioUrl: french.recording.url, audioCredit: french.recording.credit });
+      let looked = !french.unreachable;
       if (details.lemma) patch.lemma = details.lemma;
       if (details.lemma) patch.family = details.lemma;
       // The Spanish noun gets its own gender (el tiempo, el agua), from the same part of speech.
-      const esWord = bareTerm(side.es);
-      if (details.pos === "noun" && !card[side.esGenderKey] && esWord && !esWord.includes(" ")) {
-        const es = await enricher.kaikki.details(esWord, "es", "noun");
-        if (es.gender) patch[side.esGenderKey] = es.gender;
+      const esWord = singleWord(side.es);
+      const wantsGender = details.pos === "noun" && !card[side.esGenderKey];
+      if (esWord && (wantsGender || !card.audioUrlEs)) {
+        const es = await enricher.kaikki.details(esWord, "es", wantsGender ? "noun" : "");
+        if (wantsGender && es.gender) patch[side.esGenderKey] = es.gender;
+        if (!card.audioUrlEs) {
+          const spanish = await lookupRecording(esWord, "es", enricher, es);
+          if (spanish.recording) Object.assign(patch, { audioUrlEs: spanish.recording.url, audioCreditEs: spanish.recording.credit });
+          looked &&= !spanish.unreachable;
+        }
       }
+      if (looked) patch.audioCheckedAt = new Date().toISOString();
     } catch {
       // Wiktionary unavailable — try again another time via AI / next run
     }
@@ -129,8 +205,33 @@ export async function enrichDeck(
 ): Promise<{ processed: number; remaining: number }> {
   const { cards } = await repo.cardsToEnrich(deck.id, limit);
   for (const card of cards) {
-    await repo.applyEnrichment(card.id, await buildEnrichment(card, deck, enricher));
+    await repo.applyEnrichment(card.id, await buildEnrichment(card, deck, enricher), ["audioCheckedAt"]);
   }
   const { remaining } = await repo.cardsToEnrich(deck.id, 0);
   return { processed: cards.length, remaining };
+}
+
+/**
+ * Look up missing recordings for up to `limit` cards of a deck that were not checked since
+ * `before` (default: the 7-day window). Returns how many cards are left to check.
+ */
+export async function retryDeckAudio(
+  deck: Deck,
+  limit = 2,
+  before?: string,
+  repo: DeckRepo = getDeckRepo(),
+  enricher: Enricher = defaultEnricher(),
+): Promise<{ processed: number; remaining: number; found: number; checked: number }> {
+  const cutoff = before ?? new Date(Date.now() - RETRY_WINDOW_MS).toISOString();
+  const { cards } = await repo.cardsToRetryAudio(deck.id, limit, cutoff);
+  let found = 0;
+  let checked = 0;
+  for (const card of cards) {
+    const patch = await retryAudio(card, deck, enricher);
+    if (patch.audioUrl || patch.audioUrlEs) found++;
+    if (patch.audioCheckedAt) checked++;
+    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt"]);
+  }
+  const { remaining } = await repo.cardsToRetryAudio(deck.id, 0, cutoff);
+  return { processed: cards.length, remaining, found, checked };
 }

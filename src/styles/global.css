@@ -4963,3 +4963,21 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   min-height: 52px;
   white-space: nowrap;
 }
+/* Audio buttons say what a tap does: recording (solid speaker), device voice (sparkle), nothing (crossed, muted). */
+.audio-btn.is-device {
+  color: var(--color-ink-soft);
+}
+[data-audio-state="none"] {
+  opacity: 0.55;
+}
+.audio-btn.is-none {
+  border-style: dashed;
+  color: var(--color-ink-soft);
+}
+.chip-audio {
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.chip-audio:hover {
+  border-color: var(--color-line);
+}

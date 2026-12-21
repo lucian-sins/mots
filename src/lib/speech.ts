@@ -12,6 +12,7 @@
  * (English) voice is never used.
  */
 
+import { RECORDING_ORIGIN } from "./audio-state";
 import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } from "./spoken";
 
 export { normaliseSpoken } from "./spoken";
@@ -34,7 +35,6 @@ export interface SpeakRequest {
 /** Fired on window when no voice exists for a language (once per session per language). */
 export const NO_VOICE_EVENT = "mots:no-voice";
 
-const RECORDING_ORIGIN = "https://upload.wikimedia.org/";
 const PAUSE_BETWEEN_PARTS_MS = 350;
 const VOICE_WAIT_MS = 5000;
 
@@ -74,6 +74,28 @@ export function pickVoice<V extends VoiceLike>(voices: readonly V[], lang: Speec
 }
 
 let voiceCache: SpeechSynthesisVoice[] = [];
+const voiceListeners = new Set<() => void>();
+
+/** Run `listener` whenever the list of voices (or the server voice) changes; returns the unsubscribe function. */
+export function onVoicesChange(listener: () => void): () => void {
+  voiceListeners.add(listener);
+  return () => void voiceListeners.delete(listener);
+}
+
+/** Is there anything that can say `lang` here: an installed voice, or the server voice when it is on? */
+export function hasVoice(lang: SpeechLang): boolean {
+  primeVoices();
+  return !!pickVoice(voiceCache, lang) || serverVoice === "on";
+}
+
+/** Say (every time, unlike the once-per-session notice after a failed play) that there is no voice for `lang`. */
+export function notifyNoVoice(lang: SpeechLang): void {
+  try {
+    window.dispatchEvent(new CustomEvent(NO_VOICE_EVENT, { detail: { lang } }));
+  } catch {
+    // best-effort
+  }
+}
 let watching = false;
 
 function synthesis(): SpeechSynthesis | null {
@@ -97,7 +119,12 @@ export function primeVoices(): SpeechSynthesisVoice[] {
       synth.addEventListener?.("voiceschanged", () => primeVoices());
     }
     const now = synth.getVoices();
-    if (now.length) voiceCache = now;
+    if (now.length) {
+      // Tell listeners only when the list really changed: they call hasVoice(), which calls this again.
+      const changed = now.length !== voiceCache.length || now.some((v, i) => v.voiceURI !== voiceCache[i]?.voiceURI || v.lang !== voiceCache[i]?.lang);
+      voiceCache = now;
+      if (changed) for (const listener of voiceListeners) listener();
+    }
   } catch {
     // best-effort
   }
@@ -214,6 +241,7 @@ try {
 
 function rememberServerVoice(state: "on" | "off"): void {
   serverVoice = state;
+  for (const listener of voiceListeners) listener();
   try {
     window.sessionStorage.setItem(SERVER_STATE_KEY, state);
   } catch {

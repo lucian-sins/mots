@@ -1,0 +1,32 @@
+import type { APIRoute } from "astro";
+import { errorResponse, json } from "../../../../lib/api";
+import { getDeckRepo } from "../../../../lib/decks";
+import { retryDeckAudio } from "../../../../lib/enrich";
+
+export const prerender = false;
+
+/**
+ * POST /api/decks/[id]/audio → { processed, remaining, found, checked }
+ * Looks up native recordings for a couple of cards that still lack one (Wiktionary, then
+ * Lingua Libre on Wikimedia Commons). Without a body only cards not checked for 7 days are
+ * taken (the quiet background run). `{ "before": "<ISO time>" }` is "Buscar audios que faltan":
+ * every card not checked since that moment; the page sends its own click time and repeats the
+ * call until `remaining` is 0.
+ */
+export const POST: APIRoute = async ({ locals, params, request }) => {
+  const email = locals.user?.email;
+  if (!email) return errorResponse("Not signed in.", 401);
+  const repo = getDeckRepo();
+  const deck = await repo.getDeck(email, params.id ?? "");
+  if (!deck) return errorResponse("Deck not found.", 404);
+  if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
+  let before: string | undefined;
+  try {
+    const body = (await request.json()) as { before?: unknown };
+    const time = typeof body.before === "string" ? Date.parse(body.before) : NaN;
+    if (!Number.isNaN(time)) before = new Date(Math.min(time, Date.now())).toISOString();
+  } catch {
+    // no body: the 7-day window
+  }
+  return json(await retryDeckAudio(deck, 2, before, repo));
+};

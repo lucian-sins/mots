@@ -7,6 +7,7 @@ import { matchesCard } from "../lib/card-search";
 import type { Gender } from "../lib/lang";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
+import AudioButton from "./AudioButton";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
 import { ActionBar, type BarAction } from "./ui/ActionBar";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
@@ -49,6 +50,7 @@ interface Props {
   /** Own decks with the same direction as this one, this deck excluded. */
   targets: MoveTarget[];
   labels: {
+    audio: Dict["audio"];
     ui: Dict["ui"];
     cs: Dict["cardSelect"];
     deckUi: Dict["deckUi"];
@@ -81,7 +83,7 @@ function downloadTsv(name: string, rows: CardRow[]) {
 }
 
 export function CardList({ cards, deckName, canEdit, targets, labels }: Props) {
-  const { ui, cs, deckUi, card: cardT, plurals } = labels;
+  const { ui, cs, deckUi, plurals, audio } = labels;
   const [rows, setRows] = useState(cards);
   const pending = useRef(new PendingDeletes()).current;
   /** Ids whose delete request is in flight: still hidden until the answer. */
@@ -336,18 +338,7 @@ export function CardList({ cards, deckName, canEdit, targets, labels }: Props) {
                     <span class="card-row-es">{card.es}</span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  class="audio-btn card-row-audio"
-                  data-audio
-                  data-src={card.audioUrl}
-                  data-text={card.fr}
-                  data-lang="fr"
-                  title={card.audioUrl ? cardT.nativeAudio : cardT.listen}
-                  aria-label={`${cardT.listen}: ${card.fr}`}
-                >
-                  <Icon name="volume" size={22} />
-                </button>
+                <AudioButton delegated class="card-row-audio" src={card.audioUrl} text={card.fr} lang="fr" word={card.fr} labels={audio} size={22} />
               </li>
             );
           })}

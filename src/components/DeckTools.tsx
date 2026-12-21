@@ -4,6 +4,7 @@ import { AddWordsSheet } from "./AddWordsSheet";
 import { EditDeckSheet, type EditableDeck } from "./EditDeckSheet";
 import { ShareSheet, type ShareGroup } from "./ShareSheet";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
+import { FIND_AUDIO_EVENT } from "./AudioFinder";
 import { Sheet } from "./ui/Sheet";
 import { onOpenTrigger, postJson } from "./ui/api";
 import { toast } from "./ui/toast";
@@ -34,6 +35,7 @@ interface Props {
     harvest: Dict["harvest"];
     lang: Dict["lang"];
     plurals: Dict["plurals"];
+    audio: Dict["audio"];
   };
 }
 
@@ -101,6 +103,18 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
     { id: "edit", label: isOwner ? t.editDeck : t.editMine, onSelect: () => setSheet("edit") },
     ...(isOwner ? [{ id: "share", label: t.share, onSelect: () => setSheet("share") }] : []),
     { id: "export", label: t.exportTsv, href: `/api/decks/${deck.id}/export` },
+    ...(canEdit
+      ? [
+          {
+            id: "find-audio",
+            label: l.audio.findMissing,
+            onSelect: () => {
+              close();
+              window.dispatchEvent(new Event(FIND_AUDIO_EVENT));
+            },
+          },
+        ]
+      : []),
     ...(isOwner
       ? [
           { id: "archive", label: deck.archived ? t.unarchive : t.archive, onSelect: () => void setArchived(!deck.archived) },
