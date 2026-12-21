@@ -1037,6 +1037,8 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
   const base = resume?.position ?? 0;
   // Answer POSTs still in flight: the round is only saved after they are all stored (or queued offline).
   const pendingSaves = useRef<Promise<unknown>[]>([]);
+  /** Session saves go out one after the other, so an older save cannot arrive after a newer one. */
+  const sessionQueue = useRef<Promise<unknown>>(Promise.resolve());
   const startedAt = useRef(resume?.startedAt ?? new Date().toISOString());
   if (tile) fxColors = [deckColorHex(deckColorFor(tile)), "#4f9a63", "#e0a52b", "#c4553d"];
 
@@ -1143,7 +1145,11 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
             stats: updated,
             startedAt: startedAt.current,
           };
-    fetch("/api/study/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+    const sending = sessionQueue.current.then(() =>
+      fetch("/api/study/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined),
+    );
+    sessionQueue.current = sending;
+    if (op === "save") pendingSaves.current.push(sending);
   }
 
   function record(card: QueueCard, game: CardGame | "pairs", a: Answer) {
