@@ -164,10 +164,10 @@ export default function TeacherRoster({
                       </span>
                     </span>
                   </th>
-                  <td>{row.classes.length > 0 ? row.classes.map((cls) => cls.name).join(", ") : "—"}</td>
-                  <td>{row.markers.level || "—"}</td>
-                  <td>{row.selfLevel || "—"}</td>
-                  <td>
+                  <td data-label={labels.classes}>{row.classes.length > 0 ? row.classes.map((cls) => cls.name).join(", ") : "—"}</td>
+                  <td data-label={labels.teacherLevel}>{row.markers.level || "—"}</td>
+                  <td data-label={labels.selfLevel}>{row.selfLevel || "—"}</td>
+                  <td data-label={labels.tags}>
                     {row.markers.tags.length > 0 ? (
                       <span class="tag-chips">
                         {row.markers.tags.map((tag) => (
@@ -180,10 +180,12 @@ export default function TeacherRoster({
                       "—"
                     )}
                   </td>
-                  <td class="tabular-nums">{row.lastActive ? formatDate(row.lastActive, locale, timeZone) : labels.never}</td>
-                  <td class="tabular-nums">{row.reviews7}</td>
-                  <td class="tabular-nums">{accuracyPercent(row.accuracy7)}</td>
-                  <td>
+                  <td class="tabular-nums" data-label={labels.lastActive}>
+                    {row.lastActive ? formatDate(row.lastActive, locale, timeZone) : labels.never}
+                  </td>
+                  <td class="tabular-nums" data-label={labels.reviews7}>{row.reviews7}</td>
+                  <td class="tabular-nums" data-label={labels.accuracy7}>{accuracyPercent(row.accuracy7)}</td>
+                  <td class="roster-edit-cell">
                     <button type="button" class="btn-ghost btn-sm" onClick={() => openEditor(row)}>
                       {labels.edit}
                     </button>

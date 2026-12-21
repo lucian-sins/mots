@@ -66,7 +66,7 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
       <div class="panel">
         <p class="stat-label">{t.statsPage.streak}</p>
         <p class="mt-2 font-display text-4xl">🔥 {progress.streak}</p>
-        <p class="mt-1 text-xs text-ink-soft" title={t.statsPage.freezesHint}>🧊 {fmt(t.statsPage.freezes, { n: progress.freezesLeft })}</p>
+        <p class="mt-1 text-xs text-ink-soft" title={t.statsPage.freezesHint}>🧊 {plural(t.statsPage.freezes, progress.freezesLeft)}</p>
       </div>
       <div class="panel">
         <p class="stat-label">{t.statsPage.goalToday}</p>
@@ -186,7 +186,7 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
         <p class="text-xs text-ink-soft">{t.statsPage.hardestHint}</p>
         <ul class="mt-2 space-y-1 text-sm">
           {progress.hardest.slice(0, 10).map((h) => (
-            <li class="flex justify-between gap-2"><span class="truncate">{h.text} → {h.answer}</span><span class="text-ink-soft">{fmt(t.statsPage.misses, { n: h.misses })}</span></li>
+            <li class="flex justify-between gap-2"><span class="truncate">{h.text} → {h.answer}</span><span class="text-ink-soft">{plural(t.statsPage.misses, h.misses)}</span></li>
           ))}
         </ul>
         {progress.hardest.length > 0 && (

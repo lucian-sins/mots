@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
-import { fmt } from "../i18n";
+import { fmt, plural } from "../i18n";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
 import { toast } from "./ui/toast";
@@ -11,6 +11,10 @@ export interface ShareGroup {
   emoji: string;
   shared: boolean;
   permission: "view" | "edit";
+  memberCount: number;
+  kind: "group" | "class";
+  level: string;
+  schedule: string;
 }
 
 interface Props {
@@ -65,7 +69,14 @@ export function ShareSheet({ open, onClose, deckId, groups: initial, labels: t, 
             <li key={g.id} class="share-row">
               <div class="share-row-head">
                 <span class="share-emoji" aria-hidden="true">{g.emoji || "👥"}</span>
-                <span class="share-name" id={`share-${g.id}`}>{g.name}</span>
+                <span class="share-name-wrap">
+                  <span class="share-name" id={`share-${g.id}`}>{g.name}</span>
+                  <span class="share-meta">
+                    {g.kind === "class" ? sharing.groupClass : sharing.groupGroup} · {plural(sharing.members, g.memberCount)}
+                    {g.kind === "class" && g.level ? ` · ${g.level}` : ""}
+                    {g.kind === "class" && g.schedule ? ` · ${g.schedule}` : ""}
+                  </span>
+                </span>
                 <button
                   type="button"
                   role="switch"

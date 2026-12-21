@@ -37,12 +37,14 @@ const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, toda
       <p class="deck-row-meta">
         {isMode(deck.mode) && <DeckLangs mode={deck.mode} />}
         <span>{plural(t.plurals.cards, deck.cardCount)}</span>
-        <span>{fmt(t.groups.by, { name: mine ? t.groups.you : owner })}</span>
+        <span>{mine ? t.groups.yours : fmt(t.groups.by, { name: owner })}</span>
       </p>
-      <p class="mt-1">
-        <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>
-        {deck.studying && !mine && <span class="chip ml-1">✓ {t.groups.studying}</span>}
-      </p>
+      {!mine && (
+        <p class="mt-1">
+          <span class="chip">{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>
+          {deck.studying && <span class="chip ml-1">✓ {t.groups.studying}</span>}
+        </p>
+      )}
       {
         deck.featured && (deck.featuredNote !== "" || deck.dueAt !== "") && (
           <div class="featured-info">

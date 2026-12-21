@@ -31,6 +31,7 @@ const showNameNotice = needsRealName(profile);
 ---
 
 <AppShell title={`${t.shell.me} — Mots`} tab="me" width="3xl">
+  <h1 class="sr-only">{t.shell.me}</h1>
   <a href="/app/profile" class="me-card mt-2">
     <Avatar name={name} seed={email} src={profile.avatar} size={72} />
     <span class="min-w-0 flex-1">
