@@ -63,38 +63,41 @@ describe("English articles", () => {
 
 describe("grading with English articles", () => {
   it("accepts the answer with or without its article", () => {
-    expect(gradeAnswer("dog", ["the dog"])).toBe("correct");
-    expect(gradeAnswer("the dog", ["dog"])).toBe("correct");
-    expect(gradeAnswer("a dog", ["the dog"])).toBe("correct");
-    expect(gradeAnswer("an apple", ["an apple"])).toBe("correct");
-    expect(gradeAnswer("apple", ["an apple"])).toBe("correct");
+    expect(gradeAnswer("dog", ["the dog"], false, "en")).toBe("correct");
+    expect(gradeAnswer("the dog", ["dog"], false, "en")).toBe("correct");
+    expect(gradeAnswer("a dog", ["the dog"], false, "en")).toBe("correct");
+    expect(gradeAnswer("an apple", ["an apple"], false, "en")).toBe("correct");
+    expect(gradeAnswer("apple", ["an apple"], false, "en")).toBe("correct");
   });
 
   it("never gives a gender verdict for English", () => {
     for (const typed of ["the dog", "a dog", "dog"]) {
-      expect(gradeAnswer(typed, ["a dog"])).not.toBe("gender");
+      expect(gradeAnswer(typed, ["a dog"], false, "en")).not.toBe("gender");
     }
   });
 
   it("asks for the article when required, and keeps typo tolerance", () => {
-    expect(gradeAnswer("dog", ["the dog"], true)).toBe("almost");
-    expect(gradeAnswer("the dog", ["the dog"], true)).toBe("correct");
-    expect(gradeAnswer("the dgo", ["the dog"])).toBe("wrong");
-    expect(gradeAnswer("understnd", ["understand"])).toBe("almost");
-    expect(gradeAnswer("cafe", ["café"])).toBe("almost");
-    expect(gradeAnswer("cat", ["dog"])).toBe("wrong");
+    expect(gradeAnswer("dog", ["the dog"], true, "en")).toBe("almost");
+    expect(gradeAnswer("the dog", ["the dog"], true, "en")).toBe("correct");
+    expect(gradeAnswer("the dgo", ["the dog"], false, "en")).toBe("wrong");
+    expect(gradeAnswer("understnd", ["understand"], false, "en")).toBe("almost");
+    expect(gradeAnswer("cafe", ["café"], false, "en")).toBe("almost");
+    expect(gradeAnswer("cat", ["dog"], false, "en")).toBe("wrong");
   });
 
   it("does not eat the start of words that begin with an article letter", () => {
-    expect(gradeAnswer("apple", ["apple"])).toBe("correct");
-    expect(gradeAnswer("theory", ["theory"])).toBe("correct");
-    expect(gradeAnswer("theory", ["the ory"])).not.toBe("correct");
+    expect(gradeAnswer("apple", ["apple"], false, "en")).toBe("correct");
+    expect(gradeAnswer("theory", ["theory"], false, "en")).toBe("correct");
+    expect(gradeAnswer("theory", ["the ory"], false, "en")).not.toBe("correct");
   });
 
   it("still grades Spanish and French with their genders", () => {
     expect(gradeAnswer("la chat", ["le chat"])).toBe("gender");
     expect(gradeAnswer("el gato", ["el gato"])).toBe("correct");
     expect(gradeAnswer("gato", ["el gato"], true)).toBe("almost");
+    // "a" is a preposition in Spanish and a verb in French, never an article there.
+    expect(gradeAnswer("menudo", ["a menudo"])).not.toBe("correct");
+    expect(gradeAnswer("a menudo", ["a menudo"])).toBe("correct");
   });
 });
 
