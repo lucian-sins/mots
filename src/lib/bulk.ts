@@ -10,9 +10,12 @@
 
 import type { DeckRepo } from "./decks";
 import type { GroupRepo } from "./groups";
+import { mapPool } from "./pool";
 import { isSharePermission, type MemberBulkResult } from "./groups";
 
 export const MAX_BULK_IDS = 200;
+/** Decks handled at the same time in one bulk request. */
+const BULK_CONCURRENCY = 4;
 
 export type BulkReason =
   /** The item does not exist or the user cannot see it. */
@@ -126,33 +129,22 @@ export async function runDeckBulk(
   const result: BulkResult = { done: [], skipped: [] };
   const created: { from: string; id: string }[] = [];
 
-  for (const id of ids) {
+  // A few decks at a time (one at a time for pin: its order is the order of the ids). Each deck's
+  // outcome is collected and then applied to the result in the order the ids came in.
+  type Outcome = { done: boolean; reason?: BulkReason; created?: string };
+  const outcomes = await mapPool(ids, op === "pin" ? 1 : BULK_CONCURRENCY, async (id): Promise<Outcome> => {
     const level = access.get(id);
-    if (!level) {
-      result.skipped.push({ id, reason: "not-found" });
-      continue;
-    }
+    if (!level) return { done: false, reason: "not-found" };
     if (op === "stop-studying") {
-      if (level === "owner") result.skipped.push({ id, reason: "own-deck" });
-      else if (await decks.setStudying(userId, id, false)) result.done.push(id);
-      else result.skipped.push({ id, reason: "failed" });
-      continue;
+      if (level === "owner") return { done: false, reason: "own-deck" };
+      return (await decks.setStudying(userId, id, false)) ? { done: true } : { done: false, reason: "failed" };
     }
     if (op === "duplicate") {
       const copy = await decks.duplicateDeck(userId, id);
-      if (copy) {
-        result.done.push(id);
-        created.push({ from: id, id: copy.id });
-      } else {
-        result.skipped.push({ id, reason: "failed" });
-      }
-      continue;
+      return copy ? { done: true, created: copy.id } : { done: false, reason: "failed" };
     }
     // Everything else is the owner's call.
-    if (level !== "owner") {
-      result.skipped.push({ id, reason: "forbidden" });
-      continue;
-    }
+    if (level !== "owner") return { done: false, reason: "forbidden" };
     let ok: boolean;
     switch (op) {
       case "archive":
@@ -174,15 +166,17 @@ export async function runDeckBulk(
         // share: reuse the existing share function (it checks ownership and membership again)
         const shared = await groups.shareDeck(userId, id, groupId, permission);
         if (shared.ok) ok = true;
-        else {
-          result.skipped.push({ id, reason: shared.status === 404 ? "not-found" : "forbidden" });
-          continue;
-        }
+        else return { done: false, reason: shared.status === 404 ? "not-found" : "forbidden" };
       }
     }
-    if (ok) result.done.push(id);
-    else result.skipped.push({ id, reason: "failed" });
-  }
+    return ok ? { done: true } : { done: false, reason: "failed" };
+  });
+  ids.forEach((id, i) => {
+    const outcome = outcomes[i]!;
+    if (outcome.done) result.done.push(id);
+    else result.skipped.push({ id, reason: outcome.reason ?? "failed" });
+    if (outcome.created) created.push({ from: id, id: outcome.created });
+  });
 
   if (created.length > 0) result.created = created;
   return { ok: true, result };

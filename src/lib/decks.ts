@@ -567,7 +567,8 @@ export class DeckRepo {
       color: source.color,
       description: source.description,
     });
-    const cards = await this.listCards(userId, deckId);
+    // `source` was just read with access checked: its cards need no second check.
+    const cards = (await this.listCardsForDecks(userId, [deckId])).get(deckId) ?? [];
     await this.addCards(userId, copy.id, cards.map((card) => ({ ...card })));
     return copy;
   }
