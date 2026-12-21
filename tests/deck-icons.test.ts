@@ -1,18 +1,28 @@
+import { readFileSync } from "node:fs";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { DeckTile } from "../src/components/DeckTile";
+import { en } from "../src/i18n/en";
+import { es } from "../src/i18n/es";
 import { DECK_ICON_KEYS, DECK_ICONS, deckIconValue } from "../src/lib/deck-icons";
 
 describe("drawn deck icons", () => {
-  it("has 18 icons, each with a non-empty path and both labels", () => {
+  it("has 18 icons, each with a non-empty path and a label in both dictionaries", () => {
     expect(DECK_ICON_KEYS).toHaveLength(18);
     for (const key of DECK_ICON_KEYS) {
       const icon = DECK_ICONS[key];
       expect(icon.path.trim().length, key).toBeGreaterThan(0);
-      expect(icon.label_es.trim().length, key).toBeGreaterThan(0);
-      expect(icon.label_en.trim().length, key).toBeGreaterThan(0);
+      expect(es.deckUi.iconNames[key].trim().length, key).toBeGreaterThan(0);
+      expect(en.deckUi.iconNames[key].trim().length, key).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("deck icons stay out of the i18n dictionaries", () => {
+  it("does not import them (they would be bundled into every deck tile chunk)", () => {
+    const source = readFileSync(new URL("../src/lib/deck-icons.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/from\s+["'][^"']*i18n/);
   });
 });
 
