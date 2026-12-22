@@ -23,7 +23,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "DENY",
-  "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 
 // CSP only in production: Astro dev/HMR injects inline scripts that a strict

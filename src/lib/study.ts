@@ -493,7 +493,7 @@ export class StudyService {
   /**
    * Record a game answer. The server grades typed games itself (same
    * `gradeAnswer` rules as the client) and never lets a claimed verdict, combo
-   * or duration earn more than it can verify; self-rated and speech answers keep
+   * or duration earn more than it can verify; self-rated answers keep
    * the client's verdict but with clamped XP. Replays keep working: the same
    * idempotency key is stored once.
    */

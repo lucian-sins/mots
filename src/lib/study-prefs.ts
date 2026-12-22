@@ -42,7 +42,7 @@ export function serializeStudyPrefs(prefs: StudyPrefs): string {
 /** The picker groups (proposal §c.4): every mode appears exactly once. */
 export const MODE_GROUPS: readonly { key: "recommended" | "writeListen" | "grammar" | "classics"; modes: readonly GameMode[] }[] = [
   { key: "recommended", modes: ["mix"] },
-  { key: "writeListen", modes: ["write", "dictation", "cloze", "speak", "audio"] },
+  { key: "writeListen", modes: ["write", "dictation", "cloze", "audio"] },
   { key: "grammar", modes: ["gender", "morph", "conjugation"] },
   { key: "classics", modes: ["choice", "pairs", "flip", "survival"] },
 ];

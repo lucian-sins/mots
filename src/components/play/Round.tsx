@@ -12,9 +12,7 @@ import type { ArticleMode, Gender, Lang } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
 import { applyMotionAttr, burst, flip, motionMode, pop, readFx, shake, shuffleStack } from "../../lib/motion";
 import { sfx, setSfxEnabled, unlockAudio, whileSpeaking } from "../../lib/sfx";
-import { micCaptureSupported, postAssess, probeAssess, startCapture } from "../../lib/mic-capture";
 import { play as speechPlay, speakText as speechSay } from "../../lib/speech";
-import { assessVerdict } from "../../lib/speech-assess";
 import { ArticleWord } from "../ArticleWord";
 import type { DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
@@ -92,8 +90,6 @@ interface Answer {
   noArticle?: boolean;
   /** The learner tapped "I was right": sent so the server accepts the claim as unverified. */
   override?: boolean;
-  /** Pronunciation accuracy (0-100) from the cloud scorer in the speak game. */
-  pron?: number;
 }
 
 type OnPick = (verdict: Verdict, el: Element | null) => void;
@@ -142,7 +138,6 @@ const otherSide = (c: QueueCard) => {
 };
 
 const audioFor = (c: QueueCard, lang: Lang): string => (lang === "fr" ? c.audioUrl : c.audioUrlEs);
-const speechLocale = (lang: Lang): string => (lang === "en" ? "en-GB" : lang === "es" ? "es-ES" : "fr-FR");
 
 /** One side of a card for the article helper (verified nouns only get an article). */
 const sideOfCard = (c: QueueCard, word: string, lang: Lang, gender: Gender) => ({ word, lang, gender, pos: c.pos, af: c.af });
@@ -160,12 +155,12 @@ const spoken = (c: QueueCard, word: string, lang: Lang, gender: Gender) =>
     : spokenSide(sideOfCard(c, word, lang, gender), c.articleMode === "none" ? "definite" : c.articleMode);
 
 /** What a typed answer may be: bare or with the article; "Practise" asks nouns for the article. Verbs and the like never need one. */
-function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, speech = false) {
+function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender) {
   const noArticle = takesNoArticle(c, lang);
   const mode = c.articleMode === "none" ? "definite" : c.articleMode;
   const full = sideArticle(sideOfCard(c, word, lang, gender), mode).full;
   if (full === word) return { accepted: typedForms(word, lang, false, gender, c.articleMode, false, c.af), require: false, noArticle };
-  const practise = readFx().articles === "practice" && !speech;
+  const practise = readFx().articles === "practice";
   return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise, c.af), require: practise, noArticle };
 }
 
@@ -582,208 +577,6 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
   );
 }
 
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start(): void;
-  stop(): void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event?: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-}
-
-function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
-  const c = item.card;
-  const fr = frenchSide(c);
-  const other = otherSide(c);
-  // Speaking practice is always in French (the language being learned), whatever the other side is.
-  const expected = {
-    prompt: fr.other,
-    promptLang: other.lang,
-    word: fr.word,
-    lang: "fr" as Lang,
-    gender: fr.gender,
-  };
-  const [state, setState] = useState<"idle" | "listening" | "scoring">("idle");
-  // Why listening did not work (denied microphone, nothing heard): said out loud, with typing as the way out.
-  const [problem, setProblem] = useState<"" | "mic" | "silence" | "cloud">("");
-  // Cloud scoring (Azure, through /api/speech/assess) works on iPhone home-screen apps where the
-  // browser recognizer does not. "off" (not configured, over its cap, failed) keeps the browser one.
-  const [cloud, setCloud] = useState<"unknown" | "on" | "off">(() => {
-    try {
-      const saved = typeof window !== "undefined" ? window.sessionStorage.getItem("mots:cloud-stt") : null;
-      return saved === "on" || saved === "off" ? saved : "unknown";
-    } catch {
-      return "unknown";
-    }
-  });
-  useEffect(() => {
-    if (cloud !== "unknown" || !micCaptureSupported()) return;
-    let live = true;
-    void probeAssess().then((answer) => {
-      if (!live || answer === "unknown") return;
-      setCloud(answer);
-      try {
-        window.sessionStorage.setItem("mots:cloud-stt", answer);
-      } catch {
-        // best-effort
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [cloud]);
-  const useCloud = cloud === "on" && micCaptureSupported();
-  const [typed, setTyped] = useState("");
-  const heard = useRef(false);
-  const started = useRef(Date.now());
-  const Recognition =
-    typeof window !== "undefined"
-      ? ((window as unknown as Record<string, unknown>).SpeechRecognition ??
-          (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
-      : undefined;
-  useEffect(() => {
-    started.current = Date.now();
-    setProblem("");
-    setTyped("");
-  }, [item]);
-  function grade(alternatives: string[]) {
-    const { accepted } = answersFor(item.card, expected.word, expected.lang, expected.gender, true);
-    const best = alternatives.find((a) => gradeAnswer(a, accepted, false, expected.lang) !== "wrong");
-    const said = best ?? alternatives[0] ?? "";
-    const verdict: Verdict = best ? gradeAnswer(best, accepted, false, expected.lang) : "wrong";
-    onAnswer({ verdict: verdict === "gender" ? "almost" : verdict, typed: said, durationMs: Date.now() - started.current });
-  }
-  function listenCloud() {
-    setProblem("");
-    setState("listening");
-    const capture = startCapture();
-    capture.result
-      .then(async (wav) => {
-        if (!wav) {
-          setState("idle");
-          return setProblem("silence");
-        }
-        setState("scoring");
-        // The reference is what the card says aloud (l'homme, le héros), the same text the audio uses.
-        const outcome = await postAssess(wav, spoken(item.card, expected.word, expected.lang, expected.gender));
-        if (!outcome.ok) {
-          // Not available any more: the next attempt uses the browser recognizer.
-          if (outcome.reason === "unavailable") setCloud("off");
-          setState("idle");
-          return setProblem("cloud");
-        }
-        const { accepted } = answersFor(item.card, expected.word, expected.lang, expected.gender, true);
-        const { verdict, heard } = assessVerdict(outcome.result, accepted, expected.lang);
-        if (!heard) {
-          setState("idle");
-          return setProblem("silence");
-        }
-        onAnswer({
-          verdict: verdict === "gender" ? "almost" : verdict,
-          typed: heard,
-          durationMs: Date.now() - started.current,
-          pron: outcome.result.accuracy ?? undefined,
-        });
-      })
-      .catch(() => {
-        setState("idle");
-        setProblem("mic");
-      });
-  }
-  const typeInstead = (
-    <form
-      class="mt-4 flex gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (typed.trim()) grade([typed.trim()]);
-      }}
-    >
-      <input
-        class="input flex-1"
-        value={typed}
-        onInput={(event) => setTyped((event.target as HTMLInputElement).value)}
-        placeholder={t.typeFrench}
-        lang="fr"
-        autocomplete="off"
-        autocapitalize="off"
-        aria-label={t.speakTypeInstead}
-      />
-      <button class="btn-primary" type="submit" disabled={!typed.trim()}>{t.check}</button>
-    </form>
-  );
-  if (!Recognition && !useCloud) {
-    return (
-      <div class="game-stage">
-        <div class="game-card">
-          <p class="game-eyebrow">{t.speakTitle}</p>
-          <p class="game-prompt" lang={expected.promptLang}>{expected.prompt}</p>
-          <p class="mt-3 text-ink-soft" role="status">{t.speakUnsupported}</p>
-          {typeInstead}
-        </div>
-        <div class="session-controls">
-          <button class="btn-ghost" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
-            {t.dontKnow}
-          </button>
-        </div>
-      </div>
-    );
-  }
-  function listen() {
-    setProblem("");
-    heard.current = false;
-    const recognizer = new (Recognition as new () => SpeechRecognitionLike)();
-    recognizer.lang = speechLocale(expected.lang);
-    recognizer.interimResults = false;
-    recognizer.maxAlternatives = 3;
-    recognizer.onresult = (event) => {
-      heard.current = true;
-      grade(Array.from(event.results[0] ?? []).map((r) => r.transcript));
-    };
-    recognizer.onerror = (event) => {
-      setState("idle");
-      const code = event?.error ?? "";
-      setProblem(code === "no-speech" || code === "aborted" ? "silence" : "mic");
-    };
-    recognizer.onend = () => {
-      setState("idle");
-      if (!heard.current) setProblem((p) => p || "silence");
-    };
-    setState("listening");
-    try {
-      recognizer.start();
-    } catch {
-      setState("idle");
-      setProblem("mic");
-    }
-  }
-  return (
-    <div class="game-stage">
-      <div class="game-card card-deal">
-        <p class="game-eyebrow">{t.speakTitle}</p>
-        <p class="game-prompt" lang={expected.promptLang}>
-          {expected.prompt}
-        </p>
-        <button type="button" class={`mic-btn ${state === "listening" ? "is-listening" : ""}`} onClick={useCloud ? listenCloud : listen} disabled={state !== "idle"}>
-          🎙️ {state === "listening" ? t.speakListening : state === "scoring" ? t.speakScoring : t.speakStart}
-        </button>
-        {problem && (
-          <div class="mt-3" role="alert">
-            <p class="text-sm text-terracotta-deep">{problem === "mic" ? t.speakMicProblem : problem === "cloud" ? t.speakCloudProblem : t.speakNothingHeard}</p>
-            {typeInstead}
-          </div>
-        )}
-      </div>
-      <div class="session-controls">
-        <button class="btn-ghost" type="button" onClick={() => onAnswer({ verdict: "wrong", typed: "", durationMs: Date.now() - started.current })}>
-          {t.dontKnow}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Pairs (a whole board of 5 cards at once)
 // ---------------------------------------------------------------------------
@@ -983,9 +776,7 @@ function Feedback({
   const other = otherSide(c);
   const task = typingTask(item, t);
   const answerLang: Lang =
-    item.game === "speak"
-      ? "fr"
-      : task?.answerLang ?? (item.game === "gender" ? "fr" : c.targetLang);
+    task?.answerLang ?? (item.game === "gender" ? "fr" : c.targetLang);
   const solutionLang: Lang = item.game === "gender" ? "fr" : task?.answerLang ?? answerLang;
   const solution =
     item.game === "gender"
@@ -1055,7 +846,6 @@ function Feedback({
       </p>
       {alsoLine && <p class="mt-1 text-sm text-ink-soft" lang={listedSide.lang}>{alsoLine}</p>}
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(yourAnswerLabel(item.game, t), { typed: answer.typed.slice(0, 60) })}</p>}
-      {answer.pron != null && <p class="mt-1 text-sm text-ink-soft">{fmt(t.speakPronunciation, { score: answer.pron })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
         <AudioButton card={c} text={audioText} lang={audioLang} src={audioSrc} />
         {c.ipa && <span class="font-ipa">{c.ipa}</span>}
@@ -1625,8 +1415,6 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
           <ChoiceGame item={item} t={t} onAnswer={onAnswer} onPick={pick} />
         ) : item.game === "gender" ? (
           <GenderGame item={item} t={t} onAnswer={onAnswer} onPick={pick} />
-        ) : item.game === "speak" ? (
-          <SpeakGame item={item} t={t} onAnswer={onAnswer} />
         ) : (
           <TypingGame item={item} t={t} onAnswer={onAnswer} />
         )}

@@ -2,7 +2,7 @@
 
 export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "pin" | "share" | "search" | "volume"
   | "info"
-  | "mix" | "write" | "choice" | "pairs" | "gender" | "dictation" | "cloze" | "morph" | "conjugation" | "flip" | "audio" | "survival" | "speak" | "volume-device" | "volume-off";
+  | "mix" | "write" | "choice" | "pairs" | "gender" | "dictation" | "cloze" | "morph" | "conjugation" | "flip" | "audio" | "survival" | "volume-device" | "volume-off";
 
 export const ICON_PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
@@ -36,7 +36,6 @@ export const ICON_PATHS: Record<IconName, string> = {
   flip: "M5 7h11v13H5zM9 4h10v13",
   audio: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z",
   survival: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
-  speak: "M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM6 12a6 6 0 0 0 12 0M12 18v3",
 };
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {

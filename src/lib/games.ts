@@ -21,7 +21,6 @@ export const GAME_MODES = [
   "flip",
   "audio",
   "survival",
-  "speak",
 ] as const;
 
 export type GameMode = (typeof GAME_MODES)[number];
@@ -37,8 +36,7 @@ export type CardGame =
   | "morph"
   | "conjugation"
   | "flip"
-  | "audio"
-  | "speak";
+  | "audio";
 
 export function isGameMode(value: unknown): value is GameMode {
   return typeof value === "string" && (GAME_MODES as readonly string[]).includes(value);
@@ -53,7 +51,6 @@ export const PRODUCTION: ReadonlySet<string> = new Set([
   "cloze",
   "morph",
   "conjugation",
-  "speak",
 ]);
 
 export interface PlayableCard {
@@ -137,7 +134,6 @@ export function gameFor(mode: GameMode, card: PlayableCard, seed = ""): CardGame
     case "dictation":
     case "flip":
     case "audio":
-    case "speak":
       return mode;
     default:
       return canPlay(mode as CardGame, card) ? (mode as CardGame) : "write";

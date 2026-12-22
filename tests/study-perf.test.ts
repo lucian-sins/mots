@@ -5,6 +5,8 @@ import { gradeTyped, lowerVerdict } from "../src/lib/answer-check";
 import { DeckRepo } from "../src/lib/decks";
 import { gradeAnswer } from "../src/lib/grading";
 import { StudyService } from "../src/lib/study";
+import { PRODUCTION } from "../src/lib/games";
+import { TYPED_GAMES } from "../src/lib/answer-check";
 import { MAX_ANSWER_XP, PRACTICE_XP_DAILY_CAP } from "../src/lib/xp";
 
 const USER = "u@example.com";
@@ -164,13 +166,21 @@ describe("server-graded answers (#9, #10)", () => {
     expect(out).toMatchObject({ ok: true, rating: 3, xp: 10 });
   });
 
-  it("keeps the client verdict for self-rated and speech answers, but clamps the XP", async () => {
+  it("keeps the client verdict for self-rated answers, but clamps the XP", async () => {
     const { study, card } = await one();
     const flip = await study.submitAnswer(USER, { cardId: card.id, game: "flip", verdict: "correct", durationMs: 100, combo: 9999, roundId: "r2" }, NOW);
     expect(flip).toMatchObject({ ok: true, verdict: "correct" });
     expect((flip as { xp: number }).xp).toBeLessThanOrEqual(MAX_ANSWER_XP);
-    const speak = await study.submitAnswer(USER, { cardId: card.id, game: "speak", verdict: "correct", typed: "chat", durationMs: 1500, combo: 0 }, NOW);
-    expect(speak).toMatchObject({ ok: true, verdict: "correct", xp: 15 });
+  });
+
+  it("treats the removed speak game like any unknown game: no production bonus, never graded as typed", async () => {
+    const { study, card } = await one();
+    expect(TYPED_GAMES.has("speak")).toBe(false);
+    expect(PRODUCTION.has("speak")).toBe(false);
+    const old = await study.submitAnswer(USER, { cardId: card.id, game: "speak", verdict: "correct", typed: "chat", durationMs: 1500, combo: 0 }, NOW);
+    const unknown = await study.submitAnswer(USER, { cardId: card.id, game: "no-such-game", verdict: "correct", typed: "chat", durationMs: 1500, combo: 0, idemKey: "u2" }, NOW);
+    expect(old).toMatchObject({ ok: true, verdict: "correct", xp: 10 });
+    expect({ xp: (unknown as { xp: number }).xp, rating: (old as { rating: number }).rating }).toEqual({ xp: 10, rating: (unknown as { rating: number }).rating });
   });
 
   it("limits the combo bonus to the run of correct answers logged in the round", async () => {

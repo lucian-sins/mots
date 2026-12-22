@@ -92,6 +92,11 @@ describe("remembered study choices", () => {
     expect(parseStudyPrefs("{not json")).toEqual(DEFAULT_STUDY_PREFS);
     expect(parseStudyPrefs(JSON.stringify({ deck: "d1", mode: "nope", size: 7 }), ["d1"])).toEqual({ deck: "d1", mode: "mix", size: 10 });
   });
+  it("ignores a remembered mode of the removed voice game", () => {
+    expect(parseStudyPrefs(JSON.stringify({ deck: "d1", mode: "speak", size: 20 }), ["d1"])).toEqual({ deck: "d1", mode: "mix", size: 20 });
+    expect(GAME_MODES as readonly string[]).not.toContain("speak");
+    expect(MODE_GROUPS.flatMap((g) => g.modes) as string[]).not.toContain("speak");
+  });
   it("drops a deck that no longer exists", () => {
     expect(parseStudyPrefs(JSON.stringify({ deck: "gone", mode: "write", size: 20 }), ["d1"])).toEqual({ deck: "", mode: "write", size: 20 });
   });
