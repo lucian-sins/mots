@@ -27,8 +27,14 @@ export interface Reading {
 
 type Json = Record<string, unknown>;
 
+/** An env key, or "" when unset or still a "replace-me" placeholder in Vercel. */
+export function envKey(name: "GEMINI_API_KEY" | "GROQ_API_KEY"): string {
+  const value = process.env[name]?.trim() ?? "";
+  return /^replace/i.test(value) ? "" : value;
+}
+
 export function aiAvailable(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GROQ_API_KEY?.trim());
+  return Boolean(envKey("GEMINI_API_KEY") || envKey("GROQ_API_KEY"));
 }
 
 /** Per-user daily cap for on-demand AI actions ("another sentence", readings). */
@@ -52,7 +58,7 @@ function extractJson(text: string): Json | null {
 }
 
 async function gemini(prompt: string): Promise<Json | null> {
-  const key = process.env.GEMINI_API_KEY?.trim();
+  const key = envKey("GEMINI_API_KEY");
   if (!key) return null;
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const response = await fetch(
@@ -76,7 +82,7 @@ async function gemini(prompt: string): Promise<Json | null> {
 }
 
 async function groq(prompt: string): Promise<Json | null> {
-  const key = process.env.GROQ_API_KEY?.trim();
+  const key = envKey("GROQ_API_KEY");
   if (!key) return null;
   const model = process.env.GROQ_MODEL?.trim() || "llama-3.1-8b-instant";
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
