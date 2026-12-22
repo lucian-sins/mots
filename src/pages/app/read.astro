@@ -20,8 +20,6 @@ import {
   readingFocusLabel,
   readingFocusOptions,
   splitHighlighted,
-  type ReadingDeckOption,
-  type ReadingUsed,
 } from "../../lib/reading-ui";
 
 export const prerender = false;
@@ -41,46 +39,14 @@ const ai = aiAvailable();
 const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
 const back = parentOf(Astro.url.pathname)!;
 
-// Local fallback until the readings-core server branch exposes deckOptions().
-type DeckOptionsLoader = (userId: string) => Promise<ReadingDeckOption[]>;
-const maybeDeckOptions = (readings as unknown as { deckOptions?: DeckOptionsLoader }).deckOptions;
-let deckOptions: ReadingDeckOption[];
-if (typeof maybeDeckOptions === "function") {
-  const loaded = await maybeDeckOptions.call(readings, email);
-  deckOptions = Array.isArray(loaded) ? loaded : [];
-} else {
-  const cardsByDeck = await deckRepo.listCardsForDecks(email, studyDecks.map((deck) => deck.id));
-  deckOptions = studyDecks.map((deck) => {
-    const cards = cardsByDeck.get(deck.id) ?? [];
-    const studied = cards.filter((card) => card.fsrs !== "").length;
-    return {
-      id: deck.id,
-      name: deck.name,
-      emoji: deck.emoji,
-      color: deck.color,
-      studied,
-      known: studied,
-      eligible: studied >= MIN_READING_WORDS,
-    };
-  });
-}
+const deckOptions = await readings.deckOptions(email);
 const defaultDeckId = pickDefaultDeck(deckOptions);
 const hasEligibleDeck = defaultDeckId !== "";
 const deckById = new Map(deckOptions.map((deck) => [deck.id, deck]));
 const focusOptions = readingFocusOptions(t);
 
-// Old readings (and the pre-merge server stub) may not carry the v2 fields yet.
-type ReadingStatsView = { deckWords?: number; known?: number };
-type ReadingView = (typeof saved)[number] & {
-  deckId?: string;
-  deckName?: string;
-  focus?: string;
-  level?: string;
-  used?: ReadingUsed[];
-  stats?: ReadingStatsView;
-};
-const savedViews = saved.map((reading) => reading as ReadingView);
-const recentViews = recent.map((reading) => reading as ReadingView);
+const savedViews = saved;
+const recentViews = recent;
 ---
 
 <AppShell title={`${t.reading.title} — Mots`} back={back} width="3xl">

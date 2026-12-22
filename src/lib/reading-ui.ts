@@ -2,12 +2,14 @@
  * Pure helpers for the Mini readings page (create form and reading cards):
  * highlight splitting, focus labels and the deck preselection rule.
  *
- * READING_FOCI / READING_LEVELS mirror the server constants until the
- * readings-core branch lands; the coordinator can re-export them from
- * lib/readings.ts when the two branches are merged.
+ * READING_FOCI here is the display order of the server's focus list
+ * (lib/ai.ts); tests check that both hold the same values.
  */
 
 import type { Dict } from "../i18n";
+import type { ReadingFocus, ReadingLevel } from "./ai";
+
+export type { ReadingFocus, ReadingLevel };
 
 export const READING_FOCI = [
   "present",
@@ -17,16 +19,13 @@ export const READING_FOCI = [
   "conditionnel",
   "imperatif",
   "mix",
-] as const;
+] as const satisfies readonly ReadingFocus[];
 
-export type ReadingFocus = (typeof READING_FOCI)[number];
-
-export const READING_LEVELS = ["A1", "A2", "B1"] as const;
-
-export type ReadingLevel = (typeof READING_LEVELS)[number];
+export const READING_LEVELS = ["A1", "A2", "B1"] as const satisfies readonly ReadingLevel[];
 
 export const DEFAULT_READING_FOCUS: ReadingFocus = "mix";
 export const DEFAULT_READING_LEVEL: ReadingLevel = "A2";
+/** Same as MIN_STUDIED_WORDS in lib/readings.ts (checked by tests). */
 export const MIN_READING_WORDS = 5;
 
 export function isReadingFocus(value: unknown): value is ReadingFocus {

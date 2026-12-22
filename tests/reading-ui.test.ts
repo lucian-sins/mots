@@ -177,3 +177,14 @@ describe("pickDefaultDeck", () => {
     expect(pickDefaultDeck([])).toBe("");
   });
 });
+
+describe("reading-ui constants match the server", () => {
+  it("has the same foci, levels and minimum as lib/ai and lib/readings", async () => {
+    const ai = await import("../src/lib/ai");
+    const server = await import("../src/lib/readings");
+    const ui = await import("../src/lib/reading-ui");
+    expect([...ui.READING_FOCI].sort()).toEqual([...ai.READING_FOCI].sort());
+    expect([...ui.READING_LEVELS]).toEqual([...ai.READING_LEVELS]);
+    expect(ui.MIN_READING_WORDS).toBe(server.MIN_STUDIED_WORDS);
+  });
+});
