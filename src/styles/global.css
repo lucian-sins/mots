@@ -7031,3 +7031,281 @@ a.segmented-item {
 .teacher-class-emoji .set-icon {
   max-width: 100%;
 }
+
+/* ---- Deck covers: badge tile, deck card, cover picker -------------------------------- */
+/* The badge is the deck's tile when it has a cover (DeckTile.tsx); its corners are transparent. */
+.deck-tile-badge {
+  background: none;
+}
+.deck-badge {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* With covers the list is two cards wide on desktop (a card needs ~30rem to breathe). */
+@media (min-width: 768px) {
+  .deck-list.deck-list-covers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * The deck card (DeckCard.tsx): the scene fills the card, a solid cream panel with an
+ * elliptical right edge sits over its left part and holds all the text, so the text never
+ * meets the picture. The panel is the stretched link; the scene is decorative.
+ */
+.cover-card {
+  --arc: 1.5rem;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: 10.5rem;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-cream) 70%, var(--color-ink-soft));
+  box-shadow: var(--shadow-card);
+}
+@media (min-width: 768px) {
+  .cover-card {
+    --arc: 2.25rem;
+    min-height: 11.5rem;
+  }
+}
+.cover-card-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.cover-card-panel {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 66%;
+  min-width: 0;
+  padding: 1rem calc(var(--arc) + 0.25rem) 1rem 1rem;
+  border-radius: 0 var(--arc) var(--arc) 0 / 0 50% 50% 0;
+  background: var(--color-cream);
+  color: inherit;
+  text-decoration: none;
+}
+@media (min-width: 768px) {
+  .cover-card-panel {
+    width: 62%;
+    padding: 1.25rem calc(var(--arc) + 0.25rem) 1.25rem 1.25rem;
+  }
+}
+.cover-card-panel:is(a)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cover-card-panel:focus-visible {
+  outline: none;
+}
+.cover-card:has(a.cover-card-panel:focus-visible) {
+  box-shadow:
+    0 0 0 2px var(--color-paper),
+    0 0 0 4px var(--color-terracotta);
+}
+.cover-card-badge {
+  flex: none;
+  align-self: flex-start;
+}
+.cover-card-text {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.cover-card-name {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+@media (min-width: 768px) {
+  .cover-card-name {
+    font-size: 1.5rem;
+  }
+}
+.cover-card-status {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-terracotta-deep);
+}
+/* The card is the target: no chevron; "Estudiar" and the selection circle float over the scene. */
+.cover-card .deck-row-go {
+  display: none;
+}
+.cover-card .deck-row-action {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 3;
+}
+.cover-card .deck-row-action .btn-ghost {
+  background: var(--color-paper);
+}
+.cover-card .sel-check {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 3;
+}
+.cover-card.is-selected .cover-card-panel {
+  background: color-mix(in srgb, var(--color-terracotta) 8%, var(--color-cream));
+}
+/* A static card (the deck page header) is not a link. */
+.cover-card[data-static] {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-card {
+    transition:
+      transform 200ms var(--ease-out-soft),
+      box-shadow 200ms var(--ease-out-soft);
+  }
+  .cover-card-scene {
+    transition: transform 500ms var(--ease-out-soft);
+  }
+  .cover-card:not([data-static]):has(a.cover-card-panel:hover) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+  .cover-card:not([data-static]):has(a.cover-card-panel:hover) .cover-card-scene {
+    transform: scale(1.04);
+    transform-origin: right center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-card:not([data-static]):has(a.cover-card-panel:hover) {
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* Deck page header with a cover: the card is the top of the band, the rest follows on paper. */
+.deck-band-cover {
+  margin: 0;
+  padding: 0;
+}
+.deck-band-cover > :not(.cover-card) {
+  margin-left: 0;
+}
+.deck-band-cover .cover-card {
+  margin-bottom: 0.25rem;
+}
+
+/* ---- Cover picker (CoverPicker.tsx, CoverPickerField.astro) ---------------------------- */
+.cover-pick-set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cover-pick-set > legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+}
+.cover-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+@media (min-width: 440px) {
+  .cover-pick-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cover-pick {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem 0.25rem 0.375rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
+  background: rgb(255 255 255 / 0.85);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cover-pick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cover-pick-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: var(--color-cream);
+}
+.cover-pick-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+}
+.cover-pick-badge {
+  position: absolute;
+  left: 0.375rem;
+  bottom: 0.375rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9);
+}
+.cover-pick-name {
+  padding: 0 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cover-pick-random .cover-pick-thumb {
+  display: grid;
+  place-items: center;
+  border: 1px dashed color-mix(in srgb, var(--color-terracotta) 45%, var(--color-line));
+  background: color-mix(in srgb, var(--color-terracotta) 6%, var(--color-paper));
+}
+.cover-pick:hover {
+  border-color: var(--color-terracotta);
+}
+.cover-pick[aria-checked="true"],
+.cover-pick:has(input:checked) {
+  border-color: var(--color-terracotta);
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px var(--color-terracotta), 0 0 0 4px rgb(196 85 61 / 0.18);
+}
+.cover-pick:focus-visible,
+.cover-pick:has(input:focus-visible) {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 2px;
+}

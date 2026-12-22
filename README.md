@@ -8,8 +8,9 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 ## Features
 
 - **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, and an identity
-  of their own: emoji or initial, one of eight colours, a short description, pin
-  to the top and archive.
+  of their own: one of eight illustrated covers (scene + badge, picked or random,
+  `scripts/build-deck-covers.mjs`) or, for older decks, an emoji / icon and colour,
+  a short description, pin to the top and archive.
 - **Select many, undo mistakes** — long-press (or the Select button) on decks,
   cards, group members, chat messages or access-list emails: move, copy, pin,
   archive, share, export or delete in one go. Destructive actions show a

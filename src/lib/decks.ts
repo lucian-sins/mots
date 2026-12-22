@@ -18,6 +18,7 @@ import { normalizeEntry } from "./headword";
 import { ensureSchema, getDb } from "./db";
 import type { BulkResult } from "./bulk";
 import { type DeckColorKey, isDeckColor, normalizeDeckIdentity } from "./deck-colors";
+import { type CoverKey, RANDOM_COVER, isCoverKey, pickLeastUsedCover } from "./deck-covers";
 import {
   type ArticleMode,
   type Gender,
@@ -45,6 +46,8 @@ export interface Deck {
   emoji: string;
   /** A palette key, or '' = auto (see deckColorFor). Always the owner's. */
   color: DeckColorKey | "";
+  /** An illustrated cover key (see deck-covers.ts), or '' = none (the emoji / icon tile). Always the owner's. */
+  cover: CoverKey | "";
   description: string;
   /** When the owner pinned the deck (null = not pinned; always null for non-owners). */
   pinnedAt: string | null;
@@ -137,6 +140,8 @@ export interface DeckPatch {
   name?: string;
   emoji?: string;
   color?: string;
+  /** A cover key, or "random" (least-used pick, this deck not counted). Anything else is ignored. */
+  cover?: string;
   description?: string;
   articleMode?: ArticleMode;
   newPerDay?: number;
@@ -200,6 +205,7 @@ function toDeck(row: Row): Deck {
     typingMode: Number(pick(row.my_typing_mode, row.typing_mode) ?? 0) !== 0,
     emoji: String(row.emoji ?? ""),
     color: isDeckColor(row.color) ? row.color : "",
+    cover: isCoverKey(row.cover) ? row.cover : "",
     description: String(row.description ?? ""),
     // Pin and archive are the owner's own organisation: they never leak to
     // the people a deck is shared with.
@@ -261,7 +267,7 @@ const VISIBLE_SQL = `(d.user_id = ? OR EXISTS (
     WHERE s.deck_id = d.id AND m.user_id = ?))`;
 
 const DECK_SELECT = `d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_day,
-  d.reviews_per_day, d.typing_mode, d.emoji, d.color, d.description, d.pinned_at,
+  d.reviews_per_day, d.typing_mode, d.emoji, d.color, d.cover, d.description, d.pinned_at,
   d.archived_at, d.created_at, d.updated_at,
   ud.new_per_day AS my_new_per_day, ud.reviews_per_day AS my_reviews_per_day,
   ud.typing_mode AS my_typing_mode, CASE WHEN ud.deck_id IS NULL THEN 0 ELSE 1 END AS studying`;
@@ -399,12 +405,16 @@ export class DeckRepo {
       typingMode?: boolean;
       emoji?: string;
       color?: string;
+      /** A cover key, "random" (the user's least-used one) or ''/unknown = none. */
+      cover?: string;
       description?: string;
     },
+    rng: () => number = Math.random,
   ): Promise<Deck> {
     await this.schema;
     const now = new Date().toISOString();
     const identity = normalizeDeckIdentity(input).value;
+    const cover = input.cover === RANDOM_COVER ? await this.pickCover(userId, rng) : isCoverKey(input.cover) ? input.cover : "";
     const deck: Deck = {
       id: crypto.randomUUID(),
       userId,
@@ -416,6 +426,7 @@ export class DeckRepo {
       typingMode: input.typingMode ?? false,
       emoji: identity.emoji ?? "",
       color: identity.color ?? "",
+      cover,
       description: identity.description ?? "",
       pinnedAt: null,
       archivedAt: null,
@@ -426,8 +437,8 @@ export class DeckRepo {
     };
     await this.client.execute({
       sql: `INSERT INTO decks (id, user_id, name, mode, article_mode, new_per_day,
-              reviews_per_day, typing_mode, emoji, color, description, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              reviews_per_day, typing_mode, emoji, color, cover, description, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         deck.id,
         deck.userId,
@@ -439,12 +450,27 @@ export class DeckRepo {
         deck.typingMode ? 1 : 0,
         deck.emoji,
         deck.color,
+        deck.cover,
         deck.description,
         now,
         now,
       ],
     });
     return deck;
+  }
+
+  /**
+   * The cover for a new (or re-rolled) deck: uniformly among the covers the user's own
+   * non-archived decks use least, so eight decks get eight different covers before any repeats.
+   * `excludeDeckId` leaves one deck out of the count (the one being re-rolled).
+   */
+  async pickCover(userId: string, rng: () => number = Math.random, excludeDeckId = ""): Promise<CoverKey> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: "SELECT cover FROM decks WHERE user_id = ? AND archived_at IS NULL AND cover != '' AND id != ?",
+      args: [userId, excludeDeckId],
+    });
+    return pickLeastUsedCover(result.rows.map((row) => String(row.cover)), rng);
   }
 
   /**
@@ -473,10 +499,11 @@ export class DeckRepo {
     }
     // Identity fields are validated here too; an invalid emoji keeps the current one.
     const identity = normalizeDeckIdentity(patch).value;
+    const cover = patch.cover === RANDOM_COVER ? await this.pickCover(userId, Math.random, deckId) : isCoverKey(patch.cover) ? patch.cover : deck.cover;
     await this.client.execute({
       sql: `UPDATE decks
             SET name = ?, article_mode = ?, new_per_day = ?, reviews_per_day = ?,
-                typing_mode = ?, emoji = ?, color = ?, description = ?, updated_at = ?
+                typing_mode = ?, emoji = ?, color = ?, cover = ?, description = ?, updated_at = ?
             WHERE id = ? AND user_id = ?`,
       args: [
         patch.name ?? deck.name,
@@ -486,6 +513,7 @@ export class DeckRepo {
         typingMode ? 1 : 0,
         identity.emoji ?? deck.emoji,
         identity.color ?? deck.color,
+        cover,
         identity.description ?? deck.description,
         now,
         deckId,
@@ -589,6 +617,7 @@ export class DeckRepo {
       articleMode: source.articleMode,
       emoji: source.emoji,
       color: source.color,
+      cover: source.cover,
       description: source.description,
     });
     // `source` was just read with access checked: its cards need no second check.

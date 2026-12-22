@@ -1133,6 +1133,21 @@ export const en: typeof es = {
         map: "Folded map",
       },
     },
+    cover: {
+      group: "Cover",
+      random: "Random",
+      randomHint: "One of the scenes you have used the least",
+      names: {
+        "cafe-matinal": "a café table with a croissant and an open notebook",
+        bibliotheque: "bookshelves with a reading lamp and a quill",
+        fenetre: "an attic window over the Paris rooftops",
+        marche: "market stalls with fruit, flowers and bread",
+        jardin: "a park bench by a fountain in autumn",
+        bouquinistes: "book stalls along the river",
+        atelier: "a writing desk with an open notebook and pencils",
+        train: "a train window over lavender fields",
+      },
+    },
     iconGroup: "Deck icons",
     emojiSection: "Emoji",
     iconNames: {

@@ -41,6 +41,7 @@ export interface ReadingDeckOption {
   name: string;
   emoji: string;
   color: string;
+  cover: string;
   studied: number;
   known: number;
   eligible: boolean;

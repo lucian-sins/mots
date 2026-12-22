@@ -3,10 +3,10 @@ import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
 import type { BulkResult } from "../lib/bulk";
 import { deckActionBlock, pinMode, sortDecks, type DeckAction } from "../lib/deck-list";
-import { MODE_LABELS, MODE_LANGS, type Mode } from "../lib/lang";
+import { isCoverKey } from "../lib/deck-covers";
+import type { Mode } from "../lib/lang";
+import { DeckCard } from "./DeckCard";
 import { DeckShareMany, type ShareTarget } from "./DeckShareMany";
-import { DeckTile } from "./DeckTile";
-import { Flag } from "./Flag";
 import NewDeckSheet from "./NewDeckSheet";
 import { ActionBar, type BarAction } from "./ui/ActionBar";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
@@ -22,6 +22,8 @@ export interface DeckListRow {
   name: string;
   emoji: string;
   color: string;
+  /** A cover key (deck-covers.ts) or '' = the emoji / icon tile. */
+  cover: string;
   mode: Mode;
   cardCount: number;
   createdAt: string;
@@ -58,15 +60,6 @@ interface Props {
 }
 
 const BULK_URL = "/api/decks/bulk";
-
-function Langs({ mode }: { mode: Mode }) {
-  const { source, target } = MODE_LANGS[mode];
-  return (
-    <span class="deck-row-langs" title={MODE_LABELS[mode]} role="img" aria-label={MODE_LABELS[mode]}>
-      <Flag lang={source} size={16} /> <span aria-hidden="true">→</span> <Flag lang={target} size={16} />
-    </span>
-  );
-}
 
 const Chevron = () => (
   <svg class="nav-icon deck-row-go" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -259,51 +252,39 @@ export default function DeckList({ decks, shared, archived, groups, here, newDec
     const rp = sel.rowProps(row.id);
     const showStatus = !isShared || row.studying;
     return (
-      <div
+      <DeckCard
         key={row.id}
-        {...rp}
-        class={`deck-row ${rp.class}`}
-      >
-        {sel.active ? <SelectCheck selected={sel.isSelected(row.id)} selecting label="" onToggle={() => {}} /> : null}
-        <a href={`/app/decks/${row.id}`} class="deck-row-link" tabIndex={sel.active ? -1 : undefined} draggable={false}>
-          <DeckTile deck={row} size={48} pinned={row.pinnedAt !== null} />
-          <span class="deck-row-text">
-            <span class="deck-row-name">{row.name}</span>
-            <span class="deck-row-meta">
-              <Langs mode={row.mode} />
-              <span>{plural(plurals.cards, row.cardCount)}</span>
-              {showStatus && row.due > 0 ? (
-                <span class="deck-row-due deck-row-status">{plural(plurals.due, row.due)}</span>
-              ) : showStatus && row.fresh > 0 ? (
-                <span class="deck-row-status">{plural(plurals.fresh, row.fresh)}</span>
-              ) : null}
-            </span>
-            {isShared ? (
-              <span class="deck-row-meta">
-                {fmt(sharing.sharedBy, { name: row.ownerName ?? "" })}
-                {row.groups ? ` · ${row.groups}` : ""}
-              </span>
-            ) : null}
-          </span>
-        </a>
-        {isShared && !row.studying ? (
-          <div class="deck-row-action sel-hide">
-            <form method="post" action={`/api/decks/${row.id}/sharing`}>
-              <input type="hidden" name="op" value="study" />
-              <input type="hidden" name="redirect" value={here} />
-              <input type="hidden" name="studying" value="on" />
-              <button class="btn-ghost btn-sm" type="submit">{labels.study}</button>
-            </form>
-          </div>
-        ) : (
-          <span class="sel-hide"><Chevron /></span>
-        )}
-      </div>
+        rootProps={rp}
+        deck={row}
+        mode={row.mode}
+        count={plural(plurals.cards, row.cardCount)}
+        due={showStatus && row.due > 0 ? plural(plurals.due, row.due) : null}
+        fresh={showStatus && row.fresh > 0 ? plural(plurals.fresh, row.fresh) : null}
+        byline={isShared ? `${fmt(sharing.sharedBy, { name: row.ownerName ?? "" })}${row.groups ? ` · ${row.groups}` : ""}` : undefined}
+        pinned={row.pinnedAt !== null}
+        href={`/app/decks/${row.id}`}
+        linkTabIndex={sel.active ? -1 : undefined}
+        before={sel.active ? <SelectCheck selected={sel.isSelected(row.id)} selecting label="" onToggle={() => {}} /> : null}
+        after={
+          isShared && !row.studying ? (
+            <div class="deck-row-action sel-hide">
+              <form method="post" action={`/api/decks/${row.id}/sharing`}>
+                <input type="hidden" name="op" value="study" />
+                <input type="hidden" name="redirect" value={here} />
+                <input type="hidden" name="studying" value="on" />
+                <button class="btn-ghost btn-sm" type="submit">{labels.study}</button>
+              </form>
+            </div>
+          ) : (
+            <span class="sel-hide"><Chevron /></span>
+          )
+        }
+      />
     );
   }
 
   const list = (items: DeckListRow[], isShared: boolean) => (
-    <div {...sel.containerProps} class={`deck-list ${sel.containerProps.class}`}>
+    <div {...sel.containerProps} class={`deck-list ${items.some((row) => isCoverKey(row.cover)) ? "deck-list-covers " : ""}${sel.containerProps.class}`}>
       {items.map((row) => renderRow(row, isShared))}
     </div>
   );

@@ -8,7 +8,6 @@ import Notice from "../../components/Notice.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
 import { getDeckRepo } from "../../lib/decks";
 import { getGroups } from "../../lib/groups";
-import { DECK_COLOR_KEYS, deckColorFor } from "../../lib/deck-colors";
 import { getProfiles, needsRealName, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
@@ -63,10 +62,8 @@ const hasWork = totalDue + totalFresh > 0;
 const studyable = decks.some((d) => d.cardCount > 0) || shared.some((d) => d.studying && d.cardCount > 0);
 // Only shared decks that were never added to study: send the learner to the deck, where its own Estudiar action is.
 const firstShared = !studyable ? shared.find((d) => d.cardCount > 0) : undefined;
-// New-deck defaults: the direction of the latest deck (or the UI language's pair
-// when there is none), the first palette colour not yet in use.
+// New-deck default: the direction of the latest deck (or the UI language's pair when there is none).
 const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
-const used = new Set(decks.map((d) => deckColorFor(d)));
 const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
   const c = counts.get(d.id) ?? { due: 0, fresh: 0 };
   return {
@@ -74,6 +71,7 @@ const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
     name: d.name,
     emoji: d.emoji,
     color: d.color,
+    cover: d.cover,
     mode: d.mode,
     cardCount: d.cardCount,
     createdAt: d.createdAt,
@@ -84,7 +82,6 @@ const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
 };
 const newDeck = {
   defaultMode: defaultDeckMode(Astro.locals.locale, latest?.mode),
-  defaultColor: DECK_COLOR_KEYS.find((key) => !used.has(key)) ?? DECK_COLOR_KEYS[0],
   locale: Astro.locals.locale,
   labels: t.deckUi,
   deckLabels: t.deck,

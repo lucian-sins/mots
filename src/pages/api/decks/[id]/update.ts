@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
 import { normalizeDeckIdentity } from "../../../../lib/deck-colors";
+import { parseCoverChoice } from "../../../../lib/deck-covers";
 import { getDeckRepo, type DeckPatch } from "../../../../lib/decks";
 import { isArticleMode } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
@@ -15,8 +16,9 @@ function toInt(value: unknown, fallback: number, min: number, max: number): numb
 
 /**
  * POST /api/decks/[id]/update
- *   { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode?, emoji?, color?, description? }
- * Identity fields (emoji, color, description) only change when present; the owner is the only one they apply to.
+ *   { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode?, cover?, emoji?, color?, description? }
+ * `cover` is a cover key or "random" (a least-used one); blank leaves the cover as it is.
+ * Identity fields (cover, emoji, color, description) only change when present; the owner is the only one they apply to.
  */
 export const POST: APIRoute = async ({ request, locals, params }) => {
   const email = locals.user?.email;
@@ -51,7 +53,10 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     description: data.description,
   });
   if (identity.error) return errorResponse("Choose a single emoji.", 400);
+  const cover = parseCoverChoice(data.cover);
+  if (!cover.ok) return errorResponse("Unknown cover.", 400);
   Object.assign(patch, identity.value);
+  if (cover.value !== "") patch.cover = cover.value;
   if (isJson) {
     if (data.typingMode !== undefined) {
       patch.typingMode =

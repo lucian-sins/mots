@@ -28,7 +28,7 @@ const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, toda
 
 <article class:list={["panel p-5!", deck.featured && "deck-featured-card"]}>
   <div class="flex flex-wrap items-start gap-3">
-    <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color }} size={48} />
+    <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover }} size={48} />
     <div class="min-w-0 flex-1">
       <div class="deck-card-title">
         {deck.featured && <span class="featured-star" aria-hidden="true">★</span>}

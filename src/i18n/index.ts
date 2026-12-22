@@ -143,6 +143,7 @@ const ES_RULES: Rule[] = [
   ],
   [/^Study a few words first\.$/, () => "Estudia unas cuantas palabras primero."],
   [/^Unknown icon\.$/, () => "Icono desconocido."],
+  [/^Unknown cover\.$/, () => "Portada desconocida."],
   [/^Study a few words of this deck first\.$/, () => "Estudia primero unas cuantas palabras de este mazo."],
   // auth flows
   [/^That does not look like a valid email address\.$/, () => "Eso no parece un email válido."],

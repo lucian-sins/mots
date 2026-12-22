@@ -30,13 +30,13 @@ const challengeId = params.get("challenge") ?? "";
 
 const settings = await getSettings(email);
 let title = t.games.modes[mode].name;
-let tile: { id: string; name: string; emoji: string; color: string } | undefined;
+let tile: { id: string; name: string; emoji: string; color: string; cover: string } | undefined;
 let challengeGroupId = "";
 if (deckId) {
   const deck = await getDeckRepo().getDeck(email, deckId);
   if (!deck) return Astro.redirect("/app/study");
   title = deck.name;
-  tile = { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color };
+  tile = { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover };
 }
 if (challengeId) {
   const challenge = await getChallenges().get(email, challengeId);

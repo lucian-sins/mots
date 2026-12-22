@@ -1135,6 +1135,21 @@ export const es = {
         map: "Mapa plegado",
       },
     },
+    cover: {
+      group: "Portada",
+      random: "Aleatoria",
+      randomHint: "Una de las escenas que menos has usado",
+      names: {
+        "cafe-matinal": "una mesa de café con un croissant y un cuaderno abierto",
+        bibliotheque: "estanterías con una lámpara de lectura y una pluma",
+        fenetre: "una buhardilla con ventana sobre los tejados de París",
+        marche: "puestos de mercado con fruta, flores y pan",
+        jardin: "un banco de parque junto a una fuente en otoño",
+        bouquinistes: "puestos de libros junto al río",
+        atelier: "un escritorio con un cuaderno abierto y lápices",
+        train: "una ventanilla de tren sobre campos de lavanda",
+      },
+    },
     iconGroup: "Iconos del mazo",
     emojiSection: "Emoji",
     iconNames: {

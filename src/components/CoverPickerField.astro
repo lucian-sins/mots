@@ -1,0 +1,45 @@
+---
+/**
+ * The covers as radio inputs styled as tiles: works without JS in the plain Astro
+ * forms (arrow keys are native radio behaviour). The islands use CoverPicker.tsx,
+ * which looks the same. "Random" is first and checked unless a cover is given.
+ */
+import { COVER_KEYS, COVER_NAMES, RANDOM_COVER, badgeSrc, coverSrc, isCoverKey, type CoverKey } from "../lib/deck-covers";
+import { iconSetValue } from "../lib/icon-set";
+import { DeckGlyph } from "./DeckGlyph";
+
+interface Props {
+  name?: string;
+  /** Stored cover to preselect; anything else selects "Random". */
+  value?: string;
+  labels: { group: string; random: string; randomHint: string; names: Record<CoverKey, string> };
+}
+
+const { name = "cover", value = "", labels } = Astro.props;
+const current = isCoverKey(value) ? value : RANDOM_COVER;
+---
+
+<fieldset class="cover-pick-set">
+  <legend class="text-sm font-medium">{labels.group}</legend>
+  <div class="cover-pick-grid">
+    <label class="cover-pick cover-pick-random">
+      <input type="radio" name={name} value={RANDOM_COVER} checked={current === RANDOM_COVER} />
+      <span class="cover-pick-thumb"><DeckGlyph value={iconSetValue("sparkles")} size={32} /></span>
+      <span class="cover-pick-name">{labels.random}</span>
+      <span class="sr-only">{labels.randomHint}</span>
+    </label>
+    {
+      COVER_KEYS.map((key) => (
+        <label class="cover-pick">
+          <input type="radio" name={name} value={key} checked={key === current} />
+          <span class="cover-pick-thumb">
+            <img class="cover-pick-scene" src={coverSrc(key)} alt="" width="355" height="137" loading="lazy" decoding="async" />
+            <img class="cover-pick-badge" src={badgeSrc(key)} alt="" width="28" height="28" loading="lazy" decoding="async" />
+          </span>
+          <span class="cover-pick-name">{COVER_NAMES[key]}</span>
+          <span class="sr-only">{labels.names[key]}</span>
+        </label>
+      ))
+    }
+  </div>
+</fieldset>

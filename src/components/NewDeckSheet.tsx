@@ -1,14 +1,12 @@
 import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
-import type { DeckColorKey } from "../lib/deck-colors";
 import type { Dict, Locale } from "../i18n";
-import { DeckIdentityPicker } from "./DeckIdentityPicker";
+import { RANDOM_COVER } from "../lib/deck-covers";
+import { CoverPicker } from "./CoverPicker";
 import { Flag } from "./Flag";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
 import { directionTilesFor } from "./deck-directions";
-import { DEFAULT_DECK_ICON, iconSetValue } from "../lib/icon-set";
-
 
 interface Props {
   labels: Dict["deckUi"];
@@ -19,8 +17,6 @@ interface Props {
   defaultMode: Mode;
   /** Interface language, to list its two direction tiles first. */
   locale?: Locale;
-  /** The first palette colour no deck of theirs uses yet. */
-  defaultColor: DeckColorKey;
   /** "ghost" = the + Nuevo button; "primary" = the empty-state call to action. */
   variant?: "ghost" | "primary";
   openLabel: string;
@@ -37,7 +33,6 @@ export default function NewDeckSheet({
   articleLabels,
   closeLabel,
   defaultMode,
-  defaultColor,
   locale = "es",
   variant = "ghost",
   openLabel,
@@ -46,9 +41,8 @@ export default function NewDeckSheet({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>(defaultMode);
-  const [emoji, setEmoji] = useState(iconSetValue(DEFAULT_DECK_ICON));
-  const [color, setColor] = useState<DeckColorKey>(defaultColor);
-  const [emojiBad, setEmojiBad] = useState(false);
+  // The cover replaces the icon and colour choice: "random" (the default) lets the server pick the least-used one.
+  const [cover, setCover] = useState<string>(RANDOM_COVER);
   const [articleMode, setArticleMode] = useState("definite");
   const [newPerDay, setNewPerDay] = useState("");
   const [reviewsPerDay, setReviewsPerDay] = useState("");
@@ -60,13 +54,12 @@ export default function NewDeckSheet({
     event.preventDefault();
     if (saving) return;
     if (!name.trim()) return setError(t.nameRequired);
-    if (emojiBad) return setError(t.emojiInvalid);
     setSaving(true);
     setError("");
     try {
       const { id } = await postJson<{ id: string }>(
         "/api/decks",
-        { name: name.trim(), mode, articleMode, emoji, color },
+        { name: name.trim(), mode, articleMode, cover },
         t.createFailed,
       );
       if (newPerDay !== "" || reviewsPerDay !== "" || typingMode) {
@@ -130,19 +123,10 @@ export default function NewDeckSheet({
             </div>
           </fieldset>
 
-          <div>
-            <p class="text-sm font-medium">{t.iconColor}</p>
-            <DeckIdentityPicker
-              deckId={`new-${color}`}
-              name={name}
-              emoji={emoji}
-              color={color}
-              onEmoji={setEmoji}
-              onColor={setColor}
-              onInvalid={setEmojiBad}
-              labels={t}
-            />
-          </div>
+          <fieldset class="cover-pick-set">
+            <legend class="text-sm font-medium">{t.cover.group}</legend>
+            <CoverPicker value={cover} onChange={setCover} labels={t.cover} />
+          </fieldset>
 
           <details class="more-options">
             <summary>{t.moreOptions}</summary>

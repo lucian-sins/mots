@@ -402,6 +402,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE readings ADD COLUMN focus TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE readings ADD COLUMN level TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE readings ADD COLUMN used TEXT NOT NULL DEFAULT '[]'",
+  // Deck covers: the key of an illustrated cover + badge (src/lib/deck-covers.ts); '' = no cover (the emoji / icon tile stays).
+  "ALTER TABLE decks ADD COLUMN cover TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

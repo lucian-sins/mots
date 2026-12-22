@@ -10,6 +10,7 @@
 import type { Client, InStatement, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
+import { type CoverKey, isCoverKey } from "./deck-covers";
 import { DEFAULT_GROUP_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
@@ -73,6 +74,8 @@ export interface GroupDeck {
   /** The deck owner's identity (shared decks keep one look for everybody). */
   emoji: string;
   color: DeckColorKey | "";
+  /** The owner's cover key, or '' (see deck-covers.ts). */
+  cover: CoverKey | "";
   description: string;
   ownerId: string;
   ownerName: string;
@@ -714,7 +717,7 @@ export class GroupRepo {
   async listGroupDecks(userId: string, groupId: string, known?: Group): Promise<GroupDeck[]> {
     if (!(known ?? (await this.getGroup(userId, groupId)))) return [];
     const result = await this.client.execute({
-      sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
+      sql: `SELECT d.id, d.name, d.mode, d.emoji, d.color, d.cover, d.description, d.user_id, s.permission, s.shared_at, s.featured, s.featured_note, s.due_at,
                    COALESCE(u.display_name, '') AS owner_name,
                    COALESCE(u.avatar, '') AS owner_avatar,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
@@ -733,6 +736,7 @@ export class GroupRepo {
       mode: String(row.mode),
       emoji: String(row.emoji ?? ""),
       color: isDeckColor(row.color) ? row.color : "",
+      cover: isCoverKey(row.cover) ? row.cover : "",
       description: String(row.description ?? ""),
       ownerId: String(row.user_id),
       ownerName: String(row.owner_name),

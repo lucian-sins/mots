@@ -2,6 +2,8 @@ import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import type { DeckColorKey } from "../lib/deck-colors";
 import { MAX_DECK_DESCRIPTION } from "../lib/deck-colors";
+import { isCoverKey } from "../lib/deck-covers";
+import { CoverPicker } from "./CoverPicker";
 import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
@@ -12,6 +14,8 @@ export interface EditableDeck {
   emoji: string;
   /** The colour shown now (stored or derived). */
   color: DeckColorKey;
+  /** A cover key, or '' for a deck that still has its emoji / icon tile. */
+  cover: string;
   description: string;
   articleMode: string;
   newPerDay: number;
@@ -55,6 +59,8 @@ export function EditDeckSheet({
   const [description, setDescription] = useState(deck.description);
   const [emoji, setEmoji] = useState(deck.emoji);
   const [color, setColor] = useState<DeckColorKey>(deck.color);
+  // '' = no cover chosen (a deck from before covers): nothing is selected and the cover is left alone.
+  const [cover, setCover] = useState(deck.cover);
   const [emojiBad, setEmojiBad] = useState(false);
   const [articleMode, setArticleMode] = useState(deck.articleMode);
   const [newPerDay, setNewPerDay] = useState(String(deck.newPerDay));
@@ -74,6 +80,7 @@ export function EditDeckSheet({
     try {
       const body: Record<string, unknown> = { newPerDay, reviewsPerDay, typingMode };
       if (isOwner) Object.assign(body, { name: name.trim(), articleMode, emoji, color, description });
+      if (isOwner && cover !== "" && cover !== deck.cover) body.cover = cover;
       await postJson(`/api/decks/${deck.id}/update`, body, t.saveFailed);
       if (isOwner && pinned !== deck.pinned) {
         await postJson("/api/decks/bulk", { op: pinned ? "pin" : "unpin", ids: [deck.id] }, t.saveFailed);
@@ -104,19 +111,25 @@ export function EditDeckSheet({
                 onInput={(e) => setDescription((e.currentTarget as HTMLInputElement).value)}
               />
             </label>
-            <div>
-              <p class="text-sm font-medium">{t.iconColor}</p>
-              <DeckIdentityPicker
-                deckId={deck.id}
-                name={name}
-                emoji={emoji}
-                color={color}
-                onEmoji={setEmoji}
-                onColor={setColor}
-                onInvalid={setEmojiBad}
-                labels={t}
-              />
-            </div>
+            <fieldset class="cover-pick-set">
+              <legend class="text-sm font-medium">{t.cover.group}</legend>
+              <CoverPicker value={cover} onChange={setCover} labels={t.cover} />
+            </fieldset>
+            {!isCoverKey(cover) && cover !== "random" && (
+              <div>
+                <p class="text-sm font-medium">{t.iconColor}</p>
+                <DeckIdentityPicker
+                  deckId={deck.id}
+                  name={name}
+                  emoji={emoji}
+                  color={color}
+                  onEmoji={setEmoji}
+                  onColor={setColor}
+                  onInvalid={setEmojiBad}
+                  labels={t}
+                />
+              </div>
+            )}
             <label class="block text-sm font-medium">
               {articlesLabel}
               <select class="input mt-1.5" value={articleMode} onChange={(e) => setArticleMode((e.currentTarget as HTMLSelectElement).value)}>

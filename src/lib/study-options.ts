@@ -10,6 +10,7 @@ export interface SheetDeck {
   name: string;
   emoji: string;
   color: string;
+  cover: string;
   due: number;
   fresh: number;
   eligible: Eligible;
@@ -31,6 +32,7 @@ export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
       name: d.name,
       emoji: d.emoji,
       color: d.color,
+      cover: d.cover,
       due: counts.get(d.id)?.due ?? 0,
       fresh: counts.get(d.id)?.fresh ?? 0,
       eligible: eligibleCounts(cardsByDeck.get(d.id) ?? [], d),
@@ -40,7 +42,7 @@ export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
 
 export interface ContinueRow {
   session: StudySession;
-  deck: { id: string; name: string; emoji: string; color: string } | null;
+  deck: { id: string; name: string; emoji: string; color: string; cover: string } | null;
 }
 
 /**
@@ -57,7 +59,7 @@ export async function loadContinueRows(email: string, limit?: number): Promise<C
       const deckId = session.deckIds[0] ?? "";
       const deck = deckId ? await repo.getDeck(email, deckId) : null;
       if (deckId && !deck) continue;
-      rows.push({ session, deck: deck && { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color } });
+      rows.push({ session, deck: deck && { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover } });
     }
     return rows;
   }
@@ -71,7 +73,7 @@ export async function loadContinueRows(email: string, limit?: number): Promise<C
   sessions.forEach((session, i) => {
     const deck = decks[i];
     if ((session.deckIds[0] ?? "") && !deck) return;
-    rows.push({ session, deck: deck && { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color } });
+    rows.push({ session, deck: deck && { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover } });
   });
   return rows;
 }

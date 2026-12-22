@@ -51,6 +51,7 @@ export interface DeckOption {
   name: string;
   emoji: string;
   color: string;
+  cover: string;
   studied: number;
   known: number;
   eligible: boolean;
@@ -224,6 +225,7 @@ export class ReadingRepo {
         name: deck.name,
         emoji: deck.emoji,
         color: deck.color,
+        cover: deck.cover,
         studied: c.studied,
         known: c.known,
         eligible: c.studied >= MIN_STUDIED_WORDS,

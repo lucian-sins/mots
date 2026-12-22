@@ -3,6 +3,8 @@ import AppShell from "../../../layouts/AppShell.astro";
 import Avatar from "../../../components/Avatar.astro";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import DeckTile from "../../../components/DeckTile.astro";
+import { DeckCard } from "../../../components/DeckCard";
+import { isCoverKey } from "../../../lib/deck-covers";
 import CardList from "../../../components/CardList";
 import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
@@ -82,6 +84,7 @@ const targets = moveTargets(myDecks, deck).map((d) => ({
   name: d.name,
   emoji: d.emoji,
   color: deckColorFor(d),
+  cover: d.cover,
   cardCount: d.cardCount,
 }));
 const cardRows = cards.map((c) => ({
@@ -127,6 +130,7 @@ const here = Astro.url.pathname;
 const back = parentOf(here)!;
 
 const color = deckColorFor(deck);
+const hasCover = isCoverKey(deck.cover);
 const openAdd = Astro.url.searchParams.get("add") === "1";
 const studyTotal = deckCounts.due + deckCounts.fresh;
 const shareGroups = myGroups.map((g) => {
@@ -149,6 +153,7 @@ const editable = {
   name: deck.name,
   emoji: deck.emoji,
   color,
+  cover: deck.cover,
   description: deck.description,
   articleMode: deck.articleMode,
   newPerDay: deck.newPerDay,
@@ -183,17 +188,21 @@ const toolLabels = {
   </button>
 
   <div>
-    <section class="deck-band deck-wash" style={`--c:${deckColorHex(color)}`}>
-      <div class="deck-band-top">
-        <DeckTile deck={deck} size={72} pinned={deck.pinnedAt !== null} />
-        <div class="min-w-0">
-          <h1 class="deck-band-name">{deck.name}</h1>
-          <p class="deck-band-meta">
-            <DeckLangs mode={deck.mode} size={20} />
-            <span data-deck-live="count">{plural(t.plurals.cards, cards.length)}</span>
-          </p>
+    <section class:list={["deck-band", hasCover ? "deck-band-cover" : "deck-wash"]} style={hasCover ? undefined : `--c:${deckColorHex(color)}`}>
+      {hasCover ? (
+        <DeckCard deck={deck} mode={deck.mode} count={plural(t.plurals.cards, cards.length)} pinned={deck.pinnedAt !== null} liveCount />
+      ) : (
+        <div class="deck-band-top">
+          <DeckTile deck={deck} size={72} pinned={deck.pinnedAt !== null} />
+          <div class="min-w-0">
+            <h1 class="deck-band-name">{deck.name}</h1>
+            <p class="deck-band-meta">
+              <DeckLangs mode={deck.mode} size={20} />
+              <span data-deck-live="count">{plural(t.plurals.cards, cards.length)}</span>
+            </p>
+          </div>
         </div>
-      </div>
+      )}
       {deck.description && <p class="deck-band-desc">{deck.description}</p>}
       <p class="deck-chips-row" data-deck-live="chips">
         {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{plural(t.plurals.due, deckCounts.due)}</span>}
