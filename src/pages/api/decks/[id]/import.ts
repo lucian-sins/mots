@@ -2,6 +2,9 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { parseDeckTsv } from "../../../../lib/tsv";
+import { getKaikki } from "../../../../lib/kaikki";
+import { otherLang } from "../../../../lib/lang";
+import { frenchSide, normalizeEntry, PHRASE_REFUSED, screenHeadwords } from "../../../../lib/headword";
 import { translateMessage } from "../../../../i18n";
 import { getGroups } from "../../../../lib/groups";
 
@@ -31,14 +34,25 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     return errorResponse(`Too many rows at once (max ${MAX_ROWS}).`, 400);
   }
 
-  const result = await repo.addCards(email, deckId, parsed.rows);
+  // Phrases are refused (a headword of the dictionary such as "pomme de terre" is fine); articles are dropped.
+  const screened = await screenHeadwords(
+    parsed.rows.map((row) => normalizeEntry(row, deck.mode, { concise: true })),
+    deck.mode,
+    (word) => getKaikki().hasHeadword(word, "fr", otherLang(deck.mode)),
+  );
+  // The row number counts the rows that parsed (blank and bad lines are not rows).
+  const phraseErrors = screened.refused.map((row, i) => ({
+    line: screened.refusedAt[i]! + 1,
+    reason: `${PHRASE_REFUSED.replace(/\.$/, "")}: ${frenchSide(row, deck.mode)}`,
+  }));
+  const result = await repo.addCards(email, deckId, screened.accepted);
   if (result.added > 0) {
     await getGroups().addDeckActivity(deckId, email, "cards_added", `${result.added}|${deck.name}`);
   }
   return json({
     added: result.added,
     skipped: result.skipped,
-    errors: parsed.errors.map((issue) => ({
+    errors: [...parsed.errors, ...phraseErrors].map((issue) => ({
       ...issue,
       reason: issue.reason
         .split("; ")

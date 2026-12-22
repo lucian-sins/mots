@@ -193,8 +193,12 @@ const STRIP_ARTICLES: Record<Lang, Array<[RegExp, Gender, boolean]>> = {
  * whether it was plural. The article is only a hint to verify against the dictionary — never stored.
  * A lone article ("la") is kept: it may be the word itself.
  */
+const FIXED_EXPRESSIONS = /^(?:un (?:petit )?peu|la plupart|le plus|le moins|le mieux|une fois|le lendemain|la veille)(?:\s|$)/i;
+
 export function stripLeadingArticle(text: string, lang: Lang): { word: string; gender: Gender; plural: boolean; stripped: boolean } {
   const clean = text.replace(/\s+/g, " ").trim();
+  // Fixed expressions that start with an article are headwords of their own (un peu, la plupart).
+  if (lang === "fr" && FIXED_EXPRESSIONS.test(clean)) return { word: clean, gender: "", plural: false, stripped: false };
   for (const [pattern, gender, plural] of STRIP_ARTICLES[lang]) {
     const rest = clean.replace(pattern, "").trim();
     if (rest !== clean && rest) return { word: rest, gender, plural, stripped: true };
@@ -270,7 +274,7 @@ export function displayArticle(
   const lang: Lang = side === "text" ? source : target;
   const gender = side === "text" ? card.sourceGender : card.targetGender;
   const raw = side === "text" ? card.text : card.answer;
-  const word = bareText(raw);
+  const word = stripLeadingArticle(bareText(raw), lang).word;
   const none = (unverified = false, pending = false): DisplayedArticle => ({ article: "", word, full: word, gender: "", unverified, pending });
   if (articleMode === "none" || !word) return none();
   if (card.pos === PHRASE_POS) return none();
@@ -291,7 +295,7 @@ export function displayArticle(
     return { article, word, full: joinArticle(article, word), gender: "", unverified: false, pending: false };
   }
   const plural = !!card.pluralOnly && lang === "fr";
-  const both = !!card.epicene && lang !== "en";
+  const both = !!card.epicene;
   if (!plural && !both && gender === "") return none(true);
 
   let article: string;
