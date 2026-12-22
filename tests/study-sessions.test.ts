@@ -90,6 +90,17 @@ describe("study session store", () => {
     expect(still?.position).toBe(2);
   });
 
+  it("opens a stored session of the removed voice game as the smart mix, and refuses to save a new one", async () => {
+    const client = createClient({ url: ":memory:" });
+    const s = new StudySessionStore(client);
+    const a = input();
+    await s.save(USER, a, NOW);
+    await client.execute({ sql: "UPDATE study_sessions SET mode = 'speak' WHERE id = ?", args: [a.id] });
+    expect((await s.get(USER, a.id, NOW))?.mode).toBe("mix");
+    expect((await s.listUnfinished(USER, NOW))[0].mode).toBe("mix");
+    expect(cleanSessionInput({ ...a, mode: "speak" }, NOW)).toBeNull();
+  });
+
   it("validates what the client sends", () => {
     const ok = input();
     expect(cleanSessionInput(ok, NOW)?.position).toBe(2);

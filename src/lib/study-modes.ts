@@ -53,11 +53,3 @@ export function sumEligible(list: readonly Eligible[]): Eligible {
 export function modeUnavailable(mode: GameMode, eligible: Eligible): FilteredMode | null {
   return (FILTERED_MODES as readonly string[]).includes(mode) && eligible[mode as FilteredMode] === 0 ? (mode as FilteredMode) : null;
 }
-
-/**
- * Whether this browser exposes speech recognition (Chrome/Edge, Safari 14.5+ including iOS).
- * Both the standard and the webkit-prefixed constructor count, so iOS Safari is not hidden.
- */
-export function speechRecognitionSupported(scope: Record<string, unknown> | null | undefined): boolean {
-  return Boolean(scope && (scope.SpeechRecognition || scope.webkitSpeechRecognition));
-}

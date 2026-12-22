@@ -42,11 +42,10 @@ describe("masculine ↔ feminine only uses real inflections (#22)", () => {
 });
 
 describe("feedback wording per game (#6)", () => {
-  const labels = { youTyped: "typed", youChose: "chose", youSaid: "said" };
+  const labels = { youTyped: "typed", youChose: "chose" };
   it("picks the verb that matches how the answer was given", () => {
     expect(yourAnswerLabel("choice", labels)).toBe("chose");
     expect(yourAnswerLabel("gender", labels)).toBe("chose");
-    expect(yourAnswerLabel("speak", labels)).toBe("said");
     for (const g of ["write", "write-rev", "dictation", "cloze", "morph", "conjugation"] as const) expect(yourAnswerLabel(g, labels)).toBe("typed");
   });
 });

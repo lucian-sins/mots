@@ -1259,22 +1259,6 @@ a.deck-card:hover,
 .gender-btn:hover {
   transform: scale(1.04);
 }
-.mic-btn {
-  margin-top: 1.5rem;
-  border-radius: 999px;
-  background: var(--color-terracotta);
-  padding: 0.9rem 1.6rem;
-  font-weight: 600;
-  color: var(--color-paper);
-}
-.mic-btn.is-listening {
-  animation: listening 1s ease-in-out infinite;
-}
-@keyframes listening {
-  50% {
-    box-shadow: 0 0 0 12px rgb(196 85 61 / 0.15);
-  }
-}
 .reveal-panel {
   animation: pop-in 320ms var(--ease-spring);
 }
@@ -1382,8 +1366,7 @@ a.deck-card:hover,
   .shake,
   .xp-float,
   .combo-badge,
-  .reveal-panel,
-  .mic-btn.is-listening {
+  .reveal-panel {
     animation: none !important;
   }
   .swipe-card.fly-m,

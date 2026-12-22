@@ -2,25 +2,23 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
-import { speechRecognitionSupported } from "../src/lib/study-modes";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-describe("say the word picker availability", () => {
-  it("detects speech recognition including webkitSpeechRecognition (iOS Safari 14.5+)", () => {
-    expect(speechRecognitionSupported({ SpeechRecognition: function () {} })).toBe(true);
-    expect(speechRecognitionSupported({ webkitSpeechRecognition: function () {} })).toBe(true);
-    expect(speechRecognitionSupported({})).toBe(false);
-    expect(speechRecognitionSupported(null)).toBe(false);
+describe("no voice input", () => {
+  it("has no voice game tile, key or speech-recognition detection", () => {
+    expect((es.games.modes as Record<string, unknown>).speak).toBeUndefined();
+    expect((en.games.modes as Record<string, unknown>).speak).toBeUndefined();
+    expect((en.studyMode.unavailable as Record<string, unknown>).speak).toBeUndefined();
+    expect((es.studyMode.unavailable as Record<string, unknown>).speak).toBeUndefined();
+    const sheet = read("src/components/StudyModeSheet.tsx");
+    expect(sheet).not.toMatch(/speechRecognition|speechOk|"speak"/);
+    expect(read("src/lib/study-prefs.ts")).not.toContain('"speak"');
   });
 
-  it("disables the mode with a clear reason in both languages when unsupported", () => {
-    expect(es.studyMode.unavailable.speak).toBe("Tu navegador no permite reconocimiento de voz");
-    expect(en.studyMode.unavailable.speak).toBe("Your browser does not support speech recognition");
-    const sheet = read("src/components/StudyModeSheet.tsx");
-    expect(sheet).toContain("speechRecognitionSupported");
-    expect(sheet).toContain('if (m === "speak" && !speechOk) return "speak"');
-    expect(read("src/lib/study-prefs.ts")).toContain('"speak"');
+  it("keeps the microphone off in the Permissions-Policy", () => {
+    expect(read("src/middleware.ts")).toContain("microphone=()");
+    expect(read("src/middleware.ts")).not.toContain("microphone=(self)");
   });
 });
 
