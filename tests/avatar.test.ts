@@ -33,7 +33,22 @@ import {
   isAvatarJson,
   type AvatarConfig,
 } from "../src/lib/avatar";
-import { avatarLayers, stubble, paletteOf, type SvgNode } from "../src/lib/avatar-parts";
+import {
+  avatarLayers,
+  ears,
+  earrings,
+  eyes,
+  FACE,
+  hairFront,
+  head,
+  headwear,
+  mouth,
+  moustache,
+  nose,
+  paletteOf,
+  stubble,
+  type SvgNode,
+} from "../src/lib/avatar-parts";
 import { renderAvatarSvg } from "../src/lib/avatar-render";
 
 const VALID = JSON.stringify({
@@ -185,14 +200,15 @@ describe("renderAvatarSvg", () => {
   });
 
   it("follows the per-hairstyle headwear rules", () => {
-    const fringe = "M-31,-12 Q-31,-44";
-    const has = (c: typeof config, d: string) => flat(avatarLayers(c)).some((n) => String(n.attrs.d).startsWith(d));
-    const base = { ...config, hair: "short" as const };
+    const base = { ...config, hair: "short" as const, head: "none" as const };
+    const has = (c: typeof config, d: unknown) => flat(avatarLayers(c)).some((n) => n.attrs.d === d);
+    const fringe = hairFront(base, paletteOf(base)).find((n) => n.attrs.fill === HAIR_COLORS[base.hairColor].hex)?.attrs.d;
+    expect(fringe).toBeTruthy();
     expect(has({ ...base, head: "none" }, fringe)).toBe(true);
     expect(has({ ...base, head: "beret" }, fringe)).toBe(true);
     expect(has({ ...base, head: "headphones" }, fringe)).toBe(true);
     expect(has({ ...base, head: "cap" }, fringe)).toBe(false);
-    const knot = (c: typeof config) => flat(avatarLayers(c)).some((n) => n.tag === "circle" && n.attrs.cy === -52 && n.attrs.r === 11);
+    const knot = (c: typeof config) => flat(avatarLayers(c)).some((n) => n.tag === "circle" && Number(n.attrs.cy) < -45 && n.attrs.fill === HAIR_COLORS[c.hairColor].hex);
     expect(knot({ ...config, hair: "bun", head: "none" })).toBe(true);
     expect(knot({ ...config, hair: "bun", head: "beret" })).toBe(false);
     for (const hair of HAIRS) {
@@ -498,5 +514,173 @@ describe("polish pass: stored configs and new options", () => {
     expect(text.length).toBeLessThanOrEqual(MAX_AVATAR_CHARS);
     expect(isAvatarJson(text)).toBe(true);
     expect(parseAvatar(text)).toEqual(biggest);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Drawing geometry (head space): features keep their distance on the face grid
+
+type Point = [number, number];
+
+/** Points along a path (absolute and relative M L H V Q C A Z; arcs by their end points). */
+function trace(d: string): Point[] {
+  const out: Point[] = [];
+  let [x, y, x0, y0] = [0, 0, 0, 0];
+  for (const [, cmd, args] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const n = (args.match(/-?(?:\d+\.\d+|\.\d+|\d+)/g) ?? []).map(Number);
+    const k = cmd.toUpperCase();
+    const size = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, A: 7, Z: 0 }[k];
+    if (size === undefined) throw new Error(`unexpected path command ${cmd}`);
+    if (size === 0) [x, y] = [x0, y0];
+    for (let i = 0; size > 0 && i + size <= n.length; i += size) {
+      const [ox, oy] = cmd === k ? [0, 0] : [x, y];
+      const a = n.slice(i, i + size);
+      const end: Point = k === "H" ? [a[0] + ox, y] : k === "V" ? [x, a[0] + oy] : [a[size - 2] + ox, a[size - 1] + oy];
+      const pts: Point[] = [[x, y]];
+      if (k === "Q" || k === "C") for (let j = 0; j < size - 2; j += 2) pts.push([a[j] + ox, a[j + 1] + oy]);
+      pts.push(end);
+      for (let step = k === "M" ? 12 : 0; step <= 12; step++) {
+        // De Casteljau: works for lines, quadratics and cubics alike.
+        let level = pts;
+        while (level.length > 1) level = level.slice(1).map((p, j) => [0, 1].map((c) => level[j][c] + (p[c] - level[j][c]) * (step / 12)) as Point);
+        out.push(level[0]);
+      }
+      [x, y] = end;
+      if (k === "M") [x0, y0] = end;
+    }
+  }
+  return out;
+}
+
+/** Outline points of the nodes, with `translate(0,n)` groups applied. */
+function outline(nodes: SvgNode[], dy = 0): Point[] {
+  return nodes.flatMap((n): Point[] => {
+    const a = n.attrs;
+    const shift = dy + Number(/^translate\(0,(-?[\d.]+)\)$/.exec(String(a.transform ?? ""))?.[1] ?? 0);
+    if (n.tag === "g") return outline((n.children ?? []).filter((c): c is SvgNode => typeof c !== "string"), shift);
+    let points: Point[];
+    if (n.tag === "path") points = trace(String(a.d));
+    else if (n.tag === "rect") points = [[Number(a.x), Number(a.y)], [Number(a.x) + Number(a.width), Number(a.y) + Number(a.height)]];
+    else {
+      const [rx, ry] = [Number(a.rx ?? a.r), Number(a.ry ?? a.r)];
+      points = Array.from({ length: 24 }, (_, i) => [Number(a.cx) + rx * Math.cos((i * Math.PI) / 12), Number(a.cy) + ry * Math.sin((i * Math.PI) / 12)]);
+    }
+    return points.map(([x, y]) => [x, y + shift]);
+  });
+}
+function box(nodes: SvgNode[]) {
+  const all = nodes.map((n) => {
+    const pts = outline([n]);
+    const pad = n.attrs.stroke ? Number(n.attrs["stroke-width"]) / 2 : 0;
+    const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+    return { left: Math.min(...xs) - pad, right: Math.max(...xs) + pad, top: Math.min(...ys) - pad, bottom: Math.max(...ys) + pad };
+  });
+  return {
+    left: Math.min(...all.map((b) => b.left)),
+    right: Math.max(...all.map((b) => b.right)),
+    top: Math.min(...all.map((b) => b.top)),
+    bottom: Math.max(...all.map((b) => b.bottom)),
+  };
+}
+
+describe("face geometry", () => {
+  const faces = (["f", "m"] as const).flatMap((body) =>
+    MOUTHS.flatMap((m) => FACIALS.map((f): AvatarConfig => ({ ...defaultAvatar(body), mouth: m.key, facial: f.key }))),
+  );
+
+  it("lays the features out on a classic grid", () => {
+    const face = box(head(defaultAvatar("f"), paletteOf(defaultAvatar("f"))));
+    const middle = (face.top + face.bottom) / 2;
+    expect(FACE.eyeY).toBeGreaterThan(middle);
+    expect(FACE.eyeY - middle).toBeLessThan(5);
+    expect(Math.abs(FACE.noseTip - (FACE.eyeY + FACE.chin) / 2)).toBeLessThan(4);
+    expect((FACE.mouthY - FACE.noseTip) / (FACE.chin - FACE.noseTip)).toBeCloseTo(1 / 3, 1);
+  });
+
+  it("keeps every mouth clear of the nose, above the chin and narrower than the eyes", () => {
+    for (const c of faces) {
+      const p = paletteOf(c);
+      const label = `${c.body} ${c.mouth} ${c.facial}`;
+      const m = box(mouth(c, p));
+      const n = box(nose(c, p));
+      expect(n.bottom, label).toBeLessThanOrEqual(FACE.noseTip + 0.1);
+      expect(m.top, label).toBeGreaterThanOrEqual(FACE.noseTip + FACE.philtrum);
+      expect(m.top - n.bottom, label).toBeGreaterThanOrEqual(FACE.philtrum - 0.1);
+      expect(m.bottom, label).toBeLessThanOrEqual(FACE.chin - 0.5);
+      expect(m.right, label).toBeLessThanOrEqual(FACE.eyeX);
+      expect(m.left, label).toBeGreaterThanOrEqual(-FACE.eyeX);
+    }
+  });
+
+  it("leaves every mouth visible with every facial hair", () => {
+    for (const c of faces) {
+      const p = paletteOf(c);
+      // The mouth is painted over beards and stubble; a moustache only touches its upper edge.
+      const layers = flat(avatarLayers(c)).map((n) => n.attrs.d);
+      const at = (nodes: SvgNode[]) => layers.indexOf(nodes[0].attrs.d);
+      if (c.facial === "stubble") expect(at(mouth(c, p))).toBeGreaterThan(at(stubble(c, p)));
+      if (c.facial === "moustache") {
+        const lowest = Math.max(...outline(moustache(c, p)).filter(([x]) => Math.abs(x) < 1).map(([, y]) => y));
+        expect(box(mouth(c, p)).bottom - lowest, `${c.body} ${c.mouth}`).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it("hangs earrings from the ear lobes, on both sides, with any hairstyle", () => {
+    for (const hair of HAIRS) {
+      for (const e of EARRINGS.slice(1)) {
+        const c: AvatarConfig = { ...defaultAvatar(hair.bodies[0]), hair: hair.key, earrings: e.key };
+        const p = paletteOf(c);
+        const label = `${hair.key} ${e.key}`;
+        const nodes = earrings(c, p);
+        const skin = nodes.filter((n) => n.attrs.fill === p.skin);
+        const jewel = box(nodes.filter((n) => n.attrs.fill !== p.skin));
+        // Nothing floats: the jewel starts at the lobe and hangs down from it.
+        expect(jewel.top, label).toBeLessThan(FACE.lobeY);
+        expect(jewel.top, label).toBeGreaterThan(FACE.lobeY - 3);
+        expect(jewel.bottom, label).toBeGreaterThan(FACE.lobeY);
+        expect(jewel.left, label).toBeCloseTo(-jewel.right, 1);
+        expect(nodes.some((n) => n.tag === "circle" && Math.abs(Number(n.attrs.cx)) === FACE.lobeX && n.attrs.cy === FACE.lobeY), label).toBe(true);
+        // The lobe itself: part of the ear, or peeking out below hair that covers it.
+        const lobe = box(hair.hidesEars ? skin : ears(c, p));
+        expect(lobe.right, label).toBeGreaterThan(FACE.lobeX);
+        expect(lobe.top, label).toBeLessThan(FACE.lobeY);
+        expect(lobe.bottom, label).toBeGreaterThan(FACE.lobeY);
+      }
+    }
+  });
+
+  it("keeps ears between the eye line and just below the nose", () => {
+    const c = { ...defaultAvatar("m") };
+    const e = box(ears(c, paletteOf(c)));
+    expect(e.top).toBeGreaterThan(FACE.eyeY - 6);
+    expect(e.bottom).toBeLessThan(FACE.noseTip + 2.5);
+  });
+
+  it("never lets a hat cover the eyes", () => {
+    for (const hair of HAIRS) {
+      for (const hat of ["beret", "cap", "beanie", "bucket", "bandana"] as const) {
+        const c: AvatarConfig = { ...defaultAvatar(hair.bodies[0]), hair: hair.key, head: hat, eyes: "big" };
+        const p = paletteOf(c);
+        const low = Math.max(...outline(headwear(c, p)).filter(([x]) => Math.abs(x) < 17).map(([, y]) => y));
+        expect(low, `${hair.key} ${hat}`).toBeLessThan(box(eyes(c, p)).top);
+      }
+    }
+  });
+
+  it("draws f and m faces differently (jaw, lips)", () => {
+    const f = { ...defaultAvatar("f"), hair: "afro" as const };
+    const m = { ...f, body: "m" as const };
+    const p = paletteOf(f);
+    const jaw = (c: AvatarConfig) => Math.max(...outline(head(c, p)).filter(([, y]) => y > 14).map(([x]) => x));
+    expect(jaw(m)).toBeGreaterThan(jaw(f));
+    expect(mouth(f, p).some((n) => n.attrs.fill === p.lip)).toBe(true);
+    expect(mouth(m, p).some((n) => n.attrs.fill === p.lip)).toBe(false);
+  });
+
+  it("stays small", () => {
+    const sizes = Array.from({ length: 1000 }, (_, i) => renderAvatarSvg(randomAvatar(`size-${i}`), { size: 40 }).length);
+    expect(sizes.reduce((a, b) => a + b) / sizes.length).toBeLessThan(6000);
+    expect(Math.max(...sizes)).toBeLessThan(9500);
   });
 });
