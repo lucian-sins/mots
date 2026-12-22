@@ -104,9 +104,14 @@ function articleGender(article: string): "m" | "f" | "" {
  * Several meanings in one entry ("con, junto con") are alternatives: any one is accepted (`acceptedAnswers`).
  * With `requireArticle`, the right word without its article is only "almost".
  */
-export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string): Verdict {
+export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string, noArticle = false): Verdict {
   const t = normalizeAnswer(typed);
   if (!t) return "wrong";
+  // A word that takes no article (dans, avec, un verbe): the right word with a typed article is only "almost".
+  if (noArticle && articleOf(t, lang)) {
+    const bare = gradeAnswer(withoutArticle(t, lang), accepted, false, lang);
+    return bare === "correct" || bare === "almost" ? "almost" : "wrong";
+  }
   // Any listed alternative is enough; the whole gloss typed out in full is fine too.
   const options = [...new Set(accepted.flatMap((answer) => [...acceptedAnswers(answer, lang), answer]).map(normalizeAnswer).filter(Boolean))];
   const typedBare = withoutArticle(t, lang);
@@ -146,6 +151,12 @@ export function gradeAnswer(typed: string, accepted: string[], requireArticle = 
     }
   }
   return best;
+}
+
+/** The word was right but it takes no article: true when `typed` has one and the bare word is acceptable. */
+export function articleNotAllowed(typed: string, accepted: string[], lang?: string): boolean {
+  const t = normalizeAnswer(typed);
+  return !!t && articleOf(t, lang) !== "" && gradeAnswer(withoutArticle(t, lang), accepted, false, lang) !== "wrong";
 }
 
 /** True when the typed answer starts with an article (le, la, l', el, un…). */

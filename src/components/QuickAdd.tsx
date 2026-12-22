@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type Dict, fmt, plural } from "../i18n";
 import { isList, parseEntries } from "../lib/quickadd";
-import { articleFor } from "../lib/articles";
+import { sideArticle } from "../lib/articles";
 import { Flag } from "./Flag";
 import { type Gender, type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
 
@@ -13,12 +13,21 @@ interface Props {
   cardPlurals: Dict["plurals"]["cards"];
 }
 
+/** The article of a looked-up word: only when its own dictionary entry verified a noun with a gender. */
+function previewArticle(row: Row, lang: Lang) {
+  const shown = sideArticle({ word: row.word, lang, gender: row.vGender ?? "", pos: row.af ? "noun" : "", af: row.af ?? 0 });
+  return { article: shown.article, gender: shown.gender };
+}
+
 type Status = "loading" | "ok" | "none" | "error";
 
 interface Row {
   id: number;
   word: string;
   gender: Gender;
+  /** The dictionary's own verdict on the word (lookup): gender and article facts. Previews show an article only with it. */
+  vGender?: Gender;
+  af?: number;
   translation: string;
   translationGender: Gender;
   options: string[];
@@ -77,7 +86,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
       if (!response.ok) throw new Error(String(response.status));
       const data = (await response.json()) as {
         word?: string;
-        source: { gender: string };
+        source: { gender: string; af?: number };
         meanings: Array<{ term: string }>;
         suggestions?: string[];
       };
@@ -94,6 +103,8 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                 suggestions: data.suggestions ?? [],
                 options,
                 gender: r.gender || gender,
+                vGender: gender,
+                af: data.source.af,
                 translation: r.translation || options[0] || "",
                 status: options.length ? "ok" : "none",
               },
@@ -235,13 +246,13 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
               <li key={row.id} class="qa-row animate-pop">
                 <div class="qa-word">
                   <span class="font-medium">
-                    {(row.gender || typed === "en") && (
+                    {previewArticle(row, typed).article && (
                       <span
-                        class={`qa-article ${row.gender ? `g-${row.gender}` : ""}`}
-                        title={row.gender === "m" ? t.m : row.gender === "f" ? t.f : undefined}
+                        class={`qa-article ${previewArticle(row, typed).gender ? `g-${previewArticle(row, typed).gender}` : ""}`}
+                        title={row.vGender === "m" ? t.m : row.vGender === "f" ? t.f : undefined}
                       >
-                        {articleFor(row.word, typed, row.gender, "definite").trim()}
-                        {articleFor(row.word, typed, row.gender, "definite").endsWith("'") ? "" : " "}
+                        {previewArticle(row, typed).article}
+                        {previewArticle(row, typed).article.endsWith("'") ? "" : " "}
                       </span>
                     )}
                     {row.word}

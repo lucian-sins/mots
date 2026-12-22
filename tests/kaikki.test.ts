@@ -178,8 +178,8 @@ describe("Kaikki gender extraction", () => {
       [entryUrl("es", "es", "gata"), record("gata", ["feminine"], "/ˈɡata/")],
     ]);
     const kaikki = customKaikki(map);
-    expect(await kaikki.wordInfo("chat", "fr")).toEqual({ gender: "m", ipa: "[ʃa]" });
-    expect((await kaikki.wordInfo("gato", "es")).gender).toBe("m");
+    expect(await kaikki.wordInfo("chat", "fr")).toEqual({ gender: "m", ipa: "[ʃa]", af: 8 });
+    expect((await kaikki.wordInfo("gato", "es")).gender).toBe("") // tagged masculine and feminine: épicène, no single gender;
     expect((await kaikki.wordInfo("gata", "es")).gender).toBe("f");
   });
 

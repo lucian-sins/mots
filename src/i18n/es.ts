@@ -454,6 +454,7 @@ export const es = {
     correct: "¡Correcto!",
     almost: "Casi: revisa los acentos o la ortografía",
     articleMissing: "Palabra correcta, pero un nombre lleva su artículo",
+    noArticleWord: "Palabra correcta, pero esta palabra no lleva artículo",
     genderWrong: "La palabra está bien, pero el género no",
     wrong: "La respuesta era",
     youTyped: "Escribiste: {typed}",

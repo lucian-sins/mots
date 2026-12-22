@@ -1,6 +1,9 @@
+import { createClient } from "@libsql/client";
+import { Kaikki, entryUrl } from "../src/lib/kaikki";
+import { articleNotAllowed } from "../src/lib/grading";
 import { describe, expect, it } from "vitest";
 import { acceptedFor, gradeTyped } from "../src/lib/answer-check";
-import { VERIFY_VERSION, spokenForm, type ArticleCard } from "../src/lib/articles";
+import { VERIFY_VERSION, sideArticle, spokenForm, type ArticleCard } from "../src/lib/articles";
 import type { Card, Deck } from "../src/lib/decks";
 import { voiceSource } from "../src/lib/voice-source";
 
@@ -55,5 +58,36 @@ describe("the voice says the displayed form", () => {
     const hero = spokenForm(fr("héros", { hAspire: true }), "answer", "esfr");
     expect(hero).toBe("le héros");
     expect(voiceSource({ text: hero, lang: "fr", src: recording }, available)).toBe("azure");
+  });
+});
+
+describe("a typed article on a word that takes none", () => {
+  it("'le dans' for dans is almost, the bare word is correct", () => {
+    const dans = card("dans", { pos: "prep", targetGender: "" });
+    expect(gradeTyped(dans, deck, "write", "dans")).toBe("correct");
+    expect(gradeTyped(dans, deck, "write", "le dans")).toBe("almost");
+    expect(gradeTyped(dans, deck, "write", "le chat")).toBe("wrong");
+    expect(articleNotAllowed("le dans", ["dans"], "fr")).toBe(true);
+    expect(articleNotAllowed("dans", ["dans"], "fr")).toBe(false);
+  });
+  it("nouns are unaffected", () => {
+    expect(gradeTyped(card("chat"), deck, "write", "le chat")).toBe("correct");
+  });
+});
+
+describe("lookup previews show an article only with a verified noun", () => {
+  const entry = (pos: string, tags: string[], extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ word: "w", pos, tags, senses: [{ glosses: ["g"] }], ...extra });
+  const preview = async (word: string, ...lines: string[]) => {
+    const k = new Kaikki(createClient({ url: ":memory:" }), async (url) => (url === entryUrl("fr", "fr", word) ? lines.join("\n") : null));
+    const info = await k.wordInfo(word, "fr");
+    return sideArticle({ word, lang: "fr", gender: info.gender, pos: info.af ? "noun" : "", af: info.af ?? 0 }).full;
+  };
+  it("elision, h aspiré, plural-only; none for non-nouns and ambiguous genders", async () => {
+    expect(await preview("homme", entry("noun", ["masculine"]))).toBe("l'homme");
+    expect(await preview("héros", entry("noun", ["masculine"], { head_templates: [{ expansion: "(h aspiré)" }] }))).toBe("le héros");
+    expect(await preview("gens", entry("noun", ["masculine", "plural-only"]))).toBe("les gens");
+    expect(await preview("dans", entry("prep", []))).toBe("dans");
+    expect(await preview("tour", entry("noun", ["masculine"]), entry("noun", ["feminine"]))).toBe("tour");
   });
 });

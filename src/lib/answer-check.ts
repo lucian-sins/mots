@@ -42,6 +42,11 @@ function accepted(card: Card, deck: Deck, word: string, lang: Lang, gender: Gend
   return typedForms(word, lang, sideShowsArticle(card, word, lang, gender), gender, deck.articleMode, false, articleFacts(card));
 }
 
+/** A French word the dictionary says is not a noun (or a phrase): a typed article is not part of the answer. */
+export function takesNoArticle(card: Pick<Card, "pos">, lang: Lang): boolean {
+  return lang === "fr" && card.pos !== "" && card.pos !== "noun";
+}
+
 /** Accepted answers and their language for a typed game, or null when the server cannot tell. */
 export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: string[]; lang: Lang } | null {
   const { source, target } = MODE_LANGS[deck.mode];
@@ -85,7 +90,7 @@ export function gradeTyped(card: Card, deck: Deck, game: string, typed: string):
   const spec = acceptedFor(card, deck, game);
   if (!spec) return null;
   // The server is lenient about articles; the client may be stricter ("Practise" mode) and that stands.
-  return gradeAnswer(typed.slice(0, 200), spec.accepted, false, spec.lang);
+  return gradeAnswer(typed.slice(0, 200), spec.accepted, false, spec.lang, takesNoArticle(card, spec.lang));
 }
 
 /** The lower of two verdicts: a client can ask for less than the server grants, never more. */

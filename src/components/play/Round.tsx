@@ -6,7 +6,7 @@ import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../..
 import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
-import { typedForms } from "../../lib/answer-check";
+import { takesNoArticle, typedForms } from "../../lib/answer-check";
 import { answerAlternatives, yourAnswerLabel } from "../../lib/feedback-copy";
 import type { ArticleMode, Gender, Lang } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
@@ -88,6 +88,8 @@ interface Answer {
   sounded?: boolean;
   /** "Practise" setting: the word was right but a noun's article was missing. */
   articleMissing?: boolean;
+  /** The word was right but takes no article (dans), and one was typed. */
+  noArticle?: boolean;
   /** The learner tapped "I was right": sent so the server accepts the claim as unverified. */
   override?: boolean;
   /** Pronunciation accuracy (0-100) from the cloud scorer in the speak game. */
@@ -159,11 +161,12 @@ const spoken = (c: QueueCard, word: string, lang: Lang, gender: Gender) =>
 
 /** What a typed answer may be: bare or with the article; "Practise" asks nouns for the article. Verbs and the like never need one. */
 function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, speech = false) {
+  const noArticle = takesNoArticle(c, lang);
   const mode = c.articleMode === "none" ? "definite" : c.articleMode;
   const full = sideArticle(sideOfCard(c, word, lang, gender), mode).full;
-  if (full === word) return { accepted: typedForms(word, lang, false, gender, c.articleMode, false, c.af), require: false };
+  if (full === word) return { accepted: typedForms(word, lang, false, gender, c.articleMode, false, c.af), require: false, noArticle };
   const practise = readFx().articles === "practice" && !speech;
-  return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise, c.af), require: practise };
+  return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise, c.af), require: practise, noArticle };
 }
 
 function shuffle<T>(items: T[], seed: string): T[] {
@@ -298,7 +301,7 @@ function GenderWord({ c, word, lang, gender, labels }: { c: QueueCard; word: str
 // ---------------------------------------------------------------------------
 
 function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a: Answer) => void }) {
-  const task = typingTask(item, t)!;
+  const task = typingTask(item, t)! as ReturnType<typeof typingTask> & { noArticle?: boolean };
   const [typed, setTyped] = useState("");
   const started = useRef(Date.now());
   const input = useRef<HTMLInputElement>(null);
@@ -313,10 +316,11 @@ function TypingGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a
     event?.preventDefault();
     const verdict: Verdict = giveUp
       ? "wrong"
-      : gradeAnswer(typed, task.accepted, task.require, task.answerLang);
+      : gradeAnswer(typed, task.accepted, task.require, task.answerLang, task.noArticle);
     const articleMissing =
       !giveUp && task.require && verdict === "almost" && !hasArticle(typed, task.answerLang);
-    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current, articleMissing });
+    const noArticle = !giveUp && !!task.noArticle && verdict === "almost" && hasArticle(typed, task.answerLang);
+    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current, articleMissing, noArticle });
   }
 
   return (
@@ -1040,7 +1044,7 @@ function Feedback({
       {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
       {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
       <p class="verdict">
-        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${answer.articleMissing ? t.articleMissing : t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
+        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${answer.noArticle ? t.noArticleWord : answer.articleMissing ? t.articleMissing : t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
       </p>
       <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang={solutionLang}>
         {item.game === "gender" ? (

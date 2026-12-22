@@ -452,6 +452,7 @@ export const en: typeof es = {
     correct: "Correct!",
     almost: "Almost: check the accents or spelling",
     articleMissing: "Right word, but a noun needs its article",
+    noArticleWord: "Right word, but this word takes no article",
     genderWrong: "Right word, wrong gender",
     wrong: "The answer was",
     youTyped: "You typed: {typed}",

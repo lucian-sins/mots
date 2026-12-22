@@ -12,7 +12,7 @@ interface Meaning {
 
 interface LookupResult {
   word: string;
-  source: { gender: string; ipa: string };
+  source: { gender: string; ipa: string; af?: number };
   meanings: Meaning[];
   correctedFrom?: string;
   suggestions?: string[];
@@ -143,7 +143,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
         <div class="mt-5">
           <div class="flex flex-wrap items-center gap-2 text-sm">
             <span class="font-medium" lang={sourceLang}>{result.word}</span>
-            {result.source.gender && (
+            {result.source.gender && result.source.af && (
               <span class={`gender-chip g-${result.source.gender}`}>
                 {result.source.gender === "m" ? t.masculine : t.feminine}
               </span>
