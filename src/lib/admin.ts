@@ -56,8 +56,11 @@ export function actorFor(email: string, role: Role, env: Env = process.env): Act
 /**
  * One POST route for /api/admin/*: signed in, an admin (the middleware checks too; this is the
  * second lock), a JSON body, then `run`. The request origin was already checked by the middleware.
+ * `ctx` carries the admin's time zone (from the tz cookie, validated in the middleware) for ops that read local times.
  */
-export function adminPost(run: (client: Client, actor: Actor, data: Record<string, unknown>) => Promise<Outcome>): APIRoute {
+export function adminPost(
+  run: (client: Client, actor: Actor, data: Record<string, unknown>, ctx: { timeZone: string }) => Promise<Outcome>,
+): APIRoute {
   return async ({ request, locals }) => {
     const user = locals.user;
     if (!user) return errorResponse("Not signed in.", 401);
@@ -65,7 +68,19 @@ export function adminPost(run: (client: Client, actor: Actor, data: Record<strin
     if (!canManage(actor)) return errorResponse("Forbidden.", 403);
     const { isJson, data } = await readBody(request);
     if (!isJson) return errorResponse("Unknown action.", 400);
-    const outcome = await run(getDb(), actor, data);
+    const outcome = await run(getDb(), actor, data, { timeZone: locals.timeZone });
+    return outcome.ok ? json(outcome.result) : errorResponse(outcome.error, outcome.status);
+  };
+}
+
+/** One GET route for /api/admin/*: same two locks as `adminPost`, no body. */
+export function adminGet(run: (client: Client, actor: Actor) => Promise<Outcome>): APIRoute {
+  return async ({ locals }) => {
+    const user = locals.user;
+    if (!user) return errorResponse("Not signed in.", 401);
+    const actor = actorFor(user.email, user.role);
+    if (!canManage(actor)) return errorResponse("Forbidden.", 403);
+    const outcome = await run(getDb(), actor);
     return outcome.ok ? json(outcome.result) : errorResponse(outcome.error, outcome.status);
   };
 }

@@ -1,6 +1,8 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
 import AdminAllowlist from "../../components/admin/AdminAllowlist";
+import AdminSignupAttempts from "../../components/admin/AdminSignupAttempts";
+import AdminSignupLinks from "../../components/admin/AdminSignupLinks";
 import AdminSettings from "../../components/admin/AdminSettings";
 import AdminTeachers from "../../components/admin/AdminTeachers";
 import AdminUsers from "../../components/admin/AdminUsers";
@@ -9,6 +11,8 @@ import { getAppSettings, getTtsUsage } from "../../lib/app-settings";
 import { isTtsConfigured } from "../../lib/tts";
 import { mailConfigured } from "../../lib/mail";
 import { getDb } from "../../lib/db";
+import { listSignupAttempts } from "../../lib/signup-attempts";
+import { listSignupLinks } from "../../lib/signup-links";
 import { fmt, getDict } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 
@@ -25,6 +29,7 @@ if (!canManage(actor)) return new Response(null, { status: 403 });
 const back = parentOf(Astro.url.pathname)!;
 const TABS = [
   { key: "allow", label: t.admin.tabAllow },
+  { key: "signups", label: t.admin.tabSignups },
   { key: "users", label: t.admin.tabUsers },
   { key: "settings", label: t.admin.tabSettings },
   { key: "log", label: t.admin.tabLog },
@@ -88,6 +93,36 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
         ui={t.ui}
         networkError={t.common.networkError}
       />
+    )
+  }
+  {
+    tab === "signups" && (
+      <>
+        <AdminSignupLinks
+          client:load
+          links={await listSignupLinks(client)}
+          locale={locale}
+          timeZone={Astro.locals.timeZone}
+          labels={t.admin.signups}
+          ui={t.ui}
+          networkError={t.common.networkError}
+        />
+        {await (async () => {
+          const attempts = await listSignupAttempts(client);
+          return (
+            <AdminSignupAttempts
+              client:load
+              groups={attempts.groups}
+              last24h={attempts.last24h}
+              last7d={attempts.last7d}
+              locale={locale}
+              timeZone={Astro.locals.timeZone}
+              labels={t.admin.signups}
+              networkError={t.common.networkError}
+            />
+          );
+        })()}
+      </>
     )
   }
   {

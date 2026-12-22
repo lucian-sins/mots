@@ -4645,6 +4645,38 @@ body {
   user-select: all;
   overflow-wrap: anywhere;
 }
+/* Sign-ups tab: registration links and blocked attempts */
+.admin-section-title {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+/* A blocked attempt: the text takes the full width on a phone and the button drops below it. */
+.admin-attempt {
+  flex-wrap: wrap;
+}
+.admin-attempt .admin-row-main {
+  flex: 1 1 16rem;
+}
+.admin-number {
+  max-width: 14rem;
+}
+.admin-fresh {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-color: var(--color-sage-deep);
+}
+.admin-url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875rem;
+}
+.admin-fresh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .admin-settings {
   gap: 1.5rem;
 }
