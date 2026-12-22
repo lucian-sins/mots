@@ -3,6 +3,8 @@ import AppShell from "../../../layouts/AppShell.astro";
 import { DeckTile } from "../../../components/DeckTile";
 import Avatar from "../../../components/Avatar.astro";
 import Notice from "../../../components/Notice.astro";
+import IconPickerField from "../../../components/IconPickerField.astro";
+import { DEFAULT_CLASS_ICON, DEFAULT_GROUP_ICON, iconSetValue } from "../../../lib/icon-set";
 import GroupChat from "../../../components/GroupChat";
 import MembersPanel from "../../../components/MembersPanel";
 import GroupDanger from "../../../components/GroupDanger";
@@ -110,7 +112,7 @@ function activityText(kind: string, name: string, detail: string): string {
 
 <AppShell title={`${group.name} — Mots`} back={back} backLabel={isClassStudent ? t.nav.classes : undefined}>
   <section class="animate-rise-delay-1 group-head">
-    <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || "👥", color: group.color }} size={64} />
+    <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON), color: group.color }} size={64} />
     <div class="min-w-0">
       <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
         {t.groups.roles[group.myRole]} · {plural(t.groups.members, group.memberCount)}
@@ -546,16 +548,13 @@ function activityText(kind: string, name: string, detail: string): string {
         <details class="panel">
           <summary class="cursor-pointer font-medium">{isClassStudent ? t.classes.settings : t.groups.settings}</summary>
           {isOwner && (
-            <form method="post" action={`/api/groups/${group.id}/rename`} class="mt-4 grid items-end gap-3 grid-cols-[4.5rem_1fr]">
-              <label class="block text-sm font-medium">
-                {t.groups.emoji}
-                <input class="input mt-1.5 text-center text-xl" name="emoji" maxlength="8" value={group.emoji} />
-              </label>
+            <form method="post" action={`/api/groups/${group.id}/rename`} class="mt-4 grid items-end gap-3">
+              <IconPickerField value={group.emoji} fallback={group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
               <label class="block text-sm font-medium">
                 {t.groups.name}
                 <input class="input mt-1.5" name="name" required maxlength="60" value={group.name} />
               </label>
-              <button class="btn-ghost btn-sm col-span-2 justify-self-start" type="submit">{t.groups.rename}</button>
+              <button class="btn-ghost btn-sm justify-self-start" type="submit">{t.groups.rename}</button>
             </form>
           )}
           <div class="mt-5 border-t border-line pt-4">

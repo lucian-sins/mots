@@ -1,5 +1,5 @@
 import { deckColorFor, deckInitial } from "../lib/deck-colors";
-import { DECK_ICON_PREFIX, parseDeckIcon } from "../lib/deck-icons";
+import { resolveIcon } from "../lib/deck-icons";
 import { DeckGlyph } from "./DeckGlyph";
 
 export interface DeckTileDeck {
@@ -25,8 +25,8 @@ interface Props {
  */
 export function DeckTile({ deck, size = 48, pinned = false, class: extra }: Props) {
   const color = deckColorFor({ id: deck.id, color: deck.color });
-  const emoji = (deck.emoji ?? "").trim();
-  const glyph = emoji !== "" && (!emoji.startsWith(DECK_ICON_PREFIX) || parseDeckIcon(emoji) !== null) ? emoji : "";
+  const glyph = (deck.emoji ?? "").trim();
+  const resolved = glyph !== "" && resolveIcon(glyph) !== null;
   return (
     <span
       class={extra ? `deck-tile deck-tint ${extra}` : "deck-tile deck-tint"}
@@ -34,7 +34,7 @@ export function DeckTile({ deck, size = 48, pinned = false, class: extra }: Prop
       style={{ "--tile": `${size}px` }}
       aria-hidden="true"
     >
-      {glyph ? (
+      {resolved ? (
         <DeckGlyph value={glyph} size={Math.round(size * 0.58)} />
       ) : (
         <span class="deck-tile-initial">{deckInitial(deck.name)}</span>

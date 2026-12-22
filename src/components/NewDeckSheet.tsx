@@ -7,6 +7,7 @@ import { Flag } from "./Flag";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
 import { directionTilesFor } from "./deck-directions";
+import { DEFAULT_DECK_ICON, iconSetValue } from "../lib/icon-set";
 
 
 interface Props {
@@ -45,7 +46,7 @@ export default function NewDeckSheet({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>(defaultMode);
-  const [emoji, setEmoji] = useState("");
+  const [emoji, setEmoji] = useState(iconSetValue(DEFAULT_DECK_ICON));
   const [color, setColor] = useState<DeckColorKey>(defaultColor);
   const [emojiBad, setEmojiBad] = useState(false);
   const [articleMode, setArticleMode] = useState("definite");

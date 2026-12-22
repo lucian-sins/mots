@@ -10,6 +10,7 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { isDeckColor } from "./deck-colors";
+import { DEFAULT_CLASS_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
 import { foldForSearch } from "./fold";
 import { type Group, type GroupResult, GroupRepo, MAX_GROUP_SIZE, MAX_GROUPS_PER_USER, cappedMemberInsert } from "./groups";
 import { fullNameOf } from "./real-name";
@@ -179,7 +180,8 @@ function validateClassFields(
   }
   if (has("emoji")) {
     if (typeof input.emoji !== "string") return { ok: false, error: "Invalid emoji." };
-    out.emoji = [...input.emoji.trim()].slice(0, 2).join("");
+    out.emoji = sanitizeGroupIcon(input.emoji);
+    if (out.emoji === "" && input.emoji.trim() !== "") return { ok: false, error: "Unknown icon." };
   }
   if (has("color")) {
     if (typeof input.color !== "string" || (input.color !== "" && !isDeckColor(input.color))) return { ok: false, error: "Invalid color." };
@@ -262,7 +264,7 @@ export class ClassRepo {
           sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at, kind, level, schedule, term, description, weekly_goal)
                 SELECT ?, ?, ?, ?, ?, ?, 'class', ?, ?, ?, ?, ?
                 WHERE (SELECT COUNT(*) FROM group_members WHERE user_id = ?) < ?`,
-          args: [id, f.name, f.emoji ?? "", f.color ?? "", teacherId, now, f.level, f.schedule, f.term, f.description, f.weeklyGoal, teacherId, MAX_GROUPS_PER_USER],
+          args: [id, f.name, f.emoji || iconSetValue(DEFAULT_CLASS_ICON), f.color ?? "", teacherId, now, f.level, f.schedule, f.term, f.description, f.weeklyGoal, teacherId, MAX_GROUPS_PER_USER],
         },
         {
           sql: "INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT ?, ?, 'owner', ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)",

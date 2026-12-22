@@ -8,6 +8,8 @@
  * every client chunk that draws a deck tile.
  */
 
+import { ICON_SET_PREFIX, iconSetSrc, parseIconSet, type IconSetKey } from "./icon-set";
+
 export const DECK_ICONS = {
   speech: {
     path: "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8.5L7 19.5V16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM6.5 12.5l2-5 2 5M7.3 10.8h2.4M15 9.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM16.6 9.4v3.1",
@@ -84,4 +86,32 @@ export function parseDeckIcon(value: string): { key: DeckIconKey; path: string }
   if (!value.startsWith(DECK_ICON_PREFIX)) return null;
   const key = value.slice(DECK_ICON_PREFIX.length);
   return isDeckIconKey(key) ? { key, path: DECK_ICONS[key].path } : null;
+}
+
+export * from "./icon-set";
+
+export type ResolvedIcon =
+  | { kind: "image"; key: IconSetKey; src: string }
+  | { kind: "line"; key: DeckIconKey; path: string }
+  | { kind: "emoji"; text: string };
+
+/**
+ * What a stored value draws: an illustrated icon (`img:<key>`), an old line icon
+ * (`icon:<key>`), or an emoji; null for '' and for an unknown `img:` / `icon:` key.
+ */
+export function resolveIcon(value: string): ResolvedIcon | null {
+  const text = value.trim();
+  if (!text) return null;
+  const set = parseIconSet(text);
+  if (set) return { kind: "image", key: set, src: iconSetSrc(set) };
+  const line = parseDeckIcon(text);
+  if (line) return { kind: "line", key: line.key, path: line.path };
+  if (text.startsWith(ICON_SET_PREFIX) || text.startsWith(DECK_ICON_PREFIX)) return null;
+  return { kind: "emoji", text };
+}
+
+/** The emoji to put in front of a plain-text label (an <option>), or '' when the value is an icon image. */
+export function emojiPrefix(value: string): string {
+  const icon = resolveIcon(value);
+  return icon?.kind === "emoji" ? `${icon.text} ` : "";
 }

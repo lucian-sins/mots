@@ -10,6 +10,7 @@
 import type { Client, InStatement, Row } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
+import { DEFAULT_GROUP_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 import { isGroupTeacher } from "./roles";
@@ -197,7 +198,9 @@ export class GroupRepo {
     if (!name) return fail(400, "Group name is required.");
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    const emoji = [...(input.emoji ?? "").trim()].slice(0, 2).join("");
+    const picked = sanitizeGroupIcon(input.emoji);
+    if (picked === "" && (input.emoji ?? "").trim() !== "") return fail(400, "Unknown icon.");
+    const emoji = picked || iconSetValue(DEFAULT_GROUP_ICON);
     // The count limit is part of the insert, so parallel requests cannot go past it.
     const [created] = await this.client.batch(
       [
@@ -252,9 +255,12 @@ export class GroupRepo {
     if (group.myRole !== "owner") return fail(403, "Only the group owner can do that.");
     const clean = name.trim().slice(0, 60);
     if (!clean) return fail(400, "Group name is required.");
+    // An unknown `img:` / `icon:` key is rejected; a blank value clears the icon (the tile then shows the initial).
+    const nextIcon = emoji === undefined ? group.emoji : sanitizeGroupIcon(emoji);
+    if (nextIcon === "" && (emoji ?? "").trim() !== "") return fail(400, "Unknown icon.");
     await this.client.execute({
       sql: "UPDATE groups SET name = ?, emoji = ? WHERE id = ?",
-      args: [clean, [...(emoji ?? group.emoji).trim()].slice(0, 2).join(""), groupId],
+      args: [clean, nextIcon, groupId],
     });
     return { ok: true };
   }

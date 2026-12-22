@@ -113,7 +113,7 @@ describe("admin: set-teacher and assign-group", () => {
     const { client, group } = await setup();
     await runAdminGroups(client, admin, { op: "assign-group", email: TEB, groupId: group.id });
     const read = await listAdminGroups(client);
-    expect(read.groups).toEqual([{ id: group.id, name: "Clase", emoji: "", ownerEmail: TEA, memberCount: 4 }]);
+    expect(read.groups).toEqual([{ id: group.id, name: "Clase", emoji: "img:bubbles", ownerEmail: TEA, memberCount: 4 }]);
     expect(read.teachers.find((t) => t.email === TEB)?.groups).toEqual([{ id: group.id, name: "Clase", role: "moderator" }]);
     expect(read.teachers.find((t) => t.email === TEA)?.groups[0]?.role).toBe("owner");
   });

@@ -2,6 +2,8 @@ import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import { fmt, plural } from "../i18n";
 import { Sheet } from "./ui/Sheet";
+import { DeckGlyph } from "./DeckGlyph";
+import { DEFAULT_GROUP_ICON, iconSetValue } from "../lib/icon-set";
 import { postJson } from "./ui/api";
 import { toast } from "./ui/toast";
 
@@ -68,7 +70,7 @@ export function ShareSheet({ open, onClose, deckId, groups: initial, labels: t, 
           {groups.map((g) => (
             <li key={g.id} class="share-row">
               <div class="share-row-head">
-                <span class="share-emoji" aria-hidden="true">{g.emoji || "👥"}</span>
+                <span class="share-emoji" aria-hidden="true"><DeckGlyph value={g.emoji || iconSetValue(DEFAULT_GROUP_ICON)} size={32} /></span>
                 <span class="share-name-wrap">
                   <span class="share-name" id={`share-${g.id}`}>{g.name}</span>
                   <span class="share-meta">

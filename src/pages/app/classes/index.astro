@@ -2,6 +2,7 @@
 import AppShell from "../../../layouts/AppShell.astro";
 import Notice from "../../../components/Notice.astro";
 import { DeckTile } from "../../../components/DeckTile";
+import { DEFAULT_CLASS_ICON, iconSetValue } from "../../../lib/icon-set";
 import { listStudentClasses } from "../../../lib/student-classes";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
 
@@ -45,7 +46,7 @@ const hasClasses = classes.length > 0;
               <a href={`/app/groups/${item.id}`} class="class-card-link">
                 <span class="class-card-head">
                   <DeckTile
-                    deck={{ id: item.id, name: item.name, emoji: item.emoji || "🎓", color: item.color }}
+                    deck={{ id: item.id, name: item.name, emoji: item.emoji || iconSetValue(DEFAULT_CLASS_ICON), color: item.color }}
                     size={56}
                   />
                   <span class="class-card-heading">

@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../../i18n";
 import type { AdminGroup, AdminTeacherGroups } from "../../lib/admin";
 import { toast } from "../ui/toast";
+import { emojiPrefix } from "../../lib/deck-icons";
 import { postAdmin } from "./post";
 
 interface Props {
@@ -16,8 +17,7 @@ type GroupsResponse = { email: string; groupId: string; role: GroupRole | "membe
 
 const teacherName = (teacher: AdminTeacherGroups) => teacher.displayName.trim() || teacher.email;
 const groupOption = (group: AdminGroup, labels: Props["labels"]) => {
-  const emoji = group.emoji.trim();
-  return `${emoji ? `${emoji} ` : ""}${group.name} · ${plural(labels.members, group.memberCount)}`;
+  return `${emojiPrefix(group.emoji)}${group.name} · ${plural(labels.members, group.memberCount)}`;
 };
 
 /** "Profesores y grupos": each teacher's powers and a form to assign them to a group. */

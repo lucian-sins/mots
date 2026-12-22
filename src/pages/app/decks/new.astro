@@ -3,6 +3,8 @@
 import AppShell from "../../../layouts/AppShell.astro";
 import Flag from "../../../components/Flag.astro";
 import Notice from "../../../components/Notice.astro";
+import IconPickerField from "../../../components/IconPickerField.astro";
+import { DEFAULT_DECK_ICON } from "../../../lib/icon-set";
 import { DECK_COLOR_KEYS, DECK_COLORS, deckColorFor } from "../../../lib/deck-colors";
 import { getDeckRepo } from "../../../lib/decks";
 import { getDict } from "../../../i18n";
@@ -45,10 +47,7 @@ const back = parentOf(Astro.url.pathname)!;
         ))}
       </div>
     </fieldset>
-    <label class="block text-sm font-medium">
-      {t.deckUi.emojiInput}
-      <input class="input mt-1.5" name="emoji" maxlength="32" placeholder="📚" />
-    </label>
+    <IconPickerField fallback={DEFAULT_DECK_ICON} labels={t.deckUi.iconSet} />
     <fieldset class="dir-fieldset">
       <legend class="text-sm font-medium">{t.deckUi.colorGroup}</legend>
       <div class="swatches">

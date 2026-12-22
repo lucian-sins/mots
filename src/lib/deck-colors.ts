@@ -8,6 +8,7 @@
  */
 
 import { parseDeckIcon } from "./deck-icons";
+import { parseIconSet } from "./icon-set";
 
 export const DECK_COLORS = {
   terracotta: "#c4553d",
@@ -117,9 +118,9 @@ export function isSingleEmoji(value: string): boolean {
   return PICTOGRAPHIC.test(value) || REGIONAL_INDICATOR_PAIR.test(value) || KEYCAP.test(value);
 }
 
-/** True for one of the drawn deck icons stored as `icon:<key>`. */
+/** True for a drawn deck icon (`icon:<key>`) or an illustrated one (`img:<key>`). */
 export function isDeckIconValue(value: string): boolean {
-  return parseDeckIcon(value) !== null;
+  return parseDeckIcon(value) !== null || parseIconSet(value) !== null;
 }
 
 export interface DeckIdentity {
@@ -138,7 +139,7 @@ export interface DeckIdentityResult {
 
 /**
  * Validate the identity fields of a deck.
- *  - emoji: '' (none), exactly one emoji grapheme, or `icon:<key>` for a known drawn icon; anything else is an error;
+ *  - emoji: '' (none), exactly one emoji grapheme, `icon:<key>` for a known line icon, or `img:<key>` for a known illustrated one; anything else is an error;
  *  - color: a palette key, otherwise '' (auto);
  *  - description: whitespace collapsed, trimmed, cut at 120 characters.
  */

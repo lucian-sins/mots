@@ -1,22 +1,35 @@
-import { parseDeckIcon } from "../lib/deck-icons";
+import { resolveIcon } from "../lib/deck-icons";
 
 interface Props {
-  /** Stored identity value: an emoji or `icon:<key>`. */
+  /** Stored identity value: an emoji, `icon:<key>` (line art) or `img:<key>` (illustrated set). */
   value: string;
-  /** Square size in px for the inline SVG. */
+  /** Square size in px. */
   size: number;
   class?: string;
 }
 
 /**
- * One renderer for deck glyphs: a known `icon:<key>` becomes inline SVG (stroke
- * follows `currentColor`, so the tile's deck ink colour applies), anything else
- * is shown as emoji text. Used by DeckTile and the identity picker.
+ * One renderer for deck, group and class icons: `img:<key>` is the illustrated
+ * set (an <img>), a known `icon:<key>` is the old line art (inline SVG, stroke
+ * follows `currentColor`), anything else is shown as emoji text. Used by DeckTile
+ * and the icon pickers.
  */
 export function DeckGlyph({ value, size, class: extra }: Props) {
-  const trimmed = value.trim();
-  const icon = parseDeckIcon(trimmed);
-  if (icon) {
+  const icon = resolveIcon(value);
+  if (!icon) return null;
+  if (icon.kind === "image") {
+    return (
+      <img
+        class={extra ? `set-icon ${extra}` : "set-icon"}
+        src={icon.src}
+        alt=""
+        width={size}
+        height={size}
+        decoding="async"
+      />
+    );
+  }
+  if (icon.kind === "line") {
     return (
       <svg
         class={extra ? `deck-icon ${extra}` : "deck-icon"}
@@ -35,6 +48,5 @@ export function DeckGlyph({ value, size, class: extra }: Props) {
       </svg>
     );
   }
-  if (!trimmed) return null;
-  return <span class={extra ? `deck-tile-emoji ${extra}` : "deck-tile-emoji"}>{trimmed}</span>;
+  return <span class={extra ? `deck-tile-emoji ${extra}` : "deck-tile-emoji"}>{icon.text}</span>;
 }
