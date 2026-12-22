@@ -288,6 +288,15 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     target TEXT NOT NULL DEFAULT '',
     detail TEXT NOT NULL DEFAULT ''
   )`,
+
+  // Password recovery by email: only the SHA-256 of the emailed token is stored.
+  `CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  )`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */
@@ -391,6 +400,7 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   // Cards enriched before the articles fix have no pos and a gender that may come from the wrong
   // Wiktionary entry (dans → "le dans"): enrich them again so pos is set and wrong genders cleared.
   "UPDATE cards SET enriched_at = '' WHERE pos = '' AND enriched_at != '' AND (source_gender != '' OR target_gender != '')",
+  "CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id)",
   // Must stay last: it also runs on its own on every cold start (DATA_MIGRATION).
   `INSERT OR IGNORE INTO card_progress (user_id, card_id, direction, fsrs, due, updated_at)
      SELECT user_id, id, 'fwd', fsrs, due, updated_at FROM cards WHERE fsrs != ''`,
