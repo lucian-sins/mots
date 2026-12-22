@@ -3,6 +3,7 @@ import { aiAvailable, underDailyLimit } from "../../lib/ai";
 import { errorResponse, readBody } from "../../lib/api";
 import { done, failed } from "../../lib/forms";
 import { getReadings, isReadingFocus, isReadingLevel } from "../../lib/readings";
+import { readingsHref } from "../../lib/reading-ui";
 
 export const prerender = false;
 
@@ -20,10 +21,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!deckId) return failed(isJson, "/app/read", "Deck not found.", 404);
   const focus = isReadingFocus(data.focus) ? data.focus : "mix";
   const level = isReadingLevel(data.level) ? data.level : "A2";
-  if (!(await underDailyLimit(email))) return failed(isJson, "/app/read", "Daily AI limit reached. Try again tomorrow.", 429);
+  // Created from a deck page: errors go back to that deck, the new reading opens with a way back to it.
+  const deckPage = `/app/decks/${encodeURIComponent(deckId)}`;
+  if (!(await underDailyLimit(email))) return failed(isJson, deckPage, "Daily AI limit reached. Try again tomorrow.", 429);
   const result = await getReadings().create(email, { deckId, focus, level });
   if (result === "no-deck") return failed(isJson, "/app/read", "Deck not found.", 404);
-  if (result === "no-words") return failed(isJson, "/app/read", "Study a few words of this deck first.", 400);
-  if (!result) return failed(isJson, "/app/read", "The AI did not answer. Try again later.", 502);
-  return done(isJson, "/app/read", "reading-created", { id: result.id });
+  if (result === "no-words") return failed(isJson, deckPage, "Study a few words of this deck first.", 400);
+  if (!result) return failed(isJson, deckPage, "The AI did not answer. Try again later.", 502);
+  return done(isJson, readingsHref(deckId), "reading-created", { id: result.id });
 };

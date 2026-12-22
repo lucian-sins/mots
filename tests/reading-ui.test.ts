@@ -188,3 +188,15 @@ describe("reading-ui constants match the server", () => {
     expect(ui.MIN_READING_WORDS).toBe(server.MIN_STUDIED_WORDS);
   });
 });
+
+describe("readingsHref", () => {
+  it("keeps a deck id so the readings page links back to that deck", async () => {
+    const { readingsHref } = await import("../src/lib/reading-ui");
+    expect(readingsHref("46a35158-32a1-4a27-8e37-c40888ab17ec")).toBe("/app/read?deck=46a35158-32a1-4a27-8e37-c40888ab17ec");
+    expect(readingsHref(undefined)).toBe("/app/read");
+    expect(readingsHref("")).toBe("/app/read");
+    expect(readingsHref("../admin")).toBe("/app/read");
+    expect(readingsHref("x?y=1#z")).toBe("/app/read");
+    expect(readingsHref(42)).toBe("/app/read");
+  });
+});

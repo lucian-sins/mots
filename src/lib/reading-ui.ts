@@ -173,3 +173,13 @@ export function splitHighlighted(text: string, used: readonly ReadingUsed[]): Te
   if (position < text.length) parts.push({ text: text.slice(position), kind: "plain" });
   return parts;
 }
+
+/**
+ * The readings page, remembering the deck the learner came from (so its back link returns to
+ * that deck). Anything that does not look like a deck id is dropped.
+ */
+export function readingsHref(deckId?: unknown): string {
+  return typeof deckId === "string" && /^[A-Za-z0-9-]{1,64}$/.test(deckId)
+    ? `/app/read?deck=${deckId}`
+    : "/app/read";
+}

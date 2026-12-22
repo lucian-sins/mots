@@ -26,17 +26,21 @@ const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length
 const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const ai = aiAvailable();
 const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
-const back = parentOf(Astro.url.pathname)!;
 
 // Readings are created from a deck page; here the decks only label the readings.
 const deckOptions = await readings.deckOptions(email);
 const deckById = new Map(deckOptions.map((deck) => [deck.id, deck]));
+// Opened from a deck (a reading was just created there): back returns to that deck.
+const fromDeck = Astro.url.searchParams.get("deck") ?? "";
+const fromDeckInfo = deckById.get(fromDeck);
+const back = fromDeckInfo ? { tab: "decks" as const, href: `/app/decks/${fromDeck}` } : parentOf(Astro.url.pathname)!;
+const keepDeck = deckById.has(fromDeck) ? fromDeck : "";
 
 const savedViews = saved;
 const recentViews = recent;
 ---
 
-<AppShell title={`${t.reading.title} — Mots`} back={back} width="3xl">
+<AppShell title={`${t.reading.title} — Mots`} back={back} backLabel={fromDeckInfo?.name} width="3xl">
   <div>
     <section class="animate-rise-delay-1 mt-4">
       <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
@@ -156,6 +160,7 @@ const recentViews = recent;
                   </div>
                   <div class="mt-4 flex flex-wrap items-start gap-2">
                     <form method="post" action={`/api/readings/${reading.id}`}>
+                      {keepDeck && <input type="hidden" name="deck" value={keepDeck} />}
                       <input type="hidden" name="op" value={reading.savedAt ? "unsave" : "save"} />
                       <button class="btn-ghost btn-sm" type="submit" aria-pressed={reading.savedAt ? "true" : "false"}>
                         {reading.savedAt ? `★ ${t.reading.unsave}` : `☆ ${t.reading.save}`}
@@ -164,6 +169,7 @@ const recentViews = recent;
                     <details class="reading-delete">
                       <summary class="btn-ghost btn-sm btn-delete">{t.reading.remove}</summary>
                       <form method="post" action={`/api/readings/${reading.id}`} class="mt-2">
+                        {keepDeck && <input type="hidden" name="deck" value={keepDeck} />}
                         <input type="hidden" name="op" value="delete" />
                         <p class="text-sm text-ink-soft">{t.reading.removeConfirm}</p>
                         <button class="btn-ghost btn-sm btn-delete mt-2" type="submit">{t.reading.remove}</button>
