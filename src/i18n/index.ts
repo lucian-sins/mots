@@ -68,9 +68,9 @@ const ES_RULES: Rule[] = [
   [/^Wiktionary lookup failed: try again in a moment\.$/, () => "La búsqueda en Wiktionary falló: inténtalo de nuevo en un momento."],
   [/^Wiktionary lookup failed: (.*)$/, (m) => `La búsqueda en Wiktionary falló: ${m[1]}`],
   [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
-  [/^Deck not found\.$/, () => "Deck no encontrado."],
+  [/^Deck not found\.$/, () => "Mazo no encontrado."],
   [/^Card not found\.$/, () => "Tarjeta no encontrada."],
-  [/^Deck name is required\.$/, () => "El nombre del deck es obligatorio."],
+  [/^Deck name is required\.$/, () => "El nombre del mazo es obligatorio."],
   [/^Choose a valid direction\.$/, () => "Elige una dirección válida."],
   [/^Choose a valid article mode\.$/, () => "Elige un modo de artículos válido."],
   [/^Paste some TSV or choose a file first\.$/, () => "Pega algo de TSV o elige un archivo primero."],
@@ -87,9 +87,9 @@ const ES_RULES: Rule[] = [
     () => "La nota debe ser 1 (otra vez), 2 (difícil), 3 (bien) o 4 (fácil).",
   ],
   // decks, groups, profiles
-  [/^You can only view this deck\.$/, () => "Solo puedes ver este deck, no editarlo."],
-  [/^Only the deck owner can do that\.$/, () => "Solo el dueño del deck puede hacer eso."],
-  [/^Only the deck owner can share it\.$/, () => "Solo el dueño del deck puede compartirlo."],
+  [/^You can only view this deck\.$/, () => "Solo puedes ver este mazo, no editarlo."],
+  [/^Only the deck owner can do that\.$/, () => "Solo el dueño del mazo puede hacer eso."],
+  [/^Only the deck owner can share it\.$/, () => "Solo el dueño del mazo puede compartirlo."],
   [/^Group name is required\.$/, () => "El nombre del grupo es obligatorio."],
   [/^You can be in at most (\d+) groups\.$/, (m) => `Puedes estar como máximo en ${m[1]} grupos.`],
   [/^Could not create the group\.$/, () => "No se pudo crear el grupo."],
@@ -114,7 +114,7 @@ const ES_RULES: Rule[] = [
     /^Select at most (\d+) items at once\.$/,
     (m) => `Selecciona como máximo ${m[1]} elementos a la vez.`,
   ],
-  [/^Choose a target deck\.$/, () => "Elige un deck de destino."],
+  [/^Choose a target deck\.$/, () => "Elige un mazo de destino."],
   [/^Choose a group\.$/, () => "Elige un grupo."],
   [
     /^The picture must be a small PNG, JPEG or WebP image\.$/,
@@ -221,7 +221,7 @@ const ES_RULES: Rule[] = [
   [/^invalid mode '(.*)' \(use 'esfr', 'fres', 'enfr' or 'fren'\)$/, (m) => `modo no válido '${m[1]}' (usa 'esfr', 'fres', 'enfr' o 'fren')`],
   [
     /^row is for mode '(.*)', but this deck is '(.*)'$/,
-    (m) => `la fila es del modo '${m[1]}', pero este deck es '${m[2]}'`,
+    (m) => `la fila es del modo '${m[1]}', pero este mazo es '${m[2]}'`,
   ],
   [
     /^translation is empty \(fill the translation column\)$/,

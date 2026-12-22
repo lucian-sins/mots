@@ -88,8 +88,8 @@ describe("UX surface fixes", () => {
     expect(mobile).toMatch(/\.avatar-editor-tabs \{[^}]*flex-wrap: wrap/);
   });
 
-  it("#19 own decks say 'tu deck', hide the read-only chip, and challenges have a verb", () => {
-    expect(es.groups.yours).toBe("tu deck");
+  it("#19 own decks say 'tu mazo', hide the read-only chip, and challenges have a verb", () => {
+    expect(es.groups.yours).toBe("tu mazo");
     expect(en.groups.yours).toBe("your deck");
     const card = read("src/components/GroupDeckCard.astro");
     expect(card).toContain("t.groups.yours");
