@@ -6,7 +6,7 @@
  * Only words are ever sent — never names, emails or chat messages.
  */
 
-import { bumpCounter } from "./cache";
+import { bumpCounter, cacheGet, cacheSet } from "./cache";
 import { LANG_NAMES } from "./lang";
 
 export interface WordEnrichment {
@@ -86,9 +86,27 @@ export function geminiBody(prompt: string, withThinking: boolean): string {
   });
 }
 
+/**
+ * Gemini first while it works, Groq otherwise. When Gemini answers 429 (quota or prepaid credit used up)
+ * or 403 (billing/permission), it is skipped for GEMINI_PAUSE_S so requests go straight to Groq
+ * instead of waiting on a failing call each time; it is tried again after the pause.
+ */
+export const GEMINI_PAUSE_S = 60 * 60;
+const GEMINI_PAUSE_KEY = "ai:gemini-paused";
+
+async function pauseGemini(status: number): Promise<void> {
+  console.warn(`ai: gemini paused for ${GEMINI_PAUSE_S / 60} min after HTTP ${status}; using Groq`);
+  await cacheSet(GEMINI_PAUSE_KEY, { status }, GEMINI_PAUSE_S).catch(() => undefined);
+}
+
+async function geminiPaused(): Promise<boolean> {
+  return (await cacheGet(GEMINI_PAUSE_KEY).catch(() => null)) !== null;
+}
+
 async function gemini(prompt: string): Promise<Json | null> {
   const key = envKey("GEMINI_API_KEY");
   if (!key) return null;
+  if (await geminiPaused()) return null;
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const started = Date.now();
   const call = (withThinking: boolean) =>
@@ -106,6 +124,7 @@ async function gemini(prompt: string): Promise<Json | null> {
   }
   if (!response.ok) {
     await logAiFailure("gemini", model, response, started);
+    if (response.status === 429 || response.status === 403) await pauseGemini(response.status);
     return null;
   }
   const data = (await response.json()) as {
@@ -123,27 +142,46 @@ async function gemini(prompt: string): Promise<Json | null> {
   return parsed;
 }
 
+/** Groq's current production model (the Llama ones were shut down on 2026-08-16); GROQ_MODEL overrides. */
+export const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
+
+export function groqBody(prompt: string, model: string, lightReasoning: boolean): string {
+  return JSON.stringify({
+    model,
+    temperature: 0.4,
+    response_format: { type: "json_object" },
+    // gpt-oss models reason first; "low" keeps answers fast. Models without the setting get a plain retry.
+    ...(lightReasoning ? { reasoning_effort: "low" } : {}),
+    messages: [{ role: "user", content: prompt }],
+  });
+}
+
 async function groq(prompt: string): Promise<Json | null> {
   const key = envKey("GROQ_API_KEY");
   if (!key) return null;
-  const model = process.env.GROQ_MODEL?.trim() || "llama-3.1-8b-instant";
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      response_format: { type: "json_object" },
-      messages: [{ role: "user", content: prompt }],
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
+  const model = process.env.GROQ_MODEL?.trim() || GROQ_DEFAULT_MODEL;
+  const started = Date.now();
+  const call = (lightReasoning: boolean) =>
+    fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: groqBody(prompt, model, lightReasoning),
+      signal: AbortSignal.timeout(30_000),
+    });
+  let response = await call(true);
+  if (response.status === 400) {
+    await logAiFailure("groq", model, response, started);
+    response = await call(false);
+  }
   if (!response.ok) {
-    await logAiFailure("groq", model, response, 0);
+    await logAiFailure("groq", model, response, started);
     return null;
   }
   const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  return extractJson(data.choices?.[0]?.message?.content ?? "");
+  const parsed = extractJson(data.choices?.[0]?.message?.content ?? "");
+  if (parsed) console.info(`ai: groq ${model} answered in ${Date.now() - started} ms`);
+  else console.warn(`ai: groq ${model} answered without usable JSON after ${Date.now() - started} ms`);
+  return parsed;
 }
 
 async function ask(prompt: string): Promise<Json | null> {

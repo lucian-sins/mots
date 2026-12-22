@@ -36,3 +36,13 @@ describe("Gemini request body", () => {
     expect(plain.contents[0].parts[0].text).toBe("hola");
   });
 });
+
+describe("Groq request body", () => {
+  it("uses a current production model with light reasoning, and can drop the setting", async () => {
+    const { groqBody, GROQ_DEFAULT_MODEL } = await import("../src/lib/ai");
+    expect(GROQ_DEFAULT_MODEL).toBe("openai/gpt-oss-120b");
+    const light = JSON.parse(groqBody("hola", GROQ_DEFAULT_MODEL, true));
+    expect(light).toMatchObject({ model: "openai/gpt-oss-120b", reasoning_effort: "low", response_format: { type: "json_object" } });
+    expect(JSON.parse(groqBody("hola", "x", false)).reasoning_effort).toBeUndefined();
+  });
+});
