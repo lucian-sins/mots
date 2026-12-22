@@ -1,34 +1,39 @@
 ---
-/** Phone bottom tab bar: Decks · Estudiar · Grupos · Tú. Shown on the four root screens only. */
+/** Phone bottom tab bar: Decks · Estudiar · Grupos/Clases · Tú. Shown on the root screens only. */
 import NavIcon from "./NavIcon.astro";
 import { getDict } from "../i18n";
-import { TABS, type TabKey } from "../lib/nav";
+import { phoneTabActive, phoneTabs, type ShellTabKey } from "../lib/class-ui";
+import type { TabKey } from "../lib/nav";
 
 interface Props {
-  active: TabKey;
+  active: ShellTabKey;
+  hasClasses: boolean;
 }
 
 const t = getDict(Astro.locals.locale);
-const { active } = Astro.props;
-const labels: Record<TabKey, string> = {
+const { active, hasClasses } = Astro.props;
+const labels: Record<ShellTabKey, string> = {
   decks: t.nav.decks,
   study: t.nav.study,
   groups: t.nav.groups,
+  classes: t.nav.classes,
   me: t.shell.me,
 };
+const tabs = phoneTabs(hasClasses);
+const activeKey = phoneTabActive(active, hasClasses);
 ---
 
 <nav class="tab-bar" aria-label={t.shell.primaryNav}>
   {
-    TABS.map((tab) => (
+    tabs.map((tab) => (
       <a
         href={tab.href}
-        class:list={["tab-item", { "is-active": tab.key === active }]}
-        aria-current={tab.key === active ? "page" : undefined}
+        class:list={["tab-item", { "is-active": tab.key === activeKey }]}
+        aria-current={tab.key === activeKey ? "page" : undefined}
         data-astro-prefetch="viewport"
         data-tab-link
       >
-        <span class="tab-pill"><NavIcon name={tab.key} /></span>
+        <span class="tab-pill"><NavIcon name={tab.key === "classes" ? "groups" : (tab.key as TabKey)} /></span>
         <span class="tab-label">{labels[tab.key]}</span>
       </a>
     ))

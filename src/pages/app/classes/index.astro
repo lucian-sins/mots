@@ -1,0 +1,174 @@
+---
+import AppShell from "../../../layouts/AppShell.astro";
+import Notice from "../../../components/Notice.astro";
+import { DeckTile } from "../../../components/DeckTile";
+import { listStudentClasses } from "../../../lib/student-classes";
+import { fmt, formatDate, getDict, plural } from "../../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+
+const classes = await listStudentClasses(email);
+const hasClasses = classes.length > 0;
+---
+
+<AppShell title={`${t.classes.title} — Mots`} tab={hasClasses ? "classes" : "groups"}>
+  <section class="animate-rise-delay-1 mt-3">
+    <h1 class="font-display text-4xl leading-tight tracking-tight">{t.classes.title}</h1>
+    <p class="mt-2 max-w-xl text-ink-soft">{t.classes.intro}</p>
+  </section>
+
+  <Notice />
+
+  <nav class="segmented class-switch mt-4" aria-label={t.classes.switchLabel}>
+    <a href="/app/classes" class="segmented-item" aria-current="page">{t.nav.classes}</a>
+    <a href="/app/groups" class="segmented-item">{t.nav.groups}</a>
+  </nav>
+
+  <section class="mt-6">
+    {classes.length === 0 ? (
+      <div class="empty-card">
+        <p class="font-display text-xl">{t.classes.emptyTitle}</p>
+        <p class="text-sm text-ink-soft">{t.classes.emptyHint}</p>
+      </div>
+    ) : (
+      <div class="class-list">
+        {classes.map((item) => {
+          const percent =
+            item.weeklyGoal > 0 ? Math.min(100, Math.max(0, Math.round((item.weekXp / item.weeklyGoal) * 100))) : 0;
+          return (
+            <article class="class-card">
+              <a href={`/app/groups/${item.id}`} class="class-card-link">
+                <span class="class-card-head">
+                  <DeckTile
+                    deck={{ id: item.id, name: item.name, emoji: item.emoji || "🎓", color: item.color }}
+                    size={56}
+                  />
+                  <span class="class-card-heading">
+                    <span class="class-card-title">{item.name}</span>
+                    <span class="class-card-chips">
+                      {item.level && <span class="chip">{item.level}</span>}
+                      <span class="chip chip-class">{t.groups.classChip}</span>
+                    </span>
+                  </span>
+                </span>
+                {(item.schedule || item.term) && (
+                  <span class="class-card-line">{[item.schedule, item.term].filter(Boolean).join(" · ")}</span>
+                )}
+                <span class="class-card-meta">
+                  <span>{fmt(t.classes.teacherLine, { name: item.teacherName || t.classes.teacherUnknown })}</span>
+                  <span>{plural(t.classes.members, item.memberCount)}</span>
+                </span>
+                <span class="class-card-due">
+                  {item.nextDue
+                    ? fmt(t.classes.nextDue, {
+                        deck: item.nextDue.deckName,
+                        date: formatDate(item.nextDue.dueAt, locale, Astro.locals.timeZone),
+                      })
+                    : t.classes.noNextDue}
+                </span>
+                <span class="class-week">
+                  <span class="class-week-text">
+                    {item.weeklyGoal > 0
+                      ? fmt(t.classes.weeklyGoal, { xp: item.weekXp, goal: item.weeklyGoal })
+                      : t.classes.noWeeklyGoal}
+                  </span>
+                  {item.weeklyGoal > 0 && (
+                    <span
+                      class="class-week-bar"
+                      role="progressbar"
+                      aria-label={t.classes.weeklyGoalLabel}
+                      aria-valuemin="0"
+                      aria-valuemax={item.weeklyGoal}
+                      aria-valuenow={Math.min(item.weekXp, item.weeklyGoal)}
+                    >
+                      <span style={`width:${percent}%`}></span>
+                    </span>
+                  )}
+                </span>
+              </a>
+            </article>
+          );
+        })}
+      </div>
+    )}
+  </section>
+
+  <section class="panel class-join-panel mt-8" id="join" aria-labelledby="join-title">
+    <h2 id="join-title" class="font-display text-2xl">{t.classes.joinTitle}</h2>
+    <p class="mt-1 text-sm text-ink-soft">{t.classes.joinIntro}</p>
+    <form
+      method="post"
+      action="/app/classes/join"
+      class="class-join-form mt-4"
+      data-class-join
+      data-invalid-code={t.classes.invalidCode}
+      data-join-failed={t.classes.joinFailed}
+    >
+      <label class="block text-sm font-medium">
+        {t.classes.codeLabel}
+        <input
+          class="input class-code-input mt-1.5"
+          name="code"
+          required
+          maxlength="12"
+          placeholder={t.classes.codePlaceholder}
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck={false}
+        />
+      </label>
+      <button class="btn-primary" type="submit">{t.classes.join}</button>
+    </form>
+    <p class="notice notice-error mt-3" role="alert" data-join-error hidden></p>
+  </section>
+</AppShell>
+
+<script>
+  import { normalizeClassCode } from "../../../lib/class-ui";
+
+  const form = document.querySelector<HTMLFormElement>("[data-class-join]");
+  if (form) {
+    const input = form.querySelector<HTMLInputElement>('input[name="code"]');
+    const errorEl = document.querySelector<HTMLElement>("[data-join-error]");
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const showError = (message: string) => {
+      if (errorEl) {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      }
+      input?.focus();
+    };
+    input?.addEventListener("input", () => {
+      if (errorEl) errorEl.hidden = true;
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const code = normalizeClassCode(input?.value ?? "");
+      if (!code) {
+        showError(form.dataset.invalidCode ?? "");
+        return;
+      }
+      if (button) button.disabled = true;
+      try {
+        const response = await fetch("/api/classes/join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const data = (await response.json().catch(() => ({}))) as { ok?: boolean; classId?: string; error?: string };
+        if (!response.ok || !data.ok || !data.classId) {
+          throw new Error(data.error || form.dataset.joinFailed || "");
+        }
+        window.location.assign(`/app/groups/${encodeURIComponent(data.classId)}`);
+      } catch (error) {
+        showError(error instanceof Error && error.message ? error.message : (form.dataset.joinFailed ?? ""));
+        if (button) button.disabled = false;
+      }
+    });
+  }
+</script>
