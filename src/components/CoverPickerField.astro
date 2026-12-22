@@ -4,7 +4,7 @@
  * forms (arrow keys are native radio behaviour). The islands use CoverPicker.tsx,
  * which looks the same. "Random" is first and checked unless a cover is given.
  */
-import { COVER_KEYS, COVER_NAMES, RANDOM_COVER, badgeSrc, coverSrc, isCoverKey, type CoverKey } from "../lib/deck-covers";
+import { COVER_KEYS, COVER_NAMES, RANDOM_COVER, badgeSrc, coverSrcSmall, isCoverKey, type CoverKey } from "../lib/deck-covers";
 import { iconSetValue } from "../lib/icon-set";
 import { DeckGlyph } from "./DeckGlyph";
 
@@ -33,7 +33,7 @@ const current = isCoverKey(value) ? value : RANDOM_COVER;
         <label class="cover-pick">
           <input type="radio" name={name} value={key} checked={key === current} />
           <span class="cover-pick-thumb">
-            <img class="cover-pick-scene" src={coverSrc(key)} alt="" width="355" height="137" loading="lazy" decoding="async" />
+            <img class="cover-pick-scene" src={coverSrcSmall(key)} alt="" width="640" height="400" loading="lazy" decoding="async" />
             <img class="cover-pick-badge" src={badgeSrc(key)} alt="" width="28" height="28" loading="lazy" decoding="async" />
           </span>
           <span class="cover-pick-name">{COVER_NAMES[key]}</span>

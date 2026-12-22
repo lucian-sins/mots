@@ -42,9 +42,39 @@ export function isCoverKey(value: unknown): value is CoverKey {
   return typeof value === "string" && (COVER_KEYS as readonly string[]).includes(value);
 }
 
+/** The scene at 1280 px wide (1280 × 800 originals, built by scripts/build-deck-covers-hd.mjs). */
 export function coverSrc(key: CoverKey): string {
   return `/decks/covers/${key}.webp`;
 }
+
+/** The scene at 640 px wide (deck list cards, pickers). */
+export function coverSrcSmall(key: CoverKey): string {
+  return `/decks/covers/${key}-640.webp`;
+}
+
+export function coverSrcSet(key: CoverKey): string {
+  return `${coverSrcSmall(key)} 640w, ${coverSrc(key)} 1280w`;
+}
+
+/** Intrinsic size of the scene files (both sizes keep this 16:10 ratio). */
+export const COVER_WIDTH = 1280;
+export const COVER_HEIGHT = 800;
+
+/**
+ * Horizontal framing of each scene on the card (CSS object-position x, in %): the card shows a
+ * near-square window of the 16:10 picture, placed so the subject is whole, as in the design
+ * templates (the café table and chair, the lamp and cards, the open window, …).
+ */
+export const COVER_FOCUS: Record<CoverKey, number> = {
+  "cafe-matinal": 65,
+  bibliotheque: 85,
+  fenetre: 71,
+  marche: 82,
+  jardin: 32,
+  bouquinistes: 26,
+  atelier: 35,
+  train: 50,
+};
 
 export function badgeSrc(key: CoverKey): string {
   return `/decks/badges/${key}.webp`;

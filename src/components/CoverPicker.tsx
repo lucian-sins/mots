@@ -1,4 +1,4 @@
-import { COVER_KEYS, RANDOM_COVER, badgeSrc, coverSrc, type CoverKey, COVER_NAMES } from "../lib/deck-covers";
+import { COVER_KEYS, RANDOM_COVER, badgeSrc, coverSrcSmall, type CoverKey, COVER_NAMES } from "../lib/deck-covers";
 import { iconSetValue } from "../lib/icon-set";
 import { DeckGlyph } from "./DeckGlyph";
 
@@ -65,7 +65,7 @@ export function CoverPicker({ value, onChange, labels, allowRandom = true }: Pro
                 <DeckGlyph value={iconSetValue("sparkles")} size={32} />
               ) : (
                 <>
-                  <img class="cover-pick-scene" src={coverSrc(key)} alt="" width={355} height={137} loading="lazy" decoding="async" />
+                  <img class="cover-pick-scene" src={coverSrcSmall(key)} alt="" width={640} height={400} loading="lazy" decoding="async" />
                   <img class="cover-pick-badge" src={badgeSrc(key)} alt="" width={28} height={28} loading="lazy" decoding="async" />
                 </>
               )}

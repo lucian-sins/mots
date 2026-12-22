@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
-import { coverSrc, isCoverKey } from "../lib/deck-covers";
+import { COVER_FOCUS, COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, isCoverKey } from "../lib/deck-covers";
 import { MODE_LABELS, MODE_LANGS, type Mode } from "../lib/lang";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
 import { Flag } from "./Flag";
@@ -77,7 +77,18 @@ export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false
 
   return (
     <div {...rootProps} class={extra ? `cover-card ${extra}` : "cover-card"} data-cover={cover} data-static={href ? undefined : ""}>
-      <img class="cover-card-scene" src={coverSrc(cover)} alt="" width={355} height={137} loading="lazy" decoding="async" />
+      <img
+        class="cover-card-scene"
+        src={coverSrcSmall(cover)}
+        srcSet={coverSrcSet(cover)}
+        sizes={href ? "(min-width: 768px) 440px, 92vw" : "(min-width: 768px) 660px, 92vw"}
+        style={{ objectPosition: `${COVER_FOCUS[cover]}% center` }}
+        alt=""
+        width={COVER_WIDTH}
+        height={COVER_HEIGHT}
+        loading="lazy"
+        decoding="async"
+      />
       {before}
       <LinkTag {...linkProps} class="cover-card-panel">
         <DeckTile deck={deck} size={44} pinned={pinned} class="cover-card-badge" />

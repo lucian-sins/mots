@@ -17,7 +17,11 @@ import {
   COVER_NAMES,
   RANDOM_COVER,
   badgeSrc,
+  COVER_FOCUS,
+  COVER_HEIGHT,
+  COVER_WIDTH,
   coverSrc,
+  coverSrcSmall,
   isCoverKey,
   parseCoverChoice,
   pickLeastUsedCover,
@@ -55,22 +59,26 @@ describe("cover assets", () => {
     expect(COVER_KEYS).toHaveLength(8);
     expect(new Set(COVER_KEYS).size).toBe(8);
     for (const key of COVER_KEYS) {
-      for (const src of [coverSrc(key), badgeSrc(key)]) {
+      for (const [src, max] of [[coverSrc(key), 200_000], [coverSrcSmall(key), 80_000], [badgeSrc(key), 60_000]] as const) {
         const file = new URL(`../public${src}`, import.meta.url);
         expect(existsSync(file), src).toBe(true);
-        expect(statSync(file).size, src).toBeLessThan(60_000);
+        expect(statSync(file).size, src).toBeLessThan(max);
       }
+      expect(COVER_FOCUS[key], key).toBeGreaterThanOrEqual(0);
+      expect(COVER_FOCUS[key], key).toBeLessThanOrEqual(100);
       expect(COVER_NAMES[key].trim(), key).not.toBe("");
       expect(en.deckUi.cover.names[key].trim(), key).not.toBe("");
       expect(es.deckUi.cover.names[key].trim(), key).not.toBe("");
     }
   });
 
-  it("cuts scenes without the page colour and badges as squares with transparent corners", async () => {
+  it("has 16:10 scenes in two sizes and badges as squares with transparent corners", async () => {
     for (const key of COVER_KEYS) {
       const scene = sharp(fileURLToPath(new URL(`../public${coverSrc(key)}`, import.meta.url)));
       const meta = await scene.metadata();
-      expect(meta.width!, key).toBeGreaterThan(meta.height! * 2);
+      expect([meta.width, meta.height], key).toEqual([COVER_WIDTH, COVER_HEIGHT]);
+      const small = await sharp(fileURLToPath(new URL(`../public${coverSrcSmall(key)}`, import.meta.url))).metadata();
+      expect([small.width, small.height], key).toEqual([640, 400]);
       const badge = sharp(fileURLToPath(new URL(`../public${badgeSrc(key)}`, import.meta.url)));
       const bm = await badge.metadata();
       expect(bm.width, key).toBe(bm.height);
@@ -346,7 +354,9 @@ describe("rendering", () => {
     expect(html).toContain('class="cover-card"');
     expect(html).toContain('href="/app/decks/d1"');
     expect(html).toContain("Café y conversación");
-    expect(html).toMatch(/<img class="cover-card-scene" src="\/decks\/covers\/cafe-matinal\.webp" alt(="")? width="\d+" height="\d+" loading="lazy" decoding="async"/);
+    expect(html).toMatch(/<img class="cover-card-scene" src="\/decks\/covers\/cafe-matinal-640\.webp" srcset="\/decks\/covers\/cafe-matinal-640\.webp 640w, \/decks\/covers\/cafe-matinal\.webp 1280w"/);
+    expect(html).toMatch(/object-position: ?65% center/);
+    expect(html).toMatch(/alt(="")? width="1280" height="800" loading="lazy" decoding="async"/);
     expect(html).toContain("/decks/badges/cafe-matinal.webp");
     expect(html).toContain("48 tarjetas");
     expect(html).toContain("2 pendientes");
@@ -385,7 +395,7 @@ describe("rendering", () => {
     expect((html.match(/role="radio"/g) ?? []).length).toBe(9);
     expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(1);
     expect(html).toContain(`aria-label="${en.deckUi.cover.group}"`);
-    for (const key of COVER_KEYS) expect(html).toContain(`/decks/covers/${key}.webp`);
+    for (const key of COVER_KEYS) expect(html).toContain(`/decks/covers/${key}-640.webp`);
     expect(html).toContain("Random");
     expect(html).toContain("Voyage en Train");
     // Nothing chosen (a deck from before covers): no radio is checked and the first can still be tabbed to.
