@@ -523,7 +523,9 @@ export const en: typeof es = {
     challengeNeedPermission: "Only the owner or a moderator can start a challenge.",
     send: "Send",
     empty: "No messages yet. Say hello!",
-    legend: "Words: green and solid underline = you have it · gold and dotted underline = it is in the group · terracotta and wavy underline = new for you",
+    // Spelling check (built-in French word list)
+    typoLabel: "Possible misspelling",
+    typoNotFound: "Word not found",
     wordOfDay: "Word of the day",
     challenge: "New challenge: {title}",
     play: "Play",

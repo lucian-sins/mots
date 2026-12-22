@@ -11,6 +11,14 @@ their authors. This list is also mirrored on the in-app About page.
   and gender data come from here. If you share exported decks, keep the
   CC BY-SA attribution.
 
+- **Dicollecte / Grammalecte French dictionary** — © Olivier R. and contributors
+  ([grammalecte.net](https://grammalecte.net)), the Hunspell dictionary "fr" v7.7
+  (as packaged in [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries/tree/master/fr_FR)),
+  licensed MPL 2.0 (<https://www.mozilla.org/MPL/2.0/>). The chat spelling check uses a flat list of its
+  word forms (`src/data/fr-words.ts`, about 560,000 lowercase forms, 1.4 MB gzipped), expanded from
+  `fr.dic` + `fr.aff` by `scripts/build-fr-words.mjs`; the original source files are at the links above.
+  The list is bundled with the app: chat text is checked on our own server and never sent to a third party.
+
 - **Tatoeba** — example sentences © Tatoeba contributors, CC BY 2.0 FR,
   from [tatoeba.org](https://tatoeba.org) (cached per word, each example links
   back to its sentence).

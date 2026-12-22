@@ -55,11 +55,11 @@ describe("UX surface fixes", () => {
     const css = read("src/styles/global.css");
     const wordBlock = css.slice(css.indexOf(".chat-word {"), css.indexOf(".word-popover {"));
     expect(wordBlock).toContain("min-height: 40px");
-    expect(wordBlock).toContain("text-decoration-style: solid");
-    expect(wordBlock).toContain("text-decoration-style: dotted");
-    expect(wordBlock).toContain("text-decoration-style: wavy");
-    expect(es.chat.legend).toContain("subrayado continuo");
-    expect(en.chat.legend).toContain("solid underline");
+    // Calm style: no underlines at all (red is reserved for misspellings).
+    expect(wordBlock).not.toContain("text-decoration");
+    expect("legend" in es.chat).toBe(false);
+    expect(es.chat.typoLabel).toBe("Posible error");
+    expect(es.chat.typoNotFound).toBe("No encontramos esta palabra");
   });
 
   it("#15 challenge form uses the create label and the /reto error is split", () => {

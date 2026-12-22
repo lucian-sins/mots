@@ -525,7 +525,9 @@ export const es = {
     challengeNeedPermission: "Solo el dueño o un moderador puede lanzar un reto.",
     send: "Enviar",
     empty: "Todavía no hay mensajes. ¡Saluda!",
-    legend: "Palabras: verde y subrayado continuo = ya la tienes · oro y subrayado punteado = está en el grupo · terracota y subrayado ondulado = nueva para ti",
+    // Spelling check (built-in French word list)
+    typoLabel: "Posible error",
+    typoNotFound: "No encontramos esta palabra",
     wordOfDay: "Palabra del día",
     challenge: "Nuevo reto: {title}",
     play: "Jugar",
