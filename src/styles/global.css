@@ -3669,6 +3669,27 @@ body {
 .session-controls .grid {
   max-width: none;
 }
+/*
+ * Desktop (mouse/trackpad, wide screen): the answers sit right under the card instead of
+ * at the bottom edge, and the card + answers are centred together a little above the middle
+ * of the screen, so eyes and pointer stay in one place. Phones and tablets keep the
+ * thumb-friendly bottom dock.
+ */
+@media (min-width: 768px) and (pointer: fine) {
+  .session .game-stage {
+    justify-content: center;
+    padding-bottom: 8vh;
+  }
+  .session .game-card {
+    min-height: min(20rem, 40dvh);
+  }
+  .session .session-controls {
+    position: static;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    background: none;
+  }
+}
 
 /* ---- Group page: segmented tabs -------------------------------------------------- */
 .group-head {
