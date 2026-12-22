@@ -19,6 +19,8 @@ import ScreenBar from "../components/ScreenBar.astro";
 import TabBar from "../components/TabBar.astro";
 import { getDict } from "../i18n";
 import type { Parent, TabKey } from "../lib/nav";
+import { desktopTabs, type DesktopTabKey, type ShellTabKey } from "../lib/class-ui";
+import { listStudentClasses } from "../lib/student-classes";
 import { actorFor, canManage } from "../lib/admin";
 import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
@@ -26,8 +28,9 @@ import { getProfiles, shownName } from "../lib/profiles";
 interface Props {
   title: string;
   description?: string;
-  tab?: TabKey;
+  tab?: ShellTabKey;
   back?: Parent;
+  backLabel?: string;
   immersive?: boolean;
   barTitle?: string;
   /** Content column: 5xl (default) or 3xl for reading-width pages. */
@@ -37,21 +40,29 @@ interface Props {
 }
 
 const t = getDict(Astro.locals.locale);
-const { title, description, tab, back, immersive = false, barTitle, width = "5xl", mainClass } = Astro.props;
+const { title, description, tab, back, backLabel, immersive = false, barTitle, width = "5xl", mainClass } = Astro.props;
 const mode = immersive ? "immersive" : tab ? "root" : back ? "depth" : "bare";
-const activeTab: TabKey | null = tab ?? back?.tab ?? null;
+const activeTab: TabKey | ShellTabKey | null = tab ?? back?.tab ?? null;
 
 const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
 const profilePromise = showBar && email ? getProfiles().get(email) : Promise.resolve(null);
 const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
-const [profile, appSettings] = await Promise.all([profilePromise, settingsPromise]);
+const classesPromise =
+  showBar && email
+    ? listStudentClasses(email)
+        .then((items) => items.length > 0)
+        .catch(() => false)
+    : Promise.resolve(false);
+const [profile, appSettings, hasClasses] = await Promise.all([profilePromise, settingsPromise, classesPromise]);
 const name = profile ? shownName(profile.displayName, email) : "";
 const announcement = appSettings ? appSettings.announcement : "";
-const desktopLinks = [
-  { key: "decks", href: "/app", label: t.nav.decks },
-  { key: "groups", href: "/app/groups", label: t.nav.groups },
-] as const;
+const navMeta: Record<DesktopTabKey, { href: string; label: string }> = {
+  decks: { href: "/app", label: t.nav.decks },
+  classes: { href: "/app/classes", label: t.nav.classes },
+  groups: { href: "/app/groups", label: t.nav.groups },
+};
+const desktopLinks = desktopTabs(hasClasses).map((key) => ({ key, ...navMeta[key] }));
 const menu = [
   { href: "/app/me", label: t.shell.me },
   { href: "/app/profile", label: t.nav.profile },
@@ -123,10 +134,23 @@ const menu = [
     }
     {announcement && <AnnouncementBanner text={announcement} />}
     <main id="main" class:list={["app-main", `app-main-${width}`, `app-main-${mode}`, mainClass]}>
-      {mode === "depth" && back && <ScreenBar parent={back} title={barTitle}><slot name="actions" /></ScreenBar>}
+      {mode === "depth" && back && (
+        backLabel ? (
+          <header class="screen-bar">
+            <a href={back.href} class="screen-back" data-back-link aria-label={`${t.shell.backTo} ${backLabel}`}>
+              <NavIcon name="back" size={22} />
+              <span>{backLabel}</span>
+            </a>
+            {barTitle ? <p class="screen-title">{barTitle}</p> : <span class="screen-title-gap"></span>}
+            <div class="screen-actions"><slot name="actions" /></div>
+          </header>
+        ) : (
+          <ScreenBar parent={back} title={barTitle}><slot name="actions" /></ScreenBar>
+        )
+      )}
       <slot />
     </main>
-    {mode === "root" && tab && <TabBar active={tab} />}
+    {mode === "root" && tab && <TabBar active={tab} hasClasses={hasClasses} />}
   </div>
   <script>
     import "../scripts/nav.ts";

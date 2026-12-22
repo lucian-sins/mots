@@ -93,7 +93,8 @@ const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
   null,
 );
 const here = Astro.url.pathname;
-const back = parentOf(here)!;
+const isClassStudent = group.kind === "class" && group.myRole === "member" && !group.iAmTeacher;
+const back = isClassStudent ? { tab: "groups" as const, href: "/app/classes" } : parentOf(here)!;
 const nameOf = (displayName: string, userId: string) => (displayName && displayName !== userId ? displayName : t.groups.someone);
 
 function activityText(kind: string, name: string, detail: string): string {
@@ -107,7 +108,7 @@ function activityText(kind: string, name: string, detail: string): string {
 }
 ---
 
-<AppShell title={`${group.name} — Mots`} back={back}>
+<AppShell title={`${group.name} — Mots`} back={back} backLabel={isClassStudent ? t.nav.classes : undefined}>
   <section class="animate-rise-delay-1 group-head">
     <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || "👥", color: group.color }} size={64} />
     <div class="min-w-0">
@@ -543,7 +544,7 @@ function activityText(kind: string, name: string, detail: string): string {
         />
 
         <details class="panel">
-          <summary class="cursor-pointer font-medium">{t.groups.settings}</summary>
+          <summary class="cursor-pointer font-medium">{isClassStudent ? t.classes.settings : t.groups.settings}</summary>
           {isOwner && (
             <form method="post" action={`/api/groups/${group.id}/rename`} class="mt-4 grid items-end gap-3 grid-cols-[4.5rem_1fr]">
               <label class="block text-sm font-medium">
@@ -558,20 +559,70 @@ function activityText(kind: string, name: string, detail: string): string {
             </form>
           )}
           <div class="mt-5 border-t border-line pt-4">
-            <GroupDanger
-              client:load
-              groupId={group.id}
-              name={group.name}
-              isOwner={isOwner}
-              memberCount={group.memberCount}
-              deckCount={group.deckCount}
-              labels={{ ui: t.ui, b: t.bulk.group, g: t.groups }}
-            />
+            {isClassStudent ? (
+              <details class="class-leave">
+                <summary class="btn-ghost btn-sm btn-delete">{t.classes.leaveTitle}</summary>
+                <form
+                  method="post"
+                  action="/api/classes/leave"
+                  class="mt-3"
+                  data-leave-class
+                  data-leave-failed={t.classes.leaveFailed}
+                >
+                  <input type="hidden" name="classId" value={group.id} />
+                  <p class="text-sm text-ink-soft">{t.classes.leaveHint}</p>
+                  <p class="notice notice-error mt-3" role="alert" data-leave-error hidden></p>
+                  <button class="btn-ghost btn-sm btn-delete mt-3" type="submit">{t.classes.leaveConfirm}</button>
+                </form>
+              </details>
+            ) : (
+              <GroupDanger
+                client:load
+                groupId={group.id}
+                name={group.name}
+                isOwner={isOwner}
+                memberCount={group.memberCount}
+                deckCount={group.deckCount}
+                labels={{ ui: t.ui, b: t.bulk.group, g: t.groups }}
+              />
+            )}
           </div>
         </details>
   </div>
   <noscript><style>[role="tabpanel"][hidden]{display:block}</style></noscript>
   <script>
     import "../../../scripts/tabs.ts";
+
+    const leaveForm = document.querySelector<HTMLFormElement>("[data-leave-class]");
+    if (leaveForm) {
+      const errorEl = leaveForm.querySelector<HTMLElement>("[data-leave-error]");
+      const button = leaveForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+      const classId = leaveForm.querySelector<HTMLInputElement>('input[name="classId"]')?.value ?? "";
+      leaveForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (errorEl) {
+          errorEl.hidden = true;
+          errorEl.textContent = "";
+        }
+        if (button) button.disabled = true;
+        try {
+          const response = await fetch("/api/classes/leave", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ classId }),
+          });
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
+          if (!response.ok) throw new Error(data.error || leaveForm.dataset.leaveFailed || "");
+          window.location.assign("/app/classes?notice=class-left");
+        } catch (error) {
+          if (errorEl) {
+            errorEl.textContent =
+              error instanceof Error && error.message ? error.message : (leaveForm.dataset.leaveFailed ?? "");
+            errorEl.hidden = false;
+          }
+          if (button) button.disabled = false;
+        }
+      });
+    }
   </script>
 </AppShell>
