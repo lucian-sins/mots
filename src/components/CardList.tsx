@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
-import { genderClass, showsArticle } from "../lib/articles";
+import { genderClass, sideArticle } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
 import { matchesCard } from "../lib/card-search";
@@ -39,6 +39,10 @@ export interface CardRow {
   esGender: Gender;
   /** Part of speech: only nouns show a gender dot (and get an article elsewhere). */
   pos: string;
+  /** Article facts (articleFacts in articles.ts). */
+  af: number;
+  /** The French word as read aloud (spokenSide). */
+  say: string;
 }
 
 export interface MoveTarget extends DeckTileDeck {
@@ -336,13 +340,13 @@ export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Pr
                   <SelectCheck selected={sel.isSelected(card.id)} selecting label="" onToggle={() => {}} />
                 ) : null}
                 <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(deckUi.openCard, { word: `${card.fr} — ${card.es}` })}>
-                  <span class={`gender-dot ${showsArticle({ pos: card.pos, gender: card.frGender }) ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
+                  <span class={`gender-dot ${sideArticle({ word: card.fr, lang: "fr", gender: card.frGender, pos: card.pos, af: card.af }).gender ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
                   <span class="card-row-words">
                     <span class="card-row-fr" lang="fr">{card.fr}</span>
                     <span class={`card-row-${other}`} lang={other}>{card.es}</span>
                   </span>
                 </button>
-                <AudioButton delegated class="card-row-audio" src={card.audioUrl} text={card.fr} lang="fr" word={card.fr} labels={audio} size={22} />
+                <AudioButton delegated class="card-row-audio" src={card.audioUrl} text={card.say} lang="fr" word={card.say} labels={audio} size={22} />
                 {other === "en" && (
                   <AudioButton delegated class="card-row-audio" src={card.audioUrlEs} text={card.es} lang="en" word={card.es} labels={audio} size={22} />
                 )}

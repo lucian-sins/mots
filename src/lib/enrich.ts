@@ -192,7 +192,8 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       }
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
-      if (single) {
+      // A card that already has its recording is not looked up again when only its words are verified.
+      if (single && !(verify && card.audioUrl)) {
         const french = await lookupRecording(frWord, "fr", enricher, details);
         if (french.recording) Object.assign(patch, { audioUrl: french.recording.url, audioCredit: french.recording.credit });
         reached = !french.unreachable || verify;
@@ -225,7 +226,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       // Wiktionary unavailable — try again another time via AI / next run
       failed = true;
     }
-    if (single) {
+    if (single && !(verify && card.exampleFr)) {
       try {
         const example = await enricher.example(frWord, undefined, side.other);
         if (example) {
@@ -299,6 +300,46 @@ async function fillFromAi(
   }
 }
 
+/** Apply the enrichment of one card, with the rules for cards under verification. */
+export async function enrichCard(card: Card, deck: Deck, repo: DeckRepo, enricher: Enricher): Promise<CardPatch> {
+  const patch = await buildEnrichment(card, deck, enricher);
+  // Only an explicit "" (set for non-nouns) clears a stored gender. A card under verification
+  // takes the dictionary's gender and part of speech in place of what was stored.
+  const clear = (["sourceGender", "targetGender"] as const).filter((key) => patch[key] === "");
+  const verifying = patch.verifiedVersion !== undefined;
+  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
+  return patch;
+}
+
+/**
+ * Verify the given cards (the ones a study queue is about to show) within a time budget, so the
+ * learner sees verified articles the first time. Cards the user cannot see are ignored; the AI is
+ * never asked. Returns the fresh rows of the cards that were handled.
+ */
+export async function verifyCards(
+  repo: DeckRepo,
+  userId: string,
+  ids: string[],
+  enricher: Enricher = { ...defaultEnricher(), ai: async () => null },
+  budgetMs = 3000,
+): Promise<Card[]> {
+  const started = Date.now();
+  const done: Card[] = [];
+  const decks = new Map<string, Deck | null>();
+  for (const id of ids) {
+    if (Date.now() - started > budgetMs) break;
+    const card = await repo.getCard(userId, id);
+    if (!card || card.verifiedVersion >= VERIFY_VERSION) continue;
+    if (!decks.has(card.deckId)) decks.set(card.deckId, await repo.getDeck(userId, card.deckId));
+    const deck = decks.get(card.deckId);
+    if (!deck) continue;
+    await enrichCard(card, deck, repo, enricher);
+    const fresh = await repo.getCard(userId, id);
+    if (fresh) done.push(fresh);
+  }
+  return done;
+}
+
 /** Enrich up to `limit` pending cards of a deck. Returns how many are left. */
 export async function enrichDeck(
   deck: Deck,
@@ -308,14 +349,7 @@ export async function enrichDeck(
   verifyOnly = false,
 ): Promise<{ processed: number; remaining: number }> {
   const { cards } = await repo.cardsToEnrich(deck.id, limit, { verifyOnly });
-  for (const card of cards) {
-    const patch = await buildEnrichment(card, deck, enricher);
-    // Only an explicit "" (set for non-nouns) clears a stored gender. A card under verification
-    // takes the dictionary's gender and part of speech in place of what was stored.
-    const clear = (["sourceGender", "targetGender"] as const).filter((key) => patch[key] === "");
-    const verifying = patch.verifiedVersion !== undefined;
-    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
-  }
+  for (const card of cards) await enrichCard(card, deck, repo, enricher);
   const { remaining } = await repo.cardsToEnrich(deck.id, 0, { verifyOnly });
   return { processed: cards.length, remaining };
 }

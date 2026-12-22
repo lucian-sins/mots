@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Card, type Deck } from "../src/lib/decks";
-import { acceptedFor, gradeTyped, typedForms } from "../src/lib/answer-check";
+import { acceptedFor, gradeTyped, sideShowsArticle, typedForms } from "../src/lib/answer-check";
 import { answerAlternatives } from "../src/lib/feedback-copy";
 import { acceptedAnswers, gradeAnswer } from "../src/lib/grading";
 
@@ -112,7 +112,7 @@ describe("server and client agree", () => {
     for (const [answer, gender, pos, typed] of cases) {
       const c = card({ text: "x", answer, pos, targetGender: gender as Card["targetGender"] });
       const server = gradeTyped(c, deck, "write", typed);
-      const noun = pos === "noun" || (pos === "" && gender !== "");
+      const noun = sideShowsArticle(c, answer, "fr", gender as Card["targetGender"]);
       const client = gradeAnswer(typed, typedForms(answer, "fr", noun, gender as Card["targetGender"], "definite"), false, "fr");
       expect(server, `${answer} / ${typed}`).toBe(client);
       expect(acceptedFor(c, deck, "write")!.accepted).toEqual(typedForms(answer, "fr", noun, gender as Card["targetGender"], "definite"));

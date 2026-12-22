@@ -46,6 +46,7 @@ export const en: typeof es = {
     feminine: "Feminine",
     tagM: "m.",
     tagF: "f.",
+    unverified: "Article not verified yet",
   },
   articles: {
     none: "No articles",

@@ -1,7 +1,7 @@
 import { play } from "../lib/speech";
 import AudioButton from "./AudioButton";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { showsArticle, withArticle } from "../lib/articles";
+import { sideArticle, spokenSide } from "../lib/articles";
 import { ArticleWord } from "./ArticleWord";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
@@ -32,17 +32,26 @@ interface StudyCard {
   targetGender: Gender;
   ipa: string;
   pos: string;
+  af: number;
   isNew: boolean;
   intervals: Intervals;
 }
 
-/** The word as said aloud: with its article only when it is a noun. */
-const said = (card: StudyCard, side: "text" | "answer") => {
+/** One side of the card for the article helper. */
+const sideOf = (card: StudyCard, side: "text" | "answer") => {
   const front = side === "text";
-  const gender = front ? card.sourceGender : card.targetGender;
-  const mode = showsArticle({ pos: card.pos, gender }) ? card.articleMode : "none";
-  return withArticle(front ? card.text : card.answer, front ? card.sourceLang : card.targetLang, gender, mode);
+  return {
+    word: front ? card.text : card.answer,
+    lang: front ? card.sourceLang : card.targetLang,
+    gender: front ? card.sourceGender : card.targetGender,
+    pos: card.pos,
+    af: card.af,
+  };
 };
+
+/** The word as said aloud: exactly the displayed form (l'homme, le héros), bare when it gets no article. */
+const said = (card: StudyCard, side: "text" | "answer") =>
+  card.articleMode === "none" ? sideArticle(sideOf(card, side), "none").word : spokenSide(sideOf(card, side), card.articleMode);
 
 type GradeKey = "again" | "hard" | "good" | "easy";
 type Phase = "loading" | "error" | "empty" | "study" | "summary";
@@ -350,10 +359,10 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   const frontText = said(card, "text");
   const answerText = said(card, "answer");
   const front = (
-    <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} mode={card.articleMode} labels={t.gender} />
+    <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
   );
   const answer = (
-    <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} mode={card.articleMode} labels={t.gender} />
+    <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
   );
   const progress = Math.round((index / queue.length) * 100);
 
@@ -425,7 +434,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               {answer}
             </p>
             {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
-            {card.targetGender && showsArticle({ pos: card.pos, gender: card.targetGender }) && (
+            {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
               <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
             )}
             <AudioButton

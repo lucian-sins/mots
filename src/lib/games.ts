@@ -4,7 +4,7 @@
  * recall → produce → use).
  */
 
-import { showsArticle } from "./articles";
+import { sideArticle } from "./articles";
 import { isConjugable } from "./conjugate";
 import { foldForSearch } from "./fold";
 
@@ -63,6 +63,8 @@ export interface PlayableCard {
   frenchGender: "" | "m" | "f";
   french: string;
   pos: string;
+  /** Article facts (articleFacts in articles.ts); absent = verified, no special facts. */
+  af?: number;
   femForm: string;
   exampleFr: string;
 }
@@ -86,7 +88,8 @@ export function isFeminineInflection(masc: string, fem: string): boolean {
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
   switch (game) {
     case "gender":
-      return showsArticle({ pos: card.pos, gender: card.frenchGender }) && card.frenchGender !== "" && !card.french.includes(" ");
+      // Le or la? Only for a verified noun that shows one single-gender article (not épicène, not plural-only).
+      return sideArticle({ word: card.french, lang: "fr", gender: card.frenchGender, pos: card.pos, af: card.af }).gender !== "" && !card.french.includes(" ");
     case "cloze":
       return card.exampleFr !== "" && card.exampleFr.toLowerCase().includes(card.french.toLowerCase());
     case "morph":

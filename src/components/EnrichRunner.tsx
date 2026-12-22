@@ -5,10 +5,12 @@ interface Props {
   deckId: string;
   pending: number;
   labels: { completing: string; completed: string };
+  /** "verify" for members who may only view the deck: dictionary checks, nothing else. */
+  endpoint?: "enrich" | "verify";
 }
 
 /** Completes pending cards in the background, a few per request, then refreshes. */
-export default function EnrichRunner({ deckId, pending, labels }: Props) {
+export default function EnrichRunner({ deckId, pending, labels, endpoint = "enrich" }: Props) {
   const [remaining, setRemaining] = useState(pending);
   const [done, setDone] = useState(false);
 
@@ -20,7 +22,7 @@ export default function EnrichRunner({ deckId, pending, labels }: Props) {
       let left = pending;
       while (!cancelled && left > 0 && failures < 3) {
         try {
-          const response = await fetch(`/api/decks/${deckId}/enrich`, { method: "POST" });
+          const response = await fetch(`/api/decks/${deckId}/${endpoint}`, { method: "POST" });
           if (!response.ok) {
             failures++;
             continue;
@@ -41,7 +43,7 @@ export default function EnrichRunner({ deckId, pending, labels }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [deckId, pending]);
+  }, [deckId, pending, endpoint]);
 
   if (pending === 0) return null;
   return (

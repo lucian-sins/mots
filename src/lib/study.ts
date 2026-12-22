@@ -10,6 +10,7 @@
 import type { Client } from "@libsql/client";
 import { DefaultScheduler } from "ts-fsrs";
 import { ensureSchema, getDb } from "./db";
+import { articleFacts } from "./articles";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
@@ -53,6 +54,8 @@ export interface StudyCard {
   /** FSRS stability in days (0 for new cards). */
   stability: number;
   pos: string;
+  /** Article facts (articleFacts in articles.ts): verified, h aspiré, plural-only, épicène. */
+  af: number;
   plural: string;
   femForm: string;
   exampleFr: string;
@@ -387,6 +390,7 @@ export class StudyService {
         intervals,
         stability: Number((existing as { stability?: unknown } | null)?.stability ?? 0) || 0,
         pos: item.card.pos,
+        af: articleFacts(item.card),
         plural: item.card.plural,
         femForm: item.card.femForm,
         exampleFr: item.card.exampleFr,

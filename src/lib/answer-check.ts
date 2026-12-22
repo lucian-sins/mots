@@ -4,7 +4,7 @@
  */
 
 import { type Card, type Deck } from "./decks";
-import { showsArticle, withArticle } from "./articles";
+import { AF_VERIFIED, articleFacts, articleForms, sideArticle } from "./articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
 import { type Verdict, acceptedAnswers, gradeAnswer } from "./grading";
 import { type Gender, type Lang, MODE_LANGS } from "./lang";
@@ -19,19 +19,27 @@ const RANK: Record<Verdict, number> = { wrong: 0, almost: 1, gender: 1, correct:
  * bare or with its article (`mode` "none" counts as definite); `fullOnly` keeps just the article
  * forms. The server and the client build their accepted lists with this one function.
  */
-export function typedForms(word: string, lang: Lang, noun: boolean, gender: Gender, mode: string, fullOnly = false): string[] {
+export function typedForms(word: string, lang: Lang, noun: boolean, gender: Gender, mode: string, fullOnly = false, af: number = AF_VERIFIED): string[] {
   const alternatives = acceptedAnswers(word, lang);
   if (alternatives.length === 0) alternatives.push(word);
   if (!noun) return alternatives;
-  const m = (mode === "none" ? "definite" : mode) as Parameters<typeof withArticle>[3];
+  const m = (mode === "none" ? "definite" : mode) as Parameters<typeof articleForms>[1];
   return alternatives.flatMap((alt) => {
-    const full = withArticle(alt, lang, gender, m);
-    return fullOnly ? [full] : [alt, full];
+    // The displayed article only: l'homme (not le homme), le héros (not l'héros), les gens, el agua;
+    // an épicène noun takes either gender. A side that shows no article accepts the bare word only.
+    const fulls = articleForms({ word: alt, lang, gender, pos: "noun", af }, m);
+    if (fulls.length === 0) return [alt];
+    return fullOnly ? fulls : [alt, ...fulls];
   });
 }
 
+/** Does this card side show an article? (the same decision as the card display) */
+export function sideShowsArticle(card: Card, word: string, lang: Lang, gender: Gender): boolean {
+  return sideArticle({ word, lang, gender, pos: card.pos, af: articleFacts(card) }).article !== "";
+}
+
 function accepted(card: Card, deck: Deck, word: string, lang: Lang, gender: Gender): string[] {
-  return typedForms(word, lang, showsArticle({ pos: card.pos, gender }), gender, deck.articleMode);
+  return typedForms(word, lang, sideShowsArticle(card, word, lang, gender), gender, deck.articleMode, false, articleFacts(card));
 }
 
 /** Accepted answers and their language for a typed game, or null when the server cannot tell. */

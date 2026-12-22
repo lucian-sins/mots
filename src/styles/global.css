@@ -5002,6 +5002,17 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   letter-spacing: 0.02em;
   vertical-align: 0.15em;
 }
+/* A noun whose article the dictionary could not confirm: no article is shown, just this small mark. */
+.unverified-mark {
+  margin-left: 0.3em;
+  font-family: var(--font-body, inherit);
+  font-size: 0.55em;
+  font-weight: 700;
+  vertical-align: 0.2em;
+  color: var(--color-ink-soft, currentColor);
+  opacity: 0.7;
+  cursor: help;
+}
 .gender-tag.g-m {
   color: var(--color-masc);
 }

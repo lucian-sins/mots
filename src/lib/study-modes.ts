@@ -7,6 +7,7 @@
 
 import { type CardGame, type GameMode, type PlayableCard, canPlay } from "./games";
 import { type Mode, frenchIsSource } from "./lang";
+import { articleFacts } from "./articles";
 import type { Card, Deck } from "./decks";
 
 export const FILTERED_MODES = ["gender", "cloze", "morph", "conjugation"] as const;
@@ -25,6 +26,7 @@ export function toPlayable(card: Card, mode: Mode): PlayableCard {
     frenchGender: frenchIsText ? card.sourceGender : card.targetGender,
     french: frenchIsText ? card.text : card.answer,
     pos: card.pos,
+    af: articleFacts(card),
     femForm: card.femForm,
     exampleFr: card.exampleFr,
   };
