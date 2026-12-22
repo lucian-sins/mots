@@ -152,11 +152,15 @@ function lock(p: Palette, end: number, out = 33): SvgNode[] {
   ];
 }
 
+/** Shorter, darker sides and temples for the styles that are long on top. */
+const fadedSides = (p: Palette): SvgNode[] =>
+  mir([path("M-31,-10 Q-34,-30 -26,-38 L-24,-18 Q-27,-12 -29,-5 Q-31,-6 -31,-10Z", p.hairDark), shine("M-29,-24 Q-28,-30 -26,-34", p, 1.6)]);
+
 const ART: Record<AvatarConfig["hair"], HairArt> = {
   none: { top: () => [] },
   short: {
     top: (p) => [
-      ...rim("M-31,-12 Q-31,-44 0,-46 Q31,-45 31,-12 Q22,-28 0,-28 Q-18,-32 -31,-12Z", p),
+      ...rim("M-31,-12 Q-31,-44 0,-46 Q31,-45 31,-12 Q27,-21 21,-25 L17,-22 L13,-28 L8,-23 L3,-29 L-2,-23 L-8,-28 L-12,-23 Q-22,-27 -31,-12Z", p),
       path("M-22,-40 Q-6,-55 14,-48 Q25,-44 26,-35 Q4,-44 -22,-40Z", p.hair),
       shine("M-16,-43 Q-4,-51 11,-47", p),
       strands("M-14,-39 Q-4,-44 8,-41 M12,-37 Q20,-36 25,-29 M-25,-27 Q-24,-32 -20,-35", p),
@@ -205,9 +209,13 @@ const ART: Record<AvatarConfig["hair"], HairArt> = {
   },
   pompadour: {
     top: (p) => [
-      ...rim("M-31,-10 Q-37,-34 -27,-47 Q-14,-70 16,-60 Q41,-52 31,-10 Q29,-24 22,-30 Q4,-37 -12,-30 Q-26,-27 -31,-10Z", p, 2.4),
-      shine("M-18,-52 Q-4,-64 14,-58", p, 3.4),
-      strands("M-18,-48 Q-6,-60 12,-54 M-8,-40 Q4,-50 20,-44 M-24,-34 Q-24,-42 -18,-48", p, 1.4),
+      ...fadedSides(p),
+      ...rim("M-28,-16 Q-31,-40 0,-42 Q31,-40 28,-16 Q21,-27 0,-28 Q-21,-27 -28,-16Z", p),
+      // The swept-up front: a tall roll above the forehead with a shadow where it leaves the crown.
+      stroke("M-24,-30 Q0,-40 28,-30", p.hairDeep, 2.4, { opacity: 0.5 }),
+      ...rim("M-25,-27 Q-33,-52 -8,-62 Q16,-72 33,-50 Q37,-38 29,-28 Q22,-37 10,-39 Q-8,-41 -25,-27Z", p, 2.4),
+      shine("M-18,-54 Q-4,-66 18,-60", p, 3.4),
+      strands("M-20,-48 Q-8,-62 14,-58 M-10,-42 Q4,-54 24,-46 M-24,-36 Q-26,-44 -20,-50", p, 1.4),
     ],
   },
   crop: {
@@ -236,9 +244,12 @@ const ART: Record<AvatarConfig["hair"], HairArt> = {
   },
   quiff: {
     top: (p) => [
-      ...rim("M-31,-10 Q-37,-30 -27,-43 Q-20,-65 6,-58 Q10,-63 20,-56 Q40,-48 31,-10 Q28,-22 23,-27 Q6,-36 -10,-29 Q-24,-26 -31,-10Z", p, 2.4),
-      shine("M-16,-54 Q-6,-62 8,-56", p, 3.2),
-      strands("M-14,-50 Q-2,-60 10,-52 M-22,-36 Q-22,-44 -16,-50 M6,-44 Q16,-46 24,-38", p, 1.4),
+      ...fadedSides(p),
+      ...rim("M-28,-16 Q-31,-40 0,-42 Q31,-40 28,-16 Q21,-27 0,-28 Q-21,-27 -28,-16Z", p),
+      stroke("M-22,-30 Q0,-38 26,-30", p.hairDeep, 2.2, { opacity: 0.5 }),
+      ...rim("M-27,-27 Q-33,-48 -16,-58 Q-6,-68 8,-60 Q12,-65 22,-57 Q36,-48 28,-28 Q20,-36 6,-37 Q-10,-38 -27,-27Z", p, 2.4),
+      shine("M-18,-54 Q-6,-64 8,-58", p, 3.2),
+      strands("M-14,-50 Q-2,-60 10,-52 M-22,-38 Q-22,-46 -16,-52 M6,-44 Q16,-46 24,-38", p, 1.4),
     ],
   },
   "man-bun": {
@@ -359,15 +370,16 @@ const ART: Record<AvatarConfig["hair"], HairArt> = {
   "high-ponytail": {
     back: (p) => [
       skull(p),
-      path("M-5,-46 Q-10,-74 -36,-62 Q-54,-50 -47,-22 Q-45,-6 -37,8 Q-37,-8 -34,-22 Q-30,-38 -9,-40Z", p.hair),
-      path("M-47,-22 Q-45,-6 -37,8 Q-37,-8 -39,-20Z", p.hairDark),
-      shine("M-26,-58 Q-42,-52 -44,-34", p, 2.4),
+      // Rises from the crown, arcs over and falls behind the head on the left.
+      path("M-2,-47 Q-10,-66 -30,-58 Q-52,-46 -49,-14 Q-48,8 -40,24 Q-39,4 -36,-12 Q-32,-34 -8,-42Z", p.hair),
+      path("M-49,-14 Q-48,8 -40,24 Q-39,4 -42,-12Z", p.hairDark, { opacity: 0.7 }),
+      shine("M-24,-58 Q-42,-50 -45,-28", p, 2.4),
     ],
     top: (p) => [
       ...slicked(p),
       stroke("M-8,-38 Q-6,-44 -4,-46", p.hairDark, 1.6),
-      circle(-6, -45, 5, p.acc),
-      circle(-6, -45, 2, p.accDark),
+      circle(-4, -45, 5, p.acc),
+      circle(-4, -45, 2, p.accDark),
     ],
   },
   "space-buns": {
