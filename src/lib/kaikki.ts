@@ -391,8 +391,13 @@ export function posHint(userGender: Gender, otherSide: string, otherLang: Lang =
  * One part of speech per word. Wiktionary's order decides, unless the hint names a
  * part of speech the word really has (parler: noun "le parler" and verb; hint "verb" → verb).
  */
+const CLOSED_CLASS = new Set(["pron", "prep", "conj", "det", "article", "particle"]);
+
 export function pickPos(records: { pos: string }[], hint: PosHint = ""): string {
   const all = records.map((r) => r.pos).filter(Boolean);
+  // A word that is first a pronoun, preposition… stays one: a stored gender (often left by an old
+  // enrichment) must not turn "elle" into a rare noun and give it an article.
+  if (hint === "noun" && CLOSED_CLASS.has(all[0] ?? "")) return all[0];
   if (hint && all.includes(hint)) return hint;
   return all[0] ?? "";
 }
@@ -465,6 +470,13 @@ function verifyKey(text: string): string {
 }
 
 /** A record that only says "form of X": no entry of the word itself. */
+const LETTER_NAME = /^(lettre (latine|grecque)|nom de la lettre|nombre de la letra|letra |the name of the .*letter)/i;
+
+/** A noun that only names a letter of the alphabet ("elle" = L, "esse" = S): never the word studied. */
+export function isLetterName(record: SlimRecord): boolean {
+  return record.pos === "noun" && record.senses.length > 0 && record.senses.every((sense) => LETTER_NAME.test((sense.glosses[0] ?? "").trim()));
+}
+
 function isFormOnly(record: SlimRecord, term: string): boolean {
   return record.senses.length > 0 && record.senses.every((sense) => sense.formOf.length > 0 && sense.formOf[0] !== term);
 }
@@ -872,7 +884,7 @@ export class Kaikki {
     const records: SlimRecord[] = [];
     for (const edition of [lang, other] as Lang[]) records.push(...(await this.entries(edition, lang, term)));
     // A noun entry that only says "plural of dan" is not the word itself (dans is a preposition).
-    const lemmas = records.filter((record) => !(record.pos === "noun" && isFormOnly(record, term)));
+    const lemmas = records.filter((record) => !(record.pos === "noun" && isFormOnly(record, term)) && !isLetterName(record));
     const formOnly = lemmas.length === 0 && records.length > 0;
     return { records, lemmas, pos: formOnly ? "form" : pickPos(lemmas, hint) };
   }

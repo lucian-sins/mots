@@ -1,3 +1,4 @@
+import { VERIFY_VERSION } from "../src/lib/articles";
 import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import { conjugate, isConjugable, withPronoun } from "../src/lib/conjugate";
@@ -187,7 +188,7 @@ describe("enrichment", () => {
     expect(cheval).toMatchObject({ sourceGender: "m", plural: "chevaux", femForm: "jument", exampleFr: "Le cheval court." });
     const table = cards.find((c) => c.text === "table")!;
     // The AI fills examples only: a gender it guesses is never stored (no verified article, no guess).
-    expect(table).toMatchObject({ sourceGender: "", exampleFr: "La table est grande.", pos: "", verifiedVersion: 1 });
+    expect(table).toMatchObject({ sourceGender: "", exampleFr: "La table est grande.", pos: "", verifiedVersion: VERIFY_VERSION });
     // Existing user data is never overwritten
     const patch = await buildEnrichment({ ...cheval, sourceGender: "f" }, deck, enricher);
     await repo.applyEnrichment(cheval.id, patch);

@@ -1,3 +1,4 @@
+import { VERIFY_VERSION } from "../src/lib/articles";
 import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import { DeckRepo } from "../src/lib/decks";
@@ -126,7 +127,7 @@ describe("mode tile eligibility", () => {
     await repo.addCards(USER, plain.id, [{ text: "bien", answer: "bien", pos: "adv" }]);
     const rich = await repo.createDeck(USER, { name: "Rich", mode: "esfr", articleMode: "definite", newPerDay: 20 });
     await repo.addCards(USER, rich.id, [
-      { text: "gato", answer: "chat", targetGender: "m", pos: "noun", verifiedVersion: 1, exampleFr: "Le chat dort.", femForm: "chatte" },
+      { text: "gato", answer: "chat", targetGender: "m", pos: "noun", verifiedVersion: VERIFY_VERSION, exampleFr: "Le chat dort.", femForm: "chatte" },
       { text: "hablar", answer: "parler", pos: "verb" },
     ]);
     const a = eligibleCounts(await repo.listCards(USER, plain.id), plain);

@@ -233,8 +233,8 @@ describe("verified article per case", () => {
     expect(shown(cat!, "answer")).toBe("el gato");
     expect(repo).toBeTruthy();
     expect(deck).toBeTruthy();
-    const agua = displayArticle({ text: "eau", answer: "agua", sourceGender: "f", targetGender: "f", pos: "noun", verifiedVersion: 1 }, "answer", "fres");
+    const agua = displayArticle({ text: "eau", answer: "agua", sourceGender: "f", targetGender: "f", pos: "noun", verifiedVersion: VERIFY_VERSION }, "answer", "fres");
     expect(agua.full).toBe("el agua");
-    expect(displayArticle({ text: "eau", answer: "aguas", sourceGender: "f", targetGender: "f", pos: "noun", verifiedVersion: 1 }, "answer", "fres").full).toBe("las aguas");
+    expect(displayArticle({ text: "eau", answer: "aguas", sourceGender: "f", targetGender: "f", pos: "noun", verifiedVersion: VERIFY_VERSION }, "answer", "fres").full).toBe("las aguas");
   });
 });

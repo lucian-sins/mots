@@ -170,7 +170,7 @@ export type GameArticles = "show" | "practice" | "hide";
  * Bump when the verification rules change: cards whose `verifiedVersion` is lower are checked
  * again against the dictionary by the enrichment loop (no deck has to be recreated).
  */
-export const VERIFY_VERSION = 1;
+export const VERIFY_VERSION = 2;
 
 /** pos value for a free phrase kept from before decks were limited to single words: never gets an article. */
 export const PHRASE_POS = "phrase";
