@@ -13,6 +13,8 @@ import { type Dict, fmt } from "../i18n";
 import { avatarFor } from "../lib/avatar";
 import AvatarSvg from "./AvatarSvg";
 import { chatLanguage, guessLanguage, isStopword, tokenize } from "../lib/french";
+import { messagesToCheck } from "../lib/spell-select";
+import type { SpellIssue } from "../lib/spell-fr";
 
 interface Message {
   id: string;
@@ -57,6 +59,8 @@ interface Popover {
   meanings: string[] | null;
   /** Accented forms offered when the clicked word was not found as typed. */
   suggestions?: string[];
+  /** The clicked word is a possible misspelling: no lookup, only suggestions. */
+  typo?: boolean;
   gender: string;
   status: "" | "adding" | "added";
   error: string;
@@ -95,6 +99,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
   const [error, setError] = useState("");
   const [popover, setPopover] = useState<Popover | null>(null);
   const [popKey, setPopKey] = useState(0);
+  // Spelling issues per message id (checked on the server with the built-in word list); never blocks rendering.
+  const [spell, setSpell] = useState<Record<string, SpellIssue[]>>({});
+  const spellAsked = useRef(new Set<string>()).current;
   const popRef = useRef<HTMLDivElement>(null);
   const wordButtonRef = useRef<HTMLButtonElement | null>(null);
   const [allDecks, setAllDecks] = useState<DeckOption[]>(decks);
@@ -144,6 +151,38 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     }, 4000);
     return () => clearInterval(timer);
   }, [groupId]);
+
+  useEffect(() => {
+    void checkSpelling(messages);
+  }, [messages]);
+
+  /** Ask the server about the French messages not checked yet, up to 50 at a time; a failure retries on the next change. */
+  async function checkSpelling(current: Message[]) {
+    for (;;) {
+      const batch = messagesToCheck(current, spellAsked);
+      if (batch.length === 0) return;
+      batch.forEach((m) => spellAsked.add(m.id));
+      try {
+        const response = await fetch("/api/chat/spell", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texts: batch.map((m) => m.body) }),
+        });
+        if (!response.ok) throw new Error("spell");
+        const data = (await response.json()) as { results: SpellIssue[][] };
+        setSpell((known) => {
+          const next = { ...known };
+          batch.forEach((m, i) => {
+            next[m.id] = Array.isArray(data.results[i]) ? data.results[i] : [];
+          });
+          return next;
+        });
+      } catch {
+        batch.forEach((m) => spellAsked.delete(m.id));
+        return;
+      }
+    }
+  }
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
@@ -283,7 +322,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     });
   }
 
-  async function openWord(word: string, sentence: string, sentenceLang?: string, button?: HTMLButtonElement | null) {
+  async function openWord(word: string, sentence: string, sentenceLang?: string, button?: HTMLButtonElement | null, typoSuggestions?: string[]) {
     if (button) wordButtonRef.current = button;
     const detected = sentenceLang || guessLanguage(sentence);
     const lang: Lang = detected === "en" ? "en" : detected === "es" ? "es" : "fr";
@@ -294,6 +333,11 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     setNewDeckMode(chatDeckMode(locale, latestDeckMode));
     setNewDeckError("");
     setCreatingDeck(false);
+    if (typoSuggestions) {
+      // A possible misspelling: offer the corrections; tapping one runs the normal lookup for it.
+      setPopover((p) => (p ? { ...p, lang: "fr", typo: true, suggestions: typoSuggestions, meanings: [] } : p));
+      return;
+    }
     // Look the word up in its own language, using the deck's language pair when French is clicked.
     const target = allDecks.find((d) => d.id === deckId);
     const lookupMode: Mode =
@@ -386,8 +430,28 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     const lang = chatLanguage(message.body);
     const wordLang: Lang = lang;
     const highlight = lang === "fr" || lang === "en";
+    const issues = plain || lang !== "fr" ? undefined : spell[message.id];
+    let offset = 0;
     return tokenize(message.body).map((token, i) => {
+      const from = offset;
+      offset += token.text.length;
       if (!token.isWord) return <span key={i}>{token.text}</span>;
+      const issue = issues?.find((x) => x.start >= from && x.end <= offset);
+      if (issue) {
+        return (
+          <button
+            key={i}
+            type="button"
+            class="chat-word w-typo"
+            title={t.typoLabel}
+            aria-label={`${t.typoLabel}: ${token.text}`}
+            onClick={(event) => void openWord(issue.word, message.body, "fr", event.currentTarget as HTMLButtonElement, issue.suggestions)}
+            lang="fr"
+          >
+            {token.text}
+          </button>
+        );
+      }
       const word = token.word;
       const stop = lang === "en" ? EN_STOP.has(word.toLowerCase()) : isStopword(word);
       const kind = mine.has(word) || added.includes(word)
@@ -429,7 +493,6 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
           </button>
         ) : null}
       </div>
-      <p class="mt-1 text-xs text-ink-soft">{t.legend}</p>
       {sel.active && !canModerate ? <p class="card-select-note mt-2">{bulk.ownOnly}</p> : null}
       <div ref={list} {...sel.containerProps} class={`chat-list ${sel.containerProps.class}`} aria-live={sel.active ? undefined : "polite"}>
         {shown.length === 0 && <p class="py-6 text-center text-sm text-ink-soft">{t.empty}</p>}
@@ -482,7 +545,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       ) : null}
 
       {popover && (() => {
-        const article = articleFor(popover.word, popover.lang, popover.gender === "m" || popover.gender === "f" ? popover.gender : "", "definite");
+        const article = popover.typo ? "" : articleFor(popover.word, popover.lang, popover.gender === "m" || popover.gender === "f" ? popover.gender : "", "definite");
         const joiner = article && !article.endsWith("'") ? " " : "";
         return (
         <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })} ref={popRef} tabIndex={-1}>
@@ -493,6 +556,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
             </p>
             <button type="button" class="text-sm text-ink-soft" onClick={closePopover} aria-label={t.close}>✕</button>
           </div>
+          {popover.typo && <p class="mt-1 text-xs text-ink-soft">{t.typoLabel}</p>}
           {mine.has(popover.word) && <p class="mt-1 text-xs text-sage-deep">{t.already}</p>}
           {!mine.has(popover.word) && shared.has(popover.word) && <p class="mt-1 text-xs text-ink-soft">{t.inGroup}</p>}
           {popover.meanings === null ? (
@@ -511,7 +575,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
                   </div>
                 </div>
               ) : (
-                <p>{t.noMeaning}</p>
+                <p>{popover.typo ? t.typoNotFound : t.noMeaning}</p>
               )}
             </div>
           ) : popover.status === "added" ? (

@@ -68,9 +68,12 @@ French text on a deck page to turn unknown words into cards.
 ## Group chat, challenges and readings
 
 Each group has a chat (polled every 4 s while open). French words are
-underlined: green = in your decks, gold = in the group's decks, terracotta =
-new for you; tap one to look it up and add it to a deck with the message as
-its example. `/reto <name>` (owner/moderators) starts a class challenge with
+clickable (words you do not have yet carry a very light tint); tap one to look
+it up and add it to a deck with the message as its example. Possible
+misspellings in French messages (checked on the server against a bundled
+Dicollecte word list, no external service) get a soft red highlight; tap one
+for "did you mean…?" suggestions. The list is rebuilt with
+`node scripts/build-fr-words.mjs`. `/reto <name>` (owner/moderators) starts a class challenge with
 10 shared words; results and a weekly XP ranking appear on the group page
 (members can hide themselves in their preferences). A "word of the day" is
 posted once a day. `/app/read` generates short graded readings from words you
