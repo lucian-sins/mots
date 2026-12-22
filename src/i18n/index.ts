@@ -70,6 +70,7 @@ const ES_RULES: Rule[] = [
   [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
   [/^Deck not found\.$/, () => "Mazo no encontrado."],
   [/^Card not found\.$/, () => "Tarjeta no encontrada."],
+  [/^Reading not found\.$/, () => "Lectura no encontrada."],
   [/^Deck name is required\.$/, () => "El nombre del mazo es obligatorio."],
   [/^Choose a valid direction\.$/, () => "Elige una dirección válida."],
   [/^Choose a valid article mode\.$/, () => "Elige un modo de artículos válido."],

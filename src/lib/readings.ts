@@ -8,6 +8,22 @@ import { isMode, otherLang } from "./lang";
 export interface StoredReading extends Reading {
   id: string;
   createdAt: string;
+  /** When the learner saved it; "" = not saved (only the latest unsaved ones are listed). */
+  savedAt: string;
+}
+
+/** Unsaved readings shown on the page; saved ones are always listed. */
+export const RECENT_READINGS = 10;
+/** Upper bound on saved readings listed, so the page stays light. */
+export const MAX_SAVED_READINGS = 200;
+
+function toReading(row: Record<string, unknown>): StoredReading[] {
+  try {
+    const sentences = JSON.parse(String(row.body)) as Reading["sentences"];
+    return [{ id: String(row.id), title: String(row.title), sentences, createdAt: String(row.created_at), savedAt: String(row.saved_at ?? "") }];
+  } catch {
+    return [];
+  }
 }
 
 export class ReadingRepo {
@@ -17,20 +33,40 @@ export class ReadingRepo {
     this.schema = ensureSchema(client);
   }
 
-  async list(userId: string, limit = 10): Promise<StoredReading[]> {
+  /** The learner's saved readings (newest saved first) and their latest unsaved ones. */
+  async list(userId: string, recent = RECENT_READINGS): Promise<{ saved: StoredReading[]; recent: StoredReading[] }> {
+    await this.schema;
+    const [saved, latest] = await Promise.all([
+      this.client.execute({
+        sql: "SELECT id, title, body, created_at, saved_at FROM readings WHERE user_id = ? AND saved_at != '' ORDER BY saved_at DESC LIMIT ?",
+        args: [userId, MAX_SAVED_READINGS],
+      }),
+      this.client.execute({
+        sql: "SELECT id, title, body, created_at, saved_at FROM readings WHERE user_id = ? AND saved_at = '' ORDER BY created_at DESC LIMIT ?",
+        args: [userId, recent],
+      }),
+    ]);
+    return {
+      saved: saved.rows.flatMap((row) => toReading(row as Record<string, unknown>)),
+      recent: latest.rows.flatMap((row) => toReading(row as Record<string, unknown>)),
+    };
+  }
+
+  /** Save or unsave one of the learner's own readings. False when it is not theirs. */
+  async setSaved(userId: string, id: string, saved: boolean, now = new Date()): Promise<boolean> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT id, title, body, created_at FROM readings WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
-      args: [userId, limit],
+      sql: "UPDATE readings SET saved_at = ? WHERE id = ? AND user_id = ?",
+      args: [saved ? now.toISOString() : "", id, userId],
     });
-    return result.rows.flatMap((row) => {
-      try {
-        const sentences = JSON.parse(String(row.body)) as Reading["sentences"];
-        return [{ id: String(row.id), title: String(row.title), sentences, createdAt: String(row.created_at) }];
-      } catch {
-        return [];
-      }
-    });
+    return Number(result.rowsAffected) === 1;
+  }
+
+  /** Delete one of the learner's own readings. False when it is not theirs. */
+  async remove(userId: string, id: string): Promise<boolean> {
+    await this.schema;
+    const result = await this.client.execute({ sql: "DELETE FROM readings WHERE id = ? AND user_id = ?", args: [id, userId] });
+    return Number(result.rowsAffected) === 1;
   }
 
   /**
@@ -63,7 +99,7 @@ export class ReadingRepo {
     if (known.length < 5) return "no-words";
     const reading = await generateReading(known, fresh, other);
     if (!reading) return null;
-    const stored: StoredReading = { ...reading, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    const stored: StoredReading = { ...reading, id: crypto.randomUUID(), createdAt: new Date().toISOString(), savedAt: "" };
     await this.client.execute({
       sql: "INSERT INTO readings (id, user_id, title, body, created_at) VALUES (?, ?, ?, ?, ?)",
       args: [stored.id, userId, stored.title, JSON.stringify(stored.sentences), stored.createdAt],

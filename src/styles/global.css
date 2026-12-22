@@ -6609,11 +6609,13 @@ a.segmented-item {
   text-underline-offset: 0.2em;
 }
 
-.class-leave > summary {
+.class-leave > summary,
+.reading-delete > summary {
   list-style: none;
   cursor: pointer;
 }
-.class-leave > summary::-webkit-details-marker {
+.class-leave > summary::-webkit-details-marker,
+.reading-delete > summary::-webkit-details-marker {
   display: none;
 }
 .class-leave > summary::after {

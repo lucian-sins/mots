@@ -395,6 +395,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE cards ADD COLUMN h_aspire INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE cards ADD COLUMN plural_only INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE cards ADD COLUMN epicene INTEGER NOT NULL DEFAULT 0",
+  // Mini readings the learner chose to keep ('' = not saved; only the latest unsaved ones are listed).
+  "ALTER TABLE readings ADD COLUMN saved_at TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
