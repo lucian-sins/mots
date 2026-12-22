@@ -281,6 +281,27 @@ takes over); each user gets at most 60 new syntheses per 10 minutes, and clips a
 the cache are free and unlimited. Azure errors answer 502 and the client falls back to the
 browser voice. Wikimedia recordings are credited (CC BY-SA) on each card and on the About page.
 
+### "Di la palabra": speech scoring (same Azure key)
+
+On an iPhone home-screen app the browser recognizer (`webkitSpeechRecognition`) often fails
+with `service-not-allowed`. When the Azure key is set, the speak game instead records the
+attempt in the browser (WebAudio, 16 kHz mono WAV, at most 5 s; iOS cannot produce a format
+Azure accepts through MediaRecorder) and POSTs it to `/api/speech/assess`. The route
+(signed in, same-origin, 40 recordings per user per 10 minutes, body at most 500 KB) calls
+Azure's short-audio recognition for `fr-FR` with Pronunciation Assessment against the
+expected French word, and returns what was heard plus accuracy, fluency, completeness and
+per-word scores. **The audio is never stored or logged.** The browser only talks to our own
+origin, so the CSP is unchanged; the microphone is already allowed for our origin only
+(`Permissions-Policy: microphone=(self)`).
+
+- Verdict: *correct* when the recognised word matches the expected answer (same normalisation as
+  typed answers) **and** accuracy is at least 65/100 (`ASSESS_PASS_SCORE`); a right word below
+  65 is *almost*. The feedback shows "Pronunciación: 86/100".
+- Usage is counted in whole seconds per month in `app_settings`, with a cap of 14,400 s (4 h,
+  under the free tier's 5 h). Optional variable: `AZURE_STT_MONTHLY_SECONDS` (name only).
+  Not configured, switched off in the admin panel, or over the cap: the route answers 404/429 and
+  the game uses the browser recognizer, as before.
+
 ## How auth works
 
 - **Access list** in the database (`allowed_emails`), managed only by the admin script.
