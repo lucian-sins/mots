@@ -1,12 +1,16 @@
-import { useEffect, useState } from "preact/hooks";
-import { fmt, plural, type Dict } from "../../i18n";
+import { useCallback, useEffect, useState } from "preact/hooks";
+import { fmt, plural, translateMessage, type Dict, type Locale } from "../../i18n";
 import { avatarFor } from "../../lib/avatar";
+import type { AccessEntry } from "../../lib/class-access";
 import type { AddStudentsResult, ClassSummary, UserHit } from "../../lib/classes";
 import AvatarSvg from "../AvatarSvg";
 import { CLASS_LEVELS, MAX_WEEKLY_GOAL } from "../teacher-panel-ui";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/toast";
+import AssignDeckSheet, { type AssignDeckOption } from "./AssignDeckSheet";
+import ClassAccessList from "./ClassAccessList";
+import JoinLinkCard from "./JoinLinkCard";
 import { postTeacher } from "./post";
 
 export interface ClassStudent {
@@ -25,8 +29,11 @@ export interface TeacherClass extends ClassSummary {
 
 interface Props {
   classes: TeacherClass[];
+  decks: AssignDeckOption[];
   labels: Dict["teach"]["classes"];
   ui: Dict["ui"];
+  locale: Locale;
+  timeZone: string;
   networkError: string;
 }
 
@@ -96,7 +103,7 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, labels, ui, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, labels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -104,6 +111,7 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
 
   const [openClassId, setOpenClassId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -114,6 +122,9 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState("");
   const [summary, setSummary] = useState<AddSummary | null>(null);
+  const [accessVersion, setAccessVersion] = useState(0);
+  const [moveError, setMoveError] = useState("");
+  const [movingKey, setMovingKey] = useState<string | null>(null);
 
   const active = classes.filter((cls) => !cls.archived);
   const archived = classes.filter((cls) => cls.archived);
@@ -165,6 +176,34 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
     setSheet({ mode: "edit", id: cls.id });
   }
 
+  const syncRoster = useCallback((classId: string, entries: AccessEntry[]) => {
+    setClasses((current) =>
+      current.map((cls) => {
+        if (cls.id !== classId) return cls;
+        const teachers = cls.students.filter((student) => student.role !== "member");
+        const previous = new Map(
+          cls.students.filter((student) => student.role === "member").map((student) => [student.userId, student]),
+        );
+        const members = entries
+          .filter((entry) => entry.status !== "pending")
+          .map((entry): ClassStudent => {
+            const old = previous.get(entry.email);
+            if (old) return { ...old, displayName: old.displayName || entry.displayName };
+            return {
+              userId: entry.email,
+              role: "member",
+              displayName: entry.displayName || entry.email,
+              fullName: "",
+              avatar: "",
+              level: "",
+              teacher: false,
+            };
+          });
+        return { ...cls, students: [...teachers, ...members], studentCount: members.length };
+      }),
+    );
+  }, []);
+
   function resetManage() {
     setQuery("");
     setHits([]);
@@ -173,6 +212,8 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
     setSelected({});
     setAddError("");
     setSummary(null);
+    setMoveError("");
+    setMovingKey(null);
   }
 
   function toggleManage(id: string) {
@@ -280,7 +321,42 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
         return { ...cls, students, studentCount: Math.max(0, cls.studentCount - (cls.students.length - students.length)) };
       }),
     );
+    setAccessVersion((value) => value + 1);
     toast(fmt(labels.removedDone, { name }));
+  }
+
+  async function moveStudent(classId: string, email: string, toId: string, name: string) {
+    if (movingKey) return;
+    if (!toId) return;
+    const target = classes.find((cls) => cls.id === toId);
+    if (!target) return;
+    setMoveError("");
+    setMovingKey(`${classId}:${email}`);
+    const result = await postTeacher<Record<string, unknown>>(
+      "/api/teach/classes",
+      { op: "move-student", email, fromId: classId, toId },
+      networkError,
+    );
+    setMovingKey(null);
+    if (!result.ok) {
+      setMoveError(translateMessage(result.error, locale));
+      return;
+    }
+    setClasses((current) => {
+      const student = current.find((cls) => cls.id === classId)?.students.find((item) => item.userId === email);
+      return current.map((cls) => {
+        if (cls.id === classId) {
+          const students = cls.students.filter((item) => item.userId !== email);
+          return { ...cls, students, studentCount: Math.max(0, cls.studentCount - 1) };
+        }
+        if (cls.id === toId && student && !cls.students.some((item) => item.userId === email)) {
+          return { ...cls, students: [...cls.students, student], studentCount: cls.studentCount + 1 };
+        }
+        return cls;
+      });
+    });
+    setAccessVersion((value) => value + 1);
+    toast(fmt(labels.moveDone, { name, class: target.name }));
   }
 
   async function addSelected(classId: string) {
@@ -317,6 +393,7 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
         };
       }),
     );
+    if (next.added.length > 0) setAccessVersion((value) => value + 1);
     if (next.added.length > 0) toast(labels.addDone);
   }
 
@@ -335,6 +412,9 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
       <div class="teacher-classes-toolbar">
         <button type="button" class="btn-primary btn-sm" onClick={openCreate}>
           + {labels.new}
+        </button>
+        <button type="button" class="btn-ghost btn-sm" onClick={() => setAssignOpen(true)}>
+          {labels.assignDeck}
         </button>
         <button
           type="button"
@@ -355,6 +435,7 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
           {visible.map((cls) => {
             const open = openClassId === cls.id;
             const roster = cls.students.filter((student) => student.role !== "owner");
+            const otherActive = active.filter((candidate) => candidate.id !== cls.id);
             return (
               <article class="panel teacher-class-card" key={cls.id}>
                 <div class="teacher-class-head">
@@ -398,38 +479,95 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
 
                 {open && !cls.archived && (
                   <div class="teacher-manage">
-                    <section>
+                    <JoinLinkCard
+                      classId={cls.id}
+                      className={cls.name}
+                      labels={labels}
+                      ui={ui}
+                      locale={locale}
+                      timeZone={timeZone}
+                      networkError={networkError}
+                    />
+
+                    <ClassAccessList
+                      classId={cls.id}
+                      labels={labels}
+                      ui={ui}
+                      locale={locale}
+                      timeZone={timeZone}
+                      networkError={networkError}
+                      version={accessVersion}
+                      onEntriesChange={(entries) => syncRoster(cls.id, entries)}
+                    />
+
+                    <section class="teacher-roster-section">
                       <h4 class="teacher-subhead">{labels.roster}</h4>
+                      {moveError && (
+                        <p class="admin-error" role="alert">
+                          {moveError}
+                        </p>
+                      )}
                       {roster.length === 0 ? (
                         <p class="admin-hint">{labels.rosterEmpty}</p>
                       ) : (
                         <ul class="teacher-student-list">
-                          {roster.map((student) => (
-                            <li class="teacher-student-row" key={student.userId}>
-                              <AvatarSvg config={avatarFor(student.avatar, student.userId)} size={32} decorative />
-                              <span class="min-w-0 flex-1">
-                                <span class="text-sm font-medium">
-                                  <PersonName fullName={student.fullName} nickname={student.displayName} />
+                          {roster.map((student) => {
+                            const movingThis = movingKey === `${cls.id}:${student.userId}`;
+                            const personName = student.fullName.trim() || student.displayName;
+                            return (
+                              <li class="teacher-student-row" key={student.userId}>
+                                <AvatarSvg config={avatarFor(student.avatar, student.userId)} size={32} decorative />
+                                <span class="min-w-0 flex-1">
+                                  <span class="text-sm font-medium">
+                                    <PersonName fullName={student.fullName} nickname={student.displayName} />
+                                  </span>
+                                  {student.level && <span class="block text-xs text-ink-soft">{student.level}</span>}
                                 </span>
-                                {student.level && <span class="block text-xs text-ink-soft">{student.level}</span>}
-                              </span>
-                              <button
-                                type="button"
-                                class="btn-ghost btn-sm btn-delete"
-                                disabled={busy}
-                                onClick={() =>
-                                  setConfirm({
-                                    type: "remove",
-                                    classId: cls.id,
-                                    email: student.userId,
-                                    name: student.fullName.trim() || student.displayName,
-                                  })
-                                }
-                              >
-                                {labels.remove}
-                              </button>
-                            </li>
-                          ))}
+                                <div class="teacher-student-actions">
+                                  <select
+                                    class="input move-select"
+                                    aria-label={fmt(labels.moveSelectLabel, { name: personName })}
+                                    value=""
+                                    disabled={otherActive.length === 0 || movingKey !== null || busy}
+                                    onChange={(event) => {
+                                      const select = event.target as HTMLSelectElement;
+                                      const toId = select.value;
+                                      select.value = "";
+                                      if (toId) void moveStudent(cls.id, student.userId, toId, personName);
+                                    }}
+                                  >
+                                    <option value="">
+                                      {movingThis
+                                        ? labels.moveBusy
+                                        : otherActive.length === 0
+                                          ? labels.moveUnavailable
+                                          : labels.moveToClass}
+                                    </option>
+                                    {otherActive.map((target) => (
+                                      <option key={target.id} value={target.id}>
+                                        {target.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    class="btn-ghost btn-sm btn-delete"
+                                    disabled={busy || movingKey !== null}
+                                    onClick={() =>
+                                      setConfirm({
+                                        type: "remove",
+                                        classId: cls.id,
+                                        email: student.userId,
+                                        name: personName,
+                                      })
+                                    }
+                                  >
+                                    {labels.remove}
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </section>
@@ -659,6 +797,17 @@ export default function TeacherClasses({ classes: initial, labels, ui, networkEr
           </form>
         )}
       </Sheet>
+
+      <AssignDeckSheet
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        classes={active.map((cls) => ({ id: cls.id, name: cls.name, emoji: cls.emoji }))}
+        decks={decks}
+        labels={labels}
+        ui={ui}
+        locale={locale}
+        networkError={networkError}
+      />
 
       <ConfirmSheet
         open={confirm !== null}

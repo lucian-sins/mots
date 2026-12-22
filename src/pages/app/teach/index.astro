@@ -4,6 +4,7 @@ import TeacherClasses from "../../../components/teacher/TeacherClasses";
 import TeacherRoster from "../../../components/teacher/TeacherRoster";
 import { parseRosterFilters, rosterHref, CLASS_LEVELS } from "../../../components/teacher-panel-ui";
 import { getClasses, type RosterRow } from "../../../lib/classes";
+import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
 import { getDict, plural } from "../../../i18n";
 
@@ -49,8 +50,11 @@ let classCards: {
 }[] = [];
 let rosterRows: RosterRow[] = [];
 let allTags: string[] = [];
+let teacherDecks: { id: string; name: string; emoji: string }[] = [];
 
 if (tab === "classes") {
+  const decksResult = await getDeckRepo().listDecks(email);
+  teacherDecks = decksResult.map((deck) => ({ id: deck.id, name: deck.name, emoji: deck.emoji ?? "" }));
   classCards = await Promise.all(
     myClasses.map(async (cls) => {
       const members = await getGroups().listMembers(email, cls.id);
@@ -119,8 +123,11 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
         <TeacherClasses
           client:load
           classes={classCards}
+          decks={teacherDecks}
           labels={t.teach.classes}
           ui={t.ui}
+          locale={locale}
+          timeZone={Astro.locals.timeZone}
           networkError={t.common.networkError}
         />
       </div>
