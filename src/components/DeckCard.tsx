@@ -90,9 +90,9 @@ export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false
           {byline ? <span class="deck-row-meta">{byline}</span> : null}
           {due || fresh ? (
             <span class="cover-card-status">
-              {due ? <span class="cover-card-due">{due}</span> : null}
-              {due && fresh ? <span aria-hidden="true"> · </span> : null}
               {fresh ? <span>{fresh}</span> : null}
+              {due && fresh ? <span aria-hidden="true"> • </span> : null}
+              {due ? <span class="cover-card-due">{due}</span> : null}
             </span>
           ) : null}
         </span>
