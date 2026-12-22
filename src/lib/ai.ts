@@ -57,10 +57,24 @@ function extractJson(text: string): Json | null {
   }
 }
 
+/** Log why a provider refused: status and the provider's short error text (never the key or the prompt). */
+async function logAiFailure(provider: string, model: string, response: Response, started: number): Promise<void> {
+  let detail = "";
+  try {
+    const body = (await response.json()) as { error?: { status?: string; message?: string } };
+    detail = `${body.error?.status ?? ""} ${body.error?.message ?? ""}`.trim().slice(0, 200);
+  } catch {
+    detail = "";
+  }
+  const took = started ? ` after ${Date.now() - started} ms` : "";
+  console.warn(`ai: ${provider} ${model} answered HTTP ${response.status}${took}${detail ? `: ${detail}` : ""}`);
+}
+
 async function gemini(prompt: string): Promise<Json | null> {
   const key = envKey("GEMINI_API_KEY");
   if (!key) return null;
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
+  const started = Date.now();
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -73,12 +87,17 @@ async function gemini(prompt: string): Promise<Json | null> {
       signal: AbortSignal.timeout(15_000),
     },
   );
-  if (!response.ok) return null;
+  if (!response.ok) {
+    await logAiFailure("gemini", model, response, started);
+    return null;
+  }
   const data = (await response.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-  return extractJson(text);
+  const parsed = extractJson(text);
+  if (!parsed) console.warn(`ai: gemini ${model} answered without usable JSON after ${Date.now() - started} ms (${text.length} chars)`);
+  return parsed;
 }
 
 async function groq(prompt: string): Promise<Json | null> {
@@ -96,7 +115,10 @@ async function groq(prompt: string): Promise<Json | null> {
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    await logAiFailure("groq", model, response, 0);
+    return null;
+  }
   const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
   return extractJson(data.choices?.[0]?.message?.content ?? "");
 }
@@ -104,7 +126,8 @@ async function groq(prompt: string): Promise<Json | null> {
 async function ask(prompt: string): Promise<Json | null> {
   try {
     return (await gemini(prompt)) ?? (await groq(prompt));
-  } catch {
+  } catch (error) {
+    console.warn(`ai: request failed (${error instanceof Error ? error.name : "error"})`);
     try {
       return await groq(prompt);
     } catch {
@@ -162,7 +185,10 @@ export async function generateReading(known: string[], fresh: string[], other: O
     `Answer ONLY with JSON: {"title": "short French title", "sentences": [{"fr": "...", "es": "${L} translation"}]}`,
   ].join("\n");
   const json = await ask(prompt);
-  if (!json || !Array.isArray(json.sentences)) return null;
+  if (!json || !Array.isArray(json.sentences)) {
+    if (json) console.warn(`ai: reading JSON without a sentences list (keys: ${Object.keys(json).slice(0, 6).join(", ")})`);
+    return null;
+  }
   const sentences = (json.sentences as unknown[])
     .map((s) => s as Json)
     .map((s) => ({ fr: str(s.fr, 300), es: str(s.es, 300) }))
