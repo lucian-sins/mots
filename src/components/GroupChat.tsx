@@ -1,5 +1,5 @@
 import { type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
-import { articleFor } from "../lib/articles";
+import { sideArticle } from "../lib/articles";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { plural } from "../i18n";
 import { PendingDeletes } from "../lib/undo-delete";
@@ -62,6 +62,8 @@ interface Popover {
   /** The clicked word is a possible misspelling: no lookup, only suggestions. */
   typo?: boolean;
   gender: string;
+  /** Article facts from the lookup's own entry (verified noun); absent = no article. */
+  af?: number;
   status: "" | "adding" | "added";
   error: string;
   chosen: string;
@@ -354,9 +356,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ word, mode: lookupMode }),
       });
-      const data = (await response.json()) as { word?: string; meanings?: { term: string }[]; source?: { gender: string }; suggestions?: string[] };
+      const data = (await response.json()) as { word?: string; meanings?: { term: string }[]; source?: { gender: string; af?: number }; suggestions?: string[] };
       const terms = (data.meanings ?? []).map((m) => m.term).slice(0, 4);
-      setPopover((p) => (p && p.word === word ? { ...p, word: data.word || word, suggestions: data.suggestions ?? [], meanings: terms, chosen: terms[0] ?? "", gender: data.source?.gender ?? "" } : p));
+      setPopover((p) => (p && p.word === word ? { ...p, word: data.word || word, suggestions: data.suggestions ?? [], meanings: terms, chosen: terms[0] ?? "", gender: data.source?.gender ?? "", af: data.source?.af } : p));
     } catch {
       setPopover((p) => (p ? { ...p, meanings: [], chosen: "" } : p));
     }
@@ -545,13 +547,16 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       ) : null}
 
       {popover && (() => {
-        const article = popover.typo ? "" : articleFor(popover.word, popover.lang, popover.gender === "m" || popover.gender === "f" ? popover.gender : "", "definite");
+        const shown = popover.typo
+          ? null
+          : sideArticle({ word: popover.word, lang: popover.lang, gender: popover.gender === "m" || popover.gender === "f" ? popover.gender : "", pos: popover.af ? "noun" : "", af: popover.af ?? 0 });
+        const article = shown?.article ?? "";
         const joiner = article && !article.endsWith("'") ? " " : "";
         return (
         <div class="word-popover animate-pop" role="dialog" aria-label={fmt(t.addTitle, { word: popover.word })} ref={popRef} tabIndex={-1}>
           <div class="flex items-start justify-between gap-3">
             <p class="font-display text-xl" lang={popover.lang}>
-              {article && <span class={popover.gender ? `g-${popover.gender}` : ""}>{article}</span>}{joiner}
+              {article && <span class={shown?.gender ? `g-${shown.gender}` : ""}>{article}</span>}{joiner}
               {popover.word}
             </p>
             <button type="button" class="text-sm text-ink-soft" onClick={closePopover} aria-label={t.close}>✕</button>

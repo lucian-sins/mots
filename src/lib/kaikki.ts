@@ -25,6 +25,7 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import { AF_EPICENE, AF_H_ASPIRE, AF_PLURAL_ONLY, AF_VERIFIED } from "./articles";
 import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
@@ -517,6 +518,11 @@ export function nounFacts(records: SlimRecord[], meaning = ""): NounFacts {
 export interface WordInfo {
   gender: Gender;
   ipa: string;
+  /**
+   * Set only when the word's own entry verifies a noun with a gender (or épicène / plural-only):
+   * article facts for a preview before the card exists (see articleFacts). Absent = show no article.
+   */
+  af?: number;
 }
 
 /** Everything the card enrichment needs about one word. */
@@ -873,8 +879,8 @@ export class Kaikki {
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word. */
   async wordInfo(term: string, lang: Lang, hint: PosHint = "", other?: Lang): Promise<WordInfo> {
-    const { records, pos } = await this.chosenEntries(term, lang, hint, other);
-    return this.infoFrom(records, pos, lang);
+    const { lemmas, pos } = await this.chosenEntries(term, lang, hint, other);
+    return this.infoFrom(lemmas, pos, lang);
   }
 
   /** English has no grammatical gender: it is never read from a record. */
@@ -891,6 +897,14 @@ export class Kaikki {
             break;
           }
         }
+      }
+    }
+    if (pos === "noun" && lang !== "en") {
+      const facts = nounFacts(records);
+      gender = facts.gender;
+      if (gender || facts.epicene || facts.pluralOnly) {
+        const af = AF_VERIFIED | (facts.hAspire ? AF_H_ASPIRE : 0) | (facts.pluralOnly ? AF_PLURAL_ONLY : 0) | (facts.epicene ? AF_EPICENE : 0);
+        return { gender, ipa, af };
       }
     }
     return { gender, ipa };
