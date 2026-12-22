@@ -4192,6 +4192,14 @@ body {
 .deck-actions form {
   display: contents;
 }
+/* Mini reading from this deck: its own full-width row under Study / Add. */
+.deck-actions form.deck-reading {
+  display: block;
+  grid-column: 1 / -1;
+}
+.deck-actions form.deck-reading .btn-ghost {
+  width: 100%;
+}
 .deck-actions .btn-primary,
 .deck-actions .btn-ghost {
   min-height: 48px;

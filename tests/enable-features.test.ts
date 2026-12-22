@@ -39,7 +39,12 @@ describe("mini readings entry point and coming soon state", () => {
     }
     const page = read("src/pages/app/read.astro");
     expect(page).toContain("canManageSettings ? t.reading.noAiAdmin : t.reading.comingSoonHint");
-    expect(page).toContain('action="/api/readings"');
+    // Readings are created from the deck page (that deck's words, default options); the readings page only lists them.
+    expect(page).not.toContain('action="/api/readings"');
+    expect(page).toContain('t.reading.fromDeckHint');
+    const deckPage = read('src/pages/app/decks/[id].astro');
+    expect(deckPage).toContain('action="/api/readings"');
+    expect(deckPage).toContain('name="deckId" value={deck.id}');
   });
 });
 

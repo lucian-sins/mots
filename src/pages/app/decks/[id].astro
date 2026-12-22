@@ -14,6 +14,7 @@ import NavIcon from "../../../components/NavIcon.astro";
 import Notice from "../../../components/Notice.astro";
 import { ArticleWord } from "../../../components/ArticleWord";
 import { aiAvailable } from "../../../lib/ai";
+import { getReadings, MIN_STUDIED_WORDS } from "../../../lib/readings";
 import { articleFacts, genderClass, sideArticle, spokenSide } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
@@ -131,6 +132,9 @@ const back = parentOf(here)!;
 
 const color = deckColorFor(deck);
 const hasCover = isCoverKey(deck.cover);
+// Mini reading from this deck (default focus and level): offered when AI is on and the learner studies the deck.
+const readingDeck =
+  aiAvailable() && deck.studying ? (await getReadings().deckOptions(email)).find((d) => d.id === deck.id) ?? null : null;
 const openAdd = Astro.url.searchParams.get("add") === "1";
 const studyTotal = deckCounts.due + deckCounts.fresh;
 const shareGroups = myGroups.map((g) => {
@@ -253,6 +257,17 @@ const toolLabels = {
             <NavIcon name="plus" size={20} />
             {t.deckUi.add}
           </button>
+        )}
+        {readingDeck && (
+          <form method="post" action="/api/readings" class="deck-reading" data-busy-label={t.reading.generating}>
+            <input type="hidden" name="deckId" value={deck.id} />
+            <button class="btn-ghost" type="submit" disabled={!readingDeck.eligible} aria-describedby={readingDeck.eligible ? undefined : "deck-reading-hint"}>
+              <span aria-hidden="true">📖</span> {t.reading.createFromDeck}
+            </button>
+            {!readingDeck.eligible && (
+              <p id="deck-reading-hint" class="mt-1 text-xs text-ink-soft">{fmt(t.reading.deckNotEligible, { min: MIN_STUDIED_WORDS })}</p>
+            )}
+          </form>
         )}
         {!isOwner && (
           <form method="post" action={`/api/decks/${deck.id}/sharing`}>
@@ -490,5 +505,6 @@ const toolLabels = {
     import "../../../scripts/card-sheet.ts";
     import "../../../scripts/deck-live.ts";
     import "../../../scripts/ui-lang-offer.ts";
+    import "../../../scripts/busy-forms.ts";
   </script>
 </AppShell>

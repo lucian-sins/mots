@@ -9,18 +9,7 @@ import { getReadings } from "../../lib/readings";
 import { otherLang } from "../../lib/lang";
 import { fmt, formatDate, getDict, plural } from "../../i18n";
 import { parentOf } from "../../lib/nav";
-import {
-  DEFAULT_READING_FOCUS,
-  DEFAULT_READING_LEVEL,
-  MIN_READING_WORDS,
-  READING_LEVELS,
-  isReadingFocus,
-  isReadingLevel,
-  pickDefaultDeck,
-  readingFocusLabel,
-  readingFocusOptions,
-  splitHighlighted,
-} from "../../lib/reading-ui";
+import { isReadingFocus, isReadingLevel, readingFocusLabel, splitHighlighted } from "../../lib/reading-ui";
 
 export const prerender = false;
 
@@ -39,11 +28,9 @@ const ai = aiAvailable();
 const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
 const back = parentOf(Astro.url.pathname)!;
 
+// Readings are created from a deck page; here the decks only label the readings.
 const deckOptions = await readings.deckOptions(email);
-const defaultDeckId = pickDefaultDeck(deckOptions);
-const hasEligibleDeck = defaultDeckId !== "";
 const deckById = new Map(deckOptions.map((deck) => [deck.id, deck]));
-const focusOptions = readingFocusOptions(t);
 
 const savedViews = saved;
 const recentViews = recent;
@@ -55,84 +42,9 @@ const recentViews = recent;
       <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
       <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
       {ai ? (
-        deckOptions.length === 0 ? (
-          <div class="reading-empty mt-5">
-            <p class="text-sm text-ink-soft">{fmt(t.reading.noEligibleDecks, { min: MIN_READING_WORDS })}</p>
-          </div>
-        ) : (
-          <form method="post" action="/api/readings" class="panel reading-form mt-5" data-busy-label={t.reading.generating}>
-            <fieldset class="reading-field">
-              <legend>{t.reading.deckLabel}</legend>
-              {!hasEligibleDeck && (
-                <p class="reading-deck-empty" role="status">{fmt(t.reading.noEligibleDecks, { min: MIN_READING_WORDS })}</p>
-              )}
-              <div class="deck-options">
-                {deckOptions.map((deck) => (
-                  <label class:list={["deck-option", !deck.eligible && "is-disabled"]}>
-                    <input
-                      class="sr-only"
-                      type="radio"
-                      name="deckId"
-                      value={deck.id}
-                      checked={deck.id === defaultDeckId}
-                      disabled={!deck.eligible}
-                      required
-                    />
-                    <DeckTile deck={deck} size={36} />
-                    <span class="deck-option-text">
-                      <span class="deck-option-name">{deck.name}</span>
-                      <span class="deck-option-meta">{plural(t.reading.deckStudied, deck.studied)}</span>
-                      {!deck.eligible && (
-                        <span class="deck-option-hint">{fmt(t.reading.deckNotEligible, { min: MIN_READING_WORDS })}</span>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset class="reading-field">
-              <legend>{t.reading.focusLabel}</legend>
-              <div class="focus-grid">
-                {focusOptions.map((option) => (
-                  <label class="focus-option">
-                    <input
-                      class="sr-only"
-                      type="radio"
-                      name="focus"
-                      value={option.id}
-                      checked={option.id === DEFAULT_READING_FOCUS}
-                    />
-                    <span class="focus-option-name">{option.label}</span>
-                    <span class="focus-option-hint">{option.hint}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset class="reading-field">
-              <legend>{t.reading.levelLabel}</legend>
-              <div class="segmented reading-levels">
-                {READING_LEVELS.map((level) => (
-                  <label class="segmented-item">
-                    <input
-                      class="sr-only"
-                      type="radio"
-                      name="level"
-                      value={level}
-                      checked={level === DEFAULT_READING_LEVEL}
-                    />
-                    {level}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <button class="btn-primary reading-submit" type="submit" disabled={!hasEligibleDeck}>
-              ✨ {t.reading.generate}
-            </button>
-          </form>
-        )
+        <p class="mt-5 text-sm text-ink-soft">
+          {t.reading.fromDeckHint} <a class="font-semibold text-terracotta-deep underline" href="/app">{t.reading.goToDecks}</a>
+        </p>
       ) : (
         <section class="mt-5 rounded-2xl border border-line bg-white px-5 py-4">
           <p class="font-display text-2xl">{t.reading.comingSoon}</p>
@@ -267,19 +179,3 @@ const recentViews = recent;
     )}
   </div>
 </AppShell>
-
-<script>
-  document.querySelectorAll<HTMLFormElement>("form[data-busy-label]").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      const label = form.dataset.busyLabel;
-      if (!label) return;
-      const button =
-        (event as SubmitEvent).submitter ??
-        form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-      button.textContent = label;
-      button.disabled = true;
-      button.setAttribute("aria-busy", "true");
-    });
-  });
-</script>
