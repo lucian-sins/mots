@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../lib/api";
 import { type ClassInput, getClasses } from "../../../lib/classes";
+import { type JoinExpiry, type JoinLinkOptions, getClassAccess } from "../../../lib/class-access";
 
 export const prerender = false;
 
@@ -18,6 +19,21 @@ function classFields(data: Record<string, unknown>): Partial<ClassInput> {
  *   { op: "create", name, emoji?, color?, level, schedule, term, description, weeklyGoal } → { ok, id }
  *   { op: "update", id, ...any of the fields above }
  *   { op: "archive" | "unarchive", id }
+ *
+ * Join links (one per class; the code is in the link, shown as XXXX-XXXX):
+ *   { op: "link-get", id }                                  → { ok, link | null }
+ *   { op: "link-create", id, enabled?, expiry?, maxUses?, restricted? } → { ok, link }   (expiry "7d" | "30d" | "never"; maxUses 0 = unlimited)
+ *   { op: "link-update", id, ...same options }              → { ok, link }   (a new expiry counts from now)
+ *   { op: "link-regenerate", id }                           → { ok, link }   (the old code stops working at once)
+ *   { op: "link-disable", id }                              → { ok, link }
+ *   link = { code, display, url, enabled, expiryDays, expiresAt, maxUses, uses, restricted, lastUsedAt, createdAt, status }
+ * Access list:
+ *   { op: "access-list", id }                               → { ok, entries: [{ email, status: joined|pending|blocked, displayName, since }], capacity }
+ *   { op: "access-add", id, emails: string[] }              → { ok, added, pending, already, blocked, invalid, full }
+ *   { op: "access-remove", id, email }                      (cancels a pending entry, or removes a joined student)
+ * Several classes:
+ *   { op: "assign-deck", deckId, classIds: string[], dueAt?, note? } → { ok, classIds }
+ *   { op: "move-student", email, fromId, toId }
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   const email = locals.user?.email;
@@ -39,6 +55,47 @@ export const POST: APIRoute = async ({ request, locals }) => {
       ...(f.color !== undefined ? { color: f.color } : {}),
     });
     return result.ok ? json({ ok: true, id: result.value.id }) : errorResponse(result.error, result.status);
+  }
+  const access = getClassAccess();
+  const linkOptions = (): JoinLinkOptions => ({
+    ...(data.enabled !== undefined ? { enabled: data.enabled as boolean } : {}),
+    ...(data.expiry !== undefined ? { expiry: data.expiry as JoinExpiry } : {}),
+    ...(data.maxUses !== undefined ? { maxUses: data.maxUses as number } : {}),
+    ...(data.restricted !== undefined ? { restricted: data.restricted as boolean } : {}),
+  });
+  const linkResult = async () =>
+    op === "link-get"
+      ? access.getLink(email, id)
+      : op === "link-create"
+        ? access.createLink(email, id, linkOptions())
+        : op === "link-update"
+          ? access.updateLink(email, id, linkOptions())
+          : op === "link-regenerate"
+            ? access.regenerateLink(email, id)
+            : access.disableLink(email, id);
+  if (op === "link-get" || op === "link-create" || op === "link-update" || op === "link-regenerate" || op === "link-disable") {
+    const result = await linkResult();
+    return result.ok ? json({ ok: true, link: result.value.link }) : errorResponse(result.error, result.status);
+  }
+  if (op === "access-list") {
+    const result = await access.accessList(email, id);
+    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+  }
+  if (op === "access-add") {
+    const result = await access.accessAdd(email, id, data.emails);
+    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+  }
+  if (op === "access-remove") {
+    const result = await access.accessRemove(email, id, data.email);
+    return result.ok ? json({ ok: true }) : errorResponse(result.error, result.status);
+  }
+  if (op === "assign-deck") {
+    const result = await access.assignDeck(email, data.deckId, data.classIds, str(data.dueAt), str(data.note));
+    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+  }
+  if (op === "move-student") {
+    const result = await access.moveStudent(email, data.email, data.fromId, data.toId);
+    return result.ok ? json({ ok: true }) : errorResponse(result.error, result.status);
   }
   const result =
     op === "update"

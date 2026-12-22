@@ -641,3 +641,91 @@ export function getClasses(): ClassRepo {
   singleton ??= new ClassRepo();
   return singleton;
 }
+
+// -- the student's side -----------------------------------------------------------
+
+export interface StudentClass {
+  id: string;
+  name: string;
+  emoji: string;
+  color: string;
+  level: string;
+  schedule: string;
+  term: string;
+  /** The owner's display name ("" when they have none); never an email. */
+  teacherName: string;
+  /** Students in the class (role 'member'; the teachers are not counted). */
+  memberCount: number;
+  /** The soonest highlighted deck whose due date is today or later. */
+  nextDue: { deckId: string; deckName: string; dueAt: string } | null;
+  /**
+   * What I did this week towards `weeklyGoal`: my counted reviews of the last 7 days on the decks
+   * shared with the class (the same measure the teacher sees as "reviews7"). The name follows the API contract.
+   */
+  weekXp: number;
+  /** Reviews per week the teacher asks for, 0 = none. */
+  weeklyGoal: number;
+}
+
+/**
+ * The active classes the user is a student in, newest first. Three queries however many classes
+ * there are. Archived classes and classes the user teaches are left out.
+ */
+export async function listMyClassesAsStudent(userId: string, client: Client = getDb(), now: Date = new Date()): Promise<StudentClass[]> {
+  await ensureSchema(client);
+  const rows = (
+    await client.execute({
+      sql: `SELECT g.id, g.name, g.emoji, g.color, g.level, g.schedule, g.term, g.weekly_goal,
+                   COALESCE(NULLIF(o.display_name, ''), '') AS teacher_name,
+                   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id AND x.role = 'member') AS member_count
+            FROM groups g
+            JOIN group_members m ON m.group_id = g.id AND m.user_id = ? AND m.role = 'member'
+            LEFT JOIN users o ON o.email = g.owner_id
+            WHERE g.kind = 'class' AND g.archived_at = ''
+            ORDER BY g.created_at DESC`,
+      args: [userId],
+    })
+  ).rows;
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => String(row.id));
+  const marks = placeholders(ids.length);
+  const today = now.toISOString().slice(0, 10);
+  const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
+
+  const dueRows = await client.execute({
+    sql: `SELECT s.group_id, s.deck_id, d.name, s.due_at
+          FROM deck_shares s JOIN decks d ON d.id = s.deck_id
+          WHERE s.group_id IN (${marks}) AND s.featured = 1 AND s.due_at != '' AND s.due_at >= ?
+          ORDER BY s.due_at, s.featured_at DESC`,
+    args: [...ids, today],
+  });
+  const nextDue = new Map<string, StudentClass["nextDue"]>();
+  for (const row of dueRows.rows) {
+    const id = String(row.group_id);
+    if (!nextDue.has(id)) nextDue.set(id, { deckId: String(row.deck_id), deckName: String(row.name), dueAt: String(row.due_at) });
+  }
+
+  const doneRows = await client.execute({
+    sql: `SELECT s.group_id, COUNT(*) AS n
+          FROM review_logs l JOIN deck_shares s ON s.deck_id = l.deck_id
+          WHERE l.user_id = ? AND l.counted = 1 AND l.reviewed_at >= ? AND s.group_id IN (${marks})
+          GROUP BY s.group_id`,
+    args: [userId, since, ...ids],
+  });
+  const done = new Map(doneRows.rows.map((row) => [String(row.group_id), Number(row.n ?? 0)]));
+
+  return rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    emoji: String(row.emoji ?? ""),
+    color: String(row.color ?? ""),
+    level: String(row.level ?? ""),
+    schedule: String(row.schedule ?? ""),
+    term: String(row.term ?? ""),
+    teacherName: String(row.teacher_name ?? ""),
+    memberCount: Number(row.member_count ?? 0),
+    nextDue: nextDue.get(String(row.id)) ?? null,
+    weekXp: done.get(String(row.id)) ?? 0,
+    weeklyGoal: Number(row.weekly_goal ?? 0),
+  }));
+}
