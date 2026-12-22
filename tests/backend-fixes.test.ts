@@ -207,17 +207,18 @@ async function sharedSetup() {
 
 describe("#15 no data of decks the user can no longer see", () => {
   it("progress and readings ignore a stale user_decks row after losing access", async () => {
-    const { client, progress, readings, gid } = await sharedSetup();
+    const { client, progress, readings, gid, deck } = await sharedSetup();
     const before = await progress.getProgress("ben@x.com", NOW);
     expect(before.mastery.learning).toBe(6);
+    expect(await readings.deckOptions("ben@x.com")).toMatchObject([{ studied: 6, eligible: true }]);
     expect(before.forecast.reduce((a, d) => a + d.count, 0)).toBe(6);
     // Membership vanishes without the user_decks cleanup (old data / other code paths).
     await client.execute({ sql: "DELETE FROM group_members WHERE group_id = ? AND user_id = 'ben@x.com'", args: [gid] });
     const after = await progress.getProgress("ben@x.com", NOW);
     expect(after.mastery).toEqual({ fresh: 0, learning: 0, memorized: 0 });
     expect(after.forecast.reduce((a, d) => a + d.count, 0)).toBe(0);
-    const vocab = await readings.vocabulary("ben@x.com");
-    expect(vocab.known.length + vocab.fresh.length).toBe(0);
+    expect(await readings.deckOptions("ben@x.com")).toEqual([]);
+    expect(await readings.create("ben@x.com", { deckId: deck.id })).toBe("no-deck");
   });
 
   it("leaving a group removes the studying rows of decks that are no longer shared with the member", async () => {
