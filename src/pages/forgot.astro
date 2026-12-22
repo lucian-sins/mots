@@ -1,0 +1,78 @@
+---
+import Layout from "../layouts/Base.astro";
+import Logo from "../components/Logo.astro";
+import LangSwitch from "../components/LangSwitch.astro";
+import { readFormData } from "../lib/api";
+import { isSameOrigin } from "../lib/csrf";
+import { getDb } from "../lib/db";
+import { mailConfigured } from "../lib/mail";
+import { requestPasswordReset } from "../lib/password-reset";
+import { getDict, translateMessage } from "../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const available = mailConfigured();
+Astro.response.headers.set("Cache-Control", "no-store");
+
+let sent = false;
+let error = "";
+let email = (Astro.url.searchParams.get("email") ?? "").slice(0, 254);
+
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) {
+    error = translateMessage("Invalid request origin. Please try again.", locale);
+  } else if (available) {
+    const form = await readFormData(Astro.request);
+    email = String(form.get("email") ?? "");
+    let ip = "";
+    try {
+      ip = Astro.clientAddress;
+    } catch {
+      ip = "";
+    }
+    // The same answer for every outcome (unknown address, blocked account, rate limit, send failure).
+    await requestPasswordReset(getDb(), { email, ip, pageLocale: locale });
+    sent = true;
+    email = "";
+  }
+}
+---
+
+<Layout title={`${t.recover.forgotTitle} — Mots`}>
+  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
+      <a href="/" class="block w-fit no-underline" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
+      </a>
+      <LangSwitch />
+    </div>
+
+    <section class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur">
+      <h1 class="font-display text-3xl leading-tight tracking-tight">{t.recover.forgotTitle}</h1>
+
+      {!available ? (
+        <p class="mt-4 text-sm text-ink-soft" data-recovery="unavailable">{t.recover.unavailable}</p>
+      ) : sent ? (
+        <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink" data-recovery="sent">{t.recover.sent}</p>
+      ) : (
+        <>
+          <p class="mt-2 text-sm text-ink-soft">{t.recover.forgotIntro}</p>
+          {error && (
+            <p role="alert" class="mt-5 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">{error}</p>
+          )}
+          <form method="post" class="mt-6 space-y-4">
+            <div>
+              <label class="mb-1.5 block text-sm font-medium" for="email">{t.login.email}</label>
+              <input id="email" class="input" name="email" type="email" required autofocus autocomplete="email" value={email} placeholder={t.login.emailPlaceholder} />
+            </div>
+            <button type="submit" class="btn-primary w-full">{t.recover.send}</button>
+          </form>
+        </>
+      )}
+
+      <a href="/login" class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">{t.recover.backToLogin}</a>
+    </section>
+  </main>
+</Layout>

@@ -140,6 +140,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   response = await localizeApiError(response, context.locals.locale, url.pathname);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    // /reset carries a one-time token: its page sets Referrer-Policy: no-referrer itself, keep it.
+    if (name === "Referrer-Policy" && response.headers.has(name)) continue;
     response.headers.set(name, value);
   }
   // Tells the service worker whose private data this response belongs to (see lib/user-key.ts).

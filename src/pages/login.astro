@@ -11,6 +11,7 @@ import LangSwitch from "../components/LangSwitch.astro";
 import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
 import { getUserLocale } from "../lib/prefs";
 import { getGroups } from "../lib/groups";
+import { mailConfigured } from "../lib/mail";
 
 export const prerender = false;
 
@@ -59,6 +60,9 @@ if (Astro.request.method === "POST") {
   }
 }
 
+const recoveryOn = mailConfigured();
+const resetDone = Astro.request.method === "GET" && Astro.url.searchParams.get("reset") === "1";
+
 const heading =
   view.step === "register"
     ? t.login.titleRegister
@@ -92,6 +96,12 @@ const [introBefore, introAfter] = (
             : <>{introBefore}<strong>{view.email}</strong>{introAfter}</>
         }
       </p>
+
+      {resetDone && (
+        <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
+          {t.login.resetDone}
+        </p>
+      )}
 
       {error && (
         <p
@@ -171,6 +181,12 @@ const [introBefore, introAfter] = (
               : t.login.createPassword}
         </button>
       </form>
+
+      {view.step === "login" && recoveryOn && (
+        <a href={`/forgot?email=${encodeURIComponent(view.email)}`} class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">
+          {t.login.forgotLink}
+        </a>
+      )}
 
       {view.step !== "email" && (
         <a href="/login" class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">

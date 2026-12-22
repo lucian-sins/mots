@@ -17,13 +17,14 @@ interface Props {
   ttsUsed: number;
   /** An Azure key and region are set on the server. */
   ttsConfigured: boolean;
+  mailConfigured: boolean;
   locale: Locale;
   labels: Dict["admin"]["settings"];
   networkError: string;
 }
 
 /** "Ajustes": the four runtime settings, saved together. */
-export default function AdminSettings({ settings, ttsUsed: initialUsed, ttsConfigured, locale, labels, networkError }: Props) {
+export default function AdminSettings({ settings, ttsUsed: initialUsed, ttsConfigured, mailConfigured, locale, labels, networkError }: Props) {
   const number = new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-GB");
   const [signupsOpen, setSignupsOpen] = useState(settings.signupsOpen);
   const [announcement, setAnnouncement] = useState(settings.announcement);
@@ -106,6 +107,9 @@ export default function AdminSettings({ settings, ttsUsed: initialUsed, ttsConfi
         <p class="admin-hint">{labels.ttsHint}</p>
         <p class="admin-hint" data-tts-configured={ttsConfigured ? "yes" : "no"}>
           {ttsConfigured ? labels.ttsStatusOn : labels.ttsStatusOff}
+        </p>
+        <p class="admin-hint" data-mail-configured={mailConfigured ? "yes" : "no"}>
+          {mailConfigured ? labels.mailStatusOn : labels.mailStatusOff}
         </p>
       </fieldset>
 
