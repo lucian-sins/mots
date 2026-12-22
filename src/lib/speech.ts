@@ -1,19 +1,21 @@
 /**
  * Pronunciation in the browser. The rule: audio never plays in a language that was not checked.
  *
- * A request goes through a list of sources, tried in order (see SOURCES): a native
- * Wikimedia recording for a single word, then the server neural voice (generated once and
- * cached by /api/audio, only when the server has one configured), then a French/Spanish/English
- * browser voice. Each source either plays ("played"), has nothing to offer ("skip": try the
- * next one) or reports why nothing can be played.
+ * This is the one entry point that decides, per play, what says a text. The decision is
+ * `voiceSource()` (voice-source.ts, the rules are documented there): a native Wikimedia
+ * recording for one bare word, the server neural voice (generated once, cached by /api/audio,
+ * only when configured and within budget) for everything else in French, the browser voice
+ * otherwise. `chainFor()` turns that choice into a list of sources tried in order. Each source
+ * either plays ("played"), has nothing to offer ("skip": try the next one) or reports why
+ * nothing can be played.
  *
  * The browser voice is strict: it only speaks with an installed voice whose language is
  * the card's (French, Spanish or English). Without one, nothing is spoken and the result is
  * "no-voice": the default voice is never used for another language.
  */
 
-import { RECORDING_ORIGIN } from "./audio-state";
 import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } from "./spoken";
+import { RECORDING_ORIGIN, recordingExists, recordingServes, voiceSource } from "./voice-source";
 
 export { normaliseSpoken } from "./spoken";
 export type { SpeechLang } from "./spoken";
@@ -87,7 +89,7 @@ export function onVoicesChange(listener: () => void): () => void {
 /** Is there anything that can say `lang` here: an installed voice, or the server voice when it is on? */
 export function hasVoice(lang: SpeechLang): boolean {
   primeVoices();
-  return !!pickVoice(voiceCache, lang) || serverVoice === "on";
+  return !!pickVoice(voiceCache, lang) || (lang === "fr" && serverVoice === "on");
 }
 
 /** Say (every time, unlike the once-per-session notice after a failed play) that there is no voice for `lang`. */
@@ -175,7 +177,7 @@ function announceNoVoice(lang: SpeechLang): void {
 // ---------------------------------------------------------------------------
 
 type Outcome = SpeakResult | "skip";
-type Source = (
+export type Source = (
   req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string; text: string },
   parts: string[],
 ) => Outcome | Promise<Outcome>;
@@ -214,10 +216,15 @@ function playFile(src: string, onFail?: () => void): Promise<Outcome> {
   });
 }
 
-/** A native recording says one word, so it only serves a single-part word. */
-const recordingSource: Source = (req, parts) => {
-  if (!req.src || req.kind !== "word" || parts.length !== 1 || typeof Audio === "undefined") return "skip";
-  if (!req.src.startsWith(RECORDING_ORIGIN)) return "skip";
+/** A native recording says one bare word: no article, no second word. */
+const recordingSource: Source = (req) => {
+  if (typeof Audio === "undefined" || !recordingServes(req)) return "skip";
+  return playFile(req.src);
+};
+
+/** Last resort when no voice exists: the recording of the headword, even without its article. */
+const looseRecordingSource: Source = (req) => {
+  if (typeof Audio === "undefined" || !recordingExists(req) || !req.src.startsWith(RECORDING_ORIGIN)) return "skip";
   return playFile(req.src);
 };
 
@@ -288,7 +295,7 @@ export function serverVoiceUrl(req: { text: string; lang: SpeechLang; kind: "wor
  * (gesture-safe). Any failure (404 not configured, 429, 502, offline) goes to the next source.
  */
 const serverSource: Source = (req, parts) => {
-  if (serverVoice === "off" || typeof Audio === "undefined") return "skip";
+  if (serverVoice === "off" || req.lang !== "fr" || typeof Audio === "undefined") return "skip";
   const url = serverVoiceUrl(req, parts);
   if (!url) return "skip";
   return playFile(url, () => {
@@ -313,8 +320,16 @@ const browserVoiceSource: Source = (req, parts) => {
   return waitForVoices(VOICE_WAIT_MS, req.lang).then(run);
 };
 
-/** In order of preference. */
-const SOURCES: Source[] = [recordingSource, serverSource, browserVoiceSource];
+/**
+ * The sources to try, best first, for `voiceSource`'s choice. Azure is never a fallback for a
+ * word that has a recording, and the browser voice always backs it up.
+ */
+export function chainFor(req: Pick<SpeakRequest, "text" | "lang" | "src" | "kind">): Source[] {
+  const choice = voiceSource(req, { azure: serverVoice !== "off" });
+  if (choice === "recording") return [recordingSource, browserVoiceSource];
+  if (choice === "azure") return [serverSource, browserVoiceSource, looseRecordingSource];
+  return [browserVoiceSource, looseRecordingSource];
+}
 
 function speakParts(synth: SpeechSynthesis, voice: SpeechSynthesisVoice, parts: string[], rate: number): Promise<Outcome> {
   return new Promise((resolve) => {
@@ -374,19 +389,22 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
     if (final === "no-voice") announceNoVoice(request.lang);
     return final;
   };
+  const sources = chainFor(req);
+  // "no-voice" from the browser only ends the chain when nothing comes after it.
+  const goOn = (outcome: Outcome, n: number) => outcome === "skip" || (outcome === "no-voice" && n + 1 < sources.length);
   const run = (i: number): SpeakResult | Promise<SpeakResult> => {
-    for (let n = i; n < SOURCES.length; n++) {
+    for (let n = i; n < sources.length; n++) {
       let outcome: Outcome | Promise<Outcome>;
       try {
-        outcome = SOURCES[n](req, parts);
+        outcome = sources[n](req, parts);
       } catch {
         outcome = "skip";
       }
       if (outcome instanceof Promise) {
-        const after = n + 1;
-        return outcome.then((r) => (r === "skip" ? run(after) : finish(r)));
+        const at = n;
+        return outcome.then((r) => (goOn(r, at) ? run(at + 1) : finish(r)));
       }
-      if (outcome !== "skip") return finish(outcome);
+      if (!goOn(outcome, n)) return finish(outcome);
     }
     return finish("skip");
   };

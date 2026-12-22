@@ -106,7 +106,7 @@ export function xmlEscape(text: string): string {
 export function buildSsml(text: string, lang: SpeechLang, voice: string): string {
   const locale = LOCALE[lang];
   return (
-    `<speak version='1.0' xml:lang='${locale}'>` +
+    `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${locale}'>` +
     `<voice xml:lang='${locale}' name='${xmlEscape(voice)}'>${xmlEscape(text)}</voice>` +
     `</speak>`
   );
@@ -201,6 +201,24 @@ function toBytes(value: unknown): Uint8Array | null {
   return null;
 }
 
+/** Syntheses running right now, by cache key: a second request for the same text waits for the first. */
+const inFlight = new Map<string, Promise<AudioResult>>();
+
+/** The month for which the "cap reached" line was already logged (once per month per server instance). */
+let quotaLoggedFor = "";
+function logQuotaOnce(nowMs: number): void {
+  const month = new Date(nowMs).toISOString().slice(0, 7);
+  if (quotaLoggedFor === month) return;
+  quotaLoggedFor = month;
+  console.warn("tts: monthly character cap reached, the browser voice takes over until next month");
+}
+
+/** Is there budget left this month (setting and usage)? Used by the probe so the client skips Azure at once. */
+export async function hasTtsBudget(client: Client, nowMs: number = Date.now()): Promise<boolean> {
+  const settings = await getAppSettings(client, nowMs);
+  return (await getTtsUsage(client, nowMs)) < settings.ttsMonthlyChars;
+}
+
 export interface AudioResult {
   bytes: Uint8Array;
   mime: string;
@@ -230,13 +248,45 @@ export async function getOrCreateAudio(
     return { bytes: stored, mime: String(row.mime), hash: prepared.hash, cached: true };
   }
 
-  await options.beforeSynthesis?.();
+  // The same text is already being made (a double click, two users): wait for it, no new slot, no new call.
+  const running = inFlight.get(prepared.hash);
+  if (running) {
+    try {
+      return await running;
+    } catch (error) {
+      // The first caller hit THEIR rate limit: that says nothing about this user, who tries for themselves.
+      if (error instanceof TtsError && error.code === "rate-limited") return getOrCreateAudio(text, lang, options);
+      throw error;
+    }
+  }
+
+  // Registered before the first await, so a second request in the same moment finds it.
+  const job = (async () => {
+    await options.beforeSynthesis?.();
+    return createAudio(prepared, client, options);
+  })();
+  inFlight.set(prepared.hash, job);
+  try {
+    return await job;
+  } finally {
+    inFlight.delete(prepared.hash);
+  }
+}
+
+async function createAudio(prepared: PreparedText, client: Client, options: TtsDeps): Promise<AudioResult> {
+  // A flight that just finished may have stored it while this request was looking.
+  const found = await client.execute({ sql: "SELECT mime, bytes FROM audio_cache WHERE hash = ?", args: [prepared.hash] });
+  const stored = found.rows[0] ? toBytes(found.rows[0].bytes) : null;
+  if (found.rows[0] && stored && stored.length > 0) {
+    return { bytes: stored, mime: String(found.rows[0].mime), hash: prepared.hash, cached: true };
+  }
   // Monthly cap (admin setting): only NEW clips count, cache hits above are free. The counter is
   // read before and incremented after the call, so a burst may overshoot by a few clips; the
   // default 450k leaves 50k of margin under Azure's 500k free tier.
   const nowMs = options.now?.() ?? Date.now();
   const settings = await getAppSettings(client, nowMs);
   if ((await getTtsUsage(client, nowMs)) + prepared.text.length > settings.ttsMonthlyChars) {
+    logQuotaOnce(nowMs);
     throw new TtsError("quota", "The monthly voice limit has been reached.");
   }
   const bytes = await synthesizePrepared(prepared, options);
@@ -290,9 +340,15 @@ export async function handleAudioRequest(params: URLSearchParams, userId: string
   if (!(await getAppSettings(deps.client ?? getDb(), deps.now?.())).ttsEnabled) {
     return jsonError("Voice service is not configured.", 404);
   }
-  if (params.get("probe")) return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  if (params.get("probe")) {
+    // "Not configured" and "cap reached" look the same to the client: it uses the browser voice.
+    if (!(await hasTtsBudget(deps.client ?? getDb(), deps.now?.()))) return jsonError("Voice service is not configured.", 404);
+    return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  }
 
   const lang = params.get("lang") ?? "";
+  // Only French is worth the free tier; Spanish and English use recordings or the browser voice.
+  if (isTtsLang(lang) && lang !== "fr") return jsonError("The neural voice is only used for French.", 400);
   const kind = params.get("kind") === "sentence" ? "sentence" : "word";
   try {
     const store = deps.store ?? getStore();

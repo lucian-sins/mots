@@ -6,7 +6,7 @@
 import { type Card, type Deck } from "./decks";
 import { showsArticle, withArticle } from "./articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
-import { type Verdict, gradeAnswer } from "./grading";
+import { type Verdict, acceptedAnswers, gradeAnswer } from "./grading";
 import { type Gender, type Lang, MODE_LANGS } from "./lang";
 
 /** Games whose answer is typed text the server can grade from the card. */
@@ -14,11 +14,24 @@ export const TYPED_GAMES: ReadonlySet<string> = new Set(["write", "write-rev", "
 
 const RANK: Record<Verdict, number> = { wrong: 0, almost: 1, gender: 1, correct: 2 };
 
-/** A noun may be typed bare or with its article; anything else is bare. */
+/**
+ * Every typed form a card answer allows: each listed alternative ("con, junto con" → two), a noun
+ * bare or with its article (`mode` "none" counts as definite); `fullOnly` keeps just the article
+ * forms. The server and the client build their accepted lists with this one function.
+ */
+export function typedForms(word: string, lang: Lang, noun: boolean, gender: Gender, mode: string, fullOnly = false): string[] {
+  const alternatives = acceptedAnswers(word, lang);
+  if (alternatives.length === 0) alternatives.push(word);
+  if (!noun) return alternatives;
+  const m = (mode === "none" ? "definite" : mode) as Parameters<typeof withArticle>[3];
+  return alternatives.flatMap((alt) => {
+    const full = withArticle(alt, lang, gender, m);
+    return fullOnly ? [full] : [alt, full];
+  });
+}
+
 function accepted(card: Card, deck: Deck, word: string, lang: Lang, gender: Gender): string[] {
-  if (!showsArticle({ pos: card.pos, gender })) return [word];
-  const mode = deck.articleMode === "none" ? "definite" : deck.articleMode;
-  return [word, withArticle(word, lang, gender, mode)];
+  return typedForms(word, lang, showsArticle({ pos: card.pos, gender }), gender, deck.articleMode);
 }
 
 /** Accepted answers and their language for a typed game, or null when the server cannot tell. */
