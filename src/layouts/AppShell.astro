@@ -20,7 +20,7 @@ import TabBar from "../components/TabBar.astro";
 import { getDict } from "../i18n";
 import type { Parent, TabKey } from "../lib/nav";
 import { desktopTabs, type DesktopTabKey, type ShellTabKey } from "../lib/class-ui";
-import { listStudentClasses } from "../lib/student-classes";
+import { hasStudentClasses } from "../lib/student-classes";
 import { actorFor, canManage } from "../lib/admin";
 import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
@@ -50,9 +50,7 @@ const profilePromise = showBar && email ? getProfiles().get(email) : Promise.res
 const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
 const classesPromise =
   showBar && email
-    ? listStudentClasses(email)
-        .then((items) => items.length > 0)
-        .catch(() => false)
+    ? hasStudentClasses(email).catch(() => false)
     : Promise.resolve(false);
 const [profile, appSettings, hasClasses] = await Promise.all([profilePromise, settingsPromise, classesPromise]);
 const name = profile ? shownName(profile.displayName, email) : "";

@@ -3,7 +3,7 @@ import AppShell from "../../../layouts/AppShell.astro";
 import ListRow from "../../../components/ListRow.astro";
 import Notice from "../../../components/Notice.astro";
 import { getGroups } from "../../../lib/groups";
-import { listStudentClasses } from "../../../lib/student-classes";
+import { hasStudentClasses } from "../../../lib/student-classes";
 import { getDict, plural } from "../../../i18n";
 
 export const prerender = false;
@@ -12,11 +12,8 @@ const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
-const [allGroups, myClasses] = await Promise.all([getGroups().listGroups(email), listStudentClasses(email)]);
-// Only ordinary groups here; classes live on /app/classes. Filtering also covers
-// the period before GroupRepo.listGroups(userId, { kind: "group" }) lands.
-const groups = allGroups.filter((group) => group.kind === "group");
-const hasClasses = myClasses.length > 0;
+// Only ordinary groups here; classes live on /app/classes.
+const [groups, hasClasses] = await Promise.all([getGroups().listGroups(email, { kind: "group" }), hasStudentClasses(email)]);
 ---
 
 <AppShell title={`${t.groups.title} — Mots`} tab="groups">
