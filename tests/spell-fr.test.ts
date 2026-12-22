@@ -130,3 +130,21 @@ describe("spell route wiring", () => {
     expect(route).not.toMatch(/fetch\(/);
   });
 });
+
+describe("suggestion budget", () => {
+  it("still flags unknown words when the budget is spent, without suggestions", async () => {
+    const { checkFrench } = await import("../src/lib/spell-fr");
+    const budget = { left: 1 };
+    const issues = checkFrench("Je vais a la qzxwvut et au plmokjnb", budget);
+    expect(issues.map((i) => i.word)).toEqual(["qzxwvut", "plmokjnb"]);
+    expect(budget.left).toBe(0);
+    expect(issues[1].suggestions).toEqual([]);
+  });
+
+  it("serves cached suggestions without spending budget", async () => {
+    const { checkFrench } = await import("../src/lib/spell-fr");
+    checkFrench("ecole");
+    const budget = { left: 0 };
+    expect(checkFrench("ecole", budget)[0].suggestions).toEqual(["école"]);
+  });
+});

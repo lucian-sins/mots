@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody } from "../../../lib/api";
 import { limitRoute } from "../../../lib/request-limit";
-import { checkFrench } from "../../../lib/spell-fr";
+import { checkFrench, SPELL_SUGGEST_BUDGET } from "../../../lib/spell-fr";
 import { parseSpellTexts } from "../../../lib/spell-select";
 
 export const prerender = false;
@@ -16,5 +16,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const { data } = await readBody(request, 300_000);
   const parsed = parseSpellTexts(data);
   if (!parsed.ok) return errorResponse(parsed.error, 400);
-  return json({ results: parsed.texts.map((text) => checkFrench(text)) });
+  // One budget for the whole request: a batch full of invented words stays cheap.
+  const budget = { left: SPELL_SUGGEST_BUDGET };
+  return json({ results: parsed.texts.map((text) => checkFrench(text, budget)) });
 };

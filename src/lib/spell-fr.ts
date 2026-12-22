@@ -286,6 +286,8 @@ export function damerauDistance(a: string, b: string, max = 2): number {
 
 const suggestionCache = new Map<string, string[]>();
 const SUGGESTION_CACHE_MAX = 2000;
+/** Fresh suggestion searches per API request (a distance-2 search can take ~50 ms). */
+export const SPELL_SUGGEST_BUDGET = 40;
 
 /**
  * Up to three corrections, best first. If the same letters with accents fixed make a word
@@ -337,10 +339,25 @@ function rank(candidates: string[], typed: string, typedFold: string): string[] 
   return scored.map((s) => s.w);
 }
 
+/** Shared cap on fresh (uncached) suggestion searches, so one request cannot keep the CPU busy. */
+export interface SuggestBudget {
+  left: number;
+}
+
+/** Cached suggestions are free; a fresh search spends one unit; with none left the word is still flagged, without suggestions. */
+function suggestWithin(word: string, budget?: SuggestBudget): string[] {
+  if (!budget) return suggestFrench(word);
+  const cached = suggestionCache.get(word.toLowerCase().replace(/[’ʼ]/g, "'"));
+  if (cached) return cached;
+  if (budget.left <= 0) return [];
+  budget.left -= 1;
+  return suggestFrench(word);
+}
+
 // --------------------------------------------------------------------- check
 
 /** Spelling issues of a message: each unknown word with start/end offsets and up to three suggestions. */
-export function checkFrench(text: string): SpellIssue[] {
+export function checkFrench(text: string, budget?: SuggestBudget): SpellIssue[] {
   const issues: SpellIssue[] = [];
   if (/^\s*\/reto\b/i.test(text)) return issues; // chat command
   for (const piece of checkablePieces(text)) {
@@ -354,10 +371,10 @@ export function checkFrench(text: string): SpellIssue[] {
       const bad = parts.filter((p) => p.length > 1 && !has(p) && !INTERJECTIONS.has(p));
       const capitalAfterHyphen = piece.text.split("-").slice(1).some((p) => p && hasUpper(p));
       if (bad.length === 0 || capitalAfterHyphen) continue;
-      issues.push({ word: piece.text, start: piece.start, end: piece.end, suggestions: suggestFrench(bad[0]).map((s) => parts.map((p) => (p === bad[0] ? s : p)).join("-")) });
+      issues.push({ word: piece.text, start: piece.start, end: piece.end, suggestions: suggestWithin(bad[0], budget).map((s) => parts.map((p) => (p === bad[0] ? s : p)).join("-")) });
       continue;
     }
-    issues.push({ word: piece.text, start: piece.start, end: piece.end, suggestions: suggestFrench(lower) });
+    issues.push({ word: piece.text, start: piece.start, end: piece.end, suggestions: suggestWithin(lower, budget) });
   }
   return issues;
 }
