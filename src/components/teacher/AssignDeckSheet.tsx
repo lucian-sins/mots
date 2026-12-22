@@ -1,0 +1,200 @@
+import { useEffect, useState } from "preact/hooks";
+import { fmt, plural, translateMessage, type Dict, type Locale } from "../../i18n";
+import { Sheet } from "../ui/Sheet";
+import { postTeacher } from "./post";
+import { MAX_ASSIGN_CLASSES, MAX_DECK_NOTE } from "./class-access-ui";
+
+export interface AssignClassOption {
+  id: string;
+  name: string;
+  emoji: string;
+}
+
+export interface AssignDeckOption {
+  id: string;
+  name: string;
+  emoji: string;
+}
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  classes: AssignClassOption[];
+  decks: AssignDeckOption[];
+  labels: Dict["teach"]["classes"];
+  ui: Dict["ui"];
+  locale: Locale;
+  networkError: string;
+}
+
+/** Teacher panel: assign one of the teacher's decks to several active classes in one call. */
+export default function AssignDeckSheet({ open, onClose, classes, decks, labels, ui, locale, networkError }: Props) {
+  const [deckId, setDeckId] = useState("");
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [dueAt, setDueAt] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setDeckId("");
+    setSelected({});
+    setDueAt("");
+    setNote("");
+    setBusy(false);
+    setError("");
+    setResult("");
+  }, [open]);
+
+  const selectedIds = classes.filter((cls) => selected[cls.id]).map((cls) => cls.id);
+  const canSubmit = !busy && !!deckId && selectedIds.length > 0;
+
+  async function submit() {
+    if (!canSubmit) return;
+    setError("");
+    setResult("");
+    if (selectedIds.length > MAX_ASSIGN_CLASSES) {
+      setError(fmt(labels.assignDeckTooMany, { max: MAX_ASSIGN_CLASSES }));
+      return;
+    }
+    setBusy(true);
+    const body = {
+      op: "assign-deck",
+      deckId,
+      classIds: selectedIds,
+      ...(dueAt ? { dueAt } : {}),
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+    const response = await postTeacher<{ classIds?: string[] }>("/api/teach/classes", body, networkError);
+    setBusy(false);
+    if (!response.ok) {
+      setError(translateMessage(response.error, locale));
+      return;
+    }
+    const count = Array.isArray(response.data.classIds)
+      ? response.data.classIds.length
+      : selectedIds.length;
+    setResult(plural(labels.assignDeckDone, count));
+    setSelected({});
+    setDueAt("");
+    setNote("");
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={labels.assignDeckTitle}
+      closeLabel={ui.close}
+    >
+      <form
+        class="teacher-class-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <p class="admin-hint">{labels.assignDeckIntro}</p>
+
+        <label class="admin-label" for="assign-deck-picker">
+          {labels.assignDeckPicker}
+          <select
+            id="assign-deck-picker"
+            class="input mt-1.5"
+            value={deckId}
+            disabled={busy || decks.length === 0}
+            onChange={(event) => setDeckId((event.target as HTMLSelectElement).value)}
+          >
+            <option value="">{labels.assignDeckPickerPlaceholder}</option>
+            {decks.map((deck) => (
+              <option value={deck.id}>
+                {deck.emoji ? `${deck.emoji} ` : ""}
+                {deck.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {decks.length === 0 && <p class="admin-hint">{labels.assignDeckNoDecks}</p>}
+
+        <div class="admin-field">
+          <span class="admin-label">{labels.assignDeckClasses}</span>
+          {classes.length === 0 ? (
+            <p class="admin-hint">{labels.assignDeckNoClasses}</p>
+          ) : (
+            <>
+              <p class="admin-hint">{labels.assignDeckClassesHint}</p>
+              <ul class="assign-class-list">
+                {classes.map((cls) => (
+                  <li key={cls.id}>
+                    <label class="assign-class-option">
+                      <input
+                        type="checkbox"
+                        checked={!!selected[cls.id]}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setSelected((current) => ({
+                            ...current,
+                            [cls.id]: (event.target as HTMLInputElement).checked,
+                          }))
+                        }
+                      />
+                      <span class="assign-class-emoji" aria-hidden="true">
+                        {cls.emoji || "🎓"}
+                      </span>
+                      <span class="assign-class-name">{cls.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="admin-label">
+            {labels.assignDeckDue}
+            <input
+              class="input mt-1.5"
+              type="date"
+              value={dueAt}
+              disabled={busy}
+              onChange={(event) => setDueAt((event.target as HTMLInputElement).value)}
+            />
+          </label>
+          <label class="admin-label">
+            {labels.assignDeckNote}
+            <input
+              class="input mt-1.5"
+              type="text"
+              maxlength={MAX_DECK_NOTE}
+              value={note}
+              placeholder={labels.assignDeckNotePlaceholder}
+              disabled={busy}
+              onInput={(event) => setNote((event.target as HTMLInputElement).value)}
+            />
+          </label>
+        </div>
+
+        {error && (
+          <p class="admin-error" role="alert">
+            {error}
+          </p>
+        )}
+        <p class="admin-hint" role="status" aria-live="polite">
+          {result}
+        </p>
+
+        <div class="teacher-form-actions">
+          <button type="submit" class="btn-primary" disabled={!canSubmit}>
+            {busy ? labels.assignDeckBusy : labels.assignDeckSubmit}
+          </button>
+          <button type="button" class="btn-ghost" disabled={busy} onClick={onClose}>
+            {ui.close}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}

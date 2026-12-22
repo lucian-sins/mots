@@ -5964,6 +5964,339 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   cursor: pointer;
 }
 
+/* ---- Teacher class tools: join link, access list, assign deck, move ------ */
+.teacher-manage > section {
+  min-width: 0;
+}
+.teacher-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.teacher-section-head .teacher-subhead {
+  margin: 0;
+}
+.join-link-form,
+.join-link-display {
+  display: grid;
+  gap: 0.65rem;
+}
+.join-options-panel {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 0.5);
+}
+.join-options-panel legend {
+  padding: 0 0.25rem;
+}
+.join-options-grid {
+  display: grid;
+  gap: 0.65rem;
+}
+@media (min-width: 640px) {
+  .join-options-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.join-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.join-toggle input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.2rem;
+  accent-color: var(--color-terracotta);
+}
+.join-toggle-hint {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+}
+.join-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+.join-code-block {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.join-code-big {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 8vw, 2.4rem);
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.join-link-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.join-status.is-active {
+  background: color-mix(in srgb, var(--color-sage) 22%, white);
+  color: var(--color-sage-deep);
+  font-weight: 600;
+}
+.join-status.is-disabled {
+  background: var(--color-cream);
+  color: var(--color-ink-soft);
+  font-weight: 600;
+}
+.join-status.is-expired,
+.join-status.is-used-up {
+  background: color-mix(in srgb, var(--color-terracotta) 12%, white);
+  color: var(--color-terracotta-deep);
+  font-weight: 600;
+}
+.join-url-input {
+  width: 100%;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.join-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.join-link-meta-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+}
+
+.access-add-form {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+.access-list {
+  display: grid;
+  gap: 0;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.access-row {
+  display: grid;
+  gap: 0.35rem 0.65rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--color-line);
+}
+.access-row:first-child {
+  border-top: 0;
+}
+.access-who {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.access-email {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.access-name {
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+.access-status {
+  justify-self: start;
+  white-space: normal;
+}
+.access-status.is-joined {
+  background: color-mix(in srgb, var(--color-sage) 22%, white);
+  color: var(--color-sage-deep);
+  font-weight: 600;
+}
+.access-status.is-pending {
+  background: color-mix(in srgb, var(--color-gold) 24%, white);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.access-status.is-blocked {
+  background: color-mix(in srgb, var(--color-terracotta) 12%, white);
+  color: var(--color-terracotta-deep);
+  font-weight: 600;
+}
+.access-since {
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+}
+.access-remove {
+  justify-self: start;
+}
+@media (min-width: 640px) {
+  .access-row {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  .access-remove {
+    justify-self: end;
+  }
+}
+
+.teacher-student-row {
+  flex-wrap: wrap;
+}
+.teacher-student-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.move-select {
+  width: auto;
+  max-width: 12rem;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.assign-class-list {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 16rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.assign-class-option {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 0.7);
+  cursor: pointer;
+}
+.assign-class-option:has(input:checked) {
+  border-color: var(--color-terracotta);
+  box-shadow: 0 0 0 1px var(--color-terracotta);
+}
+.assign-class-option input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--color-terracotta);
+}
+.assign-class-emoji {
+  flex: none;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.assign-class-name {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+dialog.join-projector {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  overflow: auto;
+}
+dialog.join-projector::backdrop {
+  background: var(--color-paper);
+}
+dialog.join-projector[open] {
+  display: grid;
+  place-items: center;
+  animation: join-projector-in 260ms var(--ease-out-soft) both;
+}
+.join-projector-inner {
+  display: grid;
+  justify-items: center;
+  gap: clamp(1rem, 4vh, 2.5rem);
+  width: 100%;
+  padding: clamp(1.25rem, 5vw, 4rem);
+  text-align: center;
+}
+.join-projector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+.join-projector-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 3vw, 2.25rem);
+  overflow-wrap: anywhere;
+}
+.join-projector-code {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 13vw, 10rem);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.join-projector-url {
+  margin: 0;
+  font-size: clamp(1rem, 3.2vw, 2.5rem);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.join-projector-hint {
+  margin: 0;
+  color: var(--color-ink-soft);
+  font-size: clamp(0.9375rem, 1.8vw, 1.35rem);
+}
+@keyframes join-projector-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.join-projector[open] {
+    animation: none;
+  }
+}
+
 /* ===========================================================================
  * UX surface fixes: compact group announcements, stacked tables, touch targets
  * ========================================================================= */
