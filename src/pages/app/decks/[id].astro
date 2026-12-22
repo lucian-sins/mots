@@ -4,7 +4,7 @@ import Avatar from "../../../components/Avatar.astro";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import DeckTile from "../../../components/DeckTile.astro";
 import { DeckCard } from "../../../components/DeckCard";
-import { isCoverKey } from "../../../lib/deck-covers";
+import { COVER_FOCUS, coverSrcSmall, isCoverKey } from "../../../lib/deck-covers";
 import CardList from "../../../components/CardList";
 import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
@@ -190,7 +190,20 @@ const toolLabels = {
   <div>
     <section class:list={["deck-band", hasCover ? "deck-band-cover" : "deck-wash"]} style={hasCover ? undefined : `--c:${deckColorHex(color)}`}>
       {hasCover ? (
-        <DeckCard deck={deck} mode={deck.mode} count={plural(t.plurals.cards, cards.length)} pinned={deck.pinnedAt !== null} liveCount />
+        <div class="deck-hero">
+          {/* Desktop only: a soft, blurred copy of the scene fills the band around the centred card. */}
+          <img
+            class="deck-hero-backdrop"
+            src={coverSrcSmall(deck.cover as Parameters<typeof coverSrcSmall>[0])}
+            style={`object-position:${COVER_FOCUS[deck.cover as keyof typeof COVER_FOCUS]}% center`}
+            alt=""
+            width="640"
+            height="400"
+            decoding="async"
+            aria-hidden="true"
+          />
+          <DeckCard deck={deck} mode={deck.mode} count={plural(t.plurals.cards, cards.length)} pinned={deck.pinnedAt !== null} liveCount />
+        </div>
       ) : (
         <div class="deck-band-top">
           <DeckTile deck={deck} size={72} pinned={deck.pinnedAt !== null} />

@@ -7261,6 +7261,47 @@ a.segmented-item {
   max-width: 720px;
   margin-bottom: 0.25rem;
 }
+.deck-hero {
+  position: relative;
+}
+.deck-hero-backdrop {
+  display: none;
+}
+/*
+ * Desktop: the card is centred on a band that carries a blurred, softened copy of its own scene,
+ * fading out at the sides and the bottom into the page, so the header fills the width.
+ */
+@media (min-width: 768px) {
+  .deck-hero {
+    isolation: isolate;
+    margin-bottom: 0.75rem;
+    padding: 2rem 1.5rem;
+    overflow: hidden;
+    border-radius: calc(var(--radius-card) + 0.5rem);
+  }
+  .deck-hero-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(28px) saturate(1.15);
+    opacity: 0.55;
+    transform: scale(1.2);
+    -webkit-mask-image: radial-gradient(ellipse 75% 90% at 50% 45%, #000 45%, transparent 100%);
+    mask-image: radial-gradient(ellipse 75% 90% at 50% 45%, #000 45%, transparent 100%);
+    pointer-events: none;
+    user-select: none;
+  }
+  .deck-hero .cover-card {
+    margin: 0 auto;
+    box-shadow:
+      0 1px 2px rgb(30 27 22 / 0.08),
+      0 24px 48px -20px rgb(30 27 22 / 0.4);
+  }
+}
 
 /* ---- Toggle (profile settings, deck sheets): checkbox role=switch (not ShareSheet's .switch button), track + knob ---- */
 .toggle {
