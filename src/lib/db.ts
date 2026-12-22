@@ -397,6 +397,11 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE cards ADD COLUMN epicene INTEGER NOT NULL DEFAULT 0",
   // Mini readings the learner chose to keep ('' = not saved; only the latest unsaved ones are listed).
   "ALTER TABLE readings ADD COLUMN saved_at TEXT NOT NULL DEFAULT ''",
+  // Mini readings from one deck: the deck, grammar focus, level and the deck words used (JSON [{word, form, cardId}]).
+  "ALTER TABLE readings ADD COLUMN deck_id TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE readings ADD COLUMN focus TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE readings ADD COLUMN level TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE readings ADD COLUMN used TEXT NOT NULL DEFAULT '[]'",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

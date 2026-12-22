@@ -50,19 +50,21 @@ describe("POST /api/readings configured path", () => {
     vi.doUnmock("../src/lib/readings");
   });
 
-  async function call(opts: { available: boolean; limit?: boolean; created?: unknown }) {
+  async function call(opts: { available: boolean; limit?: boolean; created?: unknown; body?: string }) {
     vi.resetModules();
     const create = vi.fn(async () => opts.created);
     const aiAvailable = vi.fn(() => opts.available);
     const underDailyLimit = vi.fn(async () => opts.limit ?? true);
-    vi.doMock("../src/lib/ai", () => ({ aiAvailable, underDailyLimit }));
-    vi.doMock("../src/lib/readings", () => ({ getReadings: () => ({ create }) }));
+    const actualAi = await vi.importActual<typeof import("../src/lib/ai")>("../src/lib/ai");
+    vi.doMock("../src/lib/ai", () => ({ ...actualAi, aiAvailable, underDailyLimit }));
+    const actual = await vi.importActual<typeof import("../src/lib/readings")>("../src/lib/readings");
+    vi.doMock("../src/lib/readings", () => ({ ...actual, getReadings: () => ({ create }) }));
     const { POST } = await import("../src/pages/api/readings");
     const response = await POST({
       request: new Request("http://localhost/api/readings", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: "{}",
+        body: opts.body ?? JSON.stringify({ deckId: "d1" }),
       }),
       locals: { user: { email: "ana@example.com" } },
     } as never);
@@ -87,9 +89,24 @@ describe("POST /api/readings configured path", () => {
     });
     expect(aiAvailable).toHaveBeenCalled();
     expect(underDailyLimit).toHaveBeenCalledWith("ana@example.com");
-    expect(create).toHaveBeenCalledWith("ana@example.com");
+    expect(create).toHaveBeenCalledWith("ana@example.com", { deckId: "d1", focus: "mix", level: "A2" });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, id: "r1" });
+  });
+
+  it("passes a valid focus and level, falls back to the defaults for invalid ones", async () => {
+    const ok = await call({ available: true, created: { id: "r1" }, body: JSON.stringify({ deckId: "d1", focus: "futur", level: "B1" }) });
+    expect(ok.create).toHaveBeenCalledWith("ana@example.com", { deckId: "d1", focus: "futur", level: "B1" });
+    const bad = await call({ available: true, created: { id: "r1" }, body: JSON.stringify({ deckId: "d1", focus: "zzz", level: "C2" }) });
+    expect(bad.create).toHaveBeenCalledWith("ana@example.com", { deckId: "d1", focus: "mix", level: "A2" });
+  });
+
+  it("answers 404 for a missing or unknown deck", async () => {
+    const missing = await call({ available: true, body: "{}" });
+    expect(missing.response.status).toBe(404);
+    expect(missing.create).not.toHaveBeenCalled();
+    const foreign = await call({ available: true, created: "no-deck" });
+    expect(foreign.response.status).toBe(404);
   });
 
   it("reports missing words and the daily limit", async () => {

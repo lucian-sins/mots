@@ -7,6 +7,7 @@
  */
 
 import { bumpCounter, cacheGet, cacheSet } from "./cache";
+import { foldForSearch } from "./fold";
 import { LANG_NAMES } from "./lang";
 
 export interface WordEnrichment {
@@ -236,16 +237,96 @@ export async function enrichWithAi(fr: string, es: string, other: OtherLang = "e
   };
 }
 
-/** A short graded reading that reuses words the learner already knows. */
-export async function generateReading(known: string[], fresh: string[], other: OtherLang = "es"): Promise<Reading | null> {
+export const READING_FOCI = ["mix", "present", "passe-compose", "imparfait", "futur", "conditionnel", "imperatif"] as const;
+export type ReadingFocus = (typeof READING_FOCI)[number];
+export const READING_LEVELS = ["A1", "A2", "B1"] as const;
+export type ReadingLevel = (typeof READING_LEVELS)[number];
+
+const FOCUS_TEXT: Record<ReadingFocus, string> = {
+  mix: "Use a natural mix of tenses (present, passé composé, imparfait, futur proche or futur simple).",
+  present: "Write mainly in the présent de l'indicatif.",
+  "passe-compose": "Write mainly in the passé composé (use the imparfait only where it is really needed for the scene).",
+  imparfait: "Write mainly in the imparfait (describing habits and scenes in the past).",
+  futur: "Write mainly in the futur simple.",
+  conditionnel: "Write mainly in the conditionnel présent (wishes, polite requests, hypotheses with si + imparfait).",
+  imperatif: "Write mainly with the impératif (instructions, advice, a recipe or a set of directions).",
+};
+
+/** A deck word the model says it used: the base word as given and the form found in the text. */
+export interface UsedWord {
+  word: string;
+  form: string;
+}
+
+export interface ReadingRequest {
+  /** Deck words the learner has studied (bare French words). */
+  known: string[];
+  /** Deck words not studied yet, introduced once each. */
+  fresh: string[];
+  other?: OtherLang;
+  focus?: ReadingFocus;
+  level?: ReadingLevel;
+}
+
+export interface GeneratedReading extends Reading {
+  /** Already validated against the pool and the text (see `validateUsed`). */
+  used: UsedWord[];
+}
+
+export function readingPrompt(req: ReadingRequest): string {
+  const other = req.other ?? "es";
+  const level = req.level ?? "A2";
+  const focus = req.focus ?? "mix";
   const L = LANG_NAMES[other];
-  const prompt = [
-    `Write a short, simple French text (5 to 7 sentences, A2 level) for ${other === "en" ? "an" : "a"} ${L} speaker.`,
-    `Use as many of these known words as natural: ${known.slice(0, 40).join(", ")}.`,
-    fresh.length ? `Also introduce these new words once each: ${fresh.slice(0, 2).join(", ")}.` : "",
-    `Answer ONLY with JSON: {"title": "short French title", "sentences": [{"fr": "...", "es": "${L} translation"}]}`,
-  ].join("\n");
-  const json = await ask(prompt);
+  const known = req.known.slice(0, 40);
+  const fresh = req.fresh.slice(0, 2);
+  return [
+    `Write a short French text (5 to 7 sentences, level ${level} of the CEFR) for ${other === "en" ? "an" : "a"} ${L} speaker. Stick to the vocabulary and grammar of level ${level}.`,
+    `Grammar focus: ${FOCUS_TEXT[focus]}`,
+    `Build the text around these words from the learner's deck: ${known.join(", ")}.`,
+    "Use as many of them as sound natural, in any form: conjugate verbs, agree adjectives, put nouns in the plural when needed, and use articles freely.",
+    fresh.length ? `Also introduce these new deck words once each: ${fresh.join(", ")}.` : "",
+    "French grammar, spelling, accents, agreement and elision must be perfect.",
+    `Answer ONLY with JSON: {"title": "short French title", "sentences": [{"fr": "...", "es": "${L} translation"}], "used": [{"word": "the deck word exactly as given above", "form": "the form exactly as it appears in the French text"}]}`,
+    'List in "used" every deck word you used, once each.',
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** True when `form` occurs in `text` as a whole word (folded); "l'ami" contains "ami". */
+export function formInText(text: string, form: string): boolean {
+  const f = foldForSearch(form);
+  if (!f) return false;
+  const escaped = f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(foldForSearch(text));
+}
+
+/**
+ * Keep only entries whose `word` is in the pool (fold-insensitive) and whose `form` really occurs
+ * in the text. `word` is replaced by the pool spelling. Anything else is dropped silently.
+ */
+export function validateUsed(raw: unknown, pool: string[], text: string): UsedWord[] {
+  if (!Array.isArray(raw)) return [];
+  const byFold = new Map(pool.map((w) => [foldForSearch(w), w]));
+  const out: UsedWord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const entry = (item ?? {}) as Json;
+    const word = byFold.get(foldForSearch(str(entry.word, 80)));
+    const form = str(entry.form, 80);
+    if (!word || !form || !formInText(text, form)) continue;
+    const key = `${foldForSearch(word)}|${foldForSearch(form)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ word, form });
+  }
+  return out;
+}
+
+/** A short graded reading built from one deck's words (known first, a couple new). */
+export async function generateReading(req: ReadingRequest): Promise<GeneratedReading | null> {
+  const json = await ask(readingPrompt(req));
   if (!json || !Array.isArray(json.sentences)) {
     if (json) console.warn(`ai: reading JSON without a sentences list (keys: ${Object.keys(json).slice(0, 6).join(", ")})`);
     return null;
@@ -256,5 +337,6 @@ export async function generateReading(known: string[], fresh: string[], other: O
     .filter((s) => s.fr && s.es)
     .slice(0, 10);
   if (sentences.length === 0) return null;
-  return { title: str(json.title, 80) || "Lecture", sentences };
+  const used = validateUsed(json.used, [...req.known, ...req.fresh], sentences.map((s) => s.fr).join(" "));
+  return { title: str(json.title, 80) || "Lecture", sentences, used };
 }
