@@ -58,7 +58,12 @@ export function avatarTree(config: AvatarConfig, opts: RenderOptions & { clipId:
         attrs: {},
         children: [{ tag: "clipPath", attrs: { id: clipId }, children: [{ tag: "circle", attrs: { r: 70 } }] }],
       },
-      { tag: "g", attrs: { "clip-path": `url(#${clipId})` }, children: avatarLayers(config) },
+      // Strokes inherit round caps and joins from here, so each stroked path does not repeat them.
+      {
+        tag: "g",
+        attrs: { "clip-path": `url(#${clipId})`, "stroke-linecap": "round", "stroke-linejoin": "round" },
+        children: avatarLayers(config),
+      },
     ],
   };
 }
