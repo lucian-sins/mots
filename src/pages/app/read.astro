@@ -1,13 +1,28 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
+import DeckTile from "../../components/DeckTile.astro";
 import Notice from "../../components/Notice.astro";
 import { aiAvailable } from "../../lib/ai";
 import { actorFor, canManage } from "../../lib/admin";
 import { getDeckRepo } from "../../lib/decks";
 import { getReadings } from "../../lib/readings";
 import { otherLang } from "../../lib/lang";
-import { formatDate, getDict } from "../../i18n";
+import { fmt, formatDate, getDict, plural } from "../../i18n";
 import { parentOf } from "../../lib/nav";
+import {
+  DEFAULT_READING_FOCUS,
+  DEFAULT_READING_LEVEL,
+  MIN_READING_WORDS,
+  READING_LEVELS,
+  isReadingFocus,
+  isReadingLevel,
+  pickDefaultDeck,
+  readingFocusLabel,
+  readingFocusOptions,
+  splitHighlighted,
+  type ReadingDeckOption,
+  type ReadingUsed,
+} from "../../lib/reading-ui";
 
 export const prerender = false;
 
@@ -15,13 +30,57 @@ const locale = Astro.locals.locale;
 const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-const { saved, recent } = await getReadings().list(email);
-const studyDecks = await getDeckRepo().listStudyDecks(email);
+
+const readings = getReadings();
+const deckRepo = getDeckRepo();
+const { saved, recent } = await readings.list(email);
+const studyDecks = await deckRepo.listStudyDecks(email);
 const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length;
 const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const ai = aiAvailable();
 const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
 const back = parentOf(Astro.url.pathname)!;
+
+// Local fallback until the readings-core server branch exposes deckOptions().
+type DeckOptionsLoader = (userId: string) => Promise<ReadingDeckOption[]>;
+const maybeDeckOptions = (readings as unknown as { deckOptions?: DeckOptionsLoader }).deckOptions;
+let deckOptions: ReadingDeckOption[];
+if (typeof maybeDeckOptions === "function") {
+  const loaded = await maybeDeckOptions.call(readings, email);
+  deckOptions = Array.isArray(loaded) ? loaded : [];
+} else {
+  const cardsByDeck = await deckRepo.listCardsForDecks(email, studyDecks.map((deck) => deck.id));
+  deckOptions = studyDecks.map((deck) => {
+    const cards = cardsByDeck.get(deck.id) ?? [];
+    const studied = cards.filter((card) => card.fsrs !== "").length;
+    return {
+      id: deck.id,
+      name: deck.name,
+      emoji: deck.emoji,
+      color: deck.color,
+      studied,
+      known: studied,
+      eligible: studied >= MIN_READING_WORDS,
+    };
+  });
+}
+const defaultDeckId = pickDefaultDeck(deckOptions);
+const hasEligibleDeck = defaultDeckId !== "";
+const deckById = new Map(deckOptions.map((deck) => [deck.id, deck]));
+const focusOptions = readingFocusOptions(t);
+
+// Old readings (and the pre-merge server stub) may not carry the v2 fields yet.
+type ReadingStatsView = { deckWords?: number; known?: number };
+type ReadingView = (typeof saved)[number] & {
+  deckId?: string;
+  deckName?: string;
+  focus?: string;
+  level?: string;
+  used?: ReadingUsed[];
+  stats?: ReadingStatsView;
+};
+const savedViews = saved.map((reading) => reading as ReadingView);
+const recentViews = recent.map((reading) => reading as ReadingView);
 ---
 
 <AppShell title={`${t.reading.title} — Mots`} back={back} width="3xl">
@@ -30,9 +89,84 @@ const back = parentOf(Astro.url.pathname)!;
       <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
       <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
       {ai ? (
-        <form method="post" action="/api/readings" class="mt-5" data-busy-label={t.reading.generating}>
-          <button class="btn-primary" type="submit">✨ {t.reading.generate}</button>
-        </form>
+        deckOptions.length === 0 ? (
+          <div class="reading-empty mt-5">
+            <p class="text-sm text-ink-soft">{fmt(t.reading.noEligibleDecks, { min: MIN_READING_WORDS })}</p>
+          </div>
+        ) : (
+          <form method="post" action="/api/readings" class="panel reading-form mt-5" data-busy-label={t.reading.generating}>
+            <fieldset class="reading-field">
+              <legend>{t.reading.deckLabel}</legend>
+              {!hasEligibleDeck && (
+                <p class="reading-deck-empty" role="status">{fmt(t.reading.noEligibleDecks, { min: MIN_READING_WORDS })}</p>
+              )}
+              <div class="deck-options">
+                {deckOptions.map((deck) => (
+                  <label class:list={["deck-option", !deck.eligible && "is-disabled"]}>
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="deckId"
+                      value={deck.id}
+                      checked={deck.id === defaultDeckId}
+                      disabled={!deck.eligible}
+                      required
+                    />
+                    <DeckTile deck={deck} size={36} />
+                    <span class="deck-option-text">
+                      <span class="deck-option-name">{deck.name}</span>
+                      <span class="deck-option-meta">{plural(t.reading.deckStudied, deck.studied)}</span>
+                      {!deck.eligible && (
+                        <span class="deck-option-hint">{fmt(t.reading.deckNotEligible, { min: MIN_READING_WORDS })}</span>
+                      )}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="reading-field">
+              <legend>{t.reading.focusLabel}</legend>
+              <div class="focus-grid">
+                {focusOptions.map((option) => (
+                  <label class="focus-option">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="focus"
+                      value={option.id}
+                      checked={option.id === DEFAULT_READING_FOCUS}
+                    />
+                    <span class="focus-option-name">{option.label}</span>
+                    <span class="focus-option-hint">{option.hint}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="reading-field">
+              <legend>{t.reading.levelLabel}</legend>
+              <div class="segmented reading-levels">
+                {READING_LEVELS.map((level) => (
+                  <label class="segmented-item">
+                    <input
+                      class="sr-only"
+                      type="radio"
+                      name="level"
+                      value={level}
+                      checked={level === DEFAULT_READING_LEVEL}
+                    />
+                    {level}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <button class="btn-primary reading-submit" type="submit" disabled={!hasEligibleDeck}>
+              ✨ {t.reading.generate}
+            </button>
+          </form>
+        )
       ) : (
         <section class="mt-5 rounded-2xl border border-line bg-white px-5 py-4">
           <p class="font-display text-2xl">{t.reading.comingSoon}</p>
@@ -41,49 +175,145 @@ const back = parentOf(Astro.url.pathname)!;
       )}
     </section>
     <Notice extra={{ "reading-created": "✓" }} />
-    {saved.length === 0 && recent.length === 0 && <p class="mt-8 text-sm text-ink-soft">{t.reading.none}</p>}
+    {savedViews.length === 0 && recentViews.length === 0 && (
+      <p class="mt-8 text-sm text-ink-soft">{t.reading.none}</p>
+    )}
     {[
-      { key: "saved", title: t.reading.saved, items: saved, hint: "" },
-      { key: "recent", title: t.reading.recent, items: recent, hint: saved.length + recent.length > 0 ? t.reading.recentHint : "" },
+      { key: "saved", title: t.reading.saved, items: savedViews, hint: "" },
+      { key: "recent", title: t.reading.recent, items: recentViews, hint: savedViews.length + recentViews.length > 0 ? t.reading.recentHint : "" },
     ].map((group) =>
       group.items.length > 0 && (
         <section class="mt-8" aria-labelledby={`readings-${group.key}`}>
           <h2 id={`readings-${group.key}`} class="font-display text-2xl">{group.title}</h2>
           {group.hint && <p class="mt-1 text-sm text-ink-soft">{group.hint}</p>}
           <div class="mt-4 space-y-6">
-            {group.items.map((reading, i) => (
-              <article class="panel reading" style={`animation-delay:${i * 60}ms`}>
-                <p class="text-xs text-ink-soft">{formatDate(reading.createdAt, locale, Astro.locals.timeZone)} · {t.reading.tap}</p>
-                <h3 class="mt-1 font-display text-2xl" lang="fr">{reading.title}</h3>
-                <div class="mt-3 leading-relaxed" lang="fr">
-                  {reading.sentences.map((s) => (
-                    <details class="sentence">
-                      <summary>{s.fr}</summary>
-                      <span class={`sentence-${translationLang}`} lang={translationLang}>{s.es}</span>
-                    </details>
-                  ))}
-                </div>
-                <div class="mt-4 flex flex-wrap items-start gap-2">
-                  <form method="post" action={`/api/readings/${reading.id}`}>
-                    <input type="hidden" name="op" value={reading.savedAt ? "unsave" : "save"} />
-                    <button class="btn-ghost btn-sm" type="submit" aria-pressed={reading.savedAt ? "true" : "false"}>
-                      {reading.savedAt ? `★ ${t.reading.unsave}` : `☆ ${t.reading.save}`}
-                    </button>
-                  </form>
-                  <details class="reading-delete">
-                    <summary class="btn-ghost btn-sm btn-delete">{t.reading.remove}</summary>
-                    <form method="post" action={`/api/readings/${reading.id}`} class="mt-2">
-                      <input type="hidden" name="op" value="delete" />
-                      <p class="text-sm text-ink-soft">{t.reading.removeConfirm}</p>
-                      <button class="btn-ghost btn-sm btn-delete mt-2" type="submit">{t.reading.remove}</button>
+            {group.items.map((reading, i) => {
+              const deckInfo = reading.deckId ? deckById.get(reading.deckId) : undefined;
+              const deckName = reading.deckName || deckInfo?.name || "";
+              const focus = isReadingFocus(reading.focus) ? reading.focus : "";
+              const level = isReadingLevel(reading.level) ? reading.level : "";
+              const used = reading.used ?? [];
+              const total = Number(reading.stats?.deckWords ?? 0) || 0;
+              const known = Number(reading.stats?.known ?? 0) || 0;
+              const safeKnown = Math.max(0, Math.min(known, total));
+              const progress = total > 0 ? Math.round((safeKnown / total) * 100) : 0;
+              return (
+                <article id={`reading-${reading.id}`} class="panel reading" style={`animation-delay:${i * 60}ms`}>
+                  <div class="reading-head">
+                    <div class="reading-meta">
+                      {deckName && (
+                        <span class="reading-deck">
+                          {deckInfo ? <DeckTile deck={deckInfo} size={24} /> : <span aria-hidden="true">📖</span>}
+                          <span>{deckName}</span>
+                        </span>
+                      )}
+                      {focus && <span class="chip reading-focus">{readingFocusLabel(t, focus)}</span>}
+                      {level && <span class="chip reading-level">{level}</span>}
+                      <time class="reading-date" datetime={reading.createdAt}>
+                        {formatDate(reading.createdAt, locale, Astro.locals.timeZone)}
+                      </time>
+                    </div>
+                    <h3 class="mt-1 font-display text-2xl" lang="fr">{reading.title}</h3>
+                    <p class="reading-tap-hint">{t.reading.tap}</p>
+                  </div>
+                  {total > 0 && (
+                    <div class="reading-stat">
+                      <p class="reading-stat-line">
+                        <span>{fmt(t.reading.stat, { known: safeKnown, total })}</span>
+                        <span
+                          class="reading-info"
+                          role="img"
+                          tabindex="0"
+                          aria-label={t.reading.statHint}
+                          title={t.reading.statHint}
+                        >?</span>
+                      </p>
+                      <div
+                        class="reading-progress"
+                        role="progressbar"
+                        aria-label={fmt(t.reading.stat, { known: safeKnown, total })}
+                        aria-valuemin="0"
+                        aria-valuemax={total}
+                        aria-valuenow={safeKnown}
+                      >
+                        <span style={`width:${progress}%`}></span>
+                      </div>
+                    </div>
+                  )}
+                  {used.length > 0 && (
+                    <ul class="reading-legend" aria-label={t.reading.legend.label}>
+                      <li>
+                        <span class="reading-swatch reading-hit-known" aria-hidden="true"></span>
+                        {t.reading.legend.known}
+                      </li>
+                      <li>
+                        <span class="reading-swatch reading-hit-unknown" aria-hidden="true"></span>
+                        {t.reading.legend.unknown}
+                      </li>
+                    </ul>
+                  )}
+                  <div class="reading-text mt-3 leading-relaxed" lang="fr">
+                    {reading.sentences.map((s) => (
+                      <details class="sentence">
+                        <summary>
+                          {splitHighlighted(s.fr, used).map((part) =>
+                            part.kind === "plain" ? (
+                              part.text
+                            ) : (
+                              <mark
+                                class:list={[
+                                  "reading-hit",
+                                  part.kind === "known" ? "reading-hit-known" : "reading-hit-unknown",
+                                ]}
+                                title={part.kind === "known" ? t.reading.legend.known : t.reading.legend.unknown}
+                              >
+                                {part.text}
+                              </mark>
+                            ),
+                          )}
+                        </summary>
+                        <span class={`sentence-${translationLang}`} lang={translationLang}>{s.es}</span>
+                      </details>
+                    ))}
+                  </div>
+                  <div class="mt-4 flex flex-wrap items-start gap-2">
+                    <form method="post" action={`/api/readings/${reading.id}`}>
+                      <input type="hidden" name="op" value={reading.savedAt ? "unsave" : "save"} />
+                      <button class="btn-ghost btn-sm" type="submit" aria-pressed={reading.savedAt ? "true" : "false"}>
+                        {reading.savedAt ? `★ ${t.reading.unsave}` : `☆ ${t.reading.save}`}
+                      </button>
                     </form>
-                  </details>
-                </div>
-              </article>
-            ))}
+                    <details class="reading-delete">
+                      <summary class="btn-ghost btn-sm btn-delete">{t.reading.remove}</summary>
+                      <form method="post" action={`/api/readings/${reading.id}`} class="mt-2">
+                        <input type="hidden" name="op" value="delete" />
+                        <p class="text-sm text-ink-soft">{t.reading.removeConfirm}</p>
+                        <button class="btn-ghost btn-sm btn-delete mt-2" type="submit">{t.reading.remove}</button>
+                      </form>
+                    </details>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       ),
     )}
   </div>
 </AppShell>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>("form[data-busy-label]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const label = form.dataset.busyLabel;
+      if (!label) return;
+      const button =
+        (event as SubmitEvent).submitter ??
+        form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+      button.textContent = label;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+    });
+  });
+</script>
