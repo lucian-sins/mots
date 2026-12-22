@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dict } from "../../i18n";
 import { fmt } from "../../i18n";
-import { showsArticle, withArticle } from "../../lib/articles";
+import { sideArticle, spokenSide } from "../../lib/articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../../lib/conjugate";
 import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
@@ -56,6 +56,8 @@ export interface QueueCard {
   isNew: boolean;
   stability: number;
   pos: string;
+  /** Article facts (articleFacts in articles.ts). */
+  af: number;
   plural: string;
   femForm: string;
   exampleFr: string;
@@ -140,26 +142,28 @@ const otherSide = (c: QueueCard) => {
 const audioFor = (c: QueueCard, lang: Lang): string => (lang === "fr" ? c.audioUrl : c.audioUrlEs);
 const speechLocale = (lang: Lang): string => (lang === "en" ? "en-GB" : lang === "es" ? "es-ES" : "fr-FR");
 
-const withArt = (word: string, lang: Lang, gender: Gender, mode: QueueCard["articleMode"]) =>
-  withArticle(word, lang, gender, mode === "none" ? "definite" : mode);
+/** One side of a card for the article helper (verified nouns only get an article). */
+const sideOfCard = (c: QueueCard, word: string, lang: Lang, gender: Gender) => ({ word, lang, gender, pos: c.pos, af: c.af });
 
-/** The word as the games show or say it: nouns with their article, everything else bare (or all bare when hidden). */
+/** The word as the games show it: verified nouns with their article, everything else bare (or all bare when hidden). */
 function sayWord(c: QueueCard, word: string, lang: Lang, gender: Gender, mode: ArticleMode = c.articleMode): string {
-  const bare = readFx().articles === "hide" || !showsArticle({ pos: c.pos, gender });
-  return withArticle(word, lang, gender, bare ? "none" : mode);
+  const hidden = readFx().articles === "hide";
+  return sideArticle(sideOfCard(c, word, lang, gender), hidden ? "none" : mode).full;
 }
 
-/** Same, for speech: "none" becomes the definite article so a noun is always said with one. */
+/** Same, for speech: exactly the displayed form (l'homme, le héros); "none" becomes the definite article so a noun is always said with one. */
 const spoken = (c: QueueCard, word: string, lang: Lang, gender: Gender) =>
-  sayWord(c, word, lang, gender, c.articleMode === "none" ? "definite" : c.articleMode);
+  readFx().articles === "hide"
+    ? sideArticle(sideOfCard(c, word, lang, gender), "none").word
+    : spokenSide(sideOfCard(c, word, lang, gender), c.articleMode === "none" ? "definite" : c.articleMode);
 
 /** What a typed answer may be: bare or with the article; "Practise" asks nouns for the article. Verbs and the like never need one. */
 function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, speech = false) {
-  const noun = showsArticle({ pos: c.pos, gender });
-  if (!noun) return { accepted: typedForms(word, lang, false, gender, c.articleMode), require: false };
-  const full = withArt(word, lang, gender, c.articleMode);
-  const practise = readFx().articles === "practice" && !speech && full !== word;
-  return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise), require: practise };
+  const mode = c.articleMode === "none" ? "definite" : c.articleMode;
+  const full = sideArticle(sideOfCard(c, word, lang, gender), mode).full;
+  if (full === word) return { accepted: typedForms(word, lang, false, gender, c.articleMode, false, c.af), require: false };
+  const practise = readFx().articles === "practice" && !speech;
+  return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise, c.af), require: practise };
 }
 
 function shuffle<T>(items: T[], seed: string): T[] {
@@ -178,6 +182,7 @@ function playable(card: QueueCard) {
     frenchGender: fr.gender,
     french: fr.word,
     pos: card.pos,
+    af: card.af,
     femForm: card.femForm,
     exampleFr: card.exampleFr,
   };
@@ -285,7 +290,7 @@ function AudioButton({ card, text, lang = "fr", src: own }: { card?: QueueCard; 
 /** A card word in a prompt: the noun with its article, any other word bare. */
 function GenderWord({ c, word, lang, gender, labels }: { c: QueueCard; word: string; lang: Lang; gender: Gender; labels: Dict["gender"] }) {
   const mode = readFx().articles === "hide" ? "none" : c.articleMode;
-  return <ArticleWord word={word} lang={lang} gender={gender} pos={c.pos} mode={mode} labels={labels} />;
+  return <ArticleWord word={word} lang={lang} gender={gender} pos={c.pos} af={c.af} mode={mode} labels={labels} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,7 +477,7 @@ function DiscoverGame({ item, t, onDone }: { item: Item; t: Labels; onDone: () =
           </p>
           {guess.trim() && gradeAnswer(guess, [c.answer], false, c.targetLang) !== "wrong" && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
           <div class="mt-3 flex items-center justify-center gap-2">
-            <AudioButton card={c} text={fr.word} lang="fr" />
+            <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} lang="fr" />
             {c.ipa && <span class="font-ipa text-ink-soft">{c.ipa}</span>}
           </div>
           {c.exampleFr && (
@@ -657,7 +662,8 @@ function SpeakGame({ item, t, onAnswer }: { item: Item; t: Labels; onAnswer: (a:
           return setProblem("silence");
         }
         setState("scoring");
-        const outcome = await postAssess(wav, expected.word);
+        // The reference is what the card says aloud (l'homme, le héros), the same text the audio uses.
+        const outcome = await postAssess(wav, spoken(item.card, expected.word, expected.lang, expected.gender));
         if (!outcome.ok) {
           // Not available any more: the next attempt uses the browser recognizer.
           if (outcome.reason === "unavailable") setCloud("off");
@@ -979,7 +985,7 @@ function Feedback({
   const solutionLang: Lang = item.game === "gender" ? "fr" : task?.answerLang ?? answerLang;
   const solution =
     item.game === "gender"
-      ? withArticle(fr.word, "fr", fr.gender, "definite")
+      ? sideArticle({ word: fr.word, lang: "fr", gender: fr.gender, pos: c.pos, af: c.af }, "definite").full
       : task?.solution ?? sayWord(c, c.answer, c.targetLang, c.targetGender);
   const ok = answer.verdict === "correct";
   // A gloss that lists several meanings: show the one typed plus "También: …", or a short list.
@@ -1038,7 +1044,7 @@ function Feedback({
       </p>
       <p ref={solutionEl} class="mt-2 font-display text-3xl tracking-tight" lang={solutionLang}>
         {item.game === "gender" ? (
-          <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" mode="definite" labels={t.gender} />
+          <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" af={c.af} mode="definite" labels={t.gender} />
         ) : (
           shownSolution
         )}

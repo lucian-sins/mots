@@ -1,35 +1,43 @@
 import type { Dict } from "../i18n";
-import { articleParts, genderClass, genderTag, showsArticle } from "../lib/articles";
+import { genderClass, sideArticle } from "../lib/articles";
 import type { ArticleMode, Gender, Lang } from "../lib/lang";
 
 interface Props {
   word: string;
   lang: Lang;
   gender: Gender;
-  /** Part of speech of the card: only nouns get an article (see showsArticle). */
+  /** Part of speech of the card: only verified nouns get an article (see sideArticle). */
   pos: string;
+  /** Article facts of the card (articleFacts): verified, h aspiré, plural-only, épicène. */
+  af?: number;
   mode: ArticleMode;
   labels: Dict["gender"];
   class?: string;
 }
 
 /**
- * A word as a speaker would say it: nouns with their article (coloured by gender),
- * everything else bare. When the article hides the gender (l'eau, el agua) a small
- * "m." / "f." tag says it.
+ * A word as a speaker would say it: verified nouns with their article (coloured by gender),
+ * everything else bare. When the article hides the gender (l'eau, el agua) a small "m." / "f." tag
+ * says it; a noun whose gender the dictionary could not confirm gets a small "?" instead of a guess.
  */
-export function ArticleWord({ word, lang, gender, pos, mode, labels, class: cls }: Props) {
-  const effective: ArticleMode = showsArticle({ pos, gender }) ? mode : "none";
-  const parts = articleParts(word, lang, gender, effective);
-  const tag = genderTag(word, lang, gender, effective);
+export function ArticleWord({ word, lang, gender, pos, af, mode, labels, class: cls }: Props) {
+  const shown = sideArticle({ word, lang, gender, pos, af }, mode);
+  const joiner = shown.article && !shown.article.endsWith("'") ? " " : "";
+  const hidden = shown.article === "l'" || (lang === "es" && gender === "f" && (shown.article === "el" || shown.article === "un"));
+  const tag: Gender = hidden && shown.gender ? shown.gender : "";
   return (
     <span class={cls} lang={lang}>
-      {parts.article ? <span class={genderClass(gender)}>{parts.article}</span> : null}
-      {parts.joiner}
-      {parts.word}
+      {shown.article ? <span class={genderClass(shown.gender)}>{shown.article}</span> : null}
+      {joiner}
+      {shown.word}
       {tag ? (
         <span class={`gender-tag ${genderClass(tag)}`} role="img" aria-label={labels[tag]}>
           {tag === "m" ? labels.tagM : labels.tagF}
+        </span>
+      ) : null}
+      {shown.unverified && mode !== "none" ? (
+        <span class="unverified-mark" role="img" aria-label={labels.unverified} title={labels.unverified}>
+          ?
         </span>
       ) : null}
     </span>

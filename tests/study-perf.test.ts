@@ -98,7 +98,7 @@ describe("server-graded answers (#9, #10)", () => {
   async function one() {
     const ctx = setup();
     const deck = await ctx.repo.createDeck(USER, { name: "Fr", mode: "esfr", articleMode: "definite" });
-    await ctx.repo.addCards(USER, deck.id, [{ text: "gato", answer: "chat", pos: "noun", targetGender: "m", sourceGender: "m" }]);
+    await ctx.repo.addCards(USER, deck.id, [{ text: "gato", answer: "chat", pos: "noun", targetGender: "m", sourceGender: "m", verifiedVersion: 1 }]);
     const card = (await ctx.repo.listCards(USER, deck.id))[0];
     return { ...ctx, deck, card };
   }

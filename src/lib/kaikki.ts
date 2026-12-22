@@ -114,6 +114,8 @@ export interface SlimRecord {
   senses: SlimSense[];
   forms: SlimForm[];
   ipa: string[];
+  /** The dictionary marks the word as having an aspirated h (le héros); absent in older cache entries. */
+  hAspire?: boolean;
   /** Native recordings (Wikimedia Commons / Lingua Libre), mp3 preferred. */
   audio: string[];
   translations: SlimTranslation[];
@@ -127,6 +129,27 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
+}
+
+const ASPIRATED_H = /h[-\s]?aspir|aspirated[-\s]?h|aspirate[-\s]?h|h[-\s]?aspir[ée]/i;
+
+/** Does the dictionary say this word has an aspirated h? (record tags, head template, pronunciation notes) */
+function marksAspiratedH(record: Record<string, unknown>): boolean {
+  const texts: string[] = [...strArray(record.tags)];
+  for (const raw of Array.isArray(record.head_templates) ? record.head_templates : []) {
+    const template = asRecord(raw);
+    if (!template) continue;
+    if (typeof template.expansion === "string") texts.push(template.expansion);
+    const args = asRecord(template.args);
+    if (args) for (const value of Object.values(args)) if (typeof value === "string") texts.push(value);
+  }
+  for (const raw of Array.isArray(record.sounds) ? record.sounds : []) {
+    const sound = asRecord(raw);
+    if (!sound) continue;
+    texts.push(...strArray(sound.tags));
+    if (typeof sound.note === "string") texts.push(sound.note);
+  }
+  return texts.some((text) => ASPIRATED_H.test(text));
 }
 
 /** Keep only what the app uses, so cached entries stay small. */
@@ -208,6 +231,7 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
   return {
     word: typeof record.word === "string" ? record.word : "",
     pos: typeof record.pos === "string" ? record.pos : "",
+    ...(marksAspiratedH(record) ? { hAspire: true } : {}),
     tags: strArray(record.tags),
     senses,
     forms,
@@ -439,6 +463,57 @@ function verifyKey(text: string): string {
   return base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 
+/** A record that only says "form of X": no entry of the word itself. */
+function isFormOnly(record: SlimRecord, term: string): boolean {
+  return record.senses.length > 0 && record.senses.every((sense) => sense.formOf.length > 0 && sense.formOf[0] !== term);
+}
+
+export interface NounFacts {
+  gender: Gender;
+  epicene: boolean;
+  pluralOnly: boolean;
+  hAspire: boolean;
+}
+
+/**
+ * Gender and article facts of a noun from its noun records. When the word has several nouns of
+ * different genders (le tour / la tour, le livre / la livre) the one whose translations or glosses
+ * match `meaning` wins; if none does, the gender stays empty rather than guessed.
+ */
+export function nounFacts(records: SlimRecord[], meaning = ""): NounFacts {
+  const nouns = records.filter((record) => record.pos === "noun");
+  const genderOf = (record: SlimRecord): Gender | "both" => {
+    const tags = new Set(record.tags);
+    const m = tags.has("masculine") || tags.has("masculine-feminine");
+    const f = tags.has("feminine") || tags.has("masculine-feminine");
+    if (tags.has("epicene") || tags.has("common-gender") || (m && f)) return "both";
+    return m ? "m" : f ? "f" : "";
+  };
+  const genders = nouns.map(genderOf);
+  const epicene = genders.length > 0 && genders.every((g) => g === "both" || g === "");
+  const hAspire = nouns.some((record) => record.hAspire === true);
+  const pluralOnly = nouns.some(
+    (record) => record.tags.includes("plural-only") || (record.tags.includes("plural") && !record.tags.includes("singular") && !record.senses.some((s) => s.formOf.length > 0)),
+  );
+  const distinct = [...new Set(genders.filter((g): g is Gender => g === "m" || g === "f"))];
+  let gender: Gender = "";
+  if (epicene && genders.includes("both")) gender = "";
+  else if (distinct.length === 1) gender = distinct[0]!;
+  else if (distinct.length > 1) {
+    const wanted = verifyKey(meaning);
+    const matching = wanted
+      ? nouns.filter((record, i) => {
+          if (genders[i] !== "m" && genders[i] !== "f") return false;
+          if (record.translations.some((t) => verifyKey(t.word) === wanted)) return true;
+          return record.senses.some((sense) => sense.glosses.some((g) => cleanGloss(g).some((part) => verifyKey(part) === wanted)));
+        })
+      : [];
+    const matched = [...new Set(matching.map((record) => genderOf(record)))];
+    gender = matched.length === 1 && matched[0] !== "both" ? matched[0]! : "";
+  }
+  return { gender, epicene: epicene && genders.includes("both"), pluralOnly, hAspire };
+}
+
 export interface WordInfo {
   gender: Gender;
   ipa: string;
@@ -447,6 +522,12 @@ export interface WordInfo {
 /** Everything the card enrichment needs about one word. */
 export interface WordDetails extends WordInfo {
   pos: string;
+  /** The dictionary marks an aspirated h (le héros). */
+  hAspire?: boolean;
+  /** Only used in the plural (les gens). */
+  pluralOnly?: boolean;
+  /** One form for both genders (un/une élève). */
+  epicene?: boolean;
   plural: string;
   femForm: string;
   audioUrl: string;
@@ -784,7 +865,10 @@ export class Kaikki {
   private async chosenEntries(term: string, lang: Lang, hint: PosHint, other: Lang = lang === "fr" ? "es" : "fr") {
     const records: SlimRecord[] = [];
     for (const edition of [lang, other] as Lang[]) records.push(...(await this.entries(edition, lang, term)));
-    return { records, pos: pickPos(records, hint) };
+    // A noun entry that only says "plural of dan" is not the word itself (dans is a preposition).
+    const lemmas = records.filter((record) => !(record.pos === "noun" && isFormOnly(record, term)));
+    const formOnly = lemmas.length === 0 && records.length > 0;
+    return { records, lemmas, pos: formOnly ? "form" : pickPos(lemmas, hint) };
   }
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word. */
@@ -817,10 +901,18 @@ export class Kaikki {
    * recording for a single word. Gender, plural and feminine form come only
    * from records of the one chosen part of speech.
    */
-  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other?: Lang): Promise<WordDetails> {
+  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other?: Lang, meaning = ""): Promise<WordDetails> {
     const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
-    const { records, pos } = await this.chosenEntries(term, lang, hint, other);
-    const out: WordDetails = { ...this.infoFrom(records, pos, lang), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
+    const { records, lemmas, pos } = await this.chosenEntries(term, lang, hint, other);
+    const out: WordDetails = { ...this.infoFrom(lemmas, pos, lang), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
+    if (pos === "noun" && lang !== "en") {
+      // The gender of the meaning the card is about (le tour / la tour); none when the dictionary cannot tell.
+      const facts = nounFacts(lemmas, meaning);
+      out.gender = facts.gender;
+      out.epicene = facts.epicene;
+      out.pluralOnly = facts.pluralOnly;
+      out.hAspire = facts.hAspire;
+    }
     let audioScore = -1;
     for (const record of records) {
       for (const url of record.audio ?? []) {
@@ -844,6 +936,16 @@ export class Kaikki {
       }
     }
     return out;
+  }
+
+  /** Does the dictionary have an entry for this headword in its own language? (pomme de terre) */
+  async hasHeadword(word: string, lang: Lang, other?: Lang): Promise<boolean> {
+    return this.hasEntries(bareTerm(word), lang, other ?? (lang === "fr" ? "es" : "fr"));
+  }
+
+  /** Does the candidate lead back to the word in the dictionary (the back-translation check)? */
+  verifies(word: string, candidate: string, src: Lang, tgt: Lang): Promise<boolean> {
+    return this.backTranslates(word, candidate, src, tgt);
   }
 
   async ipa(term: string, lang: Lang): Promise<string> {

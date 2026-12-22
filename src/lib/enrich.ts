@@ -10,6 +10,8 @@
 
 import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
+import { PHRASE_POS, VERIFY_VERSION, isSingleWord, stripLeadingArticle } from "./articles";
+import { conciseAnswer } from "./headword";
 import { type Kaikki, RECORDING_MATCH, bareTerm, getKaikki, posHint, recordingScore } from "./kaikki";
 import { type Gender, type Lang, frenchIsSource, otherLang } from "./lang";
 import { type LinguaLibreHints, type Recording, RETRY_DAYS, findLinguaLibre } from "./lingualibre";
@@ -18,7 +20,8 @@ const RETRY_WINDOW_MS = RETRY_DAYS * 86_400_000;
 import { findExample } from "./tatoeba";
 
 export interface Enricher {
-  kaikki: Pick<Kaikki, "details">; // details(word, lang, hint, otherEdition)
+  /** details(word, lang, hint, otherEdition, meaning); verifies(word, candidate, src, tgt) is the back-translation check. */
+  kaikki: Pick<Kaikki, "details"> & Partial<Pick<Kaikki, "verifies">>;
   example: typeof findExample;
   ai: typeof enrichWithAi;
   /** Lingua Libre recordings (Wikimedia Commons). Throws when Commons cannot be reached. */
@@ -128,86 +131,213 @@ export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher:
 export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enricher: Enricher): Promise<CardPatch> {
   const side = sides(card, deck);
   const patch: CardPatch = {};
+  // A card checked with older (or no) rules is verified again against the dictionary: its words are
+  // cleaned (no article, concise answer) and pos, gender, h aspiré, plural-only and épicène are
+  // read afresh instead of trusting what was stored. (Cards without the field count as verified.)
+  const verify = (card.verifiedVersion ?? VERIFY_VERSION) < VERIFY_VERSION;
+  const frenchKey = frenchIsSource(deck.mode) ? "text" : "answer";
+  const otherKey = frenchKey === "text" ? "answer" : "text";
+  let frText = side.fr;
+  let otherText = side.es;
+  let articleHint: Gender = "";
+  if (verify) {
+    // The article is only a gender hint for the check below, never part of the stored word.
+    const fr = stripLeadingArticle(frText, "fr");
+    if (fr.stripped) {
+      frText = fr.word;
+      articleHint = fr.gender;
+      patch[frenchKey] = fr.word;
+    }
+    const other = stripLeadingArticle(otherText, side.other);
+    if (other.stripped) {
+      otherText = other.word;
+      patch[otherKey] = other.word;
+    }
+  }
   // Look up the word itself: "chien (animal)" → "chien".
-  const frWord = bareTerm(side.fr);
-  const single = !!frWord && !frWord.includes(" ");
+  const frWord = bareTerm(frText);
+  const single = isSingleWord(frWord);
+  const frUserGender: Gender = side.frGender || articleHint;
+  let reached = false; // the dictionary answered for the French word
+  let failed = false; // something needed for the verdict could not be asked
 
-  if (single) {
+  if (single || (verify && frWord)) {
     try {
       // Without a stored pos, the French gender may come from the wrong entry (dans → plural of
       // "dan"): hint only from the other side's gender.
-      const hintGender = card.pos ? side.frGender : (card[side.esGenderKey] as Gender);
-      const details = await enricher.kaikki.details(frWord, "fr", posHint(hintGender, side.es, side.other), side.other);
-      if (details.gender) patch[side.frGenderKey] = details.gender;
-      if (details.pos) patch.pos = details.pos;
-      // A known part of speech other than noun: no gender on either side (clears old wrong ones).
-      if (!card.pos && details.pos && details.pos !== "noun") {
-        delete patch[side.frGenderKey];
-        if (side.frGender) patch[side.frGenderKey] = "";
-        if (card[side.esGenderKey]) patch[side.esGenderKey] = "";
+      const hintGender = verify ? frUserGender || (card[side.esGenderKey] as Gender) : card.pos ? side.frGender : (card[side.esGenderKey] as Gender);
+      const details = await enricher.kaikki.details(frWord, "fr", posHint(hintGender, otherText, side.other), side.other, bareTerm(otherText));
+      reached = true;
+      if (verify) {
+        // The dictionary decides: part of speech, gender of the chosen meaning, article facts.
+        patch.pos = single || details.pos ? details.pos : PHRASE_POS;
+        patch.hAspire = !!details.hAspire;
+        patch.pluralOnly = !!details.pluralOnly;
+        patch.epicene = !!details.epicene;
+        if (details.pos === "noun") patch[side.frGenderKey] = details.gender;
+        else if (patch.pos !== "") {
+          // Not a noun (or a phrase): no gender on either side, whatever an old row kept.
+          patch[side.frGenderKey] = "";
+          if (card[side.esGenderKey]) patch[side.esGenderKey] = "";
+        }
+      } else {
+        if (details.gender) patch[side.frGenderKey] = details.gender;
+        if (details.pos) patch.pos = details.pos;
+        // A known part of speech other than noun: no gender on either side (clears old wrong ones).
+        if (!card.pos && details.pos && details.pos !== "noun") {
+          delete patch[side.frGenderKey];
+          if (side.frGender) patch[side.frGenderKey] = "";
+          if (card[side.esGenderKey]) patch[side.esGenderKey] = "";
+        }
       }
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
-      const french = await lookupRecording(frWord, "fr", enricher, details);
-      if (french.recording) Object.assign(patch, { audioUrl: french.recording.url, audioCredit: french.recording.credit });
-      let looked = !french.unreachable;
+      // A card that already has its recording is not looked up again when only its words are verified.
+      if (single && !(verify && card.audioUrl)) {
+        const french = await lookupRecording(frWord, "fr", enricher, details);
+        if (french.recording) Object.assign(patch, { audioUrl: french.recording.url, audioCredit: french.recording.credit });
+        reached = !french.unreachable || verify;
+        if (!french.unreachable) patch.audioCheckedAt = new Date().toISOString();
+      }
       if (details.lemma) patch.lemma = details.lemma;
       if (details.lemma) patch.family = details.lemma;
       // The Spanish noun gets its own gender (el tiempo, el agua), from the same part of speech.
       // English nouns have none.
-      const esWord = singleWord(side.es);
-      const wantsGender = side.other === "es" && details.pos === "noun" && !card[side.esGenderKey];
-      if (esWord && (wantsGender || !card.audioUrlEs)) {
-        const es = await enricher.kaikki.details(esWord, side.other, wantsGender ? "noun" : "", "fr");
-        if (wantsGender && es.gender) patch[side.esGenderKey] = es.gender;
-        if (!card.audioUrlEs) {
-          const spanish = await lookupRecording(esWord, side.other, enricher, es);
-          if (spanish.recording) Object.assign(patch, { audioUrlEs: spanish.recording.url, audioCreditEs: spanish.recording.credit });
-          looked &&= !spanish.unreachable;
+      const esWord = singleWord(otherText);
+      const wantsGender = side.other === "es" && details.pos === "noun" && (verify || !card[side.esGenderKey]);
+      if (esWord && (wantsGender || (single && !card.audioUrlEs))) {
+        try {
+          const es = await enricher.kaikki.details(esWord, side.other, wantsGender ? "noun" : "", "fr", frWord);
+          if (wantsGender) {
+            // Verified against the Spanish entry itself: a noun there, or no gender (and so no article).
+            if (verify) patch[side.esGenderKey] = es.pos === "noun" ? es.gender : "";
+            else if (es.gender) patch[side.esGenderKey] = es.gender;
+          }
+          if (single && !card.audioUrlEs) {
+            const spanish = await lookupRecording(esWord, side.other, enricher, es);
+            if (spanish.recording) Object.assign(patch, { audioUrlEs: spanish.recording.url, audioCreditEs: spanish.recording.credit });
+            if (spanish.unreachable) delete patch.audioCheckedAt;
+          }
+        } catch {
+          failed = true;
         }
       }
-      if (looked) patch.audioCheckedAt = new Date().toISOString();
     } catch {
       // Wiktionary unavailable — try again another time via AI / next run
+      failed = true;
     }
-    try {
-      const example = await enricher.example(frWord, undefined, side.other);
-      if (example) {
-        patch.exampleFr = example.fr;
-        patch.exampleEs = example.es;
+    if (single && !(verify && card.exampleFr)) {
+      try {
+        const example = await enricher.example(frWord, undefined, side.other);
+        if (example) {
+          patch.exampleFr = example.fr;
+          patch.exampleEs = example.es;
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
+  }
+
+  // A long gloss as the answer ("con, en colaboración con, en compañía de…") becomes the short
+  // translation, but only when the dictionary confirms the short one leads back to the word.
+  if (verify && reached && !failed) {
+    const short = conciseAnswer(otherText);
+    if (short.gloss) {
+      const confirmed = await enricher.kaikki.verifies?.(frWord, short.answer.split(", ")[0]!, "fr", side.other).catch(() => false);
+      if (confirmed) {
+        patch[otherKey] = short.answer;
+        if (!card.note) patch.note = short.gloss.slice(0, 300);
+      }
+    }
+  }
+
+  if (verify) {
+    // No AI guess for part of speech or gender: a card the dictionary cannot confirm shows no article.
+    if (reached && !failed) patch.verifiedVersion = VERIFY_VERSION;
+    const needsExample = !(patch.exampleFr || card.exampleFr);
+    if (needsExample) await fillFromAi(card, side, patch, enricher, false);
+    return patch;
   }
 
   const needsGender = !(patch[side.frGenderKey] || side.frGender) && (patch.pos ?? card.pos) === "noun";
   const needsExample = !(patch.exampleFr || card.exampleFr);
-  if (needsGender || needsExample || !(patch.pos || card.pos)) {
-    try {
-      const ai = await enricher.ai(side.fr, side.es, side.other);
-      if (ai) {
-        if (!patch.pos && !card.pos && ai.pos) patch.pos = ai.pos;
-        // Gender is only for nouns: a verb or adjective never gets one.
-        if ((patch.pos ?? card.pos) === "noun" && !patch[side.frGenderKey] && !side.frGender && ai.gender) {
-          patch[side.frGenderKey] = ai.gender;
-        }
-        if (!patch.femForm && ai.femForm) patch.femForm = ai.femForm;
-        if (!patch.plural && ai.plural) patch.plural = ai.plural;
-        if (needsExample && ai.exampleFr && ai.exampleEs) {
-          patch.exampleFr = ai.exampleFr;
-          patch.exampleEs = ai.exampleEs;
-        }
-        if (ai.falseFriend) {
-          patch.falseFriend = true;
-          if (ai.note) patch.note = ai.note;
-        }
-      }
-    } catch {
-      // AI is optional
-    }
-  }
+  if (needsGender || needsExample || !(patch.pos || card.pos)) await fillFromAi(card, side, patch, enricher, true);
   return patch;
+}
+
+/** The optional AI step. `structural` lets it fill pos and gender (only for cards not under verification). */
+async function fillFromAi(
+  card: Card,
+  side: ReturnType<typeof sides>,
+  patch: CardPatch,
+  enricher: Enricher,
+  structural: boolean,
+): Promise<void> {
+  const needsExample = !(patch.exampleFr || card.exampleFr);
+  try {
+    const ai = await enricher.ai(side.fr, side.es, side.other);
+    if (!ai) return;
+    if (structural) {
+      if (!patch.pos && !card.pos && ai.pos) patch.pos = ai.pos;
+      // Gender is only for nouns: a verb or adjective never gets one.
+      if ((patch.pos ?? card.pos) === "noun" && !patch[side.frGenderKey] && !side.frGender && ai.gender) {
+        patch[side.frGenderKey] = ai.gender;
+      }
+      if (!patch.femForm && ai.femForm) patch.femForm = ai.femForm;
+      if (!patch.plural && ai.plural) patch.plural = ai.plural;
+    }
+    if (needsExample && ai.exampleFr && ai.exampleEs) {
+      patch.exampleFr = ai.exampleFr;
+      patch.exampleEs = ai.exampleEs;
+    }
+    if (ai.falseFriend) {
+      patch.falseFriend = true;
+      if (ai.note && !patch.note) patch.note = ai.note;
+    }
+  } catch {
+    // AI is optional
+  }
+}
+
+/** Apply the enrichment of one card, with the rules for cards under verification. */
+export async function enrichCard(card: Card, deck: Deck, repo: DeckRepo, enricher: Enricher): Promise<CardPatch> {
+  const patch = await buildEnrichment(card, deck, enricher);
+  // Only an explicit "" (set for non-nouns) clears a stored gender. A card under verification
+  // takes the dictionary's gender and part of speech in place of what was stored.
+  const clear = (["sourceGender", "targetGender"] as const).filter((key) => patch[key] === "");
+  const verifying = patch.verifiedVersion !== undefined;
+  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
+  return patch;
+}
+
+/**
+ * Verify the given cards (the ones a study queue is about to show) within a time budget, so the
+ * learner sees verified articles the first time. Cards the user cannot see are ignored; the AI is
+ * never asked. Returns the fresh rows of the cards that were handled.
+ */
+export async function verifyCards(
+  repo: DeckRepo,
+  userId: string,
+  ids: string[],
+  enricher: Enricher = { ...defaultEnricher(), ai: async () => null },
+  budgetMs = 3000,
+): Promise<Card[]> {
+  const started = Date.now();
+  const done: Card[] = [];
+  const decks = new Map<string, Deck | null>();
+  for (const id of ids) {
+    if (Date.now() - started > budgetMs) break;
+    const card = await repo.getCard(userId, id);
+    if (!card || card.verifiedVersion >= VERIFY_VERSION) continue;
+    if (!decks.has(card.deckId)) decks.set(card.deckId, await repo.getDeck(userId, card.deckId));
+    const deck = decks.get(card.deckId);
+    if (!deck) continue;
+    await enrichCard(card, deck, repo, enricher);
+    const fresh = await repo.getCard(userId, id);
+    if (fresh) done.push(fresh);
+  }
+  return done;
 }
 
 /** Enrich up to `limit` pending cards of a deck. Returns how many are left. */
@@ -216,15 +346,11 @@ export async function enrichDeck(
   limit = 4,
   repo: DeckRepo = getDeckRepo(),
   enricher: Enricher = defaultEnricher(),
+  verifyOnly = false,
 ): Promise<{ processed: number; remaining: number }> {
-  const { cards } = await repo.cardsToEnrich(deck.id, limit);
-  for (const card of cards) {
-    const patch = await buildEnrichment(card, deck, enricher);
-    // Only an explicit "" (set for non-nouns) clears a stored gender.
-    const clear = (["sourceGender", "targetGender"] as const).filter((key) => patch[key] === "");
-    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear]);
-  }
-  const { remaining } = await repo.cardsToEnrich(deck.id, 0);
+  const { cards } = await repo.cardsToEnrich(deck.id, limit, { verifyOnly });
+  for (const card of cards) await enrichCard(card, deck, repo, enricher);
+  const { remaining } = await repo.cardsToEnrich(deck.id, 0, { verifyOnly });
   return { processed: cards.length, remaining };
 }
 

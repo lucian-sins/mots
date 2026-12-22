@@ -172,7 +172,7 @@ describe("enrichment", () => {
     }),
   };
 
-  it("prefers Wiktionary and Tatoeba, uses AI only for gaps", async () => {
+  it("prefers Wiktionary and Tatoeba, uses AI only for examples (never for gender)", async () => {
     const client = createClient({ url: ":memory:" });
     const repo = new DeckRepo(client);
     const deck = await repo.createDeck("a@x.com", { name: "D", mode: "fres", articleMode: "definite" });
@@ -186,7 +186,8 @@ describe("enrichment", () => {
     const cheval = cards.find((c) => c.text === "cheval")!;
     expect(cheval).toMatchObject({ sourceGender: "m", plural: "chevaux", femForm: "jument", exampleFr: "Le cheval court." });
     const table = cards.find((c) => c.text === "table")!;
-    expect(table).toMatchObject({ sourceGender: "f", exampleFr: "La table est grande.", pos: "noun" });
+    // The AI fills examples only: a gender it guesses is never stored (no verified article, no guess).
+    expect(table).toMatchObject({ sourceGender: "", exampleFr: "La table est grande.", pos: "", verifiedVersion: 1 });
     // Existing user data is never overwritten
     const patch = await buildEnrichment({ ...cheval, sourceGender: "f" }, deck, enricher);
     await repo.applyEnrichment(cheval.id, patch);

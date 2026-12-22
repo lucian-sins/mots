@@ -48,6 +48,7 @@ export const es = {
     feminine: "Femenino",
     tagM: "m.",
     tagF: "f.",
+    unverified: "Artículo sin verificar",
   },
   articles: {
     none: "Sin artículos",

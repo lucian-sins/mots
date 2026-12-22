@@ -5,6 +5,8 @@ import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
 import { toPlayable as playable } from "../../../lib/study-modes";
 import { type StudyCard, getStudy } from "../../../lib/study";
+import { AF_VERIFIED, articleFacts } from "../../../lib/articles";
+import { verifyCards } from "../../../lib/enrich";
 import { limitRoute } from "../../../lib/request-limit";
 import { userKey } from "../../../lib/user-key";
 
@@ -73,6 +75,29 @@ export const GET: APIRoute = async ({ request, locals }) => {
     if (cards.length === 0 && practice) {
       cards = await study.practiceQueue(email, { deckId: deckId || null, size });
     }
+  }
+
+  // Cards not yet verified against the dictionary are checked now (a few, within a time budget), so
+  // the first session after an update already shows verified articles; the rest happens in the background.
+  const stale = cards.filter((c) => !(c.af & AF_VERIFIED)).slice(0, 8);
+  if (stale.length > 0) {
+    const fresh = new Map((await verifyCards(repo, email, stale.map((c) => c.id))).map((c) => [c.id, c]));
+    cards = cards.map((c) => {
+      const row = fresh.get(c.id);
+      if (!row) return c;
+      return {
+        ...c,
+        text: row.text,
+        answer: row.answer,
+        sourceGender: row.sourceGender,
+        targetGender: row.targetGender,
+        pos: row.pos,
+        af: articleFacts(row),
+        plural: row.plural,
+        femForm: row.femForm,
+        ipa: row.ipa || c.ipa,
+      };
+    });
   }
 
   // The deck owner is sent as an opaque key, never an email (shared decks belong to somebody else).

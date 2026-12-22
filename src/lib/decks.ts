@@ -13,6 +13,8 @@
  */
 
 import type { Client, InStatement, Row } from "@libsql/client";
+import { VERIFY_VERSION } from "./articles";
+import { normalizeEntry } from "./headword";
 import { ensureSchema, getDb } from "./db";
 import type { BulkResult } from "./bulk";
 import { type DeckColorKey, isDeckColor, normalizeDeckIdentity } from "./deck-colors";
@@ -95,7 +97,15 @@ export interface Card {
   exampleEs: string;
   falseFriend: boolean;
   note: string;
+  /** Verification rules the card was last checked with (VERIFY_VERSION in articles.ts); 0 = never. */
+  verifiedVersion: number;
+  hAspire: boolean;
+  pluralOnly: boolean;
+  epicene: boolean;
 }
+
+/** A card whose verification failed is tried again after this long. */
+export const VERIFY_RETRY_MS = 60 * 60 * 1000;
 
 export interface NewCard {
   text: string;
@@ -117,6 +127,10 @@ export interface NewCard {
   exampleEs?: string;
   falseFriend?: boolean;
   note?: string;
+  verifiedVersion?: number;
+  hAspire?: boolean;
+  pluralOnly?: boolean;
+  epicene?: boolean;
 }
 
 export interface DeckPatch {
@@ -150,6 +164,10 @@ export interface CardPatch {
   exampleEs?: string;
   falseFriend?: boolean;
   note?: string;
+  verifiedVersion?: number;
+  hAspire?: boolean;
+  pluralOnly?: boolean;
+  epicene?: boolean;
 }
 
 export interface Mnemonic {
@@ -222,6 +240,10 @@ function toCard(row: Row): Card {
     exampleEs: String(row.example_es ?? ""),
     falseFriend: Number(row.false_friend ?? 0) !== 0,
     note: String(row.note ?? ""),
+    verifiedVersion: Number(row.verified_version ?? 0),
+    hAspire: Number(row.h_aspire ?? 0) !== 0,
+    pluralOnly: Number(row.plural_only ?? 0) !== 0,
+    epicene: Number(row.epicene ?? 0) !== 0,
   };
 }
 
@@ -247,6 +269,7 @@ const DECK_SELECT = `d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_
 const CARD_SELECT = `c.id, c.deck_id, c.user_id, c.text, c.answer, c.source_gender,
   c.target_gender, c.ipa, c.created_at, c.updated_at, c.pos, c.lemma, c.family,
   c.fem_form, c.plural, c.audio_url, c.audio_url_es, c.audio_credit, c.audio_credit_es, c.audio_checked_at, c.example_fr, c.example_es, c.false_friend, c.note,
+  c.verified_version, c.h_aspire, c.plural_only, c.epicene,
   p.fsrs AS p_fsrs, p.due AS p_due`;
 
 const CARD_FIELDS: [keyof NewCard, string][] = [
@@ -713,12 +736,16 @@ export class DeckRepo {
     }
     const now = new Date().toISOString();
     const ids = inputs.map(() => crypto.randomUUID());
+    // Whatever the way in (quick add, lookup, chat, import, copy), the stored word has no article:
+    // a leading one only becomes the gender hint that the dictionary check confirms later.
+    inputs = inputs.map((input) => normalizeEntry(input, deck.mode));
     const statements: InStatement[] = inputs.map((input, index) => ({
       sql: `INSERT OR IGNORE INTO cards
               (id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
                pos, lemma, family, fem_form, plural, audio_url, audio_url_es, audio_credit, audio_credit_es,
-               audio_checked_at, example_fr, example_es, false_friend, note, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               audio_checked_at, example_fr, example_es, false_friend, note, verified_version, h_aspire, plural_only, epicene,
+               created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         ids[index],
         deckId,
@@ -742,6 +769,10 @@ export class DeckRepo {
         input.exampleEs ?? "",
         input.falseFriend ? 1 : 0,
         input.note ?? "",
+        input.verifiedVersion ?? 0,
+        input.hAspire ? 1 : 0,
+        input.pluralOnly ? 1 : 0,
+        input.epicene ? 1 : 0,
         now,
         now,
       ],
@@ -770,6 +801,8 @@ export class DeckRepo {
     if (!existing) return null;
     const deck = await this.getDeck(userId, existing.deckId);
     if (deck?.access !== "owner" && deck?.access !== "edit") return null;
+    // Edits follow the same rule as new cards: no article in the stored word.
+    patch = normalizeEntry({ ...patch, text: patch.text ?? existing.text, answer: patch.answer ?? existing.answer }, deck.mode);
     const updated: Card = {
       ...existing,
       text: patch.text ?? existing.text,
@@ -798,6 +831,11 @@ export class DeckRepo {
     // The French word's audio and word data no longer describe the new spelling.
     const frenchChanged = frenchIsSource(deck.mode) ? textChanged : answerChanged;
     if (frenchChanged) {
+      // The word changed: everything the dictionary said about the old one is void.
+      updated.verifiedVersion = 0;
+      updated.hAspire = false;
+      updated.pluralOnly = false;
+      updated.epicene = false;
       // The edit form re-submits every derived field with its OLD value, so only a value that really
       // differs from the stored one counts as typed by the user; everything else is reset and re-enriched.
       const typed = (value: string | undefined, old: string) => (value !== undefined && value !== old ? value : "");
@@ -838,7 +876,7 @@ export class DeckRepo {
       sets.push(`${column} = ?`);
       args.push(String(updated[key as keyof Card] ?? ""));
     }
-    if (frenchChanged) sets.push("enriched_at = ''");
+    if (frenchChanged) sets.push("enriched_at = ''", "verified_version = 0", "h_aspire = 0", "plural_only = 0", "epicene = 0");
     sets.push("false_friend = ?", "updated_at = ?");
     args.push(updated.falseFriend ? 1 : 0, updated.updatedAt, cardId);
     await this.client.execute({
@@ -1101,22 +1139,33 @@ export class DeckRepo {
   // -- enrichment (system writes, no access check: callers check access) ----
 
   /** Cards of a deck whose word data has not been completed yet. */
-  async cardsToEnrich(deckId: string, limit: number): Promise<{ cards: Card[]; remaining: number }> {
+  async cardsToEnrich(
+    deckId: string,
+    limit: number,
+    opts: { verifyOnly?: boolean; now?: Date } = {},
+  ): Promise<{ cards: Card[]; remaining: number }> {
     await this.schema;
+    // Cards checked with older rules are verified again (at most once per VERIFY_RETRY_MS, so a
+    // dictionary outage never makes the background loop spin).
+    const retryBefore = new Date((opts.now ?? new Date()).getTime() - VERIFY_RETRY_MS).toISOString();
+    const pending = opts.verifyOnly
+      ? "c.verified_version < ? AND c.enriched_at <> '' AND c.enriched_at < ?"
+      : "(c.enriched_at = '' OR (c.verified_version < ? AND c.enriched_at < ?))";
+    const args = [deckId, VERIFY_VERSION, retryBefore];
     // limit 0 is "just count": no need to read cards.
     const result =
       limit > 0
         ? await this.client.execute({
             sql: `SELECT ${CARD_SELECT} FROM cards c
                   LEFT JOIN card_progress p ON 0
-                  WHERE c.deck_id = ? AND c.enriched_at = ''
+                  WHERE c.deck_id = ? AND ${pending}
                   ORDER BY c.created_at ASC LIMIT ?`,
-            args: [deckId, limit],
+            args: [...args, limit],
           })
         : { rows: [] };
     const count = await this.client.execute({
-      sql: "SELECT COUNT(*) AS n FROM cards WHERE deck_id = ? AND enriched_at = ''",
-      args: [deckId],
+      sql: `SELECT COUNT(*) AS n FROM cards c WHERE c.deck_id = ? AND ${pending}`,
+      args,
     });
     return { cards: result.rows.map(toCard), remaining: Number(count.rows[0]?.n ?? 0) };
   }
@@ -1171,7 +1220,7 @@ export class DeckRepo {
     const fill = (key: keyof CardPatch, column: string, value: string | boolean | undefined) => {
       if (value === undefined) return;
       // An empty value only counts as "clear it" for a field the caller asked to overwrite.
-      if (value === "" && !(overwrite.includes(key) && (key === "sourceGender" || key === "targetGender"))) return;
+      if (value === "" && !(overwrite.includes(key) && (key === "sourceGender" || key === "targetGender" || key === "pos"))) return;
       const existing = card[key as keyof Card];
       if (!overwrite.includes(key) && existing !== "" && existing !== false) return;
       sets.push(`${column} = ?`);
@@ -1182,9 +1231,33 @@ export class DeckRepo {
     fill("ipa", "ipa", patch.ipa);
     for (const [key, column] of CARD_FIELDS) fill(key as keyof CardPatch, column, patch[key as keyof CardPatch] as string);
     if (patch.falseFriend) fill("falseFriend", "false_friend", true);
+    // Dictionary-verified facts replace whatever was stored before.
+    for (const [key, column] of [["hAspire", "h_aspire"], ["pluralOnly", "plural_only"], ["epicene", "epicene"]] as const) {
+      if (patch[key] !== undefined) {
+        sets.push(`${column} = ?`);
+        args.push(patch[key] ? 1 : 0);
+      }
+    }
+    if (patch.verifiedVersion !== undefined) {
+      sets.push("verified_version = ?");
+      args.push(patch.verifiedVersion);
+    }
+    // Cleaned-up words (article stripped, concise answer). The unique index may refuse a duplicate: then it stays.
+    const words = [patch.text !== undefined && patch.text !== card.text ? ["text", patch.text] : null, patch.answer !== undefined && patch.answer !== card.answer ? ["answer", patch.answer] : null];
+    const setWords = words.filter((w): w is string[] => w !== null);
     sets.push("enriched_at = ?");
     args.push(new Date().toISOString(), cardId);
-    await this.client.execute({ sql: `UPDATE cards SET ${sets.join(", ")} WHERE id = ?`, args });
+    const update = (extra: string[][]) =>
+      this.client.execute({
+        sql: `UPDATE cards SET ${[...extra.map(([column]) => `${column} = ?`), ...sets].join(", ")} WHERE id = ?`,
+        args: [...extra.map(([, value]) => value), ...args],
+      });
+    try {
+      await update(setWords);
+    } catch (error) {
+      if (setWords.length === 0 || !/unique|constraint/i.test(String(error))) throw error;
+      await update([]); // the cleaned-up text duplicates another card of the deck: keep the old words
+    }
   }
 
   // -- progress ------------------------------------------------------------

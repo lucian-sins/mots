@@ -2,7 +2,9 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
 import { getDeckRepo, type NewCard } from "../../../../lib/decks";
 import { getKaikki } from "../../../../lib/kaikki";
-import { type Gender, MODE_LANGS, parseGender } from "../../../../lib/lang";
+import { type Gender, MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
+import { frenchSide, normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
+import { translateMessage } from "../../../../i18n";
 import { normalizeCell } from "../../../../lib/tsv";
 import { getGroups } from "../../../../lib/groups";
 import { mapPool } from "../../../../lib/pool";
@@ -46,7 +48,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
 
   const { isJson, data } = await readBody(request);
-  const items: ItemInput[] = [];
+  let items: ItemInput[] = [];
   let enrich = false;
 
   if (isJson) {
@@ -96,6 +98,19 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (items.length === 0) return errorResponse("Nothing to add.", 400);
   if (items.length > 200) return errorResponse("Too many cards at once (max 200).", 400);
 
+  // One word per card, without its article, with a short answer (the long gloss goes to the note).
+  const screened = await screenHeadwords(
+    items.map((item) => normalizeEntry(item, deck.mode, { concise: true })),
+    deck.mode,
+    (word) => getKaikki().hasHeadword(word, "fr", otherLang(deck.mode)),
+  );
+  items = screened.accepted;
+  const refused = screened.refused.map((item) => frenchSide(item, deck.mode));
+  if (items.length === 0) {
+    const message = translateMessage(phraseRefusal(refused), locals.locale);
+    return isJson ? errorResponse(message, 422) : seeOther(`/app/decks/${deckId}?error=${encodeURIComponent(message)}`);
+  }
+
   const warnings = new Set<string>();
   if (enrich) {
     const kaikki = getKaikki();
@@ -122,7 +137,8 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     await getGroups().addDeckActivity(deckId, email, "cards_added", `${result.added}|${deck.name}`);
   }
   if (isJson) {
-    return json({ added: result.added, skipped: result.skipped, warnings: [...warnings] });
+    if (refused.length > 0) warnings.add(translateMessage(phraseRefusal(refused), locals.locale));
+    return json({ added: result.added, skipped: result.skipped, refused, warnings: [...warnings] });
   }
   return seeOther(`/app/decks/${deckId}?added=${result.added}&skipped=${result.skipped}`);
 };

@@ -130,11 +130,16 @@ describe("typing with the article setting", () => {
 
 describe("gender game", () => {
   const base = { id: "c", isNew: false, stability: 0, frenchGender: "m" as const, french: "parler", pos: "verb", femForm: "", exampleFr: "" };
-  it("only plays nouns (or untyped cards with a user gender)", () => {
+  it("only plays verified nouns", () => {
     expect(canPlay("gender", base)).toBe(false);
     expect(canPlay("gender", { ...base, pos: "adj" })).toBe(false);
     expect(canPlay("gender", { ...base, french: "chat", pos: "noun" })).toBe(true);
-    expect(canPlay("gender", { ...base, french: "chat", pos: "" })).toBe(true);
+    // no part of speech from the dictionary: a gender alone is not enough
+    expect(canPlay("gender", { ...base, french: "chat", pos: "" })).toBe(false);
+    // not checked against the dictionary yet
+    expect(canPlay("gender", { ...base, french: "chat", pos: "noun", af: 0 })).toBe(false);
+    // épicène and plural-only nouns have no single gender to ask for
+    expect(canPlay("gender", { ...base, french: "élève", pos: "noun", af: 8 | 4 })).toBe(false);
   });
 });
 

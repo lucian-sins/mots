@@ -2,7 +2,10 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
 import { editFailureUrl } from "../../../../lib/card-edit";
 import { getDeckRepo, type CardPatch } from "../../../../lib/decks";
-import { parseGender } from "../../../../lib/lang";
+import { MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
+import { getKaikki } from "../../../../lib/kaikki";
+import { normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
+import { translateMessage } from "../../../../i18n";
 import { normalizeCell } from "../../../../lib/tsv";
 
 export const prerender = false;
@@ -52,6 +55,16 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     patch.ipa = normalizeCell(str(data.ipa)).slice(0, 160);
   }
 
+  // The French side stays one dictionary headword.
+  const deck = await repo.getDeck(email, card.deckId);
+  if (deck && (patch.text !== undefined || patch.answer !== undefined)) {
+    const probe = normalizeEntry({ text: patch.text ?? card.text, answer: patch.answer ?? card.answer }, deck.mode);
+    const french = MODE_LANGS[deck.mode].source === "fr" ? probe.text : probe.answer;
+    const { refused } = await screenHeadwords([probe], deck.mode, (word) => getKaikki().hasHeadword(word, "fr", otherLang(deck.mode)));
+    // Only a word the user changed is checked: an old phrase card can still have its other fields edited.
+    const changed = french !== (MODE_LANGS[deck.mode].source === "fr" ? card.text : card.answer);
+    if (refused.length > 0 && changed) return fail(translateMessage(phraseRefusal([french]), locals.locale), 422);
+  }
   const updated = await repo.updateCard(email, cardId, patch);
   if (!updated) return fail("You can only view this deck.", 403);
   if (isJson) return json({ ok: true });

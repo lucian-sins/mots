@@ -79,6 +79,10 @@ const ES_RULES: Rule[] = [
   [/^Invalid gender value\.$/, () => "Valor de género no válido."],
   [/^Front and answer are required\.$/, () => "El anverso y la respuesta son obligatorios."],
   [/^Nothing to add\.$/, () => "No hay nada que añadir."],
+  [
+    /^Only single words can be added\. Phrases are not supported(?:: (.*))?$/,
+    (m) => `En el mazo solo se pueden añadir palabras sueltas, no frases${m[1] ? `: ${m[1]}` : ""}`,
+  ],
   [/^Too many cards at once \(max (\d+)\)\.$/, (m) => `Demasiadas tarjetas a la vez (máx. ${m[1]}).`],
   [/^Answer cannot be empty\.$/, () => "La respuesta no puede estar vacía."],
   [/^Missing cardId\.$/, () => "Falta cardId."],

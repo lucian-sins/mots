@@ -364,6 +364,12 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   // Folded copies kept in sync on profile save (see user-search.ts); rows with '' are filled lazily.
   "ALTER TABLE users ADD COLUMN nick_key TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE users ADD COLUMN search_fold TEXT NOT NULL DEFAULT ''",
+  // Word foundation: the verification rules a card was last checked with (VERIFY_VERSION in
+  // articles.ts) and the French facts its article depends on, read from the dictionary.
+  "ALTER TABLE cards ADD COLUMN verified_version INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN h_aspire INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN plural_only INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN epicene INTEGER NOT NULL DEFAULT 0",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
@@ -375,6 +381,8 @@ const POST_MIGRATION_STATEMENTS: readonly string[] = [
   // stay in place, unused, so nothing is lost.
   "CREATE INDEX IF NOT EXISTS idx_review_logs_round ON review_logs (round_id)",
   "CREATE INDEX IF NOT EXISTS idx_cards_enriched ON cards (deck_id, enriched_at)",
+  // Cards still to verify against the dictionary (the enrichment loop picks them up per deck).
+  "CREATE INDEX IF NOT EXISTS idx_cards_verify ON cards (deck_id, verified_version)",
   // Audio retry: a deck's cards by last lookup (audio_checked_at is a migrated column).
   "CREATE INDEX IF NOT EXISTS idx_cards_deck_audio ON cards (deck_id, audio_checked_at, created_at)",
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_review_logs_idem ON review_logs (user_id, idem_key) WHERE idem_key != ''",
