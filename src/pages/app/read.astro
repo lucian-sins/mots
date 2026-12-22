@@ -34,7 +34,10 @@ const back = parentOf(Astro.url.pathname)!;
           <button class="btn-primary" type="submit">✨ {t.reading.generate}</button>
         </form>
       ) : (
-        <p class="mt-5 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">{canManageSettings ? t.reading.noAiAdmin : t.reading.noAi}</p>
+        <section class="mt-5 rounded-2xl border border-line bg-white px-5 py-4">
+          <p class="font-display text-2xl">{t.reading.comingSoon}</p>
+          <p class="mt-1 text-sm text-ink-soft">{canManageSettings ? t.reading.noAiAdmin : t.reading.comingSoonHint}</p>
+        </section>
       )}
     </section>
     <Notice extra={{ "reading-created": "✓" }} />
