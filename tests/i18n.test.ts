@@ -76,7 +76,7 @@ describe("i18n dictionaries", () => {
   });
 
   it("translates library messages into Spanish and leaves English alone", () => {
-    expect(translateMessage("Deck not found.", "es")).toBe("Deck no encontrado.");
+    expect(translateMessage("Deck not found.", "es")).toBe("Mazo no encontrado.");
     expect(translateMessage("Too many rows at once (max 2000).", "es")).toBe(
       "Demasiadas filas a la vez (máx. 2000).",
     );

@@ -1,7 +1,7 @@
 {
   "name": "Mots — francés ⇄ español · French ⇄ Spanish",
   "short_name": "Mots",
-  "description": "Vocabulario francés que de verdad recuerdas: decks, juegos y repetición espaciada. French vocabulary you actually remember: decks, games and spaced repetition.",
+  "description": "Vocabulario francés que de verdad recuerdas: mazos, juegos y repetición espaciada. French vocabulary you actually remember: decks, games and spaced repetition.",
   "lang": "es",
   "start_url": "/app",
   "scope": "/",
@@ -15,7 +15,7 @@
   ],
   "shortcuts": [
     { "name": "Estudiar · Study", "short_name": "Estudiar · Study", "url": "/app/study?auto=1", "description": "Empezar la mezcla inteligente · Start the smart mix" },
-    { "name": "Decks", "short_name": "Decks", "url": "/app" },
+    { "name": "Mazos · Decks", "short_name": "Mazos · Decks", "url": "/app" },
     { "name": "Grupos · Groups", "short_name": "Grupos · Groups", "url": "/app/groups" },
     { "name": "Tú · You", "short_name": "Tú · You", "url": "/app/me" }
   ]
