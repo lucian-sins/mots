@@ -457,6 +457,7 @@ export const en: typeof es = {
     youChose: "You chose: {typed}",
     youSaid: "You said: {typed}",
     iWasRight: "I was right",
+    alsoAccepted: "Also: {list}",
     hint: "Hint: words ending in -{ending} are usually {gender}.",
     hintException: "Careful: {word} is an exception to the -{ending} rule.",
     masculine: "masculine",

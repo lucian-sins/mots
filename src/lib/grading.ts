@@ -17,6 +17,42 @@ function articlesFor(lang?: string): RegExp {
   return lang === "en" ? EN_ARTICLES : ARTICLES;
 }
 
+/** Final "or" connector per language, and words after it that make "o" part of one expression ("o sea"). */
+const OR_WORD: Record<string, string> = { es: "o", en: "or", fr: "ou" };
+const OR_NOT_SPLIT = /^(?:sea|bien|else|otherwise|so|más|menos|mejor|less|more|better|plutôt|moins|plus)(?![\p{L}])/iu;
+
+/**
+ * The alternatives a card answer lists: "con, en colaboración con, en compañía de o junto con" →
+ * ["con", "en colaboración con", "en compañía de", "junto con"]. Splits on , ; / | and on a final
+ * " o " / " or " / " ou " (not "o sea", "or else", "ou bien"); drops "(formal)" notes and trailing
+ * punctuation; trims and dedupes. A single expression ("pomme de terre") stays whole.
+ */
+export function acceptedAnswers(raw: string, lang?: string): string[] {
+  const clean = raw.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ");
+  const connector = lang ? OR_WORD[lang] : undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const part of clean.split(/[,;/|]/)) {
+    let pieces = [part];
+    if (connector) {
+      const marker = ` ${connector} `;
+      const at = part.toLowerCase().lastIndexOf(marker);
+      if (at > 0 && !OR_NOT_SPLIT.test(part.slice(at + marker.length).trim())) {
+        pieces = [part.slice(0, at), part.slice(at + marker.length)];
+      }
+    }
+    for (const piece of pieces) {
+      const item = piece.replace(/^[\s.!?¡¿:"«»]+|[\s.!?¡¿:"«»]+$/g, "").trim();
+      const key = item.toLowerCase();
+      if (item && !seen.has(key)) {
+        seen.add(key);
+        out.push(item);
+      }
+    }
+  }
+  return out;
+}
+
 export function stripAccents(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -65,23 +101,25 @@ function articleGender(article: string): "m" | "f" | "" {
 
 /**
  * Compare a typed answer with the accepted answers (e.g. "chat", "le chat").
- * Several meanings can be separated by "/" or ";" or "," in the card.
+ * Several meanings in one entry ("con, junto con") are alternatives: any one is accepted (`acceptedAnswers`).
  * With `requireArticle`, the right word without its article is only "almost".
  */
 export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string): Verdict {
   const t = normalizeAnswer(typed);
   if (!t) return "wrong";
-  const options = accepted
-    .flatMap((answer) => answer.split(/\s*[/;]\s*/))
-    .map(normalizeAnswer)
-    .filter(Boolean);
+  // Any listed alternative is enough; the whole gloss typed out in full is fine too.
+  const options = [...new Set(accepted.flatMap((answer) => [...acceptedAnswers(answer, lang), answer]).map(normalizeAnswer).filter(Boolean))];
   const typedBare = withoutArticle(t, lang);
   const typedArticle = articleOf(t, lang);
+
+  // A word the list also gives with its article: a typed article must then be the right one.
+  const withArticles = new Set(options.filter((o) => articleOf(o, lang)).map((o) => withoutArticle(o, lang)));
 
   let best: Verdict = "wrong";
   for (const option of options) {
     const bare = withoutArticle(option, lang);
     const article = articleOf(option, lang);
+    if (!article && typedArticle && withArticles.has(bare)) continue;
     if (t === option || (typedBare === bare && (!typedArticle || !article || typedArticle === article))) {
       if (requireArticle && article && !typedArticle) {
         best = "almost";
@@ -92,7 +130,9 @@ export function gradeAnswer(typed: string, accepted: string[], requireArticle = 
     if (typedBare === bare && typedArticle && article) {
       const a = articleGender(typedArticle);
       const b = articleGender(article);
-      if (a && b && a !== b) best = "gender";
+      // "le homme" / "la arbre": the full definite article where the word elides it (or "l'chat" for "le chat").
+      const elision = (typedArticle === "l'") !== (article === "l'") && [typedArticle, article].some((x) => x === "le" || x === "la");
+      if (elision || (a && b && a !== b)) best = "gender";
       else return "correct";
       continue;
     }

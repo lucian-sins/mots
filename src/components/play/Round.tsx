@@ -6,7 +6,8 @@ import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../..
 import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
-import { yourAnswerLabel } from "../../lib/feedback-copy";
+import { typedForms } from "../../lib/answer-check";
+import { answerAlternatives, yourAnswerLabel } from "../../lib/feedback-copy";
 import type { ArticleMode, Gender, Lang } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
 import { applyMotionAttr, burst, flip, motionMode, pop, readFx, shake, shuffleStack } from "../../lib/motion";
@@ -150,10 +151,11 @@ const spoken = (c: QueueCard, word: string, lang: Lang, gender: Gender) =>
 
 /** What a typed answer may be: bare or with the article; "Practise" asks nouns for the article. Verbs and the like never need one. */
 function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, speech = false) {
-  if (!showsArticle({ pos: c.pos, gender })) return { accepted: [word], require: false };
+  const noun = showsArticle({ pos: c.pos, gender });
+  if (!noun) return { accepted: typedForms(word, lang, false, gender, c.articleMode), require: false };
   const full = withArt(word, lang, gender, c.articleMode);
   const practise = readFx().articles === "practice" && !speech && full !== word;
-  return { accepted: practise ? [full] : [word, full], require: practise };
+  return { accepted: typedForms(word, lang, true, gender, c.articleMode, practise), require: practise };
 }
 
 function shuffle<T>(items: T[], seed: string): T[] {
@@ -912,11 +914,18 @@ function Feedback({
     item.game === "gender"
       ? withArticle(fr.word, "fr", fr.gender, "definite")
       : task?.solution ?? sayWord(c, c.answer, c.targetLang, c.targetGender);
+  const ok = answer.verdict === "correct";
+  // A gloss that lists several meanings: show the one typed plus "También: …", or a short list.
+  const listed = item.game === "write" || item.game === "write-rev" ? (item.game === "write" ? c.answer : c.text) : "";
+  const listedSide = item.game === "write" ? { lang: c.targetLang, gender: c.targetGender } : { lang: c.sourceLang, gender: c.sourceGender };
+  const alt = listed ? answerAlternatives(listed, listedSide.lang, answer.typed) : null;
+  const say = (word: string) => sayWord(c, word, listedSide.lang, listedSide.gender);
+  const shownSolution = alt && alt.alts.length > 0 ? (alt.matched && ok ? say(alt.matched) : alt.alts.slice(0, 4).map(say).join(" · ")) : solution;
+  const alsoLine = alt && ok && alt.matched && alt.others.length > 0 ? fmt(t.alsoAccepted, { list: alt.others.join(", ") }) : "";
   const hint =
     answerLang !== "en" && (answer.errorKind === "gender" || answer.verdict === "gender")
       ? genderHint(fr.word)
       : null;
-  const ok = answer.verdict === "correct";
   // The feedback always plays the French word, as on Spanish decks.
   const audioLang: Lang = "fr";
   // Feminine and conjugation answers are another form of the word: the card's recording would
@@ -964,9 +973,10 @@ function Feedback({
         {item.game === "gender" ? (
           <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" mode="definite" labels={t.gender} />
         ) : (
-          solution
+          shownSolution
         )}
       </p>
+      {alsoLine && <p class="mt-1 text-sm text-ink-soft" lang={listedSide.lang}>{alsoLine}</p>}
       {answer.typed && !ok && <p class="mt-1 text-sm text-ink-soft">{fmt(yourAnswerLabel(item.game, t), { typed: answer.typed.slice(0, 60) })}</p>}
       <div class="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-soft">
         <AudioButton card={c} text={audioText} lang={audioLang} src={audioSrc} />
