@@ -1,24 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { defaultDeckMode, directionsFor, offerStorageKey, offeredUiLocale } from "../src/lib/ui-language";
+import { defaultDeckMode, offerStorageKey, offeredUiLocale } from "../src/lib/ui-language";
 
 describe("UI language defaults", () => {
-  it("uses the UI language's pair when there are no decks yet", () => {
-    expect(defaultDeckMode("es", null)).toBe("fres");
-    expect(defaultDeckMode("en", null)).toBe("fren");
-    expect(defaultDeckMode("es", undefined)).toBe("fres");
-    expect(defaultDeckMode("en", undefined)).toBe("fren");
+  it("starts a new deck as the learner's language → French", () => {
+    expect(defaultDeckMode("es")).toBe("esfr");
+    expect(defaultDeckMode("en")).toBe("enfr");
   });
 
-  it("keeps the latest deck's direction when the user already has decks", () => {
-    expect(defaultDeckMode("es", "enfr")).toBe("enfr");
-    expect(defaultDeckMode("en", "fres")).toBe("fres");
-    expect(defaultDeckMode("en", "esfr")).toBe("esfr");
-  });
-
-  it("lists the UI language's two directions first", () => {
-    expect(directionsFor("es")).toEqual(["esfr", "fres", "enfr", "fren"]);
-    expect(directionsFor("en")).toEqual(["enfr", "fren", "esfr", "fres"]);
-  });
 
   it("offers the other UI language only when all own decks teach it", () => {
     expect(offeredUiLocale("es", ["fren"])).toBe("en");

@@ -1,22 +1,17 @@
 import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
-import type { Dict, Locale } from "../i18n";
-import { RANDOM_COVER } from "../lib/deck-covers";
-import { CoverPicker } from "./CoverPicker";
-import { Flag } from "./Flag";
+import type { Dict } from "../i18n";
+import { DeckDirection } from "./DeckDirection";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
-import { directionTilesFor } from "./deck-directions";
 
 interface Props {
   labels: Dict["deckUi"];
   deckLabels: Dict["deck"];
   articleLabels: Dict["articles"];
   closeLabel: string;
-  /** Direction of the user's last deck, or the UI language's pair when there is none. */
+  /** The learner's language → French (the picker offers that pair and its flip). */
   defaultMode: Mode;
-  /** Interface language, to list its two direction tiles first. */
-  locale?: Locale;
   /** "ghost" = the + Nuevo button; "primary" = the empty-state call to action. */
   variant?: "ghost" | "primary";
   openLabel: string;
@@ -33,7 +28,6 @@ export default function NewDeckSheet({
   articleLabels,
   closeLabel,
   defaultMode,
-  locale = "es",
   variant = "ghost",
   openLabel,
   articlesLabel,
@@ -41,8 +35,6 @@ export default function NewDeckSheet({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>(defaultMode);
-  // The cover replaces the icon and colour choice: "random" (the default) lets the server pick the least-used one.
-  const [cover, setCover] = useState<string>(RANDOM_COVER);
   const [articleMode, setArticleMode] = useState("definite");
   const [newPerDay, setNewPerDay] = useState("");
   const [reviewsPerDay, setReviewsPerDay] = useState("");
@@ -59,7 +51,7 @@ export default function NewDeckSheet({
     try {
       const { id } = await postJson<{ id: string }>(
         "/api/decks",
-        { name: name.trim(), mode, articleMode, cover },
+        { name: name.trim(), mode, articleMode },
         t.createFailed,
       );
       if (newPerDay !== "" || reviewsPerDay !== "" || typingMode) {
@@ -107,26 +99,7 @@ export default function NewDeckSheet({
             />
           </label>
 
-          <fieldset class="dir-fieldset">
-            <legend class="text-sm font-medium">{t.learn}</legend>
-            <div class="dir-tiles">
-              {directionTilesFor(locale).map((d) => (
-                <label key={d.mode} class="dir-tile">
-                  <input type="radio" name="mode" value={d.mode} checked={mode === d.mode} onChange={() => setMode(d.mode)} />
-                  <span class="dir-tile-flags">
-                    <Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} />
-                  </span>
-                  <span class="dir-tile-name">{t[d.name]}</span>
-                  <span class="dir-tile-hint">{t[d.hint]}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset class="cover-pick-set">
-            <legend class="text-sm font-medium">{t.cover.group}</legend>
-            <CoverPicker value={cover} onChange={setCover} labels={t.cover} />
-          </fieldset>
+          <DeckDirection mode={mode} onChange={setMode} labels={t} />
 
           <details class="more-options">
             <summary>{t.moreOptions}</summary>
@@ -149,9 +122,10 @@ export default function NewDeckSheet({
                   <input class="input mt-1.5" type="number" min="0" max="9999" inputMode="numeric" placeholder="0" value={reviewsPerDay} onInput={(event) => setReviewsPerDay((event.currentTarget as HTMLInputElement).value)} />
                 </label>
               </div>
-              <label class="flex items-center gap-2 text-sm font-medium">
-                <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" checked={typingMode} onChange={(event) => setTypingMode((event.currentTarget as HTMLInputElement).checked)} />
-                {deckLabels.typingMode}
+              <label class="toggle">
+                <input type="checkbox" role="switch" checked={typingMode} onChange={(event) => setTypingMode((event.currentTarget as HTMLInputElement).checked)} />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>{deckLabels.typingMode}</span>
               </label>
             </div>
           </details>

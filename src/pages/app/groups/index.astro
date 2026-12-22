@@ -5,7 +5,6 @@ import Notice from "../../../components/Notice.astro";
 import IconPickerField from "../../../components/IconPickerField.astro";
 import { DEFAULT_GROUP_ICON, iconSetValue } from "../../../lib/icon-set";
 import { getGroups } from "../../../lib/groups";
-import { hasStudentClasses } from "../../../lib/student-classes";
 import { getDict, plural } from "../../../i18n";
 
 export const prerender = false;
@@ -15,7 +14,7 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 // Only ordinary groups here; classes live on /app/classes.
-const [groups, hasClasses] = await Promise.all([getGroups().listGroups(email, { kind: "group" }), hasStudentClasses(email)]);
+const groups = await getGroups().listGroups(email, { kind: "group" });
 ---
 
 <AppShell title={`${t.groups.title} — Mots`} tab="groups">
@@ -25,17 +24,6 @@ const [groups, hasClasses] = await Promise.all([getGroups().listGroups(email, { 
   </section>
 
   <Notice />
-
-  {hasClasses ? (
-    <nav class="segmented class-switch mt-4" aria-label={t.classes.switchLabel}>
-      <a href="/app/classes" class="segmented-item">{t.nav.classes}</a>
-      <a href="/app/groups" class="segmented-item" aria-current="page">{t.nav.groups}</a>
-    </nav>
-  ) : (
-    <p class="mt-4 text-sm">
-      <a class="class-join-link" href="/app/classes#join">{t.classes.groupsLink}</a>
-    </p>
-  )}
 
   <section class="mt-6">
     {groups.length === 0 ? (

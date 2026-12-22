@@ -13,7 +13,9 @@ import {
   getProfiles,
   getSettings,
 } from "../../lib/profiles";
-import { getDict, translateMessage } from "../../i18n";
+import Flag from "../../components/Flag.astro";
+import { LOCALES, getDict, translateMessage } from "../../i18n";
+import { NATIVE_NAMES } from "../../lib/flag";
 import { storedAvatarHasGender } from "../../lib/avatar-editor";
 import { parentOf } from "../../lib/nav";
 
@@ -103,6 +105,23 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
         </div>
       </form>
     </section>
+    <section class="mt-6 panel" id="language" aria-labelledby="language-title">
+      <h2 id="language-title" class="font-display text-2xl">{t.profile.language}</h2>
+      <p class="mt-1 text-sm text-ink-soft">{t.profile.languageHelp}</p>
+      <form method="post" action="/api/locale" class="mt-4 flex flex-wrap items-center gap-3" data-language-form>
+        <input type="hidden" name="redirect" value="/app/profile#language" />
+        <div class="lang-seg" role="radiogroup" aria-labelledby="language-title">
+          {LOCALES.map((code) => (
+            <label class="lang-seg-item">
+              <input type="radio" name="locale" value={code} checked={code === Astro.locals.locale} />
+              <Flag lang={code} size={24} />
+              <span>{NATIVE_NAMES[code]}</span>
+            </label>
+          ))}
+        </div>
+        <button class="btn-primary btn-sm" type="submit" data-language-save>{t.profile.languageSave}</button>
+      </form>
+    </section>
     <section class="mt-6 panel" id="preferences">
       <h2 class="font-display text-2xl">{t.settings.title}</h2>
       <form method="post" action="/api/settings" class="mt-4 space-y-4">
@@ -110,13 +129,15 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
           {t.settings.goal}
           <input class="input mt-1.5" type="number" name="dailyGoal" min="5" max="200" value={settings.dailyGoal} />
         </label>
-        <label class="flex items-center gap-2 text-sm font-medium">
-          <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="showStats" value="on" checked={settings.showStats} />
-          {t.settings.showStats}
+        <label class="toggle">
+          <input type="checkbox" role="switch" name="showStats" value="on" checked={settings.showStats} />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>{t.settings.showStats}</span>
         </label>
-        <label class="flex items-center gap-2 text-sm font-medium">
-          <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="soundEffects" value="on" checked={settings.soundEffects} />
-          {t.settings.sounds}
+        <label class="toggle">
+          <input type="checkbox" role="switch" name="soundEffects" value="on" checked={settings.soundEffects} />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>{t.settings.sounds}</span>
         </label>
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
       </form>
@@ -124,3 +145,13 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
     </section>
   </div>
 </AppShell>
+
+<script>
+  // Picking a language saves it at once; the button stays for browsers without scripts.
+  const form = document.querySelector<HTMLFormElement>("[data-language-form]");
+  const save = form?.querySelector<HTMLElement>("[data-language-save]");
+  if (form && save) {
+    save.hidden = true;
+    form.addEventListener("change", () => form.requestSubmit());
+  }
+</script>

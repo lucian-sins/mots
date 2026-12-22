@@ -26,14 +26,9 @@ export function formatClassCode(raw: unknown): string | null {
   return code ? `${code.slice(0, CODE_LENGTH / 2)}-${code.slice(CODE_LENGTH / 2)}` : null;
 }
 
-/** Classes only appear in navigation once the user belongs to at least one class. */
-export function shouldShowClassesTab(hasClasses: boolean): boolean {
-  return hasClasses;
-}
-
-/** Desktop top-nav order; the Classes tab is injected only when relevant. */
-export function desktopTabs(hasClasses: boolean): DesktopTabKey[] {
-  return shouldShowClassesTab(hasClasses) ? ["decks", "classes", "groups"] : ["decks", "groups"];
+/** Desktop top-nav order: Decks, Groups, Classes (study is reached from the home call to action and each deck). */
+export function desktopTabs(): DesktopTabKey[] {
+  return ["decks", "groups", "classes"];
 }
 
 const TAB_HREF: Record<ShellTabKey, string> = {
@@ -44,20 +39,13 @@ const TAB_HREF: Record<ShellTabKey, string> = {
   me: "/app/me",
 };
 
-/**
- * Phone bottom bar: four slots. With classes, Classes takes the Groups slot
- * (Groups lives behind the segmented switch on the Classes/Groups pages).
- */
-export function phoneTabs(hasClasses: boolean): { key: ShellTabKey; href: string }[] {
-  const keys: ShellTabKey[] = hasClasses
-    ? ["decks", "study", "classes", "me"]
-    : ["decks", "study", "groups", "me"];
+/** Phone bottom bar: Decks · Groups · Classes · Tú. */
+export function phoneTabs(): { key: ShellTabKey; href: string }[] {
+  const keys: ShellTabKey[] = ["decks", "groups", "classes", "me"];
   return keys.map((key) => ({ key, href: TAB_HREF[key] }));
 }
 
-/** Which phone tab lights up for a page (Groups shares the Classes slot when classes exist). */
-export function phoneTabActive(active: ShellTabKey, hasClasses: boolean): ShellTabKey {
-  if (hasClasses && active === "groups") return "classes";
-  if (!hasClasses && active === "classes") return "groups";
-  return active;
+/** Which phone tab lights up for a page: its own tab, or none (the study screens have no tab of their own). */
+export function phoneTabActive(active: ShellTabKey): ShellTabKey | null {
+  return phoneTabs().some((tab) => tab.key === active) ? active : null;
 }

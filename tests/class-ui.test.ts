@@ -5,7 +5,6 @@ import {
   normalizeClassCode,
   phoneTabActive,
   phoneTabs,
-  shouldShowClassesTab,
 } from "../src/lib/class-ui";
 
 describe("class code normalisation", () => {
@@ -30,25 +29,18 @@ describe("class code normalisation", () => {
   });
 });
 
-describe("classes tab visibility", () => {
-  it("is shown only when the user belongs to a class", () => {
-    expect(shouldShowClassesTab(true)).toBe(true);
-    expect(shouldShowClassesTab(false)).toBe(false);
-    expect(desktopTabs(false)).toEqual(["decks", "groups"]);
-    expect(desktopTabs(true)).toEqual(["decks", "classes", "groups"]);
+describe("navigation tabs", () => {
+  it("shows Decks, Groups and Classes in the desktop bar, with no Study entry", () => {
+    expect(desktopTabs()).toEqual(["decks", "groups", "classes"]);
   });
 
-  it("keeps the phone bar at four tabs, swapping Groups for Classes", () => {
-    expect(phoneTabs(false).map((tab) => tab.key)).toEqual(["decks", "study", "groups", "me"]);
-    expect(phoneTabs(true).map((tab) => tab.key)).toEqual(["decks", "study", "classes", "me"]);
-    expect(phoneTabs(true)[2]?.href).toBe("/app/classes");
-    expect(phoneTabs(false)[2]?.href).toBe("/app/groups");
+  it("has Decks, Groups, Classes and Tú on the phone, with no Study tab", () => {
+    expect(phoneTabs().map((tab) => tab.key)).toEqual(["decks", "groups", "classes", "me"]);
+    expect(phoneTabs().map((tab) => tab.href)).toEqual(["/app", "/app/groups", "/app/classes", "/app/me"]);
   });
 
-  it("lights the Classes slot while browsing Groups when classes exist", () => {
-    expect(phoneTabActive("groups", true)).toBe("classes");
-    expect(phoneTabActive("groups", false)).toBe("groups");
-    expect(phoneTabActive("classes", true)).toBe("classes");
-    expect(phoneTabActive("classes", false)).toBe("groups");
+  it("lights each tab for its own page and none for the study screens", () => {
+    for (const key of ["decks", "groups", "classes", "me"] as const) expect(phoneTabActive(key)).toBe(key);
+    expect(phoneTabActive("study")).toBeNull();
   });
 });

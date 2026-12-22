@@ -3,7 +3,6 @@ import type { Dict } from "../i18n";
 import type { DeckColorKey } from "../lib/deck-colors";
 import { MAX_DECK_DESCRIPTION } from "../lib/deck-colors";
 import { isCoverKey } from "../lib/deck-covers";
-import { CoverPicker } from "./CoverPicker";
 import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
@@ -59,8 +58,6 @@ export function EditDeckSheet({
   const [description, setDescription] = useState(deck.description);
   const [emoji, setEmoji] = useState(deck.emoji);
   const [color, setColor] = useState<DeckColorKey>(deck.color);
-  // '' = no cover chosen (a deck from before covers): nothing is selected and the cover is left alone.
-  const [cover, setCover] = useState(deck.cover);
   const [emojiBad, setEmojiBad] = useState(false);
   const [articleMode, setArticleMode] = useState(deck.articleMode);
   const [newPerDay, setNewPerDay] = useState(String(deck.newPerDay));
@@ -80,7 +77,6 @@ export function EditDeckSheet({
     try {
       const body: Record<string, unknown> = { newPerDay, reviewsPerDay, typingMode };
       if (isOwner) Object.assign(body, { name: name.trim(), articleMode, emoji, color, description });
-      if (isOwner && cover !== "" && cover !== deck.cover) body.cover = cover;
       await postJson(`/api/decks/${deck.id}/update`, body, t.saveFailed);
       if (isOwner && pinned !== deck.pinned) {
         await postJson("/api/decks/bulk", { op: pinned ? "pin" : "unpin", ids: [deck.id] }, t.saveFailed);
@@ -111,11 +107,7 @@ export function EditDeckSheet({
                 onInput={(e) => setDescription((e.currentTarget as HTMLInputElement).value)}
               />
             </label>
-            <fieldset class="cover-pick-set">
-              <legend class="text-sm font-medium">{t.cover.group}</legend>
-              <CoverPicker value={cover} onChange={setCover} labels={t.cover} />
-            </fieldset>
-            {!isCoverKey(cover) && cover !== "random" && (
+            {!isCoverKey(deck.cover) && (
               <div>
                 <p class="text-sm font-medium">{t.iconColor}</p>
                 <DeckIdentityPicker
@@ -150,15 +142,17 @@ export function EditDeckSheet({
             <input class="input mt-1.5" type="number" min="0" max="9999" inputMode="numeric" value={reviewsPerDay} onInput={(e) => setReviewsPerDay((e.currentTarget as HTMLInputElement).value)} />
           </label>
         </div>
-        <label class="flex items-center gap-2 text-sm font-medium">
-          <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" checked={typingMode} onChange={(e) => setTypingMode((e.currentTarget as HTMLInputElement).checked)} />
-          {deckLabels.typingMode}
+        <label class="toggle">
+          <input type="checkbox" role="switch" checked={typingMode} onChange={(e) => setTypingMode((e.currentTarget as HTMLInputElement).checked)} />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>{deckLabels.typingMode}</span>
         </label>
         {isOwner && (
-          <label class="flex items-center gap-2 text-sm font-medium">
-            <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" checked={pinned} onChange={(e) => setPinned((e.currentTarget as HTMLInputElement).checked)} />
-            {t.pin}
-          </label>
+          <label class="toggle">
+          <input type="checkbox" role="switch" checked={pinned} onChange={(e) => setPinned((e.currentTarget as HTMLInputElement).checked)} />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>{t.pin}</span>
+        </label>
         )}
         {error && <p class="notice notice-error" role="alert">{error}</p>}
         <button class="btn-primary w-full" type="submit" disabled={saving}>{t.save}</button>

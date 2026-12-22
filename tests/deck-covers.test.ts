@@ -5,7 +5,6 @@ import { h } from "preact";
 import { render } from "preact-render-to-string";
 import sharp from "sharp";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CoverPicker } from "../src/components/CoverPicker";
 import { DeckCard } from "../src/components/DeckCard";
 import { DeckTile } from "../src/components/DeckTile";
 import { en } from "../src/i18n/en";
@@ -67,8 +66,6 @@ describe("cover assets", () => {
       expect(COVER_FOCUS[key], key).toBeGreaterThanOrEqual(0);
       expect(COVER_FOCUS[key], key).toBeLessThanOrEqual(100);
       expect(COVER_NAMES[key].trim(), key).not.toBe("");
-      expect(en.deckUi.cover.names[key].trim(), key).not.toBe("");
-      expect(es.deckUi.cover.names[key].trim(), key).not.toBe("");
     }
   });
 
@@ -154,6 +151,43 @@ describe("least-used random pick", () => {
 });
 
 describe("decks and covers", () => {
+  it("gives the covers a deck list lacks, least-used first, on the first load only", async () => {
+    const { client, decks } = await setup();
+    const have = await make(decks, "Has", { cover: "train" });
+    const old = [];
+    for (let i = 0; i < 4; i++) old.push(await make(decks, "Old" + i));
+    const archived = await make(decks, "Gone");
+    await decks.setArchived(ANA, archived.id, true);
+    await make(decks, "Ben's", {}, BEN);
+    const list = await decks.listDecks(ANA, { rng: seq(0) });
+    const covers = list.map((d) => d.cover);
+    expect(covers.every(isCoverKey)).toBe(true);
+    // Five decks (the one with a cover plus four without), five different covers.
+    expect(new Set(covers).size).toBe(covers.length);
+    expect(list.find((d) => d.id === have.id)?.cover).toBe("train");
+    // Stored, so a second load changes nothing and writes nothing.
+    const writes: string[] = [];
+    const run = client.execute.bind(client);
+    client.execute = ((stmt: unknown) => {
+      writes.push(typeof stmt === "string" ? stmt : (stmt as { sql: string }).sql);
+      return run(stmt as never);
+    }) as typeof client.execute;
+    const again = await decks.listDecks(ANA);
+    expect(again.map((d) => d.cover).sort()).toEqual([...covers].sort());
+    expect(writes.filter((sql) => /^\s*UPDATE/i.test(sql))).toEqual([]);
+    // Another owner's deck without a cover is not touched by Ana's list.
+    const ben = await client.execute({ sql: "SELECT cover FROM decks WHERE user_id = ?", args: [BEN] });
+    expect(ben.rows[0].cover).toBe("");
+  });
+
+  it("covers lacking in a list including archived decks are filled too", async () => {
+    const { decks } = await setup();
+    const archived = await make(decks, "Gone");
+    await decks.setArchived(ANA, archived.id, true);
+    const list = await decks.listDecks(ANA, { includeArchived: true });
+    expect(list.every((d) => isCoverKey(d.cover))).toBe(true);
+  });
+
   it("a new deck starts with no cover, and stores and returns the one it is given", async () => {
     const { decks } = await setup();
     const plain = await make(decks, "Legacy");
@@ -390,20 +424,4 @@ describe("rendering", () => {
     expect(html).toContain('data-deck-live="count"');
   });
 
-  it("the picker offers Random plus the eight covers as one radio group with the selection marked", () => {
-    const html = render(h(CoverPicker, { value: "train", onChange: () => {}, labels: en.deckUi.cover }));
-    expect((html.match(/role="radio"/g) ?? []).length).toBe(9);
-    expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(1);
-    expect(html).toContain(`aria-label="${en.deckUi.cover.group}"`);
-    for (const key of COVER_KEYS) expect(html).toContain(`/decks/covers/${key}-640.webp`);
-    expect(html).toContain("Random");
-    expect(html).toContain("Voyage en Train");
-    // Nothing chosen (a deck from before covers): no radio is checked and the first can still be tabbed to.
-    const none = render(h(CoverPicker, { value: "", onChange: () => {}, labels: es.deckUi.cover }));
-    expect(none).not.toContain('aria-checked="true"');
-    expect(none).toContain('tabindex="0"');
-    expect(none).toContain("Aleatoria");
-    // Edit sheets of decks that already have a cover can leave Random out.
-    expect((render(h(CoverPicker, { value: "train", onChange: () => {}, labels: es.deckUi.cover, allowRandom: false })).match(/role="radio"/g) ?? []).length).toBe(8);
-  });
 });

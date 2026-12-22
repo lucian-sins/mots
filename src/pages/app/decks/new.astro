@@ -1,24 +1,18 @@
 ---
 /** No-JavaScript fallback for the "+ Nuevo" sheet: the same fields as a plain form posting to /api/decks. */
 import AppShell from "../../../layouts/AppShell.astro";
-import Flag from "../../../components/Flag.astro";
+import DeckDirection from "../../../components/DeckDirection.astro";
 import Notice from "../../../components/Notice.astro";
-import CoverPickerField from "../../../components/CoverPickerField.astro";
-import { getDeckRepo } from "../../../lib/decks";
 import { getDict } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
 import { defaultDeckMode } from "../../../lib/ui-language";
-import { directionTilesFor } from "../../../components/deck-directions";
 
 export const prerender = false;
 
 const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-const decks = await getDeckRepo().listDecks(email);
-const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
-const defaultMode = defaultDeckMode(Astro.locals.locale, latest?.mode);
-const directionTiles = directionTilesFor(Astro.locals.locale);
+const defaultMode = defaultDeckMode(Astro.locals.locale);
 const back = parentOf(Astro.url.pathname)!;
 ---
 
@@ -30,20 +24,7 @@ const back = parentOf(Astro.url.pathname)!;
       {t.deckUi.name}
       <input class="input mt-1.5" name="name" required maxlength="80" placeholder={t.deckUi.namePlaceholder} autofocus />
     </label>
-    <fieldset class="dir-fieldset">
-      <legend class="text-sm font-medium">{t.deckUi.learn}</legend>
-      <div class="dir-tiles">
-        {directionTiles.map((d) => (
-          <label class="dir-tile">
-            <input type="radio" name="mode" value={d.mode} checked={d.mode === defaultMode} />
-            <span class="dir-tile-flags"><Flag lang={d.from} size={28} /> <span aria-hidden="true">→</span> <Flag lang={d.to} size={28} /></span>
-            <span class="dir-tile-name">{t.deckUi[d.name]}</span>
-            <span class="dir-tile-hint">{t.deckUi[d.hint]}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-    <CoverPickerField labels={t.deckUi.cover} />
+    <DeckDirection mode={defaultMode} labels={t.deckUi} />
     <label class="block text-sm font-medium">
       {t.dashboard.articles}
       <select class="input mt-1.5" name="articleMode">

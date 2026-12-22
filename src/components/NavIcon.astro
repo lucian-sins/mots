@@ -1,7 +1,7 @@
 ---
 /** Line icons for the app chrome (tab bar, top bar, Tú rows): 24px grid, 1.75 stroke, round caps. */
 export type NavIconName =
-  | "decks" | "study" | "groups" | "me" | "stats" | "read" | "settings" | "info" | "logout"
+  | "decks" | "study" | "groups" | "classes" | "me" | "stats" | "read" | "settings" | "info" | "logout"
   | "chevron" | "back" | "flame" | "plus" | "more" | "shield";
 
 interface Props {
@@ -29,6 +29,7 @@ const { name, size = 24, class: extra } = Astro.props;
   {name === "decks" && (<><rect x="4" y="8" width="12" height="12" rx="2.5"></rect><path d="M8 8V6.5A2.5 2.5 0 0 1 10.5 4h7A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H16"></path></>)}
   {name === "study" && <path d="M13 3 5 14h6l-1 7 8-11h-6z"></path>}
   {name === "groups" && (<><circle cx="9" cy="8" r="3.2"></circle><path d="M3.5 19c0-3.2 2.4-5.2 5.5-5.2s5.5 2 5.5 5.2"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M16.2 13.9c2.6 0 4.8 1.7 4.8 4.6"></path></>)}
+  {name === "classes" && (<><rect x="3.5" y="4.5" width="17" height="11.5" rx="2.2"></rect><path d="M8 20h8M12 16v4M8 9.5h8M8 12.5h5"></path></>)}
   {name === "me" && (<><circle cx="12" cy="8" r="3.6"></circle><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"></path></>)}
   {name === "stats" && <path d="M5 20V11M12 20V5M19 20v-7"></path>}
   {name === "read" && <path d="M4 5.5c2.5-1 5.5-1 8 .5 2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5zM12 6v13.5"></path>}

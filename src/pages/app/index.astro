@@ -62,8 +62,6 @@ const hasWork = totalDue + totalFresh > 0;
 const studyable = decks.some((d) => d.cardCount > 0) || shared.some((d) => d.studying && d.cardCount > 0);
 // Only shared decks that were never added to study: send the learner to the deck, where its own Estudiar action is.
 const firstShared = !studyable ? shared.find((d) => d.cardCount > 0) : undefined;
-// New-deck default: the direction of the latest deck (or the UI language's pair when there is none).
-const latest = decks.reduce<(typeof decks)[number] | null>((best, d) => (!best || d.createdAt > best.createdAt ? d : best), null);
 const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
   const c = counts.get(d.id) ?? { due: 0, fresh: 0 };
   return {
@@ -81,8 +79,7 @@ const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
   };
 };
 const newDeck = {
-  defaultMode: defaultDeckMode(Astro.locals.locale, latest?.mode),
-  locale: Astro.locals.locale,
+  defaultMode: defaultDeckMode(Astro.locals.locale),
   labels: t.deckUi,
   deckLabels: t.deck,
   articleLabels: t.articles,

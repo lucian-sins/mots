@@ -306,10 +306,12 @@ export class DeckRepo {
   /**
    * The user's own decks: pinned first (most recently pinned on top), then
    * newest first. Archived decks are left out unless `includeArchived`.
+   * A deck from before covers (`cover = ''`) is given one here, least-used first
+   * (see `backfillCovers`); lists with no such deck cost nothing extra.
    */
   async listDecks(
     userId: string,
-    options: { includeArchived?: boolean } = {},
+    options: { includeArchived?: boolean; rng?: () => number } = {},
   ): Promise<DeckSummary[]> {
     await this.schema;
     const result = await this.client.execute({
@@ -321,7 +323,37 @@ export class DeckRepo {
             ORDER BY d.pinned_at IS NULL, d.pinned_at DESC, d.created_at DESC`,
       args: [userId, userId],
     });
-    return result.rows.map((row) => ({ ...toDeck(row), cardCount: Number(row.card_count ?? 0) }));
+    const decks = result.rows.map((row) => ({ ...toDeck(row), cardCount: Number(row.card_count ?? 0) }));
+    if (decks.some((deck) => deck.cover === "")) await this.backfillCovers(userId, decks, options.rng);
+    return decks;
+  }
+
+  /**
+   * Give every cover-less deck of the owner a cover, one UPDATE each (only while it still has none).
+   * Covers go to the least-used scene first, counting the owner's decks in `decks` that are not archived.
+   * Mutates `decks`; a failed write leaves that deck without a cover (the next list tries again).
+   */
+  private async backfillCovers(userId: string, decks: DeckSummary[], rng: () => number = Math.random): Promise<void> {
+    const inUse = decks.filter((deck) => deck.cover !== "" && !deck.archivedAt).map((deck) => deck.cover);
+    const assigned: { deck: DeckSummary; cover: CoverKey }[] = [];
+    // Oldest first, so the order is stable and the newest decks get the leftovers.
+    for (const deck of decks.filter((d) => d.cover === "").sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+      const cover = pickLeastUsedCover(inUse, rng);
+      if (!deck.archivedAt) inUse.push(cover);
+      assigned.push({ deck, cover });
+    }
+    try {
+      await this.client.batch(
+        assigned.map(({ deck, cover }) => ({
+          sql: "UPDATE decks SET cover = ? WHERE id = ? AND user_id = ? AND cover = ''",
+          args: [cover, deck.id, userId],
+        })),
+        "write",
+      );
+      for (const { deck, cover } of assigned) deck.cover = cover;
+    } catch {
+      // Cosmetic: show the list as it is.
+    }
   }
 
   /** Decks other people shared with the user's groups. */

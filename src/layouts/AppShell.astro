@@ -20,7 +20,6 @@ import TabBar from "../components/TabBar.astro";
 import { getDict } from "../i18n";
 import type { Parent, TabKey } from "../lib/nav";
 import { desktopTabs, type DesktopTabKey, type ShellTabKey } from "../lib/class-ui";
-import { hasStudentClasses } from "../lib/student-classes";
 import { actorFor, canManage } from "../lib/admin";
 import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
@@ -48,19 +47,15 @@ const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
 const profilePromise = showBar && email ? getProfiles().get(email) : Promise.resolve(null);
 const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
-const classesPromise =
-  showBar && email
-    ? hasStudentClasses(email).catch(() => false)
-    : Promise.resolve(false);
-const [profile, appSettings, hasClasses] = await Promise.all([profilePromise, settingsPromise, classesPromise]);
+const [profile, appSettings] = await Promise.all([profilePromise, settingsPromise]);
 const name = profile ? shownName(profile.displayName, email) : "";
 const announcement = appSettings ? appSettings.announcement : "";
 const navMeta: Record<DesktopTabKey, { href: string; label: string }> = {
   decks: { href: "/app", label: t.nav.decks },
-  classes: { href: "/app/classes", label: t.nav.classes },
   groups: { href: "/app/groups", label: t.nav.groups },
+  classes: { href: "/app/classes", label: t.nav.classes },
 };
-const desktopLinks = desktopTabs(hasClasses).map((key) => ({ key, ...navMeta[key] }));
+const desktopLinks = desktopTabs().map((key) => ({ key, ...navMeta[key] }));
 const menu = [
   { href: "/app/me", label: t.shell.me },
   { href: "/app/profile", label: t.nav.profile },
@@ -95,15 +90,6 @@ const menu = [
                   {link.label}
                 </a>
               ))}
-              <a
-                href="/app/study"
-                class:list={["app-nav-study", { "is-active": activeTab === "study" }]}
-                aria-current={tab === "study" ? "page" : undefined}
-                data-tab-link
-              >
-                <NavIcon name="study" size={20} />
-                {t.nav.study}
-              </a>
             </nav>
             <div class="app-bar-end">
               {mode === "root" && <slot name="actions" />}
@@ -148,7 +134,7 @@ const menu = [
       )}
       <slot />
     </main>
-    {mode === "root" && tab && <TabBar active={tab} hasClasses={hasClasses} />}
+    {mode === "root" && tab && <TabBar active={tab} />}
   </div>
   <script>
     import "../scripts/nav.ts";

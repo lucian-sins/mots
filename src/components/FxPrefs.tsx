@@ -20,10 +20,10 @@ export default function FxPrefs({ labels }: { labels: Dict["settings"] }) {
   return (
     <fieldset class="mt-6 space-y-3 border-t border-line pt-4">
       <legend class="text-sm font-semibold">{labels.fxTitle}</legend>
-      <label class="flex items-center gap-2 text-sm font-medium">
+      <label class="toggle">
         <input
-          class="h-4 w-4 accent-[#c4553d]"
           type="checkbox"
+          role="switch"
           checked={sounds}
           onChange={(e) => {
             const on = (e.currentTarget as HTMLInputElement).checked;
@@ -32,7 +32,8 @@ export default function FxPrefs({ labels }: { labels: Dict["settings"] }) {
             if (on) sfx.correct();
           }}
         />
-        {labels.fxSounds}
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span>{labels.fxSounds}</span>
       </label>
       <label class="block max-w-xs text-sm font-medium">
         {labels.fxMotion}

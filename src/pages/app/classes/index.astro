@@ -14,21 +14,15 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
 const classes = await listStudentClasses(email);
-const hasClasses = classes.length > 0;
 ---
 
-<AppShell title={`${t.classes.title} — Mots`} tab={hasClasses ? "classes" : "groups"}>
+<AppShell title={`${t.classes.title} — Mots`} tab="classes">
   <section class="animate-rise-delay-1 mt-3">
     <h1 class="font-display text-4xl leading-tight tracking-tight">{t.classes.title}</h1>
     <p class="mt-2 max-w-xl text-ink-soft">{t.classes.intro}</p>
   </section>
 
   <Notice />
-
-  <nav class="segmented class-switch mt-4" aria-label={t.classes.switchLabel}>
-    <a href="/app/classes" class="segmented-item" aria-current="page">{t.nav.classes}</a>
-    <a href="/app/groups" class="segmented-item">{t.nav.groups}</a>
-  </nav>
 
   <section class="mt-6">
     {classes.length === 0 ? (
