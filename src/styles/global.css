@@ -6959,6 +6959,8 @@ a.segmented-item {
   background: color-mix(in srgb, var(--color-gold) 20%, transparent);
   text-decoration-style: dotted;
   text-decoration-color: color-mix(in srgb, var(--color-gold) 65%, var(--color-ink));
+}
+
 /* ---- Illustrated icon picker (IconPicker.tsx, IconPickerField.astro) ---------------- */
 .icon-pick-set {
   min-width: 0;
