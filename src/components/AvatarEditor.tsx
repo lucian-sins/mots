@@ -47,8 +47,11 @@ interface Props {
 
 const MAX_UNDO = 30;
 const THUMB = 56;
-/** Thumbnail crops: head (with room for hats and afro), face, or shoulders and neck. */
-const CROPS = { head: "-52 -70 104 104", face: "-40 -38 80 80", bust: "-44 4 88 88" } as const;
+/**
+ * Thumbnail crops: head (room for hats, pigtails, brims and big hair: nothing is trimmed), face, or
+ * shoulders and neck. Keep in step with the geometry in `avatar-parts.ts` (head scale 1.1, y offset 3).
+ */
+const CROPS = { head: "-58 -70 116 116", face: "-40 -38 80 80", bust: "-46 8 92 92" } as const;
 
 interface Ctx {
   config: AvatarConfig;

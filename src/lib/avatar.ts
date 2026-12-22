@@ -97,29 +97,92 @@ export const HAIRS = [
   { key: "wavy-long", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
   { key: "half-up", hidesEars: true, sides: true, knot: true, bodies: ["f"] },
   { key: "afro", hidesEars: true, sides: true, knot: false, bodies: ["f", "m"] },
+  // Added in the polish pass (appended: stored configs reference keys, never positions).
+  { key: "textured-crop", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "fade", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "slick-back", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "undercut", hidesEars: false, sides: true, knot: false, bodies: ["m"] },
+  { key: "french-bob", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
+  { key: "sleek-long", hidesEars: true, sides: true, knot: false, bodies: ["f"] },
+  { key: "chignon", hidesEars: false, sides: true, knot: false, bodies: ["f"] },
+  { key: "pigtails", hidesEars: false, sides: true, knot: false, bodies: ["f"] },
+  { key: "curtains", hidesEars: true, sides: true, knot: false, bodies: ["f", "m"] },
+  { key: "shag", hidesEars: true, sides: true, knot: false, bodies: ["f", "m"] },
+  { key: "locs", hidesEars: false, sides: true, knot: false, bodies: ["f", "m"] },
+  { key: "twists", hidesEars: false, sides: true, knot: false, bodies: ["f", "m"] },
+  { key: "box-braids", hidesEars: true, sides: true, knot: false, bodies: ["f", "m"] },
 ] as const;
 
-export const EYES = [{ key: "dot" }, { key: "happy" }, { key: "wink" }, { key: "big" }] as const;
-export const BROWS = [{ key: "none" }, { key: "soft" }, { key: "bold" }] as const;
-export const MOUTHS = [{ key: "smile" }, { key: "grin" }, { key: "neutral" }, { key: "surprised" }] as const;
+export const EYES = [
+  { key: "dot" },
+  { key: "happy" },
+  { key: "wink" },
+  { key: "big" },
+  { key: "almond" },
+  { key: "lashes" },
+  { key: "sleepy" },
+  { key: "closed" },
+] as const;
+export const BROWS = [
+  { key: "none" },
+  { key: "soft" },
+  { key: "bold" },
+  { key: "arched" },
+  { key: "thick" },
+  { key: "thin" },
+] as const;
+export const MOUTHS = [
+  { key: "smile" },
+  { key: "grin" },
+  { key: "neutral" },
+  { key: "surprised" },
+  { key: "soft" },
+  { key: "smirk" },
+  { key: "laugh" },
+] as const;
 export const FACIALS = [
   { key: "none", bodies: ["f", "m"] },
   { key: "stubble", bodies: ["m"] },
   { key: "moustache", bodies: ["m"] },
   { key: "beard", bodies: ["m"] },
 ] as const;
-export const EXTRAS = [{ key: "freckles" }, { key: "blush" }] as const;
-export const GLASSES = [{ key: "none" }, { key: "round" }, { key: "square" }] as const;
-export const EARRINGS = [{ key: "none" }, { key: "hoops" }, { key: "studs" }] as const;
+export const EXTRAS = [{ key: "freckles" }, { key: "blush" }, { key: "mole" }, { key: "nose-stud" }] as const;
+export const GLASSES = [
+  { key: "none" },
+  { key: "round" },
+  { key: "square" },
+  { key: "cat-eye" },
+  { key: "shades" },
+] as const;
+export const EARRINGS = [{ key: "none" }, { key: "hoops" }, { key: "studs" }, { key: "drops" }] as const;
 export const HEADS = [
   { key: "none" },
   { key: "beret" },
   { key: "cap" },
   { key: "beanie" },
   { key: "headphones" },
+  { key: "bucket" },
+  { key: "bandana" },
+  { key: "headband" },
 ] as const;
-export const NECKS = [{ key: "none" }, { key: "scarf" }, { key: "bowtie" }] as const;
-export const TOPS = [{ key: "tshirt" }, { key: "stripes" }, { key: "hoodie" }, { key: "shirt" }] as const;
+export const NECKS = [
+  { key: "none" },
+  { key: "scarf" },
+  { key: "bowtie" },
+  { key: "necklace" },
+  { key: "pearls" },
+] as const;
+export const TOPS = [
+  { key: "tshirt" },
+  { key: "stripes" },
+  { key: "hoodie" },
+  { key: "shirt" },
+  { key: "turtleneck" },
+  { key: "sweater" },
+  { key: "blazer" },
+  { key: "denim" },
+  { key: "overalls" },
+] as const;
 
 type Key<T extends readonly { key: string }[]> = T[number]["key"];
 export type BodyKey = Key<typeof BODIES>;
@@ -241,7 +304,18 @@ export function randomAvatar(seed?: string, forcedBody?: BodyKey): AvatarConfig 
   const hair = pick(hairsFor(body));
   const facials = facialsFor(body).filter((f) => f.key !== "none");
   const facial: FacialKey = facials.length > 0 && chance(0.4) ? pick(facials) : "none";
-  const extras: ExtraKey[] = EXTRAS.filter(() => chance(0.3)).map((e) => e.key);
+  // Soft details are common; the small jewellery-like ones are rare.
+  const extras: ExtraKey[] = EXTRAS.filter((e) => chance(e.key === "freckles" || e.key === "blush" ? 0.3 : 0.1)).map((e) => e.key);
+  const top = pick(TOPS);
+  // Neckwear has to make sense on the top: nothing over a turtleneck, a bow tie only with a collar.
+  const neckPool = NECKS.slice(1).filter((n) => {
+    if (top === "turtleneck") return false;
+    if (n.key === "bowtie") return top === "shirt" || top === "blazer";
+    return true;
+  });
+  const topColor = int(ACCENT_COLORS.length);
+  // Accessories take a different colour from the top so they stay visible.
+  const accColor = (topColor + 1 + int(ACCENT_COLORS.length - 1)) % ACCENT_COLORS.length;
   return {
     v: 1,
     body,
@@ -249,17 +323,17 @@ export function randomAvatar(seed?: string, forcedBody?: BodyKey): AvatarConfig 
     hair,
     hairColor: chance(0.12) ? NATURAL_HAIR_COLORS + int(HAIR_COLORS.length - NATURAL_HAIR_COLORS) : int(NATURAL_HAIR_COLORS),
     eyes: pick(EYES),
-    brows: pick(BROWS),
+    brows: chance(0.12) ? "none" : pick(BROWS.slice(1)),
     mouth: pick(MOUTHS),
     facial,
     extras,
     glasses: chance(0.25) ? pick(GLASSES.slice(1)) : "none",
-    earrings: chance(0.25) ? pick(EARRINGS.slice(1)) : "none",
+    earrings: chance(0.3) ? pick(EARRINGS.slice(1)) : "none",
     head: chance(0.3) ? pick(HEADS.slice(1)) : "none",
-    neck: chance(0.2) ? pick(NECKS.slice(1)) : "none",
-    top: pick(TOPS),
-    topColor: int(ACCENT_COLORS.length),
-    accColor: int(ACCENT_COLORS.length),
+    neck: neckPool.length > 0 && chance(0.2) ? pick(neckPool) : "none",
+    top,
+    topColor,
+    accColor,
     bg: int(BACKGROUNDS.length),
   };
 }

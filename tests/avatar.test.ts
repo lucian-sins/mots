@@ -29,8 +29,11 @@ import {
   randomAvatar,
   serializeAvatar,
   SKINS,
+  MAX_AVATAR_CHARS,
+  isAvatarJson,
+  type AvatarConfig,
 } from "../src/lib/avatar";
-import { avatarLayers, stubble, paletteOf } from "../src/lib/avatar-parts";
+import { avatarLayers, stubble, paletteOf, type SvgNode } from "../src/lib/avatar-parts";
 import { renderAvatarSvg } from "../src/lib/avatar-render";
 
 const VALID = JSON.stringify({
@@ -38,6 +41,18 @@ const VALID = JSON.stringify({
   facial: "none", extras: ["blush"], glasses: "none", earrings: "none", head: "beret", neck: "none",
   top: "stripes", topColor: 1, accColor: 0, bg: 0,
 });
+
+/** Tag + path data + geometry attributes, in order, with ids stripped. */
+function shapes(markup: string): string[] {
+  return [...markup.matchAll(/<(\w+)([^>]*?)\/?>/g)].map(([, tag, attrs]) =>
+    `${tag}${attrs.replace(/\s(id|clip-path)="[^"]*"/g, "").replace(/\s+/g, " ").trim()}`,
+  );
+}
+
+/** The drawing layers with the head/body groups unwrapped, so tests can look at single shapes. */
+function flat(nodes: SvgNode[]): SvgNode[] {
+  return nodes.flatMap((n) => (n.tag === "g" ? flat((n.children ?? []).filter((c): c is SvgNode => typeof c !== "string")) : [n]));
+}
 
 describe("parseAvatar", () => {
   it("round-trips a valid avatar", () => {
@@ -166,23 +181,23 @@ describe("renderAvatarSvg", () => {
     expect(HAIR_COLORS).toHaveLength(10);
     expect(ACCENT_COLORS).toHaveLength(8);
     expect(BACKGROUNDS).toHaveLength(8);
-    expect(EXTRAS).toHaveLength(2);
+    expect(EXTRAS).toHaveLength(4);
   });
 
   it("follows the per-hairstyle headwear rules", () => {
     const fringe = "M-31,-12 Q-31,-44";
-    const has = (c: typeof config, d: string) => avatarLayers(c).some((n) => String(n.attrs.d).startsWith(d));
+    const has = (c: typeof config, d: string) => flat(avatarLayers(c)).some((n) => String(n.attrs.d).startsWith(d));
     const base = { ...config, hair: "short" as const };
     expect(has({ ...base, head: "none" }, fringe)).toBe(true);
     expect(has({ ...base, head: "beret" }, fringe)).toBe(true);
     expect(has({ ...base, head: "headphones" }, fringe)).toBe(true);
     expect(has({ ...base, head: "cap" }, fringe)).toBe(false);
-    const knot = (c: typeof config) => avatarLayers(c).some((n) => n.tag === "circle" && n.attrs.cy === -52 && n.attrs.r === 11);
+    const knot = (c: typeof config) => flat(avatarLayers(c)).some((n) => n.tag === "circle" && n.attrs.cy === -52 && n.attrs.r === 11);
     expect(knot({ ...config, hair: "bun", head: "none" })).toBe(true);
     expect(knot({ ...config, hair: "bun", head: "beret" })).toBe(false);
     for (const hair of HAIRS) {
-      for (const head of ["cap", "beanie"] as const) {
-        const hairLayers = (hc: typeof config) => avatarLayers(hc).filter((n) => n.attrs.fill === HAIR_COLORS[hc.hairColor].hex);
+      for (const head of ["cap", "beanie", "bucket", "bandana"] as const) {
+        const hairLayers = (hc: typeof config) => flat(avatarLayers(hc)).filter((n) => n.attrs.fill === HAIR_COLORS[hc.hairColor].hex);
         const withHat = hairLayers({ ...config, hair: hair.key, head }).length;
         const bare = hairLayers({ ...config, hair: hair.key, head: "none" }).length;
         if (hair.key === "none" || hair.key === "buzz") expect(withHat <= bare).toBe(true);
@@ -224,13 +239,6 @@ describe("hairstyles and accessories", () => {
 });
 
 describe("Preact and server output match", () => {
-  /** Tag + path data + geometry attributes, in order, with ids stripped. */
-  function shapes(markup: string): string[] {
-    return [...markup.matchAll(/<(\w+)([^>]*?)\/?>/g)].map(([, tag, attrs]) =>
-      `${tag}${attrs.replace(/\s(id|clip-path)="[^"]*"/g, "").replace(/\s+/g, " ").trim()}`,
-    );
-  }
-
   it("renders the same shapes for many avatars", () => {
     for (let i = 0; i < 40; i++) {
       const config = randomAvatar(`s${i}`);
@@ -330,5 +338,165 @@ describe("body-specific options", () => {
     }
     expect(nodes.filter((n) => n.tag === "circle")).toHaveLength(0);
     expect(stubble({ ...c, facial: "none" }, paletteOf(c))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Polish pass: more options, same stored format
+
+/** Every key that was valid before the polish pass: stored configs reference these. */
+const LEGACY = {
+  hairM: ["none", "short", "buzz", "wavy", "curly-short", "side-swept", "middle-part", "pompadour", "crop", "mullet", "quiff", "man-bun", "shoulder", "afro"],
+  hairF: ["bob", "long", "long-curly", "ponytail", "bun", "pixie", "braids", "lob-bangs", "curtain-bangs", "high-ponytail", "space-buns", "wavy-long", "half-up", "afro"],
+  eyes: ["dot", "happy", "wink", "big"],
+  brows: ["none", "soft", "bold"],
+  mouth: ["smile", "grin", "neutral", "surprised"],
+  facial: ["none", "stubble", "moustache", "beard"],
+  extras: ["freckles", "blush"],
+  glasses: ["none", "round", "square"],
+  earrings: ["none", "hoops", "studs"],
+  head: ["none", "beret", "cap", "beanie", "headphones"],
+  neck: ["none", "scarf", "bowtie"],
+  top: ["tshirt", "stripes", "hoodie", "shirt"],
+};
+const NEW_KEYS = {
+  hairM: ["textured-crop", "fade", "slick-back", "undercut", "curtains", "shag", "locs", "twists", "box-braids"],
+  hairF: ["french-bob", "sleek-long", "chignon", "pigtails", "curtains", "shag", "locs", "twists", "box-braids"],
+  eyes: ["almond", "lashes", "sleepy", "closed"],
+  brows: ["arched", "thick", "thin"],
+  mouth: ["soft", "smirk", "laugh"],
+  extras: ["mole", "nose-stud"],
+  glasses: ["cat-eye", "shades"],
+  earrings: ["drops"],
+  head: ["bucket", "bandana", "headband"],
+  neck: ["necklace", "pearls"],
+  top: ["turtleneck", "sweater", "blazer", "denim", "overalls"],
+};
+
+describe("polish pass: stored configs and new options", () => {
+  const raw = (body: "f" | "m", o: object) => JSON.stringify({ ...JSON.parse(VALID), body, ...o });
+
+  it("still parses every key that was valid before", () => {
+    for (const [body, hairs] of [["m", LEGACY.hairM], ["f", LEGACY.hairF]] as const) {
+      for (const hair of hairs) expect(parseAvatar(raw(body, { hair })).hair, `${body} ${hair}`).toBe(hair);
+    }
+    const fields: [string, string[], keyof AvatarConfig][] = [
+      ["eyes", LEGACY.eyes, "eyes"], ["brows", LEGACY.brows, "brows"], ["mouth", LEGACY.mouth, "mouth"],
+      ["glasses", LEGACY.glasses, "glasses"], ["earrings", LEGACY.earrings, "earrings"], ["head", LEGACY.head, "head"],
+      ["neck", LEGACY.neck, "neck"], ["top", LEGACY.top, "top"],
+    ];
+    for (const [field, keys, prop] of fields) {
+      for (const key of keys) expect(parseAvatar(raw("m", { [field]: key }))[prop], `${field} ${key}`).toBe(key);
+    }
+    for (const facial of LEGACY.facial) expect(parseAvatar(raw("m", { facial })).facial).toBe(facial);
+    expect(parseAvatar(raw("f", { extras: LEGACY.extras })).extras).toEqual(["freckles", "blush"]);
+  });
+
+  it("accepts every new key", () => {
+    for (const [body, hairs] of [["m", NEW_KEYS.hairM], ["f", NEW_KEYS.hairF]] as const) {
+      for (const hair of hairs) expect(parseAvatar(raw(body, { hair })).hair, `${body} ${hair}`).toBe(hair);
+    }
+    expect(parseAvatar(raw("f", { hair: "pigtails" })).hair).toBe("pigtails");
+    // Body-specific styles still repair for the other body.
+    expect(parseAvatar(raw("m", { hair: "pigtails" })).hair).toBe("short");
+    expect(parseAvatar(raw("f", { hair: "fade" })).hair).toBe("bob");
+    const fields: [string, string[], keyof AvatarConfig][] = [
+      ["eyes", NEW_KEYS.eyes, "eyes"], ["brows", NEW_KEYS.brows, "brows"], ["mouth", NEW_KEYS.mouth, "mouth"],
+      ["glasses", NEW_KEYS.glasses, "glasses"], ["earrings", NEW_KEYS.earrings, "earrings"], ["head", NEW_KEYS.head, "head"],
+      ["neck", NEW_KEYS.neck, "neck"], ["top", NEW_KEYS.top, "top"],
+    ];
+    for (const [field, keys, prop] of fields) {
+      for (const key of keys) expect(parseAvatar(raw("f", { [field]: key }))[prop], `${field} ${key}`).toBe(key);
+    }
+    expect(parseAvatar(raw("f", { extras: ["nose-stud", "mole", "blush"] })).extras).toEqual(["blush", "mole", "nose-stud"]);
+  });
+
+  it("has at least 8 new hairstyles and keeps the two bodies balanced", () => {
+    const old = new Set([...LEGACY.hairM, ...LEGACY.hairF]);
+    expect(HAIRS.filter((h) => !old.has(h.key)).length).toBeGreaterThanOrEqual(8);
+    expect(hairsFor("m")).toHaveLength(hairsFor("f").length);
+    for (const key of ["locs", "twists", "box-braids", "afro"]) {
+      expect(HAIRS.find((h) => h.key === key)?.bodies).toEqual(["f", "m"]);
+    }
+  });
+
+  it("draws every new option, and the string output matches the Preact output", () => {
+    const check = (c: AvatarConfig) => {
+      const server = renderAvatarSvg(c, { size: 40, title: "Ana", className: "avatar" });
+      const client = render(h(AvatarSvg, { config: c, size: 40, title: "Ana", class: "avatar" }));
+      expect(shapes(client)).toEqual(shapes(server));
+      expect(server).not.toMatch(/<script|<image|<use|<foreignObject|javascript|http|\son\w+=/i);
+      expect(server).not.toMatch(/NaN|undefined/);
+      expect([...server.matchAll(/url\(([^)]*)\)/g)].every((m) => m[1].startsWith("#"))).toBe(true);
+    };
+    for (const [body, hairs] of [["m", NEW_KEYS.hairM], ["f", NEW_KEYS.hairF]] as const) {
+      for (const hair of hairs) {
+        check({ ...defaultAvatar(body), hair: hair as AvatarConfig["hair"] });
+        check({ ...defaultAvatar(body), hair: hair as AvatarConfig["hair"], head: "beret" });
+        check({ ...defaultAvatar(body), hair: hair as AvatarConfig["hair"], head: "bucket" });
+      }
+    }
+    const base = defaultAvatar("f");
+    for (const eyes of NEW_KEYS.eyes) check({ ...base, eyes: eyes as AvatarConfig["eyes"] });
+    for (const brows of NEW_KEYS.brows) check({ ...base, brows: brows as AvatarConfig["brows"] });
+    for (const mouth of NEW_KEYS.mouth) {
+      check({ ...base, mouth: mouth as AvatarConfig["mouth"] });
+      check({ ...defaultAvatar("m"), mouth: mouth as AvatarConfig["mouth"], facial: "beard" });
+    }
+    for (const g of NEW_KEYS.glasses) check({ ...base, glasses: g as AvatarConfig["glasses"] });
+    for (const e of NEW_KEYS.earrings) check({ ...base, earrings: e as AvatarConfig["earrings"] });
+    for (const x of NEW_KEYS.head) for (const hair of HAIRS) check({ ...base, hair: hair.key, head: x as AvatarConfig["head"] });
+    for (const n of NEW_KEYS.neck) check({ ...base, neck: n as AvatarConfig["neck"] });
+    for (const t of NEW_KEYS.top) for (const n of NECKS) check({ ...base, top: t as AvatarConfig["top"], neck: n.key });
+    check({ ...base, extras: ["freckles", "blush", "mole", "nose-stud"] });
+  });
+
+  it("draws every table entry on a plain face (nothing is empty)", () => {
+    const empty = (c: AvatarConfig) => flat(avatarLayers(c)).length;
+    const base = defaultAvatar("f");
+    for (const t of TOPS) expect(empty({ ...base, top: t.key })).toBeGreaterThan(10);
+    for (const e of EYES) expect(empty({ ...base, eyes: e.key })).toBeGreaterThan(10);
+    const noBrows = flat(avatarLayers({ ...base, brows: "none" })).length;
+    for (const b of BROWS.slice(1)) expect(flat(avatarLayers({ ...base, brows: b.key })).length).toBeGreaterThan(noBrows);
+    const neckNone = flat(avatarLayers({ ...base, neck: "none" })).length;
+    for (const n of NECKS.slice(1)) expect(flat(avatarLayers({ ...base, neck: n.key })).length).toBeGreaterThan(neckNone);
+  });
+
+  it("random avatars are valid for 500 seeds, use the new options and combine sensibly", () => {
+    const seen: Record<string, Set<string>> = {};
+    const mark = (field: string, key: string) => (seen[field] ??= new Set()).add(key);
+    for (let i = 0; i < 1500; i++) {
+      const c = randomAvatar(`polish-${i}`);
+      const text = serializeAvatar(c);
+      expect(text.length).toBeLessThanOrEqual(MAX_AVATAR_CHARS);
+      expect(parseAvatar(text)).toEqual(c);
+      if (i < 500) expect(hairsFor(c.body).some((x) => x.key === c.hair)).toBe(true);
+      // Neckwear fits the top.
+      if (c.top === "turtleneck") expect(c.neck).toBe("none");
+      if (c.neck === "bowtie") expect(["shirt", "blazer"]).toContain(c.top);
+      // Accessories stay visible against the top.
+      expect(c.accColor).not.toBe(c.topColor);
+      mark("hair", `${c.body}:${c.hair}`);
+      for (const f of ["eyes", "brows", "mouth", "glasses", "earrings", "head", "neck", "top"] as const) mark(f, c[f]);
+      for (const e of c.extras) mark("extras", e);
+    }
+    for (const key of NEW_KEYS.hairM) expect(seen.hair.has(`m:${key}`), `m:${key}`).toBe(true);
+    for (const key of NEW_KEYS.hairF) expect(seen.hair.has(`f:${key}`), `f:${key}`).toBe(true);
+    for (const field of ["eyes", "brows", "mouth", "extras", "glasses", "earrings", "head", "neck", "top"] as const) {
+      for (const key of NEW_KEYS[field]) expect(seen[field].has(key), `${field}:${key}`).toBe(true);
+    }
+  });
+
+  it("the largest possible config still fits in MAX_AVATAR_CHARS", () => {
+    const biggest: AvatarConfig = {
+      v: 1, body: "m", skin: 7, hair: "textured-crop", hairColor: 9, eyes: "surprised" as never, brows: "arched", mouth: "surprised",
+      facial: "moustache", extras: ["freckles", "blush", "mole", "nose-stud"], glasses: "cat-eye", earrings: "drops",
+      head: "headphones", neck: "necklace", top: "turtleneck", topColor: 7, accColor: 7, bg: 7,
+    };
+    biggest.eyes = "lashes";
+    const text = serializeAvatar(biggest);
+    expect(text.length).toBeLessThanOrEqual(MAX_AVATAR_CHARS);
+    expect(isAvatarJson(text)).toBe(true);
+    expect(parseAvatar(text)).toEqual(biggest);
   });
 });
