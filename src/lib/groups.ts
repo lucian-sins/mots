@@ -220,13 +220,15 @@ export class GroupRepo {
     return group ? { ok: true, value: group } : fail(500, "Could not create the group.");
   }
 
-  async listGroups(userId: string): Promise<Group[]> {
+  /** `kind` limits the list to ordinary groups or to classes; omitted = both (the default). */
+  async listGroups(userId: string, options: { kind?: "group" | "class" } = {}): Promise<Group[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT ${GROUP_SELECT}
             FROM groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ?
+            ${options.kind ? "WHERE g.kind = ?" : ""}
             ORDER BY g.created_at DESC`,
-      args: [userId],
+      args: options.kind ? [userId, options.kind] : [userId],
     });
     return result.rows.map(toGroup);
   }
@@ -267,6 +269,7 @@ export class GroupRepo {
       [
         { sql: "DELETE FROM group_members WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_invites WHERE group_id = ?", args: [groupId] },
+        { sql: "DELETE FROM class_join_codes WHERE class_id = ?", args: [groupId] },
         { sql: "DELETE FROM deck_shares WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_activity WHERE group_id = ?", args: [groupId] },
         { sql: "DELETE FROM group_messages WHERE group_id = ?", args: [groupId] },

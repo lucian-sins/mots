@@ -175,6 +175,22 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_activity_group ON group_activity (group_id, created_at)`,
+  // One active join code per class (regenerating replaces the row, so the old code stops working at once).
+  // expires_at '' = never (expiry_days remembers the choice so a regenerated code gets a fresh window); max_uses 0 = unlimited; restricted 1 = only emails with a pending enrolment may use it.
+  `CREATE TABLE IF NOT EXISTS class_join_codes (
+    class_id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    expires_at TEXT NOT NULL DEFAULT '',
+    expiry_days INTEGER NOT NULL DEFAULT 0,
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    uses INTEGER NOT NULL DEFAULT 0,
+    restricted INTEGER NOT NULL DEFAULT 0,
+    last_used_at TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_join_codes_code ON class_join_codes (code)`,
 
   // -- Fase 3/4: rounds, chat, class challenges, readings -------------------
   `CREATE TABLE IF NOT EXISTS rounds (

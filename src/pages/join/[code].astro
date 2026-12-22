@@ -1,0 +1,126 @@
+---
+import Layout from "../../layouts/Base.astro";
+import Logo from "../../components/Logo.astro";
+import LangSwitch from "../../components/LangSwitch.astro";
+import { readFormData } from "../../lib/api";
+import { getClassAccess, JOIN_MESSAGES, type JoinLookup } from "../../lib/class-access";
+import { COOKIE_SECURE, SESSION_COOKIE } from "../../lib/config";
+import { isSameOrigin } from "../../lib/csrf";
+import { JOIN_COOKIE, JOIN_COOKIE_MAX_AGE_S, parseJoinCode } from "../../lib/join-code";
+import { hashSessionToken, parseCookies } from "../../lib/session";
+import { getStore } from "../../lib/store";
+import { getDict, translateMessage } from "../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+// The code is in the URL: keep it out of Referer headers and caches.
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("Cache-Control", "no-store");
+
+const raw = Astro.params.code ?? "";
+const code = parseJoinCode(raw);
+let ip = "";
+try {
+  ip = Astro.clientAddress;
+} catch {
+  ip = "";
+}
+
+// Signed in? (This page is public, so the middleware does not look at the session.)
+const token = parseCookies(Astro.request.headers.get("cookie"))[SESSION_COOKIE];
+const session = token ? await getStore().getSession(hashSessionToken(token)) : null;
+const email = session && Date.parse(session.expiresAt) >= Date.now() ? session.userId : null;
+
+const cookieOptions = { httpOnly: true, secure: COOKIE_SECURE, sameSite: "lax" as const, path: "/" };
+const access = getClassAccess();
+let error = "";
+
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) {
+    error = translateMessage("Invalid request origin. Please try again.", locale);
+  } else if (!email) {
+    // Not signed in: remember the code for an hour and send them to sign in or register.
+    if (code) Astro.cookies.set(JOIN_COOKIE, code, { ...cookieOptions, maxAge: JOIN_COOKIE_MAX_AGE_S });
+    return Astro.redirect("/login", 303);
+  } else {
+    await readFormData(Astro.request);
+    const joined = await access.joinWithCode(email, raw, ip);
+    if (joined.ok) {
+      Astro.cookies.delete(JOIN_COOKIE, { path: "/" });
+      return Astro.redirect(`/app/groups/${encodeURIComponent(joined.value.classId)}`, 303);
+    }
+    error = translateMessage(joined.error, locale);
+  }
+}
+
+let lookup: JoinLookup = { state: "invalid" };
+const looked = await access.lookupJoin(raw, email, ip);
+if (looked.ok) lookup = looked.value.lookup;
+else error ||= translateMessage(looked.error, locale);
+
+// Looking at a link never joins anybody. A visitor who is not signed in gets the code kept for an hour.
+if (!email && code && lookup.state === "ok") {
+  Astro.cookies.set(JOIN_COOKIE, code, { ...cookieOptions, maxAge: JOIN_COOKIE_MAX_AGE_S });
+}
+
+const preview = "preview" in lookup ? lookup.preview : null;
+const refusal =
+  lookup.state === "invalid" || (lookup.state !== "ok" && lookup.state !== "member")
+    ? JOIN_MESSAGES[lookup.state === "invalid" ? "invalid" : (lookup.state as keyof typeof JOIN_MESSAGES)]
+    : null;
+const refusalText = refusal ? translateMessage(refusal.error, locale) : "";
+const details = preview ? [preview.level, preview.schedule, preview.term].filter(Boolean).join(" · ") : "";
+---
+
+<Layout title={`${t.join.title} — Mots`}>
+  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
+      <a href="/" class="block w-fit no-underline" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
+      </a>
+      <LangSwitch />
+    </div>
+
+    <section class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur" data-join={lookup.state}>
+      {preview ? (
+        <>
+          <p class="text-sm text-ink-soft">{t.join.invited}</p>
+          <h1 class="mt-1 font-display text-3xl leading-tight tracking-tight">
+            {preview.emoji && <span aria-hidden="true">{preview.emoji} </span>}{preview.name}
+          </h1>
+          {details && <p class="mt-2 text-sm text-ink-soft">{details}</p>}
+          {preview.teacherName && <p class="mt-1 text-sm text-ink-soft">{t.join.teacher.replace("{name}", preview.teacherName)}</p>}
+          {preview.description && <p class="mt-3 text-sm text-ink">{preview.description}</p>}
+        </>
+      ) : (
+        <h1 class="font-display text-3xl leading-tight tracking-tight">{t.join.invalidTitle}</h1>
+      )}
+
+      {(error || refusalText) && (
+        <p role="alert" class="mt-5 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep">
+          {error || refusalText}
+        </p>
+      )}
+
+      {lookup.state === "member" && preview && (
+        <>
+          <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">{t.join.alreadyMember}</p>
+          <a href={`/app/groups/${encodeURIComponent(preview.classId)}`} class="btn-primary mt-5 block w-full text-center no-underline">{t.join.open}</a>
+        </>
+      )}
+
+      {lookup.state === "ok" && (
+        <form method="post" class="mt-6">
+          <button type="submit" class="btn-primary w-full">{email ? t.join.button : t.join.signInButton}</button>
+          {!email && <p class="mt-3 text-center text-xs text-ink-soft">{t.join.signInHint}</p>}
+        </form>
+      )}
+
+      <a href={email ? "/app" : "/login"} class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">
+        {email ? t.join.backToApp : t.join.toLogin}
+      </a>
+    </section>
+  </main>
+</Layout>

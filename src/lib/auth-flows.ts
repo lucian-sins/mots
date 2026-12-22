@@ -59,9 +59,21 @@ function dummyHash(): Promise<string> {
   return dummyHashPromise;
 }
 
+/**
+ * A scoped pass for somebody WITHOUT an account (a pending class enrolment, or a valid class join
+ * link): it stands in for the access-list entry and for the "sign-ups closed" setting, for that email only.
+ * It is never asked about an email that already has an account.
+ */
+export interface RegisterPass {
+  allows(email: string): Promise<boolean>;
+  /** Called just before the account is created through the pass (puts the email on the access list so they can sign in again). */
+  granted?(email: string): Promise<void>;
+}
+
 export interface AuthOptions {
   /** Admin setting "signups_open": false = existing accounts may sign in, nobody new may register. */
   signupsOpen?: boolean;
+  registerPass?: RegisterPass;
 }
 
 export async function processAuth(
@@ -70,6 +82,7 @@ export async function processAuth(
   options: AuthOptions = {},
 ): Promise<AuthResult> {
   const signupsOpen = options.signupsOpen ?? true;
+  const pass = options.registerPass;
   const email = normalizeEmail(input.email);
   if (!isEmail(email)) {
     return view({ step: "email", error: "That does not look like a valid email address." });
@@ -80,9 +93,17 @@ export async function processAuth(
     return view({ step: "email", email, error: blockMessage(blocked), blockedMs: blocked });
   }
 
+  // The pass only ever applies to an email without an account, and is asked at most once.
+  let passed: boolean | undefined;
+  const passes = async (): Promise<boolean> => {
+    if (!pass) return false;
+    passed ??= !(await store.getUser(email)) && (await pass.allows(email));
+    return passed;
+  };
+
   // Enforce the access list for every stage, not just the email stage: the
   // stage is client-supplied, so a direct POST must not bypass the invite gate.
-  if (!(await store.isAllowed(email))) {
+  if (!(await store.isAllowed(email)) && !(await passes())) {
     await recordLoginFailure(store, email);
     return view({ error: "This email is not on the access list yet." });
   }
@@ -91,14 +112,14 @@ export async function processAuth(
     const user = await store.getUser(email);
     // Sign-ups closed: an email without an account gets the same answer as one that is not
     // on the list, so the closed setting does not reveal who is on the list.
-    if (!user && !signupsOpen) return view({ error: "This email is not on the access list yet." });
+    if (!user && !signupsOpen && !(await passes())) return view({ error: "This email is not on the access list yet." });
     return view({ step: user ? "login" : "register", email });
   }
 
   const user = await store.getUser(email);
 
   if (input.stage === "register") {
-    if (!user && !signupsOpen) return view({ error: "This email is not on the access list yet." });
+    if (!user && !signupsOpen && !(await passes())) return view({ error: "This email is not on the access list yet." });
     if (user) {
       return view({
         step: "login",
@@ -115,6 +136,7 @@ export async function processAuth(
     }
     const createdAt = new Date().toISOString();
     const passwordHash = await hashPassword(input.password);
+    if (await passes()) await pass?.granted?.(email);
     const outcome = await store.createUser({
       email,
       passwordHash,

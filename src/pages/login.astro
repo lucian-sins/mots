@@ -12,12 +12,17 @@ import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
 import { getUserLocale } from "../lib/prefs";
 import { getGroups } from "../lib/groups";
 import { mailConfigured } from "../lib/mail";
+import { getClassAccess } from "../lib/class-access";
+import { JOIN_COOKIE, parseJoinCode } from "../lib/join-code";
+import { parseCookies } from "../lib/session";
 
 export const prerender = false;
 
 const locale = Astro.locals.locale;
 const t = getDict(locale);
 let view: AuthView = initialView();
+// A class join link parks its code in a short-lived cookie; it is the scoped pass to register and where to go after signing in.
+const joinCode = parseJoinCode(parseCookies(Astro.request.headers.get("cookie"))[JOIN_COOKIE]);
 
 if (Astro.request.method === "POST") {
   if (!isSameOrigin(Astro.request)) {
@@ -32,7 +37,7 @@ if (Astro.request.method === "POST") {
         password: String(form.get("password") ?? ""),
         confirm: form.has("confirm") ? String(form.get("confirm") ?? "") : undefined,
       },
-      { signupsOpen: (await getAppSettings()).signupsOpen },
+      { signupsOpen: (await getAppSettings()).signupsOpen, registerPass: getClassAccess().registerPass(joinCode ?? undefined) },
     );
     if (result.kind === "authenticated") {
       Astro.cookies.set(SESSION_COOKIE, result.sessionToken, {
@@ -54,7 +59,8 @@ if (Astro.request.method === "POST") {
           secure: COOKIE_SECURE,
         });
       }
-      return Astro.redirect("/app", 303);
+      // Came from a join link: one tap on the join page confirms (a sign-in never joins by itself).
+      return Astro.redirect(joinCode ? `/join/${joinCode}` : "/app", 303);
     }
     view = result.view;
   }
