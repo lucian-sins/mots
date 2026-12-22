@@ -1,6 +1,6 @@
 /** Gender-aware articles for French and Spanish (plus the/a/an for English), shown next to single words. */
 
-import type { ArticleMode, Gender, Lang } from "./lang";
+import { type ArticleMode, type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
 
 /** French: vowel or mute-h starts take l' — except words with an aspirated h. */
 const FRENCH_ELISION = /^[aeiouyàâäéèêëîïôöùûüÿœæh]/i;
@@ -157,3 +157,173 @@ export function genderTag(word: string, lang: Lang, gender: Gender, mode: Articl
 
 /** How the games treat articles (per device): show them, require them for nouns, or hide them. */
 export type GameArticles = "show" | "practice" | "hide";
+
+// ---------------------------------------------------------------------------
+// Verified article display — the one rule behind every article the app shows.
+// ---------------------------------------------------------------------------
+
+/**
+ * Bump when the verification rules change: cards whose `verifiedVersion` is lower are checked
+ * again against the dictionary by the enrichment loop (no deck has to be recreated).
+ */
+export const VERIFY_VERSION = 1;
+
+/** pos value for a free phrase kept from before decks were limited to single words: never gets an article. */
+export const PHRASE_POS = "phrase";
+
+const STRIP_ARTICLES: Record<Lang, Array<[RegExp, Gender, boolean]>> = {
+  // [pattern, gender hint, plural]
+  fr: [
+    [/^(?:le|un)\s+/i, "m", false],
+    [/^(?:la|une)\s+/i, "f", false],
+    [/^l['’]\s*/i, "", false],
+    [/^(?:les|des)\s+/i, "", true],
+  ],
+  es: [
+    [/^(?:el|un)\s+/i, "m", false],
+    [/^(?:la|una)\s+/i, "f", false],
+    [/^(?:los|unos)\s+/i, "m", true],
+    [/^(?:las|unas)\s+/i, "f", true],
+  ],
+  en: [[/^(?:the|an|a)\s+/i, "", false]],
+};
+
+/**
+ * Remove a leading article ("le chat" → "chat") and report what it said: the gender it implies and
+ * whether it was plural. The article is only a hint to verify against the dictionary — never stored.
+ * A lone article ("la") is kept: it may be the word itself.
+ */
+export function stripLeadingArticle(text: string, lang: Lang): { word: string; gender: Gender; plural: boolean; stripped: boolean } {
+  const clean = text.replace(/\s+/g, " ").trim();
+  for (const [pattern, gender, plural] of STRIP_ARTICLES[lang]) {
+    const rest = clean.replace(pattern, "").trim();
+    if (rest !== clean && rest) return { word: rest, gender, plural, stripped: true };
+  }
+  return { word: clean, gender: "", plural: false, stripped: false };
+}
+
+/**
+ * A dictionary headword on its own: one word (aujourd'hui, peut-être, arc-en-ciel). Several
+ * words only count when the dictionary has that entry (pomme de terre) — checked by the caller.
+ */
+export function isSingleWord(text: string): boolean {
+  const word = text.trim();
+  return word !== "" && !/\s/.test(word);
+}
+
+/** What a card says about one side's article; the fields come from the card row. */
+export interface ArticleCard {
+  text: string;
+  answer: string;
+  sourceGender: Gender;
+  targetGender: Gender;
+  pos: string;
+  /** French noun with an aspirated h (le héros), from the dictionary. */
+  hAspire?: boolean;
+  /** Only exists in the plural (les gens). */
+  pluralOnly?: boolean;
+  /** Same form for both genders (un/une élève). */
+  epicene?: boolean;
+  /** Verification rules the card was last checked with (see VERIFY_VERSION). */
+  verifiedVersion?: number;
+}
+
+export interface DisplayedArticle {
+  /** "le", "l'", "le/la", "les", "el"… — empty when no article is shown. */
+  article: string;
+  /** The bare word the article belongs to. */
+  word: string;
+  /** Article + word as one string ("l'homme", "la maison"). */
+  full: string;
+  /** Gender the article stands for ("" for plural-only or épicène). */
+  gender: Gender;
+  /** A noun whose article could not be verified: no article, a small marker may be shown. */
+  unverified: boolean;
+  /** Not checked against the dictionary yet: no article until the enrichment loop has run. */
+  pending: boolean;
+}
+
+const bareText = (text: string) => text.replace(/\s*[([{][^()[\]{}]*[)\]}]\s*/g, " ").replace(/\s+/g, " ").trim();
+
+function joinArticle(article: string, word: string): string {
+  if (!article) return word;
+  return article.endsWith("'") ? `${article}${word}` : `${article} ${word}`;
+}
+
+/**
+ * The article to show in front of one side of a card — the single decision used by cards, study,
+ * games, lookup and the spoken form. Only a word verified as a noun in its own language's
+ * dictionary entry gets one; if the gender is uncertain there is none (never a guess) and the
+ * result is flagged `unverified`.
+ *
+ * `lang` is the language of the side, `gender` the stored gender of that side. `side` "fr" cards
+ * use the French checks (pos, h aspiré, plural-only, épicène); Spanish sides use el/la/los/las
+ * including el agua; English shows the/a/an only for verified nouns and only when asked.
+ */
+export function displayArticle(
+  card: ArticleCard,
+  side: "text" | "answer",
+  mode: Mode,
+  articleMode: ArticleMode = "definite",
+): DisplayedArticle {
+  const { source, target } = MODE_LANGS[mode];
+  const lang: Lang = side === "text" ? source : target;
+  const gender = side === "text" ? card.sourceGender : card.targetGender;
+  const raw = side === "text" ? card.text : card.answer;
+  const word = bareText(raw);
+  const none = (unverified = false, pending = false): DisplayedArticle => ({ article: "", word, full: word, gender: "", unverified, pending });
+  if (articleMode === "none" || !word) return none();
+  if (card.pos === PHRASE_POS) return none();
+  const checked = (card.verifiedVersion ?? VERIFY_VERSION) >= VERIFY_VERSION;
+  const isNoun = card.pos === "noun";
+  // Not a noun (verb, adjective, preposition…): never an article, whatever gender an old row kept.
+  if (card.pos !== "" && !isNoun) return none();
+  if (card.pos === "") {
+    // Unknown part of speech: nothing is shown. Once checked, a gender the user typed that could
+    // not be confirmed is marked; before that the card simply waits for the enrichment loop.
+    return checked ? none(gender !== "" && lang !== "en") : none(false, true);
+  }
+  if (!checked) return none(false, true);
+  if (/\s/.test(word) && lang === "fr" && !isNoun) return none();
+
+  if (lang === "en") {
+    const article = articleFor(word, "en", "", articleMode);
+    return { article, word, full: joinArticle(article, word), gender: "", unverified: false, pending: false };
+  }
+  const plural = !!card.pluralOnly && lang === "fr";
+  const both = !!card.epicene && lang !== "en";
+  if (!plural && !both && gender === "") return none(true);
+
+  let article: string;
+  if (lang === "fr") {
+    if (plural) article = articleMode === "definite" ? "les" : "des";
+    else {
+      const elide = FRENCH_ELISION.test(word) && !(card.hAspire || hasAspiratedH(word));
+      if (both) article = articleMode === "definite" ? (elide ? "l'" : "le/la") : "un/une";
+      else if (articleMode === "definite" && elide) article = "l'";
+      else article = articleFor(word, "fr", gender, articleMode).replace(/^l'$/, gender === "m" ? "le" : "la");
+    }
+  } else if (both) {
+    article = articleMode === "definite" ? "el/la" : "un/una";
+  } else {
+    article = articleFor(word, "es", gender, articleMode);
+  }
+  return { article, word, full: joinArticle(article, word), gender: both || plural ? "" : gender, unverified: false, pending: false };
+}
+
+/**
+ * Exactly what to pronounce for one side of a card: "l'homme", "le héros", "la maison", the bare
+ * word for anything that gets no article. The audio code speaks this text, never the raw card text.
+ */
+export function spokenForm(
+  card: ArticleCard,
+  side: "text" | "answer",
+  mode: Mode,
+  articleMode: ArticleMode = "definite",
+): string {
+  const shown = displayArticle(card, side, mode, articleMode === "none" ? "definite" : articleMode);
+  if (!shown.article) return shown.word;
+  // "le/la ministre" is said "le ministre"; "l'élève" is already one form.
+  const article = shown.article.includes("/") ? shown.article.split("/")[0]! : shown.article;
+  return joinArticle(article, shown.word);
+}
