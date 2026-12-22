@@ -103,13 +103,16 @@ describe("UX surface fixes", () => {
     expect(en.groups.activity.challenge_created).toContain("started a challenge");
   });
 
-  it("#20 mini readings show friendly copy to learners and config hints only to admins", () => {
+  it("#20 mini readings show a calm coming-soon card to learners and env var names only to admins", () => {
     for (const locale of [es, en]) {
-      expect(locale.reading.noAi).not.toMatch(/Vercel|Gemini|Groq|IA|AI/);
-      expect(locale.reading.noAiAdmin).toMatch(/Gemini|Groq/);
+      expect(locale.reading.comingSoonHint).not.toMatch(/Vercel|Gemini|Groq|IA|AI/i);
+      expect(locale.reading.noAiAdmin).toContain("GEMINI_API_KEY");
+      expect(locale.reading.noAiAdmin).toContain("GROQ_API_KEY");
+      expect(locale.reading.noAiAdmin).not.toMatch(/Vercel|IA|AI/i);
     }
     const page = read("src/pages/app/read.astro");
-    expect(page).toContain("canManageSettings ? t.reading.noAiAdmin : t.reading.noAi");
+    expect(page).toContain("t.reading.comingSoon");
+    expect(page).toContain("canManageSettings ? t.reading.noAiAdmin : t.reading.comingSoonHint");
   });
 
   it("#21 (and other counts) use the plural helper", () => {

@@ -3,7 +3,13 @@ import { fmt, type Dict } from "../i18n";
 import type { GameMode } from "../lib/games";
 import { STUDY_SIZES, playHref } from "../lib/nav";
 import type { SheetDeck } from "../lib/study-options";
-import { EMPTY_ELIGIBLE, modeUnavailable, sumEligible } from "../lib/study-modes";
+import {
+  EMPTY_ELIGIBLE,
+  modeUnavailable,
+  speechRecognitionSupported,
+  sumEligible,
+  type FilteredMode,
+} from "../lib/study-modes";
 import {
   DEFAULT_STUDY_PREFS,
   MODE_GROUPS,
@@ -50,6 +56,8 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useState<StudyPrefs>({ ...DEFAULT_STUDY_PREFS, deck: initialDeck });
   const [hasLast, setHasLast] = useState(false);
+  // Detection happens on the client so SSR never hides the mode on a capable browser.
+  const [speechOk, setSpeechOk] = useState(true);
 
   function load(known: string[]) {
     let stored: string | null = null;
@@ -67,6 +75,10 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
     const saved = load(given.map((d) => d.id));
     // A deck in the URL wins over the remembered one.
     setPrefs({ ...saved, deck: initialDeck || saved.deck });
+  }, []);
+
+  useEffect(() => {
+    setSpeechOk(speechRecognitionSupported(window as unknown as Record<string, unknown>));
   }, []);
 
   // Sheet mode: any link marked data-study-open opens it (the href still works without JS).
@@ -111,7 +123,11 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
   const due = scope.reduce((sum, d) => sum + d.due, 0);
   const fresh = scope.reduce((sum, d) => sum + d.fresh, 0);
   const cardsLabel = (n: number) => (n === 1 ? labels.oneCard : fmt(labels.manyCards, { n }));
-  const blocked = (m: GameMode) => (decks ? modeUnavailable(m, eligible) : null);
+  type BlockReason = FilteredMode | "speak";
+  const blocked = (m: GameMode): BlockReason | null => {
+    if (m === "speak" && !speechOk) return "speak";
+    return decks ? modeUnavailable(m, eligible) : null;
+  };
   const mode = blocked(prefs.mode) ? "mix" : prefs.mode;
   const last = hasLast && !blocked(prefs.mode) ? prefs : null;
 
