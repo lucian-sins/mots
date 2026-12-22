@@ -459,6 +459,7 @@ export const es = {
     youChose: "Elegiste: {typed}",
     youSaid: "Dijiste: {typed}",
     iWasRight: "Era correcto",
+    alsoAccepted: "También: {list}",
     hint: "Pista: las palabras en -{ending} suelen ser {gender}.",
     hintException: "Ojo: {word} es una excepción a la regla -{ending}.",
     masculine: "masculinas",
