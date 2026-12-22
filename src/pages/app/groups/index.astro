@@ -2,6 +2,8 @@
 import AppShell from "../../../layouts/AppShell.astro";
 import ListRow from "../../../components/ListRow.astro";
 import Notice from "../../../components/Notice.astro";
+import IconPickerField from "../../../components/IconPickerField.astro";
+import { DEFAULT_GROUP_ICON, iconSetValue } from "../../../lib/icon-set";
 import { getGroups } from "../../../lib/groups";
 import { hasStudentClasses } from "../../../lib/student-classes";
 import { getDict, plural } from "../../../i18n";
@@ -44,7 +46,7 @@ const [groups, hasClasses] = await Promise.all([getGroups().listGroups(email, { 
     ) : (
       <div class="deck-list">
         {groups.map((group) => (
-          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || "👥", color: group.color }}>
+          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }}>
             <span class="deck-row-meta">
               <span>{plural(t.groups.members, group.memberCount)} · {plural(t.groups.decks, group.deckCount)}</span>
               {group.kind === "class" && <span class="chip chip-class">{t.groups.classChip}</span>}
@@ -63,16 +65,13 @@ const [groups, hasClasses] = await Promise.all([getGroups().listGroups(email, { 
 
   <details class="panel mt-8" id="new-group">
     <summary class="cursor-pointer font-display text-2xl">{t.groups.create}</summary>
-    <form method="post" action="/api/groups" class="mt-4 grid items-end gap-4 sm:grid-cols-[5rem_1fr_auto]">
-      <label class="block text-sm font-medium">
-        {t.groups.emoji}
-        <input class="input mt-1.5 text-center text-xl" name="emoji" maxlength="8" placeholder="🎓" />
-      </label>
+    <form method="post" action="/api/groups" class="mt-4 grid gap-4">
+      <IconPickerField fallback={DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
       <label class="block text-sm font-medium">
         {t.groups.name}
         <input class="input mt-1.5" name="name" required maxlength="60" placeholder={t.groups.namePlaceholder} />
       </label>
-      <button class="btn-primary" type="submit">{t.groups.create}</button>
+      <button class="btn-primary justify-self-start" type="submit">{t.groups.create}</button>
     </form>
   </details>
 </AppShell>

@@ -1,0 +1,36 @@
+---
+/**
+ * The illustrated icon set as radio inputs styled as tiles: works without JS in
+ * the plain Astro forms (arrow keys are native radio behaviour). The islands use
+ * IconPicker.tsx, which looks the same.
+ */
+import { ICON_SET_KEYS, iconSetValue, parseIconSet, type IconSetKey } from "../lib/icon-set";
+import { DeckGlyph } from "./DeckGlyph";
+
+interface Props {
+  /** Form field name (what the API reads). */
+  name?: string;
+  /** Stored value to preselect; if it is not an `img:` icon, `fallback` is selected. */
+  value?: string;
+  fallback: IconSetKey;
+  labels: { group: string; names: Record<IconSetKey, string> };
+}
+
+const { name = "emoji", value = "", fallback, labels } = Astro.props;
+const current = parseIconSet(value) ?? fallback;
+---
+
+<fieldset class="icon-pick-set">
+  <legend class="text-sm font-medium">{labels.group}</legend>
+  <div class="icon-pick-grid">
+    {
+      ICON_SET_KEYS.map((key) => (
+        <label class="icon-pick" title={labels.names[key]}>
+          <input type="radio" name={name} value={iconSetValue(key)} checked={key === current} />
+          <DeckGlyph value={iconSetValue(key)} size={36} />
+          <span class="sr-only">{labels.names[key]}</span>
+        </label>
+      ))
+    }
+  </div>
+</fieldset>

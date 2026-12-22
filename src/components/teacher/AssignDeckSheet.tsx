@@ -1,6 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, translateMessage, type Dict, type Locale } from "../../i18n";
 import { Sheet } from "../ui/Sheet";
+import { DeckGlyph } from "../DeckGlyph";
+import { DEFAULT_CLASS_ICON, iconSetValue } from "../../lib/icon-set";
+import { emojiPrefix } from "../../lib/deck-icons";
 import { postTeacher } from "./post";
 import { MAX_ASSIGN_CLASSES, MAX_DECK_NOTE } from "./class-access-ui";
 
@@ -110,7 +113,7 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
             <option value="">{labels.assignDeckPickerPlaceholder}</option>
             {decks.map((deck) => (
               <option value={deck.id}>
-                {deck.emoji ? `${deck.emoji} ` : ""}
+                {emojiPrefix(deck.emoji)}
                 {deck.name}
               </option>
             ))}
@@ -141,7 +144,7 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
                         }
                       />
                       <span class="assign-class-emoji" aria-hidden="true">
-                        {cls.emoji || "🎓"}
+                        <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={24} />
                       </span>
                       <span class="assign-class-name">{cls.name}</span>
                     </label>

@@ -3,6 +3,7 @@ import Layout from "../../layouts/Base.astro";
 import Logo from "../../components/Logo.astro";
 import LangSwitch from "../../components/LangSwitch.astro";
 import { readFormData } from "../../lib/api";
+import { DeckGlyph } from "../../components/DeckGlyph";
 import { getClassAccess, JOIN_MESSAGES, type JoinLookup } from "../../lib/class-access";
 import { COOKIE_SECURE, SESSION_COOKIE } from "../../lib/config";
 import { isSameOrigin } from "../../lib/csrf";
@@ -88,7 +89,7 @@ const details = preview ? [preview.level, preview.schedule, preview.term].filter
         <>
           <p class="text-sm text-ink-soft">{t.join.invited}</p>
           <h1 class="mt-1 font-display text-3xl leading-tight tracking-tight">
-            {preview.emoji && <span aria-hidden="true">{preview.emoji} </span>}{preview.name}
+            {preview.emoji && <span class="join-icon" aria-hidden="true"><DeckGlyph value={preview.emoji} size={32} /></span>}{preview.name}
           </h1>
           {details && <p class="mt-2 text-sm text-ink-soft">{details}</p>}
           {preview.teacherName && <p class="mt-1 text-sm text-ink-soft">{t.join.teacher.replace("{name}", preview.teacherName)}</p>}

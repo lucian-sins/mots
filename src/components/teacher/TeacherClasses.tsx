@@ -12,6 +12,9 @@ import AssignDeckSheet, { type AssignDeckOption } from "./AssignDeckSheet";
 import ClassAccessList from "./ClassAccessList";
 import JoinLinkCard from "./JoinLinkCard";
 import { postTeacher } from "./post";
+import { IconPicker } from "../IconPicker";
+import { DeckGlyph } from "../DeckGlyph";
+import { DEFAULT_CLASS_ICON, iconSetValue } from "../../lib/icon-set";
 
 export interface ClassStudent {
   userId: string;
@@ -31,6 +34,7 @@ interface Props {
   classes: TeacherClass[];
   decks: AssignDeckOption[];
   labels: Dict["teach"]["classes"];
+  iconLabels: Dict["deckUi"]["iconSet"];
   ui: Dict["ui"];
   locale: Locale;
   timeZone: string;
@@ -62,7 +66,7 @@ interface AddSummary {
 
 const emptyForm = (): ClassFormState => ({
   name: "",
-  emoji: "",
+  emoji: iconSetValue(DEFAULT_CLASS_ICON),
   level: "",
   schedule: "",
   term: "",
@@ -103,7 +107,7 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, decks, labels, ui, locale, timeZone, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, labels, iconLabels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -440,7 +444,7 @@ export default function TeacherClasses({ classes: initial, decks, labels, ui, lo
               <article class="panel teacher-class-card" key={cls.id}>
                 <div class="teacher-class-head">
                   <span class="teacher-class-emoji" aria-hidden="true">
-                    {cls.emoji || "🎓"}
+                    <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={38} />
                   </span>
                   <div class="min-w-0 flex-1">
                     <h3 class="teacher-class-name">
@@ -699,18 +703,13 @@ export default function TeacherClasses({ classes: initial, decks, labels, ui, lo
                 onInput={(event) => setForm({ ...form, name: (event.target as HTMLInputElement).value })}
               />
             </label>
-            <div class="grid gap-3 sm:grid-cols-[6rem_1fr]">
-              <label class="admin-label">
-                {labels.emoji}
-                <input
-                  class="input mt-1.5 text-center text-xl"
-                  name="emoji"
-                  value={form.emoji}
-                  maxlength={8}
-                  placeholder="🎓"
-                  onInput={(event) => setForm({ ...form, emoji: (event.target as HTMLInputElement).value })}
-                />
-              </label>
+            <div class="admin-label">
+              {labels.emoji}
+              <div class="mt-1.5">
+                <IconPicker value={form.emoji} onChange={(emoji) => setForm({ ...form, emoji })} labels={iconLabels} />
+              </div>
+            </div>
+            <div class="grid gap-3">
               <label class="admin-label">
                 {labels.level}
                 <select

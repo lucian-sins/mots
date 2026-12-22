@@ -1,6 +1,8 @@
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import { Sheet } from "./ui/Sheet";
+import { DeckGlyph } from "./DeckGlyph";
+import { DEFAULT_GROUP_ICON, iconSetValue } from "../lib/icon-set";
 
 export interface ShareTarget {
   id: string;
@@ -46,7 +48,7 @@ export function DeckShareMany({ open, onClose, groups, busy, onPick, title, hint
             {groups.map((group) => (
               <li key={group.id}>
                 <button type="button" class="sheet-item" disabled={busy} onClick={() => onPick(group, permission)}>
-                  <span aria-hidden="true">{group.emoji || "👥"}</span>
+                  <span class="share-icon" aria-hidden="true"><DeckGlyph value={group.emoji || iconSetValue(DEFAULT_GROUP_ICON)} size={28} /></span>
                   <span class="sheet-item-text">
                     <span class="sheet-item-name">{group.name}</span>
                   </span>
