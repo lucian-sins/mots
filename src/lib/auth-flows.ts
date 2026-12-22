@@ -66,15 +66,59 @@ function dummyHash(): Promise<string> {
  */
 export interface RegisterPass {
   allows(email: string): Promise<boolean>;
-  /** Called just before the account is created through the pass (puts the email on the access list so they can sign in again). */
-  granted?(email: string): Promise<void>;
+  /**
+   * Called just before the account is created through the pass (puts the email on the access list so they
+   * can sign in again). Returning `false` means the pass could not be used after all (a registration link
+   * ran out in between): the registration then fails with the same answer as an email that is not listed.
+   */
+  granted?(email: string): Promise<void | boolean>;
+  /** A credential was presented but is no longer usable (an expired, revoked or used-up link). Only used to label a blocked attempt. */
+  rejected?(): Promise<boolean>;
 }
+
+/** Why a sign-up for an email WITHOUT an account was refused (see `AuthOptions.onBlocked`). */
+export type BlockedReason = "not-allowed" | "signups-closed" | "link-invalid";
 
 export interface AuthOptions {
   /** Admin setting "signups_open": false = existing accounts may sign in, nobody new may register. */
   signupsOpen?: boolean;
   registerPass?: RegisterPass;
+  /**
+   * Told when a sign-up is refused for an email without an account, so the admin can see attempts. It
+   * changes nothing the visitor sees, is never called for an email that has an account, and a failure in
+   * it is ignored.
+   */
+  onBlocked?(email: string, reason: BlockedReason): Promise<void> | void;
 }
+
+/**
+ * Several passes at once (a class join link AND a registration link): an email passes when any of them
+ * allows it, `granted` goes to the allowing passes in order until one accepts, and `rejected` is true
+ * when any pass reports a dead credential.
+ */
+export function anyPass(...passes: RegisterPass[]): RegisterPass {
+  const allowing = new Map<string, RegisterPass[]>();
+  return {
+    allows: async (email) => {
+      const yes: RegisterPass[] = [];
+      for (const pass of passes) if (await pass.allows(email)) yes.push(pass);
+      allowing.set(email, yes);
+      return yes.length > 0;
+    },
+    granted: async (email) => {
+      for (const pass of allowing.get(email) ?? []) {
+        if ((await pass.granted?.(email)) !== false) return;
+      }
+      return false;
+    },
+    rejected: async () => {
+      for (const pass of passes) if (await pass.rejected?.()) return true;
+      return false;
+    },
+  };
+}
+
+const NOT_LISTED = "This email is not on the access list yet.";
 
 export async function processAuth(
   store: AuthStore,
@@ -101,25 +145,45 @@ export async function processAuth(
     return passed;
   };
 
+  // Tell the admin about a refused sign-up. Never for an email with an account, never allowed to fail the request.
+  const report = async (reason: BlockedReason): Promise<void> => {
+    if (!options.onBlocked) return;
+    try {
+      if (await store.getUser(email)) return;
+      // A dead registration link in the visitor's cookie is the more useful label.
+      const dead = reason !== "link-invalid" && (await pass?.rejected?.());
+      await options.onBlocked(email, dead ? "link-invalid" : reason);
+    } catch {
+      // Bookkeeping only.
+    }
+  };
+
   // Enforce the access list for every stage, not just the email stage: the
   // stage is client-supplied, so a direct POST must not bypass the invite gate.
   if (!(await store.isAllowed(email)) && !(await passes())) {
     await recordLoginFailure(store, email);
-    return view({ error: "This email is not on the access list yet." });
+    await report("not-allowed");
+    return view({ error: NOT_LISTED });
   }
 
   if (input.stage === "email") {
     const user = await store.getUser(email);
     // Sign-ups closed: an email without an account gets the same answer as one that is not
     // on the list, so the closed setting does not reveal who is on the list.
-    if (!user && !signupsOpen && !(await passes())) return view({ error: "This email is not on the access list yet." });
+    if (!user && !signupsOpen && !(await passes())) {
+      await report("signups-closed");
+      return view({ error: NOT_LISTED });
+    }
     return view({ step: user ? "login" : "register", email });
   }
 
   const user = await store.getUser(email);
 
   if (input.stage === "register") {
-    if (!user && !signupsOpen && !(await passes())) return view({ error: "This email is not on the access list yet." });
+    if (!user && !signupsOpen && !(await passes())) {
+      await report("signups-closed");
+      return view({ error: NOT_LISTED });
+    }
     if (user) {
       return view({
         step: "login",
@@ -136,7 +200,16 @@ export async function processAuth(
     }
     const createdAt = new Date().toISOString();
     const passwordHash = await hashPassword(input.password);
-    if (await passes()) await pass?.granted?.(email);
+    if (await passes()) {
+      // A pass that cannot be used after all (a link ran out between the check and now) refuses the
+      // registration, but only when the email needed the pass: one already listed, with sign-ups open, does not.
+      const granted = await pass?.granted?.(email);
+      if (granted === false && (!(await store.isAllowed(email)) || !signupsOpen)) {
+        await recordLoginFailure(store, email);
+        await report("link-invalid");
+        return view({ error: NOT_LISTED });
+      }
+    }
     const outcome = await store.createUser({
       email,
       passwordHash,

@@ -112,6 +112,12 @@ const ES_RULES: Rule[] = [
   [/^The owner cannot be removed\.$/, () => "No se puede quitar al dueño."],
   [/^You already own this group\.$/, () => "Ya eres el dueño de este grupo."],
   [/^Unknown action\.$/, () => "Acción desconocida."],
+  [/^Link not found\.$/, () => "Enlace no encontrado."],
+  [/^Choose when the link expires\.$/, () => "Elige cuándo caduca el enlace."],
+  [/^Pick a date and time in the future, within a year\.$/, () => "Elige una fecha y hora futuras, dentro de un año."],
+  [/^Enter a whole number of hours between 1 and (\d+)\.$/, (m) => `Escribe un número entero de horas entre 1 y ${m[1]}.`],
+  [/^Max uses must be a whole number between 1 and (\d+)\.$/, (m) => `El máximo de registros debe ser un número entero entre 1 y ${m[1]}.`],
+  [/^The label can have at most (\d+) characters\.$/, (m) => `La etiqueta puede tener como máximo ${m[1]} caracteres.`],
   // deck identity and bulk actions
   [/^Choose a single emoji\.$/, () => "Elige un solo emoji."],
   [/^Nothing selected\.$/, () => "No hay nada seleccionado."],

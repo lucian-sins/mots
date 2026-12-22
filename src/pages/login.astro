@@ -1,11 +1,14 @@
 ---
 import Layout from "../layouts/Base.astro";
-import { initialView, processAuth, type AuthView } from "../lib/auth-flows";
+import { anyPass, initialView, processAuth, type AuthView, type RegisterPass } from "../lib/auth-flows";
 import { COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from "../lib/config";
 import { readFormData } from "../lib/api";
 import { isSameOrigin } from "../lib/csrf";
 import { getAppSettings } from "../lib/app-settings";
 import { getStore } from "../lib/store";
+import { getDb } from "../lib/db";
+import { recordSignupAttempt } from "../lib/signup-attempts";
+import { SIGNUP_COOKIE, findUsableLink, looksLikeLinkToken, signupLinkPass } from "../lib/signup-links";
 import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
 import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
@@ -22,13 +25,25 @@ const locale = Astro.locals.locale;
 const t = getDict(locale);
 let view: AuthView = initialView();
 // A class join link parks its code in a short-lived cookie; it is the scoped pass to register and where to go after signing in.
-const joinCode = parseJoinCode(parseCookies(Astro.request.headers.get("cookie"))[JOIN_COOKIE]);
+const cookies = parseCookies(Astro.request.headers.get("cookie"));
+const joinCode = parseJoinCode(cookies[JOIN_COOKIE]);
+// A registration link (/register/<token>) parks its token in another short-lived cookie: a second scoped pass.
+const linkToken = looksLikeLinkToken(cookies[SIGNUP_COOKIE]) ? cookies[SIGNUP_COOKIE] : null;
 
 if (Astro.request.method === "POST") {
   if (!isSameOrigin(Astro.request)) {
     view = { ...initialView(), error: "Invalid request origin. Please try again." };
   } else {
     const form = await readFormData(Astro.request);
+    let ip = "";
+    try {
+      ip = Astro.clientAddress;
+    } catch {
+      ip = "";
+    }
+    // Both passes are checked when both cookies exist; the class pass first (it consumes nothing).
+    const passes: RegisterPass[] = [getClassAccess().registerPass(joinCode ?? undefined)];
+    if (linkToken) passes.push(signupLinkPass(getDb(), linkToken));
     const result = await processAuth(
       getStore(),
       {
@@ -37,7 +52,14 @@ if (Astro.request.method === "POST") {
         password: String(form.get("password") ?? ""),
         confirm: form.has("confirm") ? String(form.get("confirm") ?? "") : undefined,
       },
-      { signupsOpen: (await getAppSettings()).signupsOpen, registerPass: getClassAccess().registerPass(joinCode ?? undefined) },
+      {
+        signupsOpen: (await getAppSettings()).signupsOpen,
+        registerPass: passes.length === 1 ? passes[0] : anyPass(...passes),
+        // The admin's "blocked sign-up attempts" list: the answer to the visitor does not change.
+        onBlocked: async (email, reason) => {
+          await recordSignupAttempt(getDb(), { email, reason, ip, userAgent: Astro.request.headers.get("user-agent") ?? "" });
+        },
+      },
     );
     if (result.kind === "authenticated") {
       Astro.cookies.set(SESSION_COOKIE, result.sessionToken, {
@@ -47,6 +69,8 @@ if (Astro.request.method === "POST") {
         path: "/",
         maxAge: SESSION_MAX_AGE_DAYS * 86_400,
       });
+      // The registration link did its job (or was not needed): drop it.
+      if (linkToken) Astro.cookies.delete(SIGNUP_COOKIE, { path: "/" });
       // Join any class groups this email was invited to.
       await getGroups().acceptPendingInvites(result.email);
       // The account's saved language wins on a new device.
@@ -68,6 +92,8 @@ if (Astro.request.method === "POST") {
 
 const recoveryOn = mailConfigured();
 const resetDone = Astro.request.method === "GET" && Astro.url.searchParams.get("reset") === "1";
+// Arrived through a usable registration link: say so on the first step (only the cookie holder sees this).
+const linkWelcome = Astro.request.method === "GET" && view.step === "email" && linkToken !== null && (await findUsableLink(getDb(), linkToken)) !== null;
 
 const heading =
   view.step === "register"
@@ -106,6 +132,12 @@ const [introBefore, introAfter] = (
       {resetDone && (
         <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
           {t.login.resetDone}
+        </p>
+      )}
+
+      {linkWelcome && (
+        <p role="status" data-signup-link="welcome" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
+          {t.signupLink.welcome}
         </p>
       )}
 

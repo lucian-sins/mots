@@ -87,3 +87,21 @@ export const QUARTER_HOUR_BUCKET_SQL = `substr(reviewed_at, 1, 13) || ':' || CAS
 export function quarterHourBucketStart(bucket: string): Date {
   return new Date(`${bucket}:00.000Z`);
 }
+
+/**
+ * A wall-clock time typed in a `datetime-local` input ("2026-12-31T18:00") read in `timeZone`, as the
+ * instant it names. Null when the text is not a real date and time. In the hour a DST change repeats
+ * or skips, the result is the nearest valid instant.
+ */
+export function zonedLocalToDate(local: string, timeZone: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  if (!match || !isValidTimeZone(timeZone)) return null;
+  const [y, mo, d, h, mi] = match.slice(1).map(Number) as [number, number, number, number, number];
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
+  const probe = new Date(asUtc);
+  // Reject 2026-02-31 and the like (Date.UTC rolls them over).
+  if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d || h > 23 || mi > 59) return null;
+  let guess = asUtc - timeZoneOffsetMs(new Date(asUtc), timeZone);
+  guess = asUtc - timeZoneOffsetMs(new Date(guess), timeZone);
+  return new Date(guess);
+}

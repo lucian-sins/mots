@@ -1,0 +1,58 @@
+---
+import Layout from "../../layouts/Base.astro";
+import Logo from "../../components/Logo.astro";
+import LangSwitch from "../../components/LangSwitch.astro";
+import { COOKIE_SECURE } from "../../lib/config";
+import { getDb } from "../../lib/db";
+import { openSignupLink } from "../../lib/signup-links";
+import { getDict } from "../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+let ip = "";
+try {
+  ip = Astro.clientAddress;
+} catch {
+  ip = "";
+}
+
+// GET never registers anything: a usable link only parks its token in an HttpOnly cookie and moves to the
+// clean sign-in URL. Whatever is wrong with a link, the answer is the same neutral page, and nothing is recorded.
+const outcome = await openSignupLink(getDb(), Astro.params.token, ip);
+if (outcome.kind === "ok") {
+  Astro.cookies.set(outcome.cookie.name, outcome.cookie.value, {
+    httpOnly: true,
+    secure: COOKIE_SECURE,
+    sameSite: "lax",
+    path: "/",
+    maxAge: outcome.cookie.maxAge,
+  });
+  // The token is in this URL once: keep it out of Referer headers and caches (the middleware keeps this header).
+  return new Response(null, {
+    status: 303,
+    headers: { Location: outcome.location, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" },
+  });
+}
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+Astro.response.headers.set("Cache-Control", "no-store");
+if (outcome.kind === "limited") Astro.response.status = 429;
+---
+
+<Layout title={`${t.signupLink.invalidTitle} — Mots`}>
+  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
+      <a href="/" class="block w-fit no-underline" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
+      </a>
+      <LangSwitch />
+    </div>
+
+    <section class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur">
+      <h1 class="font-display text-3xl leading-tight tracking-tight" data-signup-link="invalid">{t.signupLink.invalidTitle}</h1>
+      <p class="mt-3 text-sm text-ink-soft">{t.signupLink.invalidBody}</p>
+      <a href="/login" class="btn-primary mt-6 block w-full text-center">{t.signupLink.toLogin}</a>
+    </section>
+  </main>
+</Layout>
