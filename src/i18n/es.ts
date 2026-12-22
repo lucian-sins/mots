@@ -1258,6 +1258,8 @@ export const es = {
       ttsOn: "Activada",
       ttsOff: "Desactivada",
       ttsHint: "Desactivada, la app usa la voz del navegador.",
+      ttsStatusOn: "Clave de Azure detectada: las frases, los artículos y los ejemplos usan la voz neuronal; las palabras sueltas con grabación, nunca.",
+      ttsStatusOff: "No hay clave de Azure en el servidor: todo usa grabaciones y la voz del navegador.",
       capLabel: "Límite mensual de la voz (caracteres)",
       capHint: "Solo cuentan los clips nuevos de cada mes. 450 000 deja margen bajo los 500 000 gratuitos de Azure.",
       usage: "Este mes: {used} de {cap}",

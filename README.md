@@ -230,8 +230,18 @@ for personal, non-commercial projects; commercial use needs the Pro plan.
 
 ## Voz neural (Azure)
 
-Text without a human recording (words with their article, examples, readings) can be
-spoken by Azure AI Speech neural voices (`fr-FR` / `es-ES`). Each text is synthesised
+The routing rule lives in one function, `voiceSource()` (`src/lib/voice-source.ts`), used for
+every play (cards, games, study, chat, readings):
+
+- **One bare French word with a Wikimedia / Lingua Libre recording** → the recording. Azure is never asked.
+- **Everything else in French** (a word without recording, article + noun such as *l'homme* or
+  *les amis* with liaison and elision, *ils ont*, feminine and plural forms, examples, cloze
+  sentences, readings) → Azure when configured and within the monthly cap, otherwise the browser voice.
+- **Spanish / English** (the learner's own language) → a recording of a single word if there is one,
+  else the browser voice. Azure is never used for them, to save the free tier; the route refuses them.
+
+The text sent to Azure is the displayed French, XML-escaped, in SSML with `xml:lang="fr-FR"`
+and a neural voice at normal rate. Each text is synthesised
 **once**, stored in the `audio_cache` table and served from the app's own origin
 (`GET /api/audio`), so the Content-Security-Policy does not change and the service worker
 keeps the clips for offline use. Order of sources: human recording → neural voice →
@@ -244,7 +254,14 @@ the browser's own French/Spanish voice → "no voice" message.
 | `AZURE_SPEECH_KEY` | yes | KEY 1 of the Speech resource. Mark it *Sensitive*. |
 | `AZURE_SPEECH_REGION` | yes | Location/Region of the resource, e.g. `westeurope`. |
 | `AZURE_TTS_VOICE_FR` | no | Default `fr-FR-DeniseNeural`. |
-| `AZURE_TTS_VOICE_ES` | no | Default `es-ES-ElviraNeural`. |
+| `AZURE_TTS_VOICE_ES`, `AZURE_TTS_VOICE_EN` | no | Only for library use; the app does not send Spanish or English to Azure. |
+
+The **Free F0 tier needs no paid plan**: 0.5 M neural characters per month at no cost. The
+admin setting "Monthly voice limit" (default 450,000, under the 500,000 free tier) is a hard
+cap: once reached, the browser voice takes over silently (one log line per month) and clips
+already cached keep playing. Clips are generated on first play only (never in bulk), requests
+for the same text at the same moment make a single Azure call, and the admin *Ajustes* tab
+shows whether a key is set and how many characters were used this month.
 
 How to turn it on (free tier, 0.5 M neural characters per month):
 

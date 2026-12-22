@@ -488,20 +488,30 @@ describe("speak (server neural voice)", () => {
     const created = fakeAudio(() => false);
     const { speakText, setServerVoiceState } = await import("../src/lib/speech");
     setServerVoiceState("on");
-    const result = speakText("bonjour", "es");
+    const result = speakText("l'homme", "fr");
     expect(created).toHaveLength(1);
-    expect(created[0].src).toContain("lang=es");
+    expect(created[0].src).toContain("lang=fr");
     await result;
   });
 
-  it("a recording still goes first, and the server clip comes only if it fails", async () => {
+  it("never asks the server voice for the learner's language (Spanish, English)", async () => {
+    fakeBrowser([...FR, { lang: "es-ES", name: "Microsoft Helena", localService: true }, { lang: "en-GB", name: "Microsoft Hazel", localService: true }]);
+    const created = fakeAudio(() => false);
+    const { speakText, setServerVoiceState } = await import("../src/lib/speech");
+    setServerVoiceState("on");
+    await speakText("el gato", "es");
+    await speakText("the cat", "en");
+    expect(created).toHaveLength(0);
+  });
+
+  it("a bare word with a recording never reaches the server voice, even when the recording fails", async () => {
     const { synth } = fakeBrowser(FR);
     const created = fakeAudio((src) => src.startsWith("https://upload.wikimedia.org/"));
     const { play, setServerVoiceState } = await import("../src/lib/speech");
     setServerVoiceState("on");
     expect(await play("https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg", "chat", "fr")).toBe("played");
-    expect(created.map((a) => a.src.split("?")[0])).toEqual(["https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg", "/api/audio"]);
-    expect(synth.speak).not.toHaveBeenCalled();
+    expect(created.map((a) => a.src.split("?")[0])).toEqual(["https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg"]);
+    expect(synth.speak).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the browser voice when the server clip fails", async () => {

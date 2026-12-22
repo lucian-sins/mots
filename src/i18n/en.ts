@@ -1256,6 +1256,8 @@ export const en: typeof es = {
       ttsOn: "On",
       ttsOff: "Off",
       ttsHint: "When off, the app uses the browser voice.",
+      ttsStatusOn: "Azure key detected: French phrases, articles and sentences use the neural voice; single words with a recording never do.",
+      ttsStatusOff: "No Azure key set on the server: everything uses recordings and the browser voice.",
       capLabel: "Monthly voice limit (characters)",
       capHint: "Only new clips count, per calendar month. 450,000 leaves a margin under Azure's free 500,000.",
       usage: "This month: {used} of {cap}",

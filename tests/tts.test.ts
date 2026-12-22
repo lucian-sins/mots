@@ -63,7 +63,7 @@ describe("SSML", () => {
     expect(headers["X-Microsoft-OutputFormat"]).toBe(TTS_OUTPUT_FORMAT);
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(String(init.body)).toBe(
-      "<speak version='1.0' xml:lang='fr-FR'><voice xml:lang='fr-FR' name='fr-FR-DeniseNeural'>l&apos;eau</voice></speak>",
+      "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='fr-FR'><voice xml:lang='fr-FR' name='fr-FR-DeniseNeural'>l&apos;eau</voice></speak>",
     );
   });
 
@@ -225,7 +225,7 @@ describe("GET /api/audio (handler)", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { fetchMock, ask } = setup();
     fetchMock.mockRejectedValueOnce(new DOMException(`aborted with ${KEY}`, "TimeoutError"));
-    const response = await ask({ lang: "es", text: "el gato" });
+    const response = await ask({ lang: "fr", text: "le chat" });
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain(KEY);
     expect(JSON.stringify(log.mock.calls)).not.toContain(KEY);
