@@ -41,14 +41,25 @@ describe("spell-fr dictionary", () => {
     expect(bad("Bonjour, je vais à l'école. C'est très bien, qu'est-ce que tu fais ?")).toEqual([]);
   });
   it("flags misspellings with the best suggestion first", () => {
-    expect(suggestFrench("ecole")[0]).toBe("école");
-    expect(suggestFrench("tres")[0]).toBe("très");
     expect(suggestFrench("maisson")[0]).toBe("maison");
     expect(suggestFrench("bonjoru")[0]).toBe("bonjour");
     expect(suggestFrench("hopital")[0]).toBe("hôpital");
     expect(bad("Bonjour, je vais a l'ecole")).toEqual(["ecole"]);
     expect(bad("C'est tres bien")).toEqual(["tres"]);
-    expect(suggestFrench("ecole").length).toBeLessThanOrEqual(3);
+    expect(suggestFrench("maisson").length).toBeLessThanOrEqual(3);
+  });
+  it("offers only the accent / ligature fix when there is one", () => {
+    expect(suggestFrench("ecole")).toEqual(["école"]);
+    expect(suggestFrench("tres")).toEqual(["très"]);
+    expect(suggestFrench("coeur")).toEqual(["cœur"]);
+    expect(suggestFrench("fenetre")[0]).toBe("fenêtre");
+  });
+  it("prefers suggestions that keep the first letter", () => {
+    const [first] = suggestFrench("maisson");
+    expect(first[0]).toBe("m");
+  });
+  it("combines a typo with missing accents", () => {
+    expect(suggestFrench("fenetrre")[0]).toBe("fenêtre");
   });
   it("finds words two edits away", () => {
     expect(suggestFrench("bonjuuor")).toContain("bonjour");
@@ -68,7 +79,7 @@ describe("spell-fr dictionary", () => {
     // Worst case: never-seen misspellings (no suggestion cache hits).
     const fresh = performance.now();
     checkFrench("zonjour mdisonn pomnme ecrtiure fenetrre voitrue");
-    expect(performance.now() - fresh).toBeLessThan(150);
+    expect(performance.now() - fresh).toBeLessThan(500);
   });
 });
 

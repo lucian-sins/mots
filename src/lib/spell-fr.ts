@@ -17,12 +17,18 @@ export interface SpellIssue {
 
 export const MAX_SUGGESTIONS = 3;
 
+/**
+ * The word list is kept as one UTF-8 buffer of sorted words plus a Uint32Array of start offsets
+ * (about 9 MB instead of hundreds of small strings), searched by binary search. A small bit filter
+ * answers "not a word" for most candidates without touching the buffer.
+ */
 interface Dictionary {
-  words: Set<string>;
-  /** Folded form (no accents, œ→oe) → the real words that fold to it. */
-  folded: Map<string, string[]>;
-  /** Words grouped by folded length and first folded letter, for the distance-2 scan. */
-  buckets: Map<string, string[]>;
+  buf: Buffer;
+  /** offsets[i] .. offsets[i + 1] - 1 is word i (offsets has count + 1 entries). */
+  offsets: Uint32Array;
+  filter: Uint8Array;
+  /** Bit filter over the accent-free spelling of words that have accents or ligatures. */
+  foldedFilter: Uint8Array;
 }
 
 let loaded: Dictionary | null = null;
@@ -38,26 +44,46 @@ export function foldWord(s: string): string {
     .replace(/[\u2018\u2019\u02bc]/g, "'");
 }
 
+const FILTER_BITS = 1 << 23; // 1 MB
+
+/** Two hash positions in the filter for a string (FNV-1a and a rotated variant over UTF-16 units). */
+function hashes(word: string): [number, number] {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9747b28c;
+  for (let i = 0; i < word.length; i++) {
+    const c = word.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul((h2 << 5) | (h2 >>> 27), 0x85ebca6b) ^ c;
+  }
+  return [(h1 >>> 0) & (FILTER_BITS - 1), (h2 >>> 0) & (FILTER_BITS - 1)];
+}
+
 function dictionary(): Dictionary {
   if (loaded) return loaded;
-  const base64 = wordsGz;
-  const list = gunzipSync(Buffer.from(base64, "base64")).toString("utf8").split("\n");
-  const words = new Set(list);
-  const folded = new Map<string, string[]>();
-  const buckets = new Map<string, string[]>();
-  for (const word of list) {
-    const key = foldWord(word);
-    const same = folded.get(key);
-    if (same) same.push(word);
-    else folded.set(key, [word]);
+  const buf = gunzipSync(Buffer.from(wordsGz, "base64"));
+  let count = 1;
+  for (let i = 0; i < buf.length; i++) if (buf[i] === 10) count++;
+  const offsets = new Uint32Array(count + 1);
+  const filter = new Uint8Array(FILTER_BITS >> 3);
+  const foldedFilter = new Uint8Array(FILTER_BITS >> 3);
+  let n = 0;
+  let start = 0;
+  for (let i = 0; i <= buf.length; i++) {
+    if (i < buf.length && buf[i] !== 10) continue;
+    offsets[n++] = start;
+    const word = buf.toString("utf8", start, i);
+    const [x, y] = hashes(word);
+    filter[x >> 3] |= 1 << (x & 7);
+    filter[y >> 3] |= 1 << (y & 7);
+    if (/[^a-z'-]/.test(word)) {
+      const [fx, fy] = hashes(foldWord(word));
+      foldedFilter[fx >> 3] |= 1 << (fx & 7);
+      foldedFilter[fy >> 3] |= 1 << (fy & 7);
+    }
+    start = i + 1;
   }
-  for (const key of folded.keys()) {
-    const bucket = `${key.length}${key[0]}`;
-    const entries = buckets.get(bucket);
-    if (entries) entries.push(key);
-    else buckets.set(bucket, [key]);
-  }
-  loaded = { words, folded, buckets };
+  offsets[n] = buf.length + 1;
+  loaded = { buf, offsets, filter, foldedFilter };
   return loaded;
 }
 
@@ -66,8 +92,35 @@ export function warmSpellDictionary(): void {
   dictionary();
 }
 
+/** True when some accented word probably folds to this accent-free spelling. */
+function maybeAccented(folded: string): boolean {
+  const d = dictionary();
+  const [x, y] = hashes(folded);
+  return !!(d.foldedFilter[x >> 3] & (1 << (x & 7))) && !!(d.foldedFilter[y >> 3] & (1 << (y & 7)));
+}
+
+/** Exact membership of a lowercase word. */
+function has(word: string): boolean {
+  const d = dictionary();
+  const [x, y] = hashes(word);
+  if (!(d.filter[x >> 3] & (1 << (x & 7))) || !(d.filter[y >> 3] & (1 << (y & 7)))) return false;
+  const key = Buffer.from(word, "utf8");
+  let lo = 0;
+  let hi = d.offsets.length - 2;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const start = d.offsets[mid];
+    const end = d.offsets[mid + 1] - 1;
+    const order = d.buf.compare(key, 0, key.length, start, end); // slice of the dictionary vs the key
+    if (order === 0) return true;
+    if (order < 0) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return false;
+}
+
 export function isFrenchWord(word: string): boolean {
-  return dictionary().words.has(word.toLowerCase().replace(/[’ʼ]/g, "'"));
+  return has(word.toLowerCase().replace(/[’ʼ]/g, "'"));
 }
 
 // ---------------------------------------------------------------- tokenizing
@@ -163,19 +216,49 @@ function exempt(piece: Piece): boolean {
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz'-".split("");
 
-function edits1(word: string): Set<string> {
+function edits1(word: string, alphabet: string[]): Set<string> {
   const out = new Set<string>();
   for (let i = 0; i <= word.length; i++) {
     const head = word.slice(0, i);
     const tail = word.slice(i);
     if (tail) out.add(head + tail.slice(1)); // deletion
     if (tail.length > 1) out.add(head + tail[1] + tail[0] + tail.slice(2)); // transposition
-    for (const c of ALPHABET) {
+    for (const c of alphabet) {
       if (tail) out.add(head + c + tail.slice(1)); // substitution
       out.add(head + c + tail); // insertion
     }
   }
   out.delete(word);
+  return out;
+}
+
+const ACCENT_VARIANTS: Record<string, string> = { a: "aàâä", e: "eéèêë", i: "iîï", o: "oôö", u: "uùûü", c: "cç", y: "yÿ" };
+const MAX_ACCENT_CHANGES = 3;
+
+/** Spellings of the same letters with accents / ligatures added or fixed: "ecole" → "école", "coeur" → "cœur". */
+function accentForms(typed: string): Set<string> {
+  const out = new Set<string>();
+  const bases = new Set([typed, typed.replace(/oe/g, "œ"), typed.replace(/ae/g, "æ")]);
+  for (const base of bases) {
+    const chars = [...base];
+    const options = chars.map((ch) => {
+      const plain = foldWord(ch);
+      return plain.length === 1 ? [...new Set([ch, ...(ACCENT_VARIANTS[plain] ?? plain)])] : [ch]; // œ and æ stay as they are
+    });
+    const walk = (i: number, changes: number, acc: string) => {
+      if (out.size > 5000) return;
+      if (i === chars.length) {
+        out.add(acc);
+        return;
+      }
+      for (const option of options[i]) {
+        const changed = option !== chars[i] ? 1 : 0;
+        if (changes + changed <= MAX_ACCENT_CHANGES) walk(i + 1, changes + changed, acc + option);
+      }
+    };
+    walk(0, 0, "");
+  }
+  out.delete(typed);
   return out;
 }
 
@@ -204,34 +287,35 @@ export function damerauDistance(a: string, b: string, max = 2): number {
 const suggestionCache = new Map<string, string[]>();
 const SUGGESTION_CACHE_MAX = 2000;
 
-/** Up to three corrections, best first: same letters with accents fixed, then 1 edit, then 2. */
+/**
+ * Up to three corrections, best first. If the same letters with accents fixed make a word
+ * ("ecole" → "école") only those are returned; otherwise words one edit away; only when there are
+ * none and the word has 5+ letters, words two edits away.
+ */
 export function suggestFrench(word: string): string[] {
   const lower = word.toLowerCase().replace(/[’ʼ]/g, "'");
   const cached = suggestionCache.get(lower);
   if (cached) return cached;
-  const dict = dictionary();
   const key = foldWord(lower);
-  const found: string[] = [];
-  const add = (w: string) => {
-    if (!found.includes(w) && w !== lower) found.push(w);
-  };
-  // 1. Accent / ligature fixes ("ecole" → "école").
-  for (const w of rank(dict.folded.get(key) ?? [], lower, key)) add(w);
-  // 2. One edit on the folded form (typos, with or without accents).
-  if (found.length < MAX_SUGGESTIONS) {
-    const near: string[] = [];
-    for (const candidate of edits1(key)) for (const w of dict.folded.get(candidate) ?? []) near.push(w);
-    for (const w of rank(near, lower, key)) add(w);
-  }
-  // 3. Two edits, only among words of a similar length starting with the same letter.
-  if (found.length < MAX_SUGGESTIONS && key.length >= 4) {
-    const near: string[] = [];
-    for (let len = key.length - 2; len <= key.length + 2; len++) {
-      for (const k of dict.buckets.get(`${len}${key[0]}`) ?? []) {
-        if (damerauDistance(key, k, 2) <= 2) for (const w of dict.folded.get(k) ?? []) near.push(w);
-      }
+  // Words in the list that a candidate spelling stands for: itself, or the accented words that fold to it.
+  const realWords = (candidates: Iterable<string>): string[] => {
+    const out: string[] = [];
+    for (const c of candidates) {
+      if (has(c)) out.push(c);
+      if (maybeAccented(c)) for (const f of accentForms(c)) if (has(f)) out.push(f);
     }
-    for (const w of rank(near, lower, key)) add(w);
+    return out;
+  };
+  let found = rank([...accentForms(lower)].filter(has), lower, key);
+  if (found.length === 0) {
+    const ones = edits1(key, ALPHABET);
+    found = rank(realWords(ones), lower, key);
+    if (found.length === 0 && key.length >= 5 && key.length <= 14) {
+      const twos = new Set<string>();
+      for (const one of ones) for (const two of edits1(one, ALPHABET)) twos.add(two);
+      twos.delete(key);
+      found = rank(realWords(twos), lower, key);
+    }
   }
   const result = found.slice(0, MAX_SUGGESTIONS);
   if (suggestionCache.size >= SUGGESTION_CACHE_MAX) suggestionCache.clear();
@@ -239,18 +323,17 @@ export function suggestFrench(word: string): string[] {
   return result;
 }
 
-/** Closest first: fewer edits as typed (accents count), then fewer without accents, then same first letter, then shorter. */
+/** Closest first: keeps the first letter, then fewer edits as typed (accents count), then fewer without accents, then shorter. */
 function rank(candidates: string[], typed: string, typedFold: string): string[] {
-  const unique = [...new Set(candidates)];
-  const scored = unique.map((w) => ({
+  const scored = [...new Set(candidates)].map((w) => ({
     w,
+    first: w[0] === typed[0] ? 0 : 1,
     exact: damerauDistance(typed, w, 4),
     folded: damerauDistance(typedFold, foldWord(w), 4),
-    first: w[0] === typed[0] ? 0 : 1,
     // plain words before compounds and apostrophe forms
     plain: /['-]/.test(w) && !/['-]/.test(typed) ? 1 : 0,
   }));
-  scored.sort((a, b) => a.folded - b.folded || a.plain - b.plain || a.exact - b.exact || a.first - b.first || a.w.length - b.w.length || (a.w < b.w ? -1 : 1));
+  scored.sort((a, b) => a.first - b.first || a.folded - b.folded || a.plain - b.plain || a.exact - b.exact || a.w.length - b.w.length || (a.w < b.w ? -1 : 1));
   return scored.map((s) => s.w);
 }
 
@@ -258,18 +341,17 @@ function rank(candidates: string[], typed: string, typedFold: string): string[] 
 
 /** Spelling issues of a message: each unknown word with start/end offsets and up to three suggestions. */
 export function checkFrench(text: string): SpellIssue[] {
-  const dict = dictionary();
   const issues: SpellIssue[] = [];
   if (/^\s*\/reto\b/i.test(text)) return issues; // chat command
   for (const piece of checkablePieces(text)) {
     if (exempt(piece)) continue;
     const lower = piece.text.toLowerCase().replace(/[’ʼ]/g, "'");
-    if (dict.words.has(lower)) continue;
-    if (collapsedForms(lower).some((form) => dict.words.has(form))) continue; // "bravooo"
+    if (has(lower)) continue;
+    if (collapsedForms(lower).some((form) => has(form))) continue; // "bravooo"
     if (lower.includes("-")) {
       // A hyphenated form that is not a word on its own: every part must be one (single letters are clitics).
       const parts = lower.split("-").filter(Boolean);
-      const bad = parts.filter((p) => p.length > 1 && !dict.words.has(p) && !INTERJECTIONS.has(p));
+      const bad = parts.filter((p) => p.length > 1 && !has(p) && !INTERJECTIONS.has(p));
       const capitalAfterHyphen = piece.text.split("-").slice(1).some((p) => p && hasUpper(p));
       if (bad.length === 0 || capitalAfterHyphen) continue;
       issues.push({ word: piece.text, start: piece.start, end: piece.end, suggestions: suggestFrench(bad[0]).map((s) => parts.map((p) => (p === bad[0] ? s : p)).join("-")) });
