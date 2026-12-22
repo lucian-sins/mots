@@ -6,10 +6,12 @@
  */
 
 import { normaliseSpoken, type SpeechLang } from "./spoken";
+import { RECORDING_ORIGIN, recordingExists, voiceSource } from "./voice-source";
+
+export { RECORDING_ORIGIN };
 
 export type AudioState = "recording" | "device" | "none";
 
-export const RECORDING_ORIGIN = "https://upload.wikimedia.org/";
 
 export interface AudioStateInput {
   /** The card's recording URL, "" when it has none. */
@@ -22,12 +24,15 @@ export interface AudioStateInput {
   hasVoice: boolean;
 }
 
-/** Mirrors the playback chain in speech.ts: a recording only serves a single spoken word. */
+/** Mirrors the playback chain in speech.ts: routing in voice-source.ts: a recording only serves one bare word. */
 export function audioState({ src = "", text, lang, kind = "word", hasVoice }: AudioStateInput): AudioState {
   const parts = normaliseSpoken(text, lang, { sentence: kind === "sentence" });
   if (parts.length === 0) return "none";
-  if (kind === "word" && parts.length === 1 && src.startsWith(RECORDING_ORIGIN)) return "recording";
-  return hasVoice ? "device" : "none";
+  const item = { text, lang, kind, src };
+  if (voiceSource(item, { azure: false }) === "recording") return "recording";
+  if (hasVoice) return "device";
+  // No voice at all: the recording of the bare word (without its article) still beats silence.
+  return recordingExists(item) ? "recording" : "none";
 }
 
 export interface AudioLabels {

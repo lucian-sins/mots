@@ -6,6 +6,7 @@ import AdminTeachers from "../../components/admin/AdminTeachers";
 import AdminUsers from "../../components/admin/AdminUsers";
 import { actorFor, canManage, listAdminGroups, listAllowlist, listUsers, LOG_LIMIT, recentLog } from "../../lib/admin";
 import { getAppSettings, getTtsUsage } from "../../lib/app-settings";
+import { isTtsConfigured } from "../../lib/tts";
 import { getDb } from "../../lib/db";
 import { fmt, getDict } from "../../i18n";
 import { parentOf } from "../../lib/nav";
@@ -118,6 +119,7 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
         client:load
         settings={await getAppSettings(client)}
         ttsUsed={await getTtsUsage(client)}
+        ttsConfigured={isTtsConfigured()}
         locale={locale}
         labels={t.admin.settings}
         networkError={t.common.networkError}

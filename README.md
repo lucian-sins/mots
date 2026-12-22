@@ -230,8 +230,18 @@ for personal, non-commercial projects; commercial use needs the Pro plan.
 
 ## Voz neural (Azure)
 
-Text without a human recording (words with their article, examples, readings) can be
-spoken by Azure AI Speech neural voices (`fr-FR` / `es-ES`). Each text is synthesised
+The routing rule lives in one function, `voiceSource()` (`src/lib/voice-source.ts`), used for
+every play (cards, games, study, chat, readings):
+
+- **One bare French word with a Wikimedia / Lingua Libre recording** → the recording. Azure is never asked.
+- **Everything else in French** (a word without recording, article + noun such as *l'homme* or
+  *les amis* with liaison and elision, *ils ont*, feminine and plural forms, examples, cloze
+  sentences, readings) → Azure when configured and within the monthly cap, otherwise the browser voice.
+- **Spanish / English** (the learner's own language) → a recording of a single word if there is one,
+  else the browser voice. Azure is never used for them, to save the free tier; the route refuses them.
+
+The text sent to Azure is the displayed French, XML-escaped, in SSML with `xml:lang="fr-FR"`
+and a neural voice at normal rate. Each text is synthesised
 **once**, stored in the `audio_cache` table and served from the app's own origin
 (`GET /api/audio`), so the Content-Security-Policy does not change and the service worker
 keeps the clips for offline use. Order of sources: human recording → neural voice →
@@ -244,7 +254,14 @@ the browser's own French/Spanish voice → "no voice" message.
 | `AZURE_SPEECH_KEY` | yes | KEY 1 of the Speech resource. Mark it *Sensitive*. |
 | `AZURE_SPEECH_REGION` | yes | Location/Region of the resource, e.g. `westeurope`. |
 | `AZURE_TTS_VOICE_FR` | no | Default `fr-FR-DeniseNeural`. |
-| `AZURE_TTS_VOICE_ES` | no | Default `es-ES-ElviraNeural`. |
+| `AZURE_TTS_VOICE_ES`, `AZURE_TTS_VOICE_EN` | no | Only for library use; the app does not send Spanish or English to Azure. |
+
+The **Free F0 tier needs no paid plan**: 0.5 M neural characters per month at no cost. The
+admin setting "Monthly voice limit" (default 450,000, under the 500,000 free tier) is a hard
+cap: once reached, the browser voice takes over silently (one log line per month) and clips
+already cached keep playing. Clips are generated on first play only (never in bulk), requests
+for the same text at the same moment make a single Azure call, and the admin *Ajustes* tab
+shows whether a key is set and how many characters were used this month.
 
 How to turn it on (free tier, 0.5 M neural characters per month):
 
@@ -263,6 +280,27 @@ Limits: text over 300 characters (after clean-up) is not sent to Azure (the brow
 takes over); each user gets at most 60 new syntheses per 10 minutes, and clips already in
 the cache are free and unlimited. Azure errors answer 502 and the client falls back to the
 browser voice. Wikimedia recordings are credited (CC BY-SA) on each card and on the About page.
+
+### "Di la palabra": speech scoring (same Azure key)
+
+On an iPhone home-screen app the browser recognizer (`webkitSpeechRecognition`) often fails
+with `service-not-allowed`. When the Azure key is set, the speak game instead records the
+attempt in the browser (WebAudio, 16 kHz mono WAV, at most 5 s; iOS cannot produce a format
+Azure accepts through MediaRecorder) and POSTs it to `/api/speech/assess`. The route
+(signed in, same-origin, 40 recordings per user per 10 minutes, body at most 500 KB) calls
+Azure's short-audio recognition for `fr-FR` with Pronunciation Assessment against the
+expected French word, and returns what was heard plus accuracy, fluency, completeness and
+per-word scores. **The audio is never stored or logged.** The browser only talks to our own
+origin, so the CSP is unchanged; the microphone is already allowed for our origin only
+(`Permissions-Policy: microphone=(self)`).
+
+- Verdict: *correct* when the recognised word matches the expected answer (same normalisation as
+  typed answers) **and** accuracy is at least 65/100 (`ASSESS_PASS_SCORE`); a right word below
+  65 is *almost*. The feedback shows "Pronunciación: 86/100".
+- Usage is counted in whole seconds per month in `app_settings`, with a cap of 14,400 s (4 h,
+  under the free tier's 5 h). Optional variable: `AZURE_STT_MONTHLY_SECONDS` (name only).
+  Not configured, switched off in the admin panel, or over the cap: the route answers 404/429 and
+  the game uses the browser recognizer, as before.
 
 ## How auth works
 
