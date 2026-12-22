@@ -24,3 +24,15 @@ describe("AI key placeholders", () => {
     expect(aiAvailable()).toBe(true);
   });
 });
+
+describe("Gemini request body", () => {
+  it("asks for a small thinking budget, and can be sent without it", async () => {
+    const { geminiBody, GEMINI_THINKING_BUDGET } = await import("../src/lib/ai");
+    const withThinking = JSON.parse(geminiBody("hola", true));
+    expect(withThinking.generationConfig.thinkingConfig.thinkingBudget).toBe(GEMINI_THINKING_BUDGET);
+    expect(withThinking.generationConfig.responseMimeType).toBe("application/json");
+    const plain = JSON.parse(geminiBody("hola", false));
+    expect(plain.generationConfig.thinkingConfig).toBeUndefined();
+    expect(plain.contents[0].parts[0].text).toBe("hola");
+  });
+});

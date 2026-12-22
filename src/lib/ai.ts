@@ -70,33 +70,56 @@ async function logAiFailure(provider: string, model: string, response: Response,
   console.warn(`ai: ${provider} ${model} answered HTTP ${response.status}${took}${detail ? `: ${detail}` : ""}`);
 }
 
+/** How long to wait for Gemini: Flash models reason before answering, and a reading is long. */
+export const GEMINI_TIMEOUT_MS = 40_000;
+/** A small reasoning budget keeps Flash fast; models that refuse the setting are asked again without it. */
+export const GEMINI_THINKING_BUDGET = 512;
+
+export function geminiBody(prompt: string, withThinking: boolean): string {
+  return JSON.stringify({
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: 0.4,
+      ...(withThinking ? { thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET } } : {}),
+    },
+  });
+}
+
 async function gemini(prompt: string): Promise<Json | null> {
   const key = envKey("GEMINI_API_KEY");
   if (!key) return null;
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const started = Date.now();
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
+  const call = (withThinking: boolean) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.4 },
-      }),
-      signal: AbortSignal.timeout(15_000),
-    },
-  );
+      body: geminiBody(prompt, withThinking),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+  let response = await call(true);
+  if (response.status === 400) {
+    // Most likely the model does not accept the thinking setting: say why, then ask plainly.
+    await logAiFailure("gemini", model, response, started);
+    response = await call(false);
+  }
   if (!response.ok) {
     await logAiFailure("gemini", model, response, started);
     return null;
   }
   const data = (await response.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   };
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  // Thought summaries (if a model sends them) are not the answer.
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text ?? "")
+      .join("") ?? "";
   const parsed = extractJson(text);
   if (!parsed) console.warn(`ai: gemini ${model} answered without usable JSON after ${Date.now() - started} ms (${text.length} chars)`);
+  else console.info(`ai: gemini ${model} answered in ${Date.now() - started} ms`);
   return parsed;
 }
 
