@@ -122,3 +122,10 @@ describe("icon validation", () => {
     expect((await classes.updateClass(T, a.value.id, { emoji: "icon:book" })).ok).toBe(false);
   });
 });
+
+describe("icon errors in Spanish", () => {
+  it("translates the unknown icon error", async () => {
+    const { translateMessage } = await import("../src/i18n");
+    expect(translateMessage("Unknown icon.", "es")).toBe("Icono desconocido.");
+  });
+});
