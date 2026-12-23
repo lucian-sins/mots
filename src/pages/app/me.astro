@@ -6,7 +6,6 @@ import NavIcon from "../../components/NavIcon.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
 import { fmt, getDict, plural } from "../../i18n";
 import { actorFor, canManage } from "../../lib/admin";
-import { getClasses } from "../../lib/classes";
 import { LOCALES } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
 import { getProfiles, getSettings, needsRealName, shownName } from "../../lib/profiles";
@@ -18,15 +17,13 @@ const locale = Astro.locals.locale;
 const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-const [profile, settings, progress, myClasses] = await Promise.all([
+const [profile, settings, progress] = await Promise.all([
   getProfiles().get(email),
   getSettings(email),
   getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
-  getClasses().listMyClasses(email),
 ]);
 const name = shownName(profile.displayName, email);
 const actor = actorFor(email, Astro.locals.user?.role ?? "member");
-const isTeacher = myClasses.ok;
 const showNameNotice = needsRealName(profile);
 ---
 
@@ -99,15 +96,6 @@ const showNameNotice = needsRealName(profile);
   </form>
 
   <ul class="me-rows mt-6">
-    {isTeacher && (
-      <li>
-        <a href="/app/teach" class="me-row">
-          <span class="me-row-icon"><NavIcon name="read" size={22} /></span>
-          <span class="me-row-label">{t.teach.entry}</span>
-          <NavIcon name="chevron" class="me-row-chevron" />
-        </a>
-      </li>
-    )}
     {canManage(actor) && (
       <li>
         <a href="/app/admin" class="me-row">

@@ -56,8 +56,9 @@ const navMeta: Record<DesktopTabKey, { href: string; label: string }> = {
   decks: { href: "/app", label: t.nav.decks },
   groups: { href: "/app/groups", label: t.nav.groups },
   classes: { href: "/app/classes", label: t.nav.classes },
+  teach: { href: "/app/teach", label: t.nav.teach },
 };
-const desktopLinks = desktopTabs().map((key) => ({ key, ...navMeta[key] }));
+const desktopLinks = desktopTabs(Astro.locals.user?.teacher).map((key) => ({ key, ...navMeta[key] }));
 const menu = [
   { href: "/app/me", label: t.shell.me },
   { href: "/app/profile", label: t.nav.profile },

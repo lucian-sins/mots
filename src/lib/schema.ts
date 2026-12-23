@@ -39,6 +39,8 @@ export interface SessionRecord {
   profileDone?: boolean;
   /** The account's role at lookup time (set by getSession; a missing account counts as member). */
   role?: Role;
+  /** The teacher flag at lookup time: shows the teacher tab (every teacher page and route checks it again). */
+  teacher?: boolean;
 }
 
 /** Key for a login rate-limit window: one counter per email per 15-minute window. */

@@ -27,7 +27,7 @@ export function isAppPage(pathname: string): boolean {
   return pathname === "/app" || pathname.startsWith("/app/");
 }
 
-const ROOTS = new Set(["/app", "/app/study", "/app/groups", "/app/classes", "/app/me"]);
+const ROOTS = new Set(["/app", "/app/study", "/app/groups", "/app/classes", "/app/teach", "/app/me"]);
 
 /** The page of an address, without the parts that only change what it shows. */
 function pageOf(url: URL): string {

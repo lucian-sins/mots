@@ -120,6 +120,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       profileDone,
       role: actor.role,
       isSuperuser: actor.superuser,
+      teacher: session.teacher === true,
     };
     context.locals.userKey = userKey(session.userId);
     // The admin panel and its API: admins and the superuser only.

@@ -586,6 +586,23 @@ export class ClassAccessRepo {
     return { ok: true, value: { classIds: ids } };
   }
 
+  /** The same announcement in several classes. Powers on every one are checked before anything is written. */
+  async announceTo(teacherId: string, classIds: unknown, body: string, pinned: boolean): Promise<GroupResult<{ classIds: string[] }>> {
+    await this.schema;
+    const ids = Array.isArray(classIds) ? [...new Set(classIds.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
+    if (ids.length === 0) return fail(400, "Choose at least one class.");
+    if (ids.length > MAX_ASSIGN_CLASSES) return fail(400, `You can choose at most ${MAX_ASSIGN_CLASSES} classes.`);
+    for (const id of ids) {
+      const auth = await this.teacherClass(teacherId, id, { active: true });
+      if (!auth.ok) return auth;
+    }
+    for (const id of ids) {
+      const posted = await this.teacher.announce(teacherId, id, body, pinned);
+      if (!posted.ok) return posted;
+    }
+    return { ok: true, value: { classIds: ids } };
+  }
+
   /** Move a student from one of the teacher's classes to another. Their private markers belong to the teacher and stay. */
   async moveStudent(teacherId: string, rawEmail: unknown, fromId: unknown, toId: unknown): Promise<GroupResult> {
     await this.schema;

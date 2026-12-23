@@ -8,7 +8,7 @@
  */
 import NavIcon from "./NavIcon.astro";
 import { getDict } from "../i18n";
-import type { Parent, TabKey } from "../lib/nav";
+import type { Parent } from "../lib/nav";
 
 interface Props {
   parent: Parent;
@@ -17,10 +17,12 @@ interface Props {
 
 const t = getDict(Astro.locals.locale);
 const { parent, title } = Astro.props;
-const names: Record<TabKey, string> = {
+const names: Record<Parent["tab"], string> = {
   decks: t.nav.decks,
   study: t.nav.study,
   groups: t.nav.groups,
+  classes: t.nav.classes,
+  teach: t.nav.teach,
   me: t.shell.me,
 };
 const parentName = names[parent.tab];

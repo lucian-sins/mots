@@ -23,7 +23,7 @@ export const TAB_ROOTS: Record<TabKey, string> = {
 
 export interface Parent {
   /** The tab the parent screen is the root of (its label names the back link). */
-  tab: TabKey;
+  tab: TabKey | "classes" | "teach";
   /** Where `‹ Parent` goes. */
   href: string;
 }
@@ -58,7 +58,7 @@ export function parentOf(pathname: string, opts: { challengeGroupId?: string } =
 export function tabFor(pathname: string, opts: { challengeGroupId?: string } = {}): TabKey | null {
   const path = trimSlash(pathname);
   for (const tab of TABS) if (tab.href === path) return tab.key;
-  return parentOf(path, opts)?.tab ?? null;
+  return (parentOf(path, opts)?.tab as TabKey | undefined) ?? null;
 }
 
 // -- the study entry points -------------------------------------------------------

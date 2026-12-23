@@ -39,6 +39,12 @@ describe("navigation tabs", () => {
     expect(phoneTabs().map((tab) => tab.href)).toEqual(["/app", "/app/groups", "/app/classes", "/app/me"]);
   });
 
+  it("adds the teacher tab for teachers only", () => {
+    expect(desktopTabs(true)).toEqual(["decks", "groups", "classes", "teach"]);
+    expect(phoneTabs(true).map((tab) => tab.href)).toEqual(["/app", "/app/groups", "/app/classes", "/app/teach", "/app/me"]);
+    expect(phoneTabActive("teach")).toBe("teach");
+  });
+
   it("lights each tab for its own page and none for the study screens", () => {
     for (const key of ["decks", "groups", "classes", "me"] as const) expect(phoneTabActive(key)).toBe(key);
     expect(phoneTabActive("study")).toBeNull();

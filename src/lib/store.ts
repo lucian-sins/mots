@@ -110,7 +110,7 @@ export class SqlAuthStore implements AuthStore {
     await this.ready();
     const result = await this.client.execute({
       // LEFT JOIN: the profile-step flag rides on the lookup the middleware already does.
-      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at, u.role, u.blocked_at
+      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at, u.role, u.blocked_at, u.teacher
             FROM sessions s LEFT JOIN users u ON u.email = s.user_id
             WHERE s.token_hash = ?`,
       args: [tokenHash],
@@ -124,6 +124,7 @@ export class SqlAuthStore implements AuthStore {
       expiresAt: String(row.expires_at),
       profileDone: row.profile_done_at != null && String(row.profile_done_at) !== "",
       role: row.role === "admin" ? "admin" : "member",
+      teacher: Number(row.teacher ?? 0) === 1,
     };
     // An expired session, or one of a blocked account, is rejected (and forgotten).
     const blocked = row.blocked_at != null && String(row.blocked_at) !== "";

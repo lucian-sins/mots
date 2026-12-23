@@ -96,7 +96,12 @@ const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
 );
 const here = Astro.url.pathname;
 const isClassStudent = group.kind === "class" && group.myRole === "member" && !group.iAmTeacher;
-const back = isClassStudent ? { tab: "groups" as const, href: "/app/classes" } : parentOf(here)!;
+const isMyClass = group.kind === "class" && group.iAmTeacher;
+const back = isClassStudent
+  ? { tab: "classes" as const, href: "/app/classes" }
+  : isMyClass
+    ? { tab: "teach" as const, href: "/app/teach" }
+    : parentOf(here)!;
 const nameOf = (displayName: string, userId: string) => (displayName && displayName !== userId ? displayName : t.groups.someone);
 
 function activityText(kind: string, name: string, detail: string): string {
@@ -110,7 +115,7 @@ function activityText(kind: string, name: string, detail: string): string {
 }
 ---
 
-<AppShell title={`${group.name} — Mots`} back={back} backLabel={isClassStudent ? t.nav.classes : undefined} barTitle={group.name}>
+<AppShell title={`${group.name} — Mots`} back={back} barTitle={group.name}>
   <section class="animate-rise-delay-1 group-head">
     <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON), color: group.color }} size={64} />
     <div class="min-w-0">

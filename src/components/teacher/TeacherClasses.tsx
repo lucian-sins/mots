@@ -33,6 +33,8 @@ export interface TeacherClass extends ClassSummary {
 interface Props {
   classes: TeacherClass[];
   decks: AssignDeckOption[];
+  /** Opens this sheet on arrival (the shortcuts of the overview). */
+  start?: "new" | "assign";
   labels: Dict["teach"]["classes"];
   iconLabels: Dict["deckUi"]["iconSet"];
   ui: Dict["ui"];
@@ -107,7 +109,7 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, decks, labels, iconLabels, ui, locale, timeZone, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, start, labels, iconLabels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -167,6 +169,21 @@ export default function TeacherClasses({ classes: initial, decks, labels, iconLa
       window.clearTimeout(timer);
     };
   }, [query, openClassId, networkError]);
+
+  useEffect(() => {
+    if (!start) return;
+    const begin = () => {
+      // Once: a reload, or coming back, shows the plain list.
+      history.replaceState(history.state, "", "/app/teach?tab=classes");
+      if (start === "new") openCreate();
+      else setAssignOpen(true);
+    };
+    // Coming from another page of the app, this can run before the address has changed: a sheet adds
+    // its own history step, so it has to wait for the page's.
+    if (new URLSearchParams(location.search).get("do") === start) return begin();
+    document.addEventListener("astro:page-load", begin, { once: true });
+    return () => document.removeEventListener("astro:page-load", begin);
+  }, []);
 
   function openCreate() {
     setForm(emptyForm());

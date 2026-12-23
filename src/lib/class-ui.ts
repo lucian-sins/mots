@@ -4,8 +4,8 @@
  */
 import type { TabKey } from "./nav";
 
-export type ShellTabKey = TabKey | "classes";
-export type DesktopTabKey = "decks" | "classes" | "groups";
+export type ShellTabKey = TabKey | "classes" | "teach";
+export type DesktopTabKey = "decks" | "classes" | "groups" | "teach";
 
 const CODE_LENGTH = 8;
 
@@ -26,9 +26,9 @@ export function formatClassCode(raw: unknown): string | null {
   return code ? `${code.slice(0, CODE_LENGTH / 2)}-${code.slice(CODE_LENGTH / 2)}` : null;
 }
 
-/** Desktop top-nav order: Decks, Groups, Classes (study is reached from the home call to action and each deck). */
-export function desktopTabs(): DesktopTabKey[] {
-  return ["decks", "groups", "classes"];
+/** Desktop top-nav order: Decks, Groups, Classes, and Teacher for teachers (study is reached from the home call to action and each deck). */
+export function desktopTabs(teacher = false): DesktopTabKey[] {
+  return teacher ? ["decks", "groups", "classes", "teach"] : ["decks", "groups", "classes"];
 }
 
 const TAB_HREF: Record<ShellTabKey, string> = {
@@ -36,16 +36,17 @@ const TAB_HREF: Record<ShellTabKey, string> = {
   study: "/app/study",
   groups: "/app/groups",
   classes: "/app/classes",
+  teach: "/app/teach",
   me: "/app/me",
 };
 
-/** Phone bottom bar: Decks · Groups · Classes · Tú. */
-export function phoneTabs(): { key: ShellTabKey; href: string }[] {
-  const keys: ShellTabKey[] = ["decks", "groups", "classes", "me"];
+/** Phone bottom bar: Decks · Groups · Classes · (Teacher) · Tú. */
+export function phoneTabs(teacher = false): { key: ShellTabKey; href: string }[] {
+  const keys: ShellTabKey[] = teacher ? ["decks", "groups", "classes", "teach", "me"] : ["decks", "groups", "classes", "me"];
   return keys.map((key) => ({ key, href: TAB_HREF[key] }));
 }
 
 /** Which phone tab lights up for a page: its own tab, or none (the study screens have no tab of their own). */
 export function phoneTabActive(active: ShellTabKey): ShellTabKey | null {
-  return phoneTabs().some((tab) => tab.key === active) ? active : null;
+  return phoneTabs(true).some((tab) => tab.key === active) ? active : null;
 }

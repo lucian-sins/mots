@@ -33,6 +33,7 @@ function classFields(data: Record<string, unknown>): Partial<ClassInput> {
  *   { op: "access-remove", id, email }                      (cancels a pending entry, or removes a joined student)
  * Several classes:
  *   { op: "assign-deck", deckId, classIds: string[], dueAt?, note? } → { ok, classIds }
+ *   { op: "announce", classIds: string[], body, pinned? } → { ok, classIds }
  *   { op: "move-student", email, fromId, toId }
  */
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -91,6 +92,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   if (op === "assign-deck") {
     const result = await access.assignDeck(email, data.deckId, data.classIds, str(data.dueAt), str(data.note));
+    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+  }
+  if (op === "announce") {
+    const result = await access.announceTo(email, data.classIds, str(data.body), data.pinned === true);
     return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
   }
   if (op === "move-student") {

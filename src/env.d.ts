@@ -9,6 +9,8 @@ interface SessionUser {
   role: "member" | "admin";
   /** The account matches env MOTS_SUPERUSER_EMAIL (computed, never stored). */
   isSuperuser: boolean;
+  /** Has the teacher flag: the teacher tab is shown. From the database at every request. */
+  teacher: boolean;
 }
 
 declare global {

@@ -24,6 +24,13 @@ const classes = await listStudentClasses(email);
 
   <Notice />
 
+  {Astro.locals.user?.teacher && (
+    <a href="/app/teach" class="panel mt-5 flex items-center justify-between gap-3 no-underline">
+      <span>{t.classes.teachHint}</span>
+      <span class="shrink-0 font-semibold text-terracotta-deep">{t.classes.teachLink}</span>
+    </a>
+  )}
+
   <section class="mt-6">
     {classes.length === 0 ? (
       <div class="empty-card">
