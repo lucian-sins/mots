@@ -4,6 +4,12 @@
   "regions": ["fra1"],
   "redirects": [
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "mots-sigma.vercel.app" }],
+      "destination": "https://mesmots.app/",
+      "permanent": false
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "mots-sigma.vercel.app" }],
       "destination": "https://mesmots.app/:path*",
