@@ -3,6 +3,7 @@ import AudioButton from "./AudioButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { sideArticle, spokenSide } from "../lib/articles";
 import { holdAudio } from "../lib/audio-engine";
+import { comesBackIn, nextFirst, settle } from "../lib/learn-again";
 import { pageSettled } from "../lib/go";
 import { applyMotionAttr, readFx } from "../lib/motion";
 import { CARD_SPARKS, SPARK_COLORS, burst, confetti, dealTile, shake } from "../lib/moves";
@@ -41,6 +42,8 @@ interface StudyCard {
   af: number;
   isNew: boolean;
   intervals: Intervals;
+  /** Set on a card that comes back in this session: when it is due (Date.now()). */
+  backAt?: number;
 }
 
 /** One side of the card for the article helper. */
@@ -121,6 +124,8 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   const [actionError, setActionError] = useState("");
   const [queue, setQueue] = useState<StudyCard[]>([]);
   const [index, setIndex] = useState(0);
+  /** `index` for answers that arrive from the server meanwhile. */
+  const playing = useRef(0);
   const [revealed, setRevealed] = useState(false);
   const [typed, setTyped] = useState("");
   const [typeVerdict, setTypeVerdict] = useState<"correct" | "wrong" | null>(null);
@@ -211,7 +216,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   useEffect(() => {
     heard.current = "";
     if (card && frenchSide(card) === "text") sayFrench(card, performance.now() + FLIP_LAND_MS + 70);
-  }, [card]);
+  }, [phase, index]);
 
   function reveal() {
     if (!card || revealed) return;
@@ -250,15 +255,21 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     const at = performance.now();
     save(card.id, RATING[kind], Date.now() - cardShownAt.current);
     setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
-    after(table.next(at));
+    // Not known yet: back into the pile, to be asked again before the session ends (as in Anki).
+    const back = comesBackIn(card.intervals[kind]);
+    const rest = queue.slice(index + 1);
+    if (back !== null) rest.push({ ...card, isNew: false, backAt: Date.now() + back });
+    after(table.next(at, back !== null));
     setRevealed(false);
     setTyped("");
     setTypeVerdict(null);
-    if (index + 1 >= queue.length) {
+    if (rest.length === 0) {
       endedAt.current = at;
       setElapsedSeconds(Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)));
       setPhase("summary");
     } else {
+      setQueue([...queue.slice(0, index + 1), ...nextFirst(rest, Date.now())]);
+      playing.current = index + 1;
       setIndex(index + 1);
       cardShownAt.current = Date.now();
     }
@@ -291,6 +302,10 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
           unsaved.current.shift();
           continue;
         }
+        // A card that comes back shows the times it has now. (An answer kept offline brings none.)
+        const { intervals, due } = (await response.json().catch(() => ({}))) as { intervals?: Intervals; due?: string };
+        const id = (JSON.parse(body) as { cardId: string }).cardId;
+        if (intervals && due) setQueue((all) => settle(all, playing.current, id, { intervals, due: Date.parse(due) }, Date.now()));
       } catch {
         return setActionError(t.saveFailedNetwork);
       }

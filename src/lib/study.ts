@@ -13,6 +13,7 @@ import { ensureSchema, getDb } from "./db";
 import { articleFacts } from "./articles";
 import { DeckRepo, type Card, type Deck } from "./decks";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+import { LEARN_AHEAD_MS } from "./learn-again";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 import { loadActivityDays } from "./activity";
 import { TYPED_GAMES, acceptedFor, gradeTyped, lowerVerdict } from "./answer-check";
@@ -82,6 +83,8 @@ export interface ReviewOptions {
   idemKey?: string;
   /** Time zone for the daily practice XP cap (default UTC). */
   timeZone?: string;
+  /** Classic cards: one that is due within LEARN_AHEAD_MS counts already (it came back in the same session). */
+  learnAhead?: boolean;
 }
 
 /** What a game client reports for one answer; the server decides rating and XP from it. */
@@ -117,7 +120,7 @@ export interface RoundInput {
 }
 
 export type ReviewOutcome =
-  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean; duplicate?: true; xp?: number }
+  | { ok: true; due: string; scheduledDays: number; state: number; counted: boolean; duplicate?: true; xp?: number; intervals?: Intervals }
   | { ok: false; status: number; error: string };
 
 export interface ActivityDay {
@@ -570,6 +573,7 @@ export class StudyService {
       xp,
       idemKey,
       timeZone: input.timeZone,
+      learnAhead: game === "flip" && !verdict,
     });
     if (!result.ok) return result;
     return { ...result, rating, xp: result.xp ?? xp, verdict };
@@ -617,7 +621,8 @@ export class StudyService {
     const previous = card.fsrs ? reviveFsrsCard(card.fsrs) : null;
     const current = previous ?? scheduler.newCard({ now });
     // Practice on a card that is not due yet is logged, but does not move the schedule.
-    const counted = wasNew || !card.due || Date.parse(card.due) <= now.getTime();
+    const ahead = options.learnAhead ? LEARN_AHEAD_MS : 0;
+    const counted = wasNew || !card.due || Date.parse(card.due) <= now.getTime() + ahead;
     const result = counted
       ? scheduler.review({ card: current, grade: rating, now })
       : { card: current, revlog: null };
@@ -688,6 +693,8 @@ export class StudyService {
         state: Number(result.card.state ?? 0),
         counted,
         xp,
+        // What the card's buttons say if it comes back in this session.
+        ...(options.learnAhead ? { intervals: await previewIntervals(scheduler, result.card, now) } : {}),
       };
     } catch (error) {
       // Two copies of the same answer in flight: the unique index lets only one in.
