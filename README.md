@@ -372,7 +372,7 @@ src/
     validate.ts        email validation
     csrf.ts            origin checks
   scripts/             browser scripts of the shell (page changes, taps, audio buttons, the
-                       card sheet and its list of translations)
+                       card sheet and its list of translations, room for the on-screen keyboard)
 scripts/
   admin.mjs            access list + accounts (local file or Turso)
 tests/                 vitest suite (no network, no accounts)

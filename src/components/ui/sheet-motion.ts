@@ -49,7 +49,7 @@ export function slideAway(dialog: HTMLDialogElement): void {
   scrim.className = "sheet-ghost-scrim";
   const ghost = document.createElement("div");
   ghost.className = "sheet-ghost";
-  ghost.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;border-radius:${look.borderRadius};box-shadow:${look.boxShadow}`;
+  ghost.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;border-radius:${look.borderRadius};box-shadow:${look.boxShadow};--keyboard:${look.getPropertyValue("--keyboard")};--panned:${look.getPropertyValue("--panned")}`;
   ghost.append(...[...dialog.childNodes].map((node) => node.cloneNode(true)));
   copyState(dialog, ghost);
   for (const el of [scrim, ghost]) {

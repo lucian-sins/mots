@@ -5,6 +5,7 @@ import { keepPush } from "../lib/push-device";
 import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
 import "./press";
+import "./keyboard";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
 try {

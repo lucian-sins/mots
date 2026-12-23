@@ -291,6 +291,7 @@ Avatars are layered inline-SVG characters, round, 16–128px. They stand in for 
 Surface fill, Edge border, 1rem text, the label above in 500. Focus: terracotta border and a thin ring. Selects have the same shape and a chevron drawn by the app. Help goes under the field in Small, one sentence.
 - **Something to write or to choose** (`combo`): a field with the chevron of a select. It drops a list with the look of a menu (Surface, Line border, 1rem radius): the word in 600 with its coloured article, under it in small Ink Soft which meaning it is, a terracotta check on the present one. The down key opens it, Esc and system Back close only the list, and on phones it does not bring up the keyboard. Side by side with another field it is wider than its own, to the side where there is room.
 - **A form longer than its sheet** keeps its button in sight at the bottom (`card-save`), and says right above it why something was not saved.
+- **The on-screen keyboard** never covers what is being written: the content of a sheet moves up above it, the paper goes on under it (`--keyboard`, `scripts/keyboard.ts`).
 
 ### Choosing
 - **Between views of a page**: tabs in words with a 2px terracotta line under the open one (`segmented page-tabs`). On phones they fill the width.

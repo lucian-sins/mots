@@ -2271,11 +2271,25 @@ details.panel[open] > summary::after {
 }
 
 /* ---- Sheet: bottom sheet on phones, centred dialog from 768px ------------ */
+@property --keyboard {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+dialog.sheet,
+.sheet-ghost {
+  /* The on-screen keyboard lies over the page (scripts/keyboard.ts measures it while somebody writes): the paper
+     goes on under it, the content stays above it, and the sheet may then be as high as what is seen. */
+  --keyboard: 0px;
+  --panned: 0px;
+  --covered: max(0px, var(--keyboard) - var(--panned));
+  --tallest: min(92dvh + var(--covered), 100dvh - var(--panned) - max(0.75rem, env(safe-area-inset-top)));
+}
 dialog.sheet {
   margin: auto auto 0;
   width: 100%;
   max-width: none;
-  max-height: 92dvh;
+  max-height: var(--tallest);
   padding: 0;
   border: 0;
   border-radius: 1.625rem 1.625rem 0 0;
@@ -2283,6 +2297,7 @@ dialog.sheet {
   color: var(--color-ink);
   box-shadow: 0 -12px 40px -12px rgb(30 27 22 / 0.35);
   overflow: hidden;
+  transition: --keyboard 240ms var(--ease-glide);
 }
 dialog.sheet::backdrop {
   background: rgb(30 27 22 / 0.45);
@@ -2319,8 +2334,8 @@ dialog.sheet[open]::backdrop {
 .sheet-panel {
   display: flex;
   flex-direction: column;
-  max-height: 92dvh;
-  padding: 0 1.25rem env(safe-area-inset-bottom);
+  max-height: var(--tallest);
+  padding: 0 1.25rem max(var(--covered), env(safe-area-inset-bottom));
 }
 .sheet-panel:focus {
   outline: none;
@@ -2419,10 +2434,14 @@ dialog.sheet[open]::backdrop {
   }
 }
 @media (min-width: 768px) {
+  dialog.sheet,
+  .sheet-ghost {
+    --tallest: min(85dvh, 44rem, 100dvh - var(--keyboard) - 1.5rem);
+  }
   dialog.sheet {
+    inset-block: var(--panned) var(--covered);
     margin: auto;
     width: min(30rem, calc(100vw - 3rem));
-    max-height: min(85dvh, 44rem);
     border-radius: var(--radius-card);
     box-shadow:
       0 2px 4px rgb(30 27 22 / 0.06),
@@ -2432,7 +2451,6 @@ dialog.sheet[open]::backdrop {
     animation: sheet-pop 240ms var(--ease-out-soft) backwards;
   }
   .sheet-panel {
-    max-height: min(85dvh, 44rem);
     padding: 0.75rem 1.5rem 0.5rem;
   }
   .sheet-grab {
