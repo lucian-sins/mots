@@ -118,6 +118,8 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
   const cardsLabel = (n: number) => (n === 1 ? labels.oneCard : fmt(labels.manyCards, { n }));
   const blocked = (m: GameMode): FilteredMode | null => (decks ? modeUnavailable(m, eligible) : null);
   const mode = blocked(prefs.mode) ? "mix" : prefs.mode;
+  // On its own page the title is the h1; inside the sheet the sheet's title is the h2.
+  const GroupTitle = inline ? "h2" : "h3";
   const last = hasLast && !blocked(prefs.mode) ? prefs : null;
 
   function remember(event: Event) {
@@ -163,7 +165,7 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
             <div class="deck-chips" role="radiogroup" aria-labelledby="picker-deck">
               <label class="deck-chip">
                 <input type="radio" name="deck" value="" checked={prefs.deck === ""} class="sr-only" onChange={() => update({ deck: "" })} />
-                <span class="deck-tile deck-tile-all" style={{ "--tile": "32px" }} aria-hidden="true">✨</span>
+                <span class="deck-tile deck-tile-all" style={{ "--tile": "32px" }} aria-hidden="true"><img class="inline-icon" src="/icons/set/sparkles.webp" alt="" /></span>
                 <span class="deck-chip-name">{labels.allDecks}</span>
               </label>
               {list.map((deck) => (
@@ -183,7 +185,7 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
         ) : (
           MODE_GROUPS.filter((g) => g.key !== "recommended").map((group) => (
             <section key={group.key}>
-              <h3 class="mode-group-title">{labels.groups[group.key]}</h3>
+              <GroupTitle class="mode-group-title">{labels.groups[group.key]}</GroupTitle>
               <div class="mode-grid">
                 {group.modes.map((m) => {
                   const reason = blocked(m);

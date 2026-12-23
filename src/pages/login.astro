@@ -1,11 +1,12 @@
 ---
 import Layout from "../layouts/Base.astro";
-import { anyPass, initialView, processAuth, type AuthView, type RegisterPass } from "../lib/auth-flows";
+import { anyPass, blockMessage, initialView, processAuth, type AuthView, type RegisterPass } from "../lib/auth-flows";
 import { COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from "../lib/config";
 import { readFormData } from "../lib/api";
 import { isSameOrigin } from "../lib/csrf";
 import { getAppSettings } from "../lib/app-settings";
 import { getStore } from "../lib/store";
+import { loginIpBlocked } from "../lib/rate-limit";
 import { getDb } from "../lib/db";
 import { recordSignupAttempt } from "../lib/signup-attempts";
 import { SIGNUP_COOKIE, findUsableLink, looksLikeLinkToken, signupLinkPass } from "../lib/signup-links";
@@ -41,10 +42,13 @@ if (Astro.request.method === "POST") {
     } catch {
       ip = "";
     }
+    const ipWait = await loginIpBlocked(getDb(), ip);
     // Both passes are checked when both cookies exist; the class pass first (it consumes nothing).
     const passes: RegisterPass[] = [getClassAccess().registerPass(joinCode ?? undefined)];
     if (linkToken) passes.push(signupLinkPass(getDb(), linkToken));
-    const result = await processAuth(
+    const result = ipWait !== null
+      ? { kind: "view" as const, view: { ...initialView(), error: blockMessage(ipWait), blockedMs: ipWait } }
+      : await processAuth(
       getStore(),
       {
         stage: String(form.get("stage") ?? "email") as AuthView["step"],

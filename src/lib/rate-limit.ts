@@ -3,11 +3,16 @@
  * database (shared across all serverless instances), cleaned up on access.
  */
 
+import { createHash } from "node:crypto";
+import type { Client } from "@libsql/client";
+import { bumpCounter } from "./cache";
 import { rateKey } from "./schema";
 import type { AuthStore } from "./store";
 
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const LOGIN_MAX_ATTEMPTS = 5;
+/** Sign-in posts per IP and window. High on purpose: a whole class can share one school address. */
+export const LOGIN_IP_MAX_POSTS = 300;
 
 function windowStart(nowMs: number): number {
   return Math.floor(nowMs / LOGIN_WINDOW_MS) * LOGIN_WINDOW_MS;
@@ -58,4 +63,17 @@ export async function clearLoginFailures(
   nowMs: number = Date.now(),
 ): Promise<void> {
   await store.clearLoginAttempts(rateKey(email, windowStart(nowMs)));
+}
+
+/**
+ * Second limit, per IP, on top of the per-email one: it stops one machine trying many emails (each
+ * post can cost an Argon2 hash). Returns the wait in ms when over the limit, otherwise null; an
+ * unknown IP is not limited here.
+ */
+export async function loginIpBlocked(client: Client, ip: string, nowMs: number = Date.now()): Promise<number | null> {
+  if (!ip) return null;
+  const start = windowStart(nowMs);
+  const key = createHash("sha256").update(ip).digest("hex").slice(0, 24);
+  const used = await bumpCounter(`login:ip:${key}:${start}`, LOGIN_WINDOW_MS / 1000 + 60, client);
+  return used > LOGIN_IP_MAX_POSTS ? start + LOGIN_WINDOW_MS - nowMs : null;
 }

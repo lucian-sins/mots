@@ -18,6 +18,7 @@ import { LOCALES, getDict, translateMessage } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
 import { storedAvatarHasGender } from "../../lib/avatar-editor";
 import { parentOf } from "../../lib/nav";
+import { PASSWORD_MAX_LENGTH as PASSWORD_MAX, PASSWORD_MIN_LENGTH as PASSWORD_MIN } from "../../lib/password";
 
 export const prerender = false;
 
@@ -43,7 +44,7 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
       <p class="mt-2 text-ink-soft">{t.profile.intro}</p>
     </section>
 
-    <Notice />
+    <Notice extra={{ "password-changed": t.profile.passwordChanged }} />
 
     <section class="animate-rise-delay-2 mt-8 panel">
       <form method="post" action="/api/profile" class="grid gap-4 sm:grid-cols-[2fr_1fr]">
@@ -142,6 +143,26 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
       </form>
       <FxPrefs client:load labels={t.settings} />
+    </section>
+    <section class="mt-6 panel" id="security">
+      <h2 class="font-display text-2xl">{t.profile.password}</h2>
+      <p class="mt-1 text-sm text-ink-soft">{t.profile.passwordHelp}</p>
+      <form method="post" action="/api/password" class="mt-4 grid max-w-md gap-4">
+        <input type="text" name="username" value={email} autocomplete="username" hidden readonly />
+        <label class="block text-sm font-medium">
+          {t.profile.passwordCurrent}
+          <input class="input mt-1.5" type="password" name="current" autocomplete="current-password" required maxlength={PASSWORD_MAX} />
+        </label>
+        <label class="block text-sm font-medium">
+          {t.profile.passwordNew}
+          <input class="input mt-1.5" type="password" name="password" autocomplete="new-password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} />
+        </label>
+        <label class="block text-sm font-medium">
+          {t.profile.passwordConfirm}
+          <input class="input mt-1.5" type="password" name="confirm" autocomplete="new-password" required minlength={PASSWORD_MIN} maxlength={PASSWORD_MAX} />
+        </label>
+        <button class="btn-primary btn-sm w-fit" type="submit">{t.profile.passwordSave}</button>
+      </form>
     </section>
   </div>
 </AppShell>

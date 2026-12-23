@@ -1210,6 +1210,7 @@ export default function Round({ sounds = true, deckId = "", mode, size, cardIds 
       exitHref={leaveHref}
       exitLabel={shell.exitSession}
       progress={progress}
+      progressLabel={shell.progress}
       xp={progress === undefined ? undefined : liveXp}
       xpTemplate={shell.xp}
       badges={extra}

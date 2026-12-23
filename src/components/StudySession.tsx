@@ -256,7 +256,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   }, [phase, card, revealed, busy, typed, index, queue.length]);
 
   const bar = (progress?: number) => (
-    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} xpTemplate={shell.xp} />
+    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} progressLabel={shell.progress} xpTemplate={shell.xp} />
   );
 
   if (phase === "loading") {

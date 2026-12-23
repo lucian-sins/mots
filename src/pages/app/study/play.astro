@@ -49,6 +49,7 @@ const exitHref = sessionExitHref({ deckId, challengeGroupId });
 ---
 
 <AppShell title={`${t.games.modes[mode].name} — Mots`} immersive>
+  <h1 class="sr-only">{title}</h1>
   {mode === "flip" ? (
     <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender }} shell={t.shell} />
   ) : (

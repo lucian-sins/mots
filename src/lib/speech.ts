@@ -426,5 +426,6 @@ export function play(src: string, fallbackText: string, lang: SpeechLang, kind: 
 // the very first click already goes straight to the browser voice.
 if (typeof window !== "undefined") {
   primeVoices();
-  probeServerVoice();
+  // Signed-out pages play nothing and would only get a 401.
+  if (typeof document === "undefined" || document.body?.dataset?.uid) probeServerVoice();
 }

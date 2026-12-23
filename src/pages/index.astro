@@ -2,7 +2,8 @@
 import Layout from "../layouts/Base.astro";
 import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
-import { getDict } from "../i18n";
+import { DeckCard } from "../components/DeckCard";
+import { fmt, getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
 import { hashSessionToken, parseCookies } from "../lib/session";
 import { getStore } from "../lib/store";
@@ -19,11 +20,16 @@ if (token) {
 }
 
 const t = getDict(Astro.locals.locale);
-const markers = ["text-terracotta", "text-sage", "text-gold", "text-ink-soft"];
+// Real deck cards, as they look inside the app (decoration: not focusable, not read out).
+const samples = [
+  { name: "Au café", cover: "cafe-matinal", count: 24 },
+  { name: "En voyage", cover: "train", count: 36 },
+  { name: "Au marché", cover: "marche", count: 18 },
+];
 ---
 
 <Layout title={t.home.title}>
-  <main class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
+  <main class="mx-auto flex min-h-screen max-w-6xl flex-col justify-center px-6 py-10 lg:py-16">
     <header class="animate-rise flex items-center justify-between gap-3">
       <span class="block" role="img" aria-label="Mots">
         <Logo variant="wordmark" class="h-14 w-auto" />
@@ -31,8 +37,10 @@ const markers = ["text-terracotta", "text-sage", "text-gold", "text-ink-soft"];
       <LangSwitch />
     </header>
 
+    <div class="mt-10 grid items-center gap-10 lg:mt-14 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+    <div>
     <h1
-      class="animate-rise-delay-1 mt-14 max-w-2xl font-display text-5xl leading-[1.08] tracking-tight sm:text-6xl"
+      class="animate-rise-delay-1 max-w-2xl font-display text-5xl leading-[1.08] tracking-tight sm:text-6xl"
     >
       {t.home.taglineBefore}<em class="italic text-terracotta">{t.home.taglineEm}</em>{t.home.taglineAfter}
     </h1>
@@ -41,23 +49,39 @@ const markers = ["text-terracotta", "text-sage", "text-gold", "text-ink-soft"];
 
     <div class="animate-rise-delay-2 mt-10 flex flex-wrap items-center gap-4">
       <a class="btn-primary" href="/login">{t.home.start}</a>
-      <a class="btn-ghost" href="/login">{t.home.signIn}</a>
+    </div>
     </div>
 
-    <ul class="animate-rise-delay-2 mt-14 grid gap-3 text-sm text-ink-soft sm:grid-cols-2">
+    <div class="landing-cards animate-rise-delay-2" aria-hidden="true" inert>
+      {
+        samples.map((s) => (
+          <DeckCard
+            deck={{ id: s.cover, name: s.name, emoji: "", color: "", cover: s.cover }}
+            mode={Astro.locals.locale === "en" ? "fren" : "fres"}
+            count={fmt(t.plurals.cards.other, { n: s.count })}
+            href="/login"
+            linkTabIndex={-1}
+          />
+        ))
+      }
+    </div>
+    </div>
+
+    <ul class="animate-rise-delay-2 mt-12 grid gap-3 text-sm text-ink-soft sm:grid-cols-2 lg:grid-cols-4">
       {
         t.home.features.map((feature, i) => (
-          <li class="rounded-xl border border-line bg-white/60 px-4 py-3">
-            <span class={markers[i % markers.length]}>▸</span> {feature}
+          <li class="flex items-center gap-3 rounded-xl border border-line bg-white/60 px-4 py-3">
+            <img src={`/icons/set/${["pen", "headphones", "book-open", "bubbles"][i]}.webp`} alt="" width="32" height="32" />
+            <span>{feature}</span>
           </li>
         ))
       }
     </ul>
 
     <p class="animate-rise-delay-2 mt-14 text-xs text-ink-soft">
-      {t.home.footerInvite} · {t.home.footerLicense} ·
+      {t.home.footerInvite} · {t.home.footerLicense} ·{" "}
       <a class="underline decoration-line underline-offset-4" href="https://github.com/lucian-sins/mots">{t.home.footerSource}</a>
-      · <a class="underline decoration-line underline-offset-4" href="/about">{t.home.footerCredits}</a>
+      {" "}· <a class="underline decoration-line underline-offset-4" href="/about">{t.home.footerCredits}</a>
     </p>
   </main>
 </Layout>

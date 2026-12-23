@@ -90,7 +90,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const lang = cookies[LOCALE_COOKIE];
   context.locals.locale = isLocale(lang) ? lang : DEFAULT_LOCALE;
-  const tz = cookies[TZ_COOKIE] ? decodeURIComponent(cookies[TZ_COOKIE]) : "";
+  // parseCookies already decoded it; decoding twice threw on a malformed value.
+  const tz = cookies[TZ_COOKIE] ?? "";
   context.locals.timeZone = isValidTimeZone(tz) ? tz : DEFAULT_TIME_ZONE;
 
   if (

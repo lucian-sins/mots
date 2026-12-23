@@ -64,7 +64,7 @@ export default function ContinueList({ rows: initial, compact = false, locale, m
         const title = compact ? fmt(labels.continueRow, { deck: name, mode, done: session.position, total }) : name;
         return (
           <div class="continue-row" key={session.id}>
-            {deck ? <DeckTile deck={deck} size={44} /> : <span class="deck-tile deck-tile-all" style={{ "--tile": "44px" }} aria-hidden="true">✨</span>}
+            {deck ? <DeckTile deck={deck} size={44} /> : <span class="deck-tile deck-tile-all" style={{ "--tile": "44px" }} aria-hidden="true"><img class="inline-icon" src="/icons/set/sparkles.webp" alt="" /></span>}
             <div class="continue-main">
               <span class="continue-title">{title}</span>
               {!compact && <span class="continue-meta">{`${mode} · ${session.position}/${total} · ${ago(session.updatedAt, locale)}`}</span>}

@@ -40,7 +40,7 @@ if (!email) return Astro.redirect("/login");
 const deckId = Astro.params.id ?? "";
 const repo = getDeckRepo();
 const deck = await repo.getDeck(email, deckId);
-if (!deck) return Astro.redirect("/app");
+if (!deck) return Astro.redirect("/app?error=Deck+not+found.");
 
 const isOwner = deck.access === "owner";
 const canEdit = deck.access !== "view";
@@ -262,7 +262,7 @@ const toolLabels = {
           <form method="post" action="/api/readings" class="deck-reading" data-busy-label={t.reading.generating}>
             <input type="hidden" name="deckId" value={deck.id} />
             <button class="btn-ghost" type="submit" disabled={!readingDeck.eligible} aria-describedby={readingDeck.eligible ? undefined : "deck-reading-hint"}>
-              <span aria-hidden="true">📖</span> {t.reading.createFromDeck}
+              <img class="inline-icon" src="/icons/set/book-open.webp" alt="" /> {t.reading.createFromDeck}
             </button>
             {!readingDeck.eligible && (
               <p id="deck-reading-hint" class="mt-1 text-xs text-ink-soft">{fmt(t.reading.deckNotEligible, { min: MIN_STUDIED_WORDS })}</p>

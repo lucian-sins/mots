@@ -88,6 +88,22 @@ export class SqlAuthStore implements AuthStore {
             VALUES (?, ?, ?, ?)`,
       args: [record.tokenHash, record.userId, record.createdAt, record.expiresAt],
     });
+    await this.pruneExpired();
+  }
+
+  /** Housekeeping after a sign-in: sessions and login counters past their date are useless rows. Never fails the sign-in. */
+  private async pruneExpired(nowMs: number = Date.now()): Promise<void> {
+    try {
+      await this.client.batch(
+        [
+          { sql: "DELETE FROM sessions WHERE expires_at < ?", args: [new Date(nowMs).toISOString()] },
+          { sql: "DELETE FROM login_attempts WHERE expires_at < ?", args: [Math.floor(nowMs / 1000)] },
+        ],
+        "write",
+      );
+    } catch {
+      // The next sign-in tries again.
+    }
   }
 
   async getSession(tokenHash: string): Promise<SessionRecord | null> {

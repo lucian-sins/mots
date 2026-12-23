@@ -1,5 +1,6 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
+import NavIcon from "../../components/NavIcon.astro";
 import { getProgress } from "../../lib/progress";
 import { getStudy } from "../../lib/study";
 import { LEVELS } from "../../lib/xp";
@@ -44,7 +45,16 @@ const heatLevel = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / maxHe
 const maxForecast = Math.max(1, ...progress.forecast.map((d) => d.count));
 const weekday = new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", { weekday: "short", timeZone: "UTC" });
 const gameNames = t.games.modes as Record<string, { name: string }>;
-const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameNames.write.name : g === "discover" ? t.games.discover : g);
+// "write-rev" and the old "type" are the same game to the learner: typing the translation.
+const gameKey = (g: string) => (g === "write-rev" || g === "type" ? "write" : g);
+const gameName = (g: string) => gameNames[g]?.name ?? (g === "discover" ? t.games.discover : g);
+const byGame = new Map<string, { game: string; total: number; correct: number }>();
+for (const row of progress.accuracyByGame) {
+  const game = gameKey(row.game);
+  const sum = byGame.get(game) ?? { game, total: 0, correct: 0 };
+  byGame.set(game, { game, total: sum.total + row.total, correct: sum.correct + row.correct });
+}
+const games = [...byGame.values()].sort((a, b) => b.total - a.total);
 ---
 
 <AppShell title={`${t.statsPage.title} — Mots`} back={back}>
@@ -65,7 +75,7 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
       </div>
       <div class="panel">
         <p class="stat-label">{t.statsPage.streak}</p>
-        <p class="mt-2 font-display text-4xl">🔥 {progress.streak}</p>
+        <p class="mt-2 flex items-center gap-2 font-display text-4xl"><NavIcon name="flame" size={32} class="text-gold" /> {progress.streak}</p>
         <p class="mt-1 text-xs text-ink-soft" title={t.statsPage.freezesHint}>🧊 {plural(t.statsPage.freezes, progress.freezesLeft)}</p>
       </div>
       <div class="panel">
@@ -148,8 +158,8 @@ const gameName = (g: string) => gameNames[g]?.name ?? (g === "write-rev" ? gameN
       <section class="panel">
         <h2 class="font-display text-2xl">{t.statsPage.byGame}</h2>
         <div class="mt-4 space-y-3">
-          {progress.accuracyByGame.length === 0 && <p class="text-sm text-ink-soft">—</p>}
-          {progress.accuracyByGame.map((g) => {
+          {games.length === 0 && <p class="text-sm text-ink-soft">—</p>}
+          {games.map((g) => {
             const p = g.total > 0 ? Math.round((g.correct / g.total) * 100) : 0;
             return (
               <div class="flex items-center gap-3 text-sm">

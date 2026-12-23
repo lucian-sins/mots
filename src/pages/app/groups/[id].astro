@@ -30,7 +30,7 @@ if (!email) return Astro.redirect("/login");
 const groupId = Astro.params.id ?? "";
 const repo = getGroups();
 const group = await repo.getGroup(email, groupId);
-if (!group) return Astro.redirect("/app/groups");
+if (!group) return Astro.redirect("/app/groups?error=Group+not+found.");
 
 const teacherRepo = getTeacher();
 const deckRepo = getDeckRepo();

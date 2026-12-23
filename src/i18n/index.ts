@@ -158,6 +158,7 @@ const ES_RULES: Rule[] = [
     /^An account already exists for this email\. Sign in instead\.$/,
     () => "Ya existe una cuenta con este email. Inicia sesión.",
   ],
+  [/^The current password is not correct\.$/, () => "La contraseña actual no es correcta."],
   [/^Incorrect email or password\.$/, () => "Email o contraseña incorrectos."],
   [
     /^Too many attempts\. Please wait (\d+) minutes? and try again\.$/,

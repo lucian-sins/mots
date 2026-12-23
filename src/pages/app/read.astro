@@ -7,7 +7,7 @@ import { actorFor, canManage } from "../../lib/admin";
 import { getDeckRepo } from "../../lib/decks";
 import { getReadings } from "../../lib/readings";
 import { otherLang } from "../../lib/lang";
-import { fmt, formatDate, getDict, plural } from "../../i18n";
+import { fmt, formatDate, getDict } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 import { isReadingFocus, isReadingLevel, readingFocusLabel, splitHighlighted } from "../../lib/reading-ui";
 
@@ -43,7 +43,7 @@ const recentViews = recent;
 <AppShell title={`${t.reading.title} — Mots`} back={back} backLabel={fromDeckInfo?.name} width="3xl">
   <div>
     <section class="animate-rise-delay-1 mt-4">
-      <h1 class="font-display text-4xl leading-tight tracking-tight">📖 {t.reading.title}</h1>
+      <h1 class="font-display text-4xl leading-tight tracking-tight"><img class="inline-icon" src="/icons/set/book-open.webp" alt="" /> {t.reading.title}</h1>
       <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
       {ai ? (
         <p class="mt-5 text-sm text-ink-soft">
@@ -85,7 +85,7 @@ const recentViews = recent;
                     <div class="reading-meta">
                       {deckName && (
                         <span class="reading-deck">
-                          {deckInfo ? <DeckTile deck={deckInfo} size={24} /> : <span aria-hidden="true">📖</span>}
+                          {deckInfo ? <DeckTile deck={deckInfo} size={24} /> : <img class="inline-icon" src="/icons/set/book-open.webp" alt="" />}
                           <span>{deckName}</span>
                         </span>
                       )}

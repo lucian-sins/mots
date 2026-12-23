@@ -48,7 +48,7 @@ function view(overrides: Partial<AuthView>): AuthResult {
   return { kind: "view", view: { ...initialView(), ...overrides } };
 }
 
-function blockMessage(ms: number): string {
+export function blockMessage(ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000));
   return `Too many attempts. Please wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`;
 }

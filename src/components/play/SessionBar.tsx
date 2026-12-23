@@ -10,6 +10,8 @@ interface Props {
   exitLabel: string;
   /** 0–100; leave out when there is no progress to show (loading, summary). */
   progress?: number;
+  /** Accessible name of the bar. */
+  progressLabel: string;
   xp?: number;
   /** Localised "{xp} XP" template. */
   xpTemplate: string;
@@ -52,7 +54,7 @@ function ComboChip({ combo, template }: { combo: number; template: string }) {
  * Top row of an immersive session: ✕ (always the same exit), progress bar, XP.
  * `Esc` does the same as ✕. No confirmation: every answer is already saved.
  */
-export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges, combo = 0, comboTemplate = "×{n}" }: Props) {
+export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges, progressLabel, combo = 0, comboTemplate = "×{n}" }: Props) {
   const xpShown = useCountUp(xp ?? 0);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -71,7 +73,7 @@ export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badg
       {progress === undefined ? (
         <span class="session-spacer" />
       ) : (
-        <div class="session-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <div class="session-progress" role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
           <span style={{ width: `${progress}%` }} />
         </div>
       )}
