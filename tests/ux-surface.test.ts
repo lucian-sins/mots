@@ -30,6 +30,26 @@ describe("UX surface fixes", () => {
     expect(en.groups.announcementsSeeAll).toBe("See all");
   });
 
+  it("asks before an announcement is deleted, quoting it; without JavaScript the form still deletes", () => {
+    const card = read("src/components/GroupAnnouncement.astro");
+    expect(card).toMatch(/<form method="post" action=\{`\/api\/groups\/\$\{groupId\}\/announcement-delete`\} data-announcement-delete>\s*<input type="hidden" name="id" value=\{item\.id\} \/>/);
+    // One question for all of them, only on the page of someone who can delete.
+    const page = read("src/pages/app/groups/[id].astro");
+    expect(page.match(/<AnnouncementDelete/g)).toHaveLength(1);
+    expect(page).toMatch(/group\.iAmTeacher && announcements\.length > 0 && \(\s*<AnnouncementDelete\s+client:load/);
+    const island = read("src/components/AnnouncementDelete.tsx");
+    expect(island).toContain('form.matches("form[data-announcement-delete]")');
+    expect(island).toContain('form.closest(".announcement-card")?.querySelector(".announcement-body")');
+    expect(card).toContain('class:list={["announcement-card"');
+    expect(card).toContain('class="announcement-body"');
+    expect(island).toContain("/announcement-delete`, { id: chosen.id }");
+    for (const t of [es, en]) expect(t.groups.notices["announcement-deleted"]).toBeTruthy();
+    expect(es.groups.announcementDeleteTitle).toBe("¿Borrar este anuncio?");
+    expect(en.groups.announcementDeleteTitle).toBe("Delete this announcement?");
+    expect(es.groups.announcementDeleteConfirm).toBe("Borrar anuncio");
+    expect(en.groups.announcementDeleteConfirm).toBe("Delete announcement");
+  });
+
   it("#10 on phones the roster and the class table are a name, a line of words and a bar per deck", () => {
     const roster = read("src/components/teacher/TeacherRoster.tsx");
     const line = roster.slice(roster.indexOf('class="facts roster-line"'), roster.indexOf("</th>", roster.indexOf('class="facts roster-line"')));

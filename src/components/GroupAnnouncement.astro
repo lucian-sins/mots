@@ -43,7 +43,7 @@ const author = item.displayName && item.displayName !== item.authorId ? item.dis
             {item.pinned ? t.groups.announcementUnpin : t.groups.announcementPin}
           </button>
         </form>
-        <form method="post" action={`/api/groups/${groupId}/announcement-delete`}>
+        <form method="post" action={`/api/groups/${groupId}/announcement-delete`} data-announcement-delete>
           <input type="hidden" name="id" value={item.id} />
           <button class="btn-quiet btn-delete" type="submit">
             {t.groups.announcementDelete}

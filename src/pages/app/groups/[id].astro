@@ -12,6 +12,7 @@ import GroupChat from "../../../components/GroupChat";
 import MembersPanel from "../../../components/MembersPanel";
 import GroupDanger from "../../../components/GroupDanger";
 import GroupAnnouncement from "../../../components/GroupAnnouncement.astro";
+import AnnouncementDelete from "../../../components/AnnouncementDelete";
 import GroupDeckCard from "../../../components/GroupDeckCard.astro";
 import { accuracyPercent, extraNickname, progressPercent, todayInTimeZone } from "../../../components/teacher-ui";
 import { getChallenges } from "../../../lib/challenges";
@@ -277,6 +278,13 @@ function activityText(kind: string, name: string, detail: string): string {
                 ))}
               </ul>
             </details>
+          )}
+          {group.iAmTeacher && announcements.length > 0 && (
+            <AnnouncementDelete
+              client:load
+              groupId={group.id}
+              labels={{ title: t.groups.announcementDeleteTitle, body: t.groups.announcementDeleteBody, confirm: t.groups.announcementDeleteConfirm, failed: t.bulk.group.failed, ui: t.ui }}
+            />
           )}
         </section>
       )
