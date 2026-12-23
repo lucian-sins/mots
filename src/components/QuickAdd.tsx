@@ -4,6 +4,7 @@ import { go } from "../lib/go";
 import { isList, parseEntries } from "../lib/quickadd";
 import { sideArticle } from "../lib/articles";
 import { Flag } from "./Flag";
+import { Icon } from "./ui/icons";
 import { type Gender, type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
 
 interface Props {
@@ -195,20 +196,16 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
     <section class="panel quick-add" aria-labelledby="quick-add-title">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="quick-add-title" class="font-display text-2xl">{t.title}</h2>
-        <div class="seg" role="radiogroup" aria-label={t.typingIn}>
-          <span class="seg-label">{t.typingIn}</span>
-          {(["fr", second] as Lang[]).map((lang) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={typed === lang}
-              class={typed === lang ? "seg-on" : ""}
-              onClick={() => chooseLang(lang)}
-            >
-              <Flag lang={lang} size={20} />
-              {langNames[lang]}
-            </button>
-          ))}
+        <div class="typing-in">
+          <span id="typing-in">{t.typingIn}</span>
+          <div class="segmented segmented-compact" role="radiogroup" aria-labelledby="typing-in">
+            {(["fr", second] as Lang[]).map((lang) => (
+              <button type="button" role="radio" aria-checked={typed === lang} class="segmented-item" onClick={() => chooseLang(lang)}>
+                <Flag lang={lang} size={20} />
+                {langNames[lang]}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -319,7 +316,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                   aria-label={fmt(t.remove, { word: row.word })}
                   onClick={() => setRows((current) => current.filter((r) => r.id !== row.id))}
                 >
-                  ×
+                  <Icon name="close" size={18} />
                 </button>
               </li>
               );
@@ -332,7 +329,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
             <button class="btn-primary" type="button" onClick={save} disabled={saving || ready === 0}>
               {saving ? t.saving : fmt(t.add, { cards: plural(cardPlurals, ready) })}
             </button>
-            <button class="btn-ghost btn-sm" type="button" onClick={() => setRows([])} disabled={saving}>
+            <button class="btn-quiet" type="button" onClick={() => setRows([])} disabled={saving}>
               {t.clear}
             </button>
             {loading && <span class="text-sm text-ink-soft">{t.searching}</span>}

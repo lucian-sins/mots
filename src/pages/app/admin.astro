@@ -68,7 +68,7 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
 
 <AppShell title={`${t.admin.title} — Mots`} back={back} width="3xl">
   <h1 class="section-title admin-title">{t.admin.title}</h1>
-  <nav class="segmented admin-tabs" aria-label={t.admin.tabsLabel}>
+  <nav class="segmented page-tabs admin-tabs" aria-label={t.admin.tabsLabel}>
     {
       TABS.map((entry) => (
         <a

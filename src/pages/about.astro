@@ -1,6 +1,7 @@
 ---
 import Layout from "../layouts/Base.astro";
 import LangSwitch from "../components/LangSwitch.astro";
+import Logo from "../components/Logo.astro";
 import { fmt, getDict } from "../i18n";
 import { APP_NAME, VERSION } from "../lib/version";
 
@@ -16,9 +17,8 @@ const sections = [
 <Layout title={`${t.about.title} — Mots`}>
   <main class="mx-auto min-h-screen max-w-3xl px-6 py-14">
     <div class="animate-rise flex items-center justify-between gap-3">
-      <a href="/" class="flex items-center gap-3 no-underline">
-        <span class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-terracotta font-display text-2xl italic text-paper shadow-card">M</span>
-        <span class="font-display text-2xl tracking-tight">Mots</span>
+      <a href="/" class="block w-fit no-underline" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
       </a>
       <LangSwitch />
     </div>
@@ -26,27 +26,29 @@ const sections = [
     <h1 class="animate-rise-delay-1 mt-10 font-display text-4xl tracking-tight">{t.about.title}</h1>
     <p class="mt-3 text-ink-soft">{fmt(t.about.intro, { app: APP_NAME, version: VERSION })}</p>
 
-    <section class="animate-rise-delay-2 mt-10 space-y-6 text-sm leading-relaxed text-ink-soft">
+    <div class="about-sections animate-rise-delay-2">
       {
         sections.map((section) => (
-          <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
-            <h2 class="font-display text-2xl text-ink">{section.title}</h2>
-            {section.body.map((paragraph) => (
-              <p class="mt-2">{paragraph}</p>
-            ))}
-          </div>
+          <section>
+            <h2 class="font-display text-2xl">{section.title}</h2>
+            <div>
+              {section.body.map((paragraph) => (
+                <p>{paragraph}</p>
+              ))}
+            </div>
+          </section>
         ))
       }
-      <p class="text-xs">
-        <a class="underline underline-offset-2" href="https://kaikki.org">kaikki.org</a> ·
-        <a class="underline underline-offset-2" href="https://github.com/tatuylonen/wiktextract">wiktextract</a> ·
-        <a class="underline underline-offset-2" href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a>
+      <p class="facts text-sm">
+        <span><a class="underline underline-offset-2" href="https://kaikki.org">kaikki.org</a></span>
+        <span><a class="underline underline-offset-2" href="https://github.com/tatuylonen/wiktextract">wiktextract</a></span>
+        <span><a class="underline underline-offset-2" href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a></span>
       </p>
-    </section>
+    </div>
 
     <div class="mt-10 flex flex-wrap gap-3">
-      <a class="btn-primary btn-sm" href="/">{t.about.backHome}</a>
-      <a class="btn-ghost btn-sm" href="https://github.com/lucian-sins/mots">{t.about.source}</a>
+      <a class="btn-primary" href="/">{t.about.backHome}</a>
+      <a class="btn-ghost" href="https://github.com/lucian-sins/mots">{t.about.source}</a>
     </div>
   </main>
 </Layout>

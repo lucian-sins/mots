@@ -2,6 +2,7 @@ import { deckColorFor, deckInitial } from "../lib/deck-colors";
 import { badgeSrc, isCoverKey } from "../lib/deck-covers";
 import { resolveIcon } from "../lib/deck-icons";
 import { DeckGlyph } from "./DeckGlyph";
+import { Icon } from "./ui/icons";
 
 export interface DeckTileDeck {
   id: string;
@@ -16,7 +17,7 @@ interface Props {
   deck: DeckTileDeck;
   /** Side in px: 24 (session eyebrow), 32 (chips), 48 (rows), 72 (deck page). */
   size?: number;
-  /** Draws the 📌 badge in the corner (pinned decks). */
+  /** Draws a pin in the corner (pinned decks). */
   pinned?: boolean;
   class?: string;
 }
@@ -31,26 +32,28 @@ export function DeckTile({ deck, size = 48, pinned = false, class: extra }: Prop
     return (
       <span class={extra ? `deck-tile deck-tile-badge ${extra}` : "deck-tile deck-tile-badge"} style={{ "--tile": `${size}px` }} aria-hidden="true">
         <img class="deck-badge" src={badgeSrc(deck.cover)} alt="" width={size} height={size} loading="lazy" decoding="async" />
-        {pinned ? <span class="deck-tile-pin">📌</span> : null}
+        {pinned ? <span class="deck-tile-pin"><Icon name="pin" size={14} /></span> : null}
       </span>
     );
   }
   const color = deckColorFor({ id: deck.id, color: deck.color });
   const glyph = (deck.emoji ?? "").trim();
-  const resolved = glyph !== "" && resolveIcon(glyph) !== null;
+  const icon = glyph === "" ? null : resolveIcon(glyph);
+  // A drawn picture has its own colours and lies on plain cream; only letters, emoji and line icons take the deck's.
+  const tint = icon?.kind === "image" ? "deck-tile-plain" : "deck-tint";
   return (
     <span
-      class={extra ? `deck-tile deck-tint ${extra}` : "deck-tile deck-tint"}
+      class={extra ? `deck-tile ${tint} ${extra}` : `deck-tile ${tint}`}
       data-color={color}
       style={{ "--tile": `${size}px` }}
       aria-hidden="true"
     >
-      {resolved ? (
-        <DeckGlyph value={glyph} size={Math.round(size * 0.58)} />
+      {icon ? (
+        <DeckGlyph value={glyph} size={Math.round(size * (icon.kind === "image" ? 0.68 : 0.58))} />
       ) : (
         <span class="deck-tile-initial">{deckInitial(deck.name)}</span>
       )}
-      {pinned ? <span class="deck-tile-pin">📌</span> : null}
+      {pinned ? <span class="deck-tile-pin"><Icon name="pin" size={14} /></span> : null}
     </span>
   );
 }

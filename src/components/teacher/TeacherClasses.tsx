@@ -5,7 +5,9 @@ import type { AccessEntry } from "../../lib/class-access";
 import type { AddStudentsResult, ClassSummary, UserHit } from "../../lib/classes";
 import AvatarSvg from "../AvatarSvg";
 import { CLASS_LEVELS, MAX_WEEKLY_GOAL } from "../teacher-panel-ui";
+import { extraNickname } from "../teacher-ui";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
+import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/toast";
 import AssignDeckSheet, { type AssignDeckOption } from "./AssignDeckSheet";
@@ -99,13 +101,11 @@ const hitToStudent = (hit: UserHit): ClassStudent => ({
 });
 
 function PersonName({ fullName, nickname }: { fullName: string; nickname: string }) {
-  const full = fullName.trim();
-  const main = full || nickname;
-  const showNick = !!full && nickname.toLowerCase() !== full.toLowerCase();
+  const nick = extraNickname(fullName, nickname);
   return (
     <span class="person-name">
-      <span class="truncate">{main}</span>
-      {showNick ? <span class="person-nick">{nickname}</span> : null}
+      <span class="truncate">{fullName.trim() || nickname}</span>
+      {nick ? <span class="person-nick">{nick}</span> : null}
     </span>
   );
 }
@@ -434,19 +434,22 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
     <div class="teacher-classes">
       <div class="teacher-classes-toolbar">
         <button type="button" class="btn-primary btn-sm" onClick={openCreate}>
-          + {labels.new}
+          <Icon name="plus" size={18} />
+          {labels.new}
         </button>
         <button type="button" class="btn-ghost btn-sm" onClick={() => setAssignOpen(true)}>
           {labels.assignDeck}
         </button>
-        <button
-          type="button"
-          class="btn-ghost btn-sm"
-          aria-pressed={showArchived ? "true" : "false"}
-          onClick={() => setShowArchived((value) => !value)}
-        >
-          {fmt(showArchived ? labels.showActive : labels.showArchived, { n: showArchived ? active.length : archived.length })}
-        </button>
+        {(archived.length > 0 || showArchived) && (
+          <button
+            type="button"
+            class="btn-quiet"
+            aria-pressed={showArchived ? "true" : "false"}
+            onClick={() => setShowArchived((value) => !value)}
+          >
+            {fmt(showArchived ? labels.showActive : labels.showArchived, { n: showArchived ? active.length : archived.length })}
+          </button>
+        )}
       </div>
 
       {visible.length === 0 ? (
@@ -465,19 +468,19 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                   <span class="teacher-class-emoji" aria-hidden="true">
                     <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={38} />
                   </span>
-                  <div class="min-w-0 flex-1">
+                  <div class="teacher-class-text">
                     <h2 class="teacher-class-name">
                       <a href={`/app/groups/${cls.id}`}>{cls.name}</a>
                     </h2>
-                    <div class="teacher-class-chips">
-                      {cls.level && <span class="chip">{cls.level}</span>}
-                      {cls.archived && <span class="chip chip-archived">{labels.archivedBadge}</span>}
-                      <span class="chip">{plural(labels.studentCount, cls.studentCount)}</span>
-                      <span class="chip">{cls.weeklyGoal > 0 ? fmt(labels.weeklyGoal, { n: cls.weeklyGoal }) : labels.noGoal}</span>
-                    </div>
-                    {(cls.schedule || cls.term) && (
-                      <p class="teacher-class-meta">{[cls.schedule, cls.term].filter(Boolean).join(" · ")}</p>
-                    )}
+                    <p class="facts">
+                      {[cls.level, cls.schedule, cls.term, cls.archived ? labels.archivedBadge : ""].filter(Boolean).map((fact) => (
+                        <span key={fact}>{fact}</span>
+                      ))}
+                    </p>
+                    <p class="facts">
+                      <span>{plural(labels.studentCount, cls.studentCount)}</span>
+                      <span>{cls.weeklyGoal > 0 ? fmt(labels.weeklyGoal, { n: cls.weeklyGoal }) : labels.noGoal}</span>
+                    </p>
                     {cls.description && <p class="teacher-class-desc">{cls.description}</p>}
                   </div>
                 </div>
@@ -486,15 +489,8 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                   <a class="btn-ghost btn-sm" href={`/app/groups/${cls.id}`}>
                     {labels.open}
                   </a>
-                  <button type="button" class="btn-ghost btn-sm" onClick={() => openEdit(cls)}>
-                    {labels.edit}
-                  </button>
-                  <a class="btn-ghost btn-sm" href={`/api/teach/grades?class=${cls.id}`} download>
-                    {tools.grades}
-                  </a>
-                  <ReuseClass id={cls.id} name={cls.name} labels={tools} ui={ui} locale={locale} networkError={networkError} />
                   {cls.archived ? (
-                    <button type="button" class="btn-primary btn-sm" disabled={busy} onClick={() => void restoreClass(cls.id)}>
+                    <button type="button" class="btn-ghost btn-sm" disabled={busy} onClick={() => void restoreClass(cls.id)}>
                       {labels.restore}
                     </button>
                   ) : (
@@ -502,6 +498,13 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                       {open ? labels.hideManage : labels.manage}
                     </button>
                   )}
+                  <button type="button" class="btn-quiet" onClick={() => openEdit(cls)}>
+                    {labels.edit}
+                  </button>
+                  <a class="btn-quiet" href={`/api/teach/grades?class=${cls.id}`} download>
+                    {tools.grades}
+                  </a>
+                  <ReuseClass id={cls.id} name={cls.name} labels={tools} ui={ui} locale={locale} networkError={networkError} />
                 </div>
 
                 {open && !cls.archived && (
@@ -578,7 +581,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                                   </select>
                                   <button
                                     type="button"
-                                    class="btn-ghost btn-sm btn-delete"
+                                    class="btn-quiet btn-delete"
                                     disabled={busy || movingKey !== null}
                                     onClick={() =>
                                       setConfirm({

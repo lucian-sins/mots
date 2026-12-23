@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accuracyPercent, isPastDue, progressPercent, todayInTimeZone } from "../src/components/teacher-ui";
+import { accuracyPercent, extraNickname, isPastDue, progressPercent, todayInTimeZone } from "../src/components/teacher-ui";
 
 describe("teacher page helpers", () => {
   it("computes today's YYYY-MM-DD in the viewer's time zone", () => {
@@ -23,6 +23,14 @@ describe("teacher page helpers", () => {
     expect(accuracyPercent(2 / 3)).toBe("67%");
     expect(accuracyPercent(1)).toBe("100%");
     expect(accuracyPercent(Number.NaN)).toBe("—");
+  });
+
+  it("shows a nickname only when the real name does not already say it", () => {
+    expect(extraNickname("Ana Gil", "Ana")).toBe("");
+    expect(extraNickname("Ana Gil", "ana gil")).toBe("");
+    expect(extraNickname("Ana Gil", "Lune")).toBe("Lune");
+    expect(extraNickname("", "Ana")).toBe(""); // no real name: the nickname is the name
+    expect(extraNickname("Ana Gil", " ")).toBe("");
   });
 
   it("clamps progress bar widths to 0..100", () => {

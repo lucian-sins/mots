@@ -4,6 +4,7 @@ import { avatarFor } from "../lib/avatar";
 import type { MemberBulkResult } from "../lib/groups";
 import { removalBlock } from "../lib/member-rules";
 import AvatarSvg from "./AvatarSvg";
+import { extraNickname } from "./teacher-ui";
 import { ActionBar, type BarAction } from "./ui/ActionBar";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { SelectCheck } from "./ui/SelectCheck";
@@ -110,7 +111,7 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
       <div class="flex items-center justify-between gap-3">
         <h2 class="font-display text-2xl">{g.tabsMembers}</h2>
         {canManage && canSelect && !sel.active ? (
-          <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
+          <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
             {ui.select}
           </button>
         ) : null}
@@ -136,7 +137,7 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
                       {main}
                       {m.userId === me ? ` (${g.you})` : ""}
                     </span>
-                    {full && m.name.toLowerCase() !== full.toLowerCase() ? <span class="person-nick">{m.name}</span> : null}
+                    {extraNickname(full, m.name) ? <span class="person-nick">{m.name}</span> : null}
                   </span>
                   {m.teacher ? <span class="admin-badge is-role">{g.teacherBadge}</span> : null}
                 </span>
@@ -147,7 +148,7 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
               </span>
               {myRole === "owner" && m.userId !== me && m.role !== "owner" && !sel.active ? (
                 <details class="member-menu sel-hide">
-                  <summary class="btn-ghost btn-sm px-2!" aria-label="…">⋯</summary>
+                  <summary class="btn-round" aria-label={ui.more} title={ui.more}><Icon name="more" size={20} /></summary>
                   <div class="member-menu-body">
                     <form method="post" action={`/api/groups/${groupId}/member`}>
                       <input type="hidden" name="memberId" value={m.userId} />

@@ -391,7 +391,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
         size={18}
         active={saying}
       >
-        {t.listen.replace(/^🔊\s*/u, "")}
+        {t.listen}
       </AudioButton>
     );
     stage = (

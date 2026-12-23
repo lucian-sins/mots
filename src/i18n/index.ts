@@ -42,6 +42,11 @@ export function plural(forms: PluralForms, n: number): string {
   return fmt(n === 1 ? forms.one : forms.other, { n });
 }
 
+/** 12520 → "12.520" (es) or "12,520" (en). */
+export function formatNumber(n: number, locale: Locale): string {
+  return new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-GB").format(n);
+}
+
 /** Localized YYYY-MM-DD → readable short date. */
 export function formatDate(iso: string, locale: Locale, timeZone = "UTC"): string {
   const date = new Date(iso);
@@ -78,7 +83,7 @@ const ES_RULES: Rule[] = [
   [/^File too large \(max ~500 KB\)\.$/, () => "Archivo demasiado grande (máx. ~500 KB)."],
   [/^Too many rows at once \(max (\d+)\)\.$/, (m) => `Demasiadas filas a la vez (máx. ${m[1]}).`],
   [/^Invalid gender value\.$/, () => "Valor de género no válido."],
-  [/^Front and answer are required\.$/, () => "El anverso y la respuesta son obligatorios."],
+  [/^Front and answer are required\.$/, () => "La palabra y su traducción son obligatorias."],
   [/^Nothing to add\.$/, () => "No hay nada que añadir."],
   [
     /^Only single words can be added\. Phrases are not supported(?:: (.*))?$/,
@@ -219,6 +224,15 @@ const ES_RULES: Rule[] = [
   [/^You have already reminded them today\.$/, () => "Ya se lo has recordado hoy."],
   [/^Only teachers can do that\.$/, () => "Solo los profesores pueden hacer eso."],
   [/^Class not found\.$/, () => "Clase no encontrada."],
+  [/^Announcement not found\.$/, () => "Anuncio no encontrado."],
+  [/^The announcement cannot be empty\.$/, () => "El anuncio no puede estar vacío."],
+  [/^An announcement can have at most (\d+) characters\.$/, (m) => `Un anuncio puede tener como máximo ${m[1]} caracteres.`],
+  [/^Only a teacher of this group can do that\.$/, () => "Solo un profesor de este grupo puede hacer eso."],
+  [/^That deck is not shared with this group\.$/, () => "Ese mazo no está compartido con este grupo."],
+  [/^That account is not a teacher\.$/, () => "Esa cuenta no es de profesor."],
+  [/^This class has room for (\d+) more \((\d+) people at most\)\.$/, (m) => `En esta clase caben ${m[1]} más (máximo ${m[2]} personas).`],
+  [/^Only single words can be added\. Phrases are not supported\.$/, () => "Solo se pueden añadir palabras sueltas, no frases."],
+  [/^Wiktionary was unavailable for “(.*)” — saved without gender\/IPA\.$/, (m) => `Wiktionary no respondió para «${m[1]}»: se ha guardado sin género ni pronunciación.`],
   [/^Only a teacher of this class can do that\.$/, () => "Solo un profesor de esta clase puede hacer eso."],
   [/^Class name is required\.$/, () => "El nombre de la clase es obligatorio."],
   [/^The class name can have at most (\d+) characters\.$/, (m) => `El nombre de la clase puede tener como máximo ${m[1]} caracteres.`],
@@ -280,7 +294,7 @@ const ES_RULES: Rule[] = [
   [/^invalid gender \(use m, f, or leave it empty\)$/, () => "género no válido (usa m, f o déjalo vacío)"],
   [
     /^expected 2 to 5 columns \(text, answer, source gender, target gender, IPA\), found (\d+)$/,
-    (m) => `se esperaban de 2 a 5 columnas (texto, respuesta, género del anverso, género de la respuesta, IPA); hay ${m[1]}`,
+    (m) => `se esperaban de 2 a 5 columnas (palabra, traducción, género de cada una y pronunciación); hay ${m[1]}`,
   ],
   [
     /^expected 3 or 4 tab-separated columns, found (\d+)$/,

@@ -1,7 +1,5 @@
 ---
-import Layout from "../layouts/Base.astro";
-import Logo from "../components/Logo.astro";
-import LangSwitch from "../components/LangSwitch.astro";
+import AuthFrame from "../components/AuthFrame.astro";
 import { readFormData } from "../lib/api";
 import { COOKIE_SECURE } from "../lib/config";
 import { isSameOrigin } from "../lib/csrf";
@@ -65,46 +63,35 @@ if (!available) {
 }
 ---
 
-<Layout title={`${state === "invalid" ? t.recover.invalidTitle : t.recover.resetTitle} — Mots`}>
-  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
-      <a href="/" class="block w-fit no-underline" aria-label="Mots">
-        <Logo variant="wordmark" class="h-14 w-auto" />
-      </a>
-      <LangSwitch />
-    </div>
-
-    <section class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur">
-      {state === "unavailable" ? (
-        <>
-          <h1 class="font-display text-3xl leading-tight tracking-tight">{t.recover.forgotTitle}</h1>
-          <p class="mt-4 text-sm text-ink-soft" data-recovery="unavailable">{t.recover.unavailable}</p>
-        </>
-      ) : state === "invalid" ? (
-        <>
-          <h1 class="font-display text-3xl leading-tight tracking-tight">{t.recover.invalidTitle}</h1>
-          <p role="alert" class="mt-5 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep" data-recovery="invalid">{t.recover.invalid}</p>
-          <a href="/forgot" class="btn-primary mt-6 block w-full text-center no-underline">{t.recover.askAgain}</a>
-        </>
-      ) : (
-        <>
-          <h1 class="font-display text-3xl leading-tight tracking-tight">{t.recover.resetTitle}</h1>
-          <p class="mt-2 text-sm text-ink-soft">{t.recover.resetIntro}</p>
-          <form method="post" class="mt-6 space-y-4">
-            <div>
-              <label class="mb-1.5 block text-sm font-medium" for="password">{t.recover.newPassword}</label>
-              <input id="password" class="input" name="password" type="password" required autofocus minlength="12" autocomplete="new-password" />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-sm font-medium" for="confirm">{t.recover.confirm}</label>
-              <input id="confirm" class="input" name="confirm" type="password" required autocomplete="new-password" />
-              {fieldError ? <p role="alert" class="mt-2 text-sm text-terracotta-deep">{fieldError}</p> : <p class="mt-2 text-sm text-ink-soft">{t.login.passwordHint}</p>}
-            </div>
-            <button type="submit" class="btn-primary w-full">{t.recover.save}</button>
-          </form>
-        </>
-      )}
-      <a href="/login" class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">{t.recover.backToLogin}</a>
-    </section>
-  </main>
-</Layout>
+<AuthFrame title={`${state === "invalid" ? t.recover.invalidTitle : t.recover.resetTitle} — Mots`} scene="bibliotheque">
+  {state === "unavailable" ? (
+    <>
+      <h1 class="auth-title">{t.recover.forgotTitle}</h1>
+      <p class="mt-3 text-ink-soft" data-recovery="unavailable">{t.recover.unavailable}</p>
+    </>
+  ) : state === "invalid" ? (
+    <>
+      <h1 class="auth-title">{t.recover.invalidTitle}</h1>
+      <p role="alert" class="notice notice-error" data-recovery="invalid">{t.recover.invalid}</p>
+      <a href="/forgot" class="btn-primary mt-6 w-full">{t.recover.askAgain}</a>
+    </>
+  ) : (
+    <>
+      <h1 class="auth-title">{t.recover.resetTitle}</h1>
+      <p class="mt-2 text-ink-soft">{t.recover.resetIntro}</p>
+      <form method="post" class="mt-6 space-y-4">
+        <div>
+          <label class="mb-1.5 block text-sm font-medium" for="password">{t.recover.newPassword}</label>
+          <input id="password" class="input" name="password" type="password" required autofocus minlength="12" autocomplete="new-password" />
+        </div>
+        <div>
+          <label class="mb-1.5 block text-sm font-medium" for="confirm">{t.recover.confirm}</label>
+          <input id="confirm" class="input" name="confirm" type="password" required autocomplete="new-password" />
+          {fieldError ? <p role="alert" class="mt-2 text-sm text-terracotta-deep">{fieldError}</p> : <p class="mt-2 text-sm text-ink-soft">{t.login.passwordHint}</p>}
+        </div>
+        <button type="submit" class="btn-primary w-full">{t.recover.save}</button>
+      </form>
+    </>
+  )}
+  <a href="/login" class="auth-link">{t.recover.backToLogin}</a>
+</AuthFrame>

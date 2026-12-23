@@ -1,0 +1,59 @@
+// Draws every picture of the app from code (scripts/art/) into public/:
+//   decks/covers/<key>.webp (1280 px) and <key>-640.webp   the scenes of the deck cards
+//   decks/badges/<key>.webp                                the badge of each scene
+//   decks/papers/<key>.svg                                 the pattern behind a deck on wide screens
+//   icons/set/<key>.webp                                   the icons for groups, classes and decks
+//   favicon.svg, icon-*.png, apple-touch-icon.png          the logo (src/lib/logo.ts)
+//
+// Usage: node scripts/build-art.mjs
+// After changing a picture, raise VERSION in public/sw.js: the app keeps these files on the device.
+import sharp from "sharp";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { COVER_HEIGHT, COVER_KEYS, COVER_WIDTH } from "../src/lib/deck-covers.ts";
+import { ICON_SET_KEYS } from "../src/lib/icon-set.ts";
+import { logoMark } from "../src/lib/logo.ts";
+import { BADGES } from "./art/badges.mjs";
+import { ICONS } from "./art/icons.mjs";
+import { resetIds, svg } from "./art/kit.mjs";
+import { PAPERS } from "./art/papers.mjs";
+import { SCENES } from "./art/scenes.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "public");
+const folder = (...parts) => {
+  const dir = join(root, ...parts);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+/** Rasters at exactly `width` px: the drawing is scaled before it becomes pixels, so edges stay sharp. */
+const raster = (text, size, width) => sharp(Buffer.from(text), { density: (72 * width) / size }).resize({ width });
+const draw = (parts, key, w, h) => {
+  if (!parts[key]) throw new Error(`nothing drawn for ${key}`);
+  resetIds();
+  return svg(w, h, parts[key]());
+};
+
+const covers = folder("decks", "covers");
+const badges = folder("decks", "badges");
+const papers = folder("decks", "papers");
+const icons = folder("icons", "set");
+
+for (const key of COVER_KEYS) {
+  const scene = draw(SCENES, key, COVER_WIDTH, COVER_HEIGHT);
+  await raster(scene, COVER_WIDTH, COVER_WIDTH).removeAlpha().webp({ quality: 88, effort: 6, smartSubsample: true }).toFile(join(covers, `${key}.webp`));
+  await raster(scene, COVER_WIDTH, 640).removeAlpha().webp({ quality: 90, effort: 6, smartSubsample: true }).toFile(join(covers, `${key}-640.webp`));
+  await raster(draw(BADGES, key, 64, 64), 64, 192).webp({ lossless: true, effort: 6 }).toFile(join(badges, `${key}.webp`));
+  writeFileSync(join(papers, `${key}.svg`), draw(PAPERS, key, 144, 144));
+}
+for (const key of ICON_SET_KEYS) await raster(draw(ICONS, key, 64, 64), 64, 160).webp({ lossless: true, effort: 6 }).toFile(join(icons, `${key}.webp`));
+
+// The logo. The tab icon lies on whatever colour the browser has; the app icons lie on the app's paper.
+const PAPER = "#faf7f1";
+writeFileSync(join(root, "favicon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">${logoMark("#fbf7ef")}</svg>`);
+/** The logo on a square of paper, taking `share` of its width. */
+const onPaper = (share) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200"><rect width="200" height="200" fill="${PAPER}"/><g transform="translate(100 100) scale(${share}) translate(-100 -100)">${logoMark(PAPER)}</g></svg>`;
+for (const [name, size, share] of [["icon-192", 192, 0.8], ["icon-512", 512, 0.8], ["icon-maskable-512", 512, 0.62], ["apple-touch-icon", 180, 0.76]])
+  await raster(onPaper(share), 200, size).png({ palette: true, compressionLevel: 9 }).toFile(join(root, `${name}.png`));
+
+console.log("done");

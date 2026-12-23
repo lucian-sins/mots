@@ -101,7 +101,7 @@ export default function AdminSignupLinks({ links: initial, locale, timeZone, lab
     else if (item.expiresAt) parts.push(fmt(item.status === "expired" ? labels.expiredOn : labels.expiresOn, { when: fmtWhen(item.expiresAt) }));
     else parts.push(labels.noExpiry);
     parts.push(fmt(labels.createdBy, { name: shortName(item.createdBy) }));
-    return parts.join(" · ");
+    return parts;
   };
 
   return (
@@ -111,7 +111,7 @@ export default function AdminSignupLinks({ links: initial, locale, timeZone, lab
       </h2>
       <p class="admin-hint">{labels.linksIntro}</p>
 
-      <form class="panel admin-paste" onSubmit={create}>
+      <form class="panel admin-paste admin-form" onSubmit={create}>
         <div class="admin-field">
           <label for="link-label" class="admin-label">
             {labels.labelLabel}
@@ -221,7 +221,7 @@ export default function AdminSignupLinks({ links: initial, locale, timeZone, lab
         </div>
       ) : null}
 
-      <p class="admin-count">{plural(labels.count, links.length)}</p>
+      {links.length > 0 && <p class="admin-count">{plural(labels.count, links.length)}</p>}
       {links.length === 0 ? (
         <p class="empty-card">{labels.empty}</p>
       ) : (
@@ -235,7 +235,7 @@ export default function AdminSignupLinks({ links: initial, locale, timeZone, lab
                     {labels.status[STATUS_KEY[item.status]]}
                   </span>
                 </span>
-                <span class="admin-row-meta">{detail(item)}</span>
+                <span class="facts admin-row-meta">{detail(item).map((part) => <span key={part}>{part}</span>)}</span>
               </span>
               {item.status === "active" ? (
                 <button type="button" class="btn-ghost btn-sm" onClick={() => setRevoking(item)}>

@@ -1,6 +1,6 @@
 /**
  * The illustrated icon set (`public/icons/set/<key>.webp`, built by
- * `scripts/build-icon-set.mjs`) used for decks, groups and classes.
+ * `scripts/build-art.mjs`) used for decks, groups and classes.
  *
  * Stored in the existing `decks.emoji` / `groups.emoji` columns as `img:<key>`
  * (not `icon:<key>`: the legacy line-art icons already own that prefix and share

@@ -17,7 +17,7 @@ interface Props {
   xp?: number;
   /** Localised "{xp} XP" template. */
   xpTemplate: string;
-  /** Extra badges (lives) before the XP pill. */
+  /** Extra badges (lives) before the XP. */
   badges?: preact.ComponentChildren;
   /** Live combo: the counter shows from x3, wobbles on each increase and deflates when it breaks. */
   combo?: number;
@@ -57,7 +57,8 @@ function ComboChip({ combo, at, template }: { combo: number; at?: number; templa
   return (
     <span ref={ref} class={`combo-chip tier-${comboTier(shown)}`}>
       <span class="sr-only">{fmt(template, { n: shown })}</span>
-      <span aria-hidden="true">🔥 {shown}</span>
+      <Icon name="flame" size={18} />
+      <span aria-hidden="true">{shown}</span>
     </span>
   );
 }

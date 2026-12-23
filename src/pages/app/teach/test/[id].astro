@@ -35,7 +35,7 @@ const shared = { ui: t.ui, locale, networkError: t.common.networkError };
       </div>
     )}
   </section>
-  <div class="mt-6 grid items-start gap-5 lg:grid-cols-2">
+  <div class="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
     <section class="panel">
       <h2 class="font-display text-2xl">{l.results}</h2>
       <TestResults client:load id={test.id} title={test.title} results={test.results} labels={l} timeZone={Astro.locals.timeZone} {...shared} />

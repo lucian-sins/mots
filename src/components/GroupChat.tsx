@@ -495,7 +495,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       <div class="flex items-center justify-between gap-3">
         <h2 class="font-display text-2xl">{t.title}</h2>
         {!sel.active && shown.some(selectable) ? (
-          <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
+          <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
             {ui.select}
           </button>
         ) : null}
@@ -517,7 +517,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
             return (
               <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
                 {check}
-                <span class="chip">⭐ {t.wordOfDay}</span> <span lang={chatLanguage(m.body)}>{renderBody(m, sel.active)}</span>
+                <span class="chat-note is-star"><Icon name="star-fill" size={16} />{t.wordOfDay}</span>
+                <span lang={chatLanguage(m.body)}>{renderBody(m, sel.active)}</span>
               </div>
             );
           }
@@ -525,8 +526,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
             return (
               <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
                 {check}
-                🏆 {fmt(t.challenge, { title: m.body })}{" "}
-                <a class="btn-primary btn-sm ml-2 sel-hide" href={`/app/study/play?challenge=${m.refId}`}>{t.play}</a>
+                <span class="chat-note"><Icon name="trophy" size={18} />{fmt(t.challenge, { title: m.body })}</span>
+                <a class="btn-primary btn-sm sel-hide" href={`/app/study/play?challenge=${m.refId}`}>{t.play}</a>
               </div>
             );
           }
@@ -564,7 +565,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
               {article && <span class={shown?.gender ? `g-${shown.gender}` : ""}>{article}</span>}{joiner}
               {popover.word}
             </p>
-            <button type="button" class="text-sm text-ink-soft" onClick={closePopover} aria-label={t.close}>✕</button>
+            <button type="button" class="btn-round" onClick={closePopover} aria-label={t.close} title={t.close}><Icon name="close" size={20} /></button>
           </div>
           {popover.typo && <p class="mt-1 text-xs text-ink-soft">{t.typoLabel}</p>}
           {mine.has(popover.word) && <p class="mt-1 text-xs text-sage-deep">{t.already}</p>}
@@ -589,7 +590,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
               )}
             </div>
           ) : popover.status === "added" ? (
-            <p class="mt-2 text-sm text-sage-deep">{t.added}</p>
+            <p class="mt-2 text-sm text-sage-deep"><span class="with-sign"><Icon name="check" size={18} />{t.added}</span></p>
           ) : (
             <div class="mt-3">
               {allDecks.length > 0 && (
@@ -661,7 +662,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
                 <div class="mt-3 flex flex-wrap gap-2">
                   {popover.meanings.map((meaning) => (
                     <button key={meaning} type="button" class="word-chip" onClick={() => void addWord(meaning)} disabled={popover.status === "adding"}>
-                      + {meaning}
+                      <Icon name="plus" size={14} />{meaning}
                     </button>
                   ))}
                 </div>
@@ -673,7 +674,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
         );
       })()}
 
-      <p class="chat-reto-hint">{t.retoHint}</p>
+      {/* Only they can start one. */}
+      {canModerate && <p class="chat-reto-hint">{t.retoHint}</p>}
       <form class="chat-composer flex gap-2" onSubmit={send}>
         <input
           class="input"

@@ -1,5 +1,5 @@
 ---
-import Layout from "../layouts/Base.astro";
+import AuthFrame from "../components/AuthFrame.astro";
 import { anyPass, blockMessage, initialView, processAuth, type AuthView, type RegisterPass } from "../lib/auth-flows";
 import { COOKIE_SECURE, SESSION_COOKIE, SESSION_MAX_AGE_DAYS } from "../lib/config";
 import { readFormData } from "../lib/api";
@@ -10,8 +10,6 @@ import { loginIpBlocked } from "../lib/rate-limit";
 import { getDb } from "../lib/db";
 import { recordSignupAttempt } from "../lib/signup-attempts";
 import { SIGNUP_COOKIE, findUsableLink, looksLikeLinkToken, signupLinkPass } from "../lib/signup-links";
-import Logo from "../components/Logo.astro";
-import LangSwitch from "../components/LangSwitch.astro";
 import { LOCALE_COOKIE, getDict, translateMessage } from "../i18n";
 import { getUserLocale } from "../lib/prefs";
 import { getGroups } from "../lib/groups";
@@ -113,139 +111,125 @@ const [introBefore, introAfter] = (
 ).split("{email}");
 ---
 
-<Layout title={`${heading} — Mots`}>
-  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
-    <a href="/" class="block w-fit no-underline" aria-label="Mots">
-      <Logo variant="wordmark" class="h-14 w-auto" />
-    </a>
-    <LangSwitch />
-    </div>
+<AuthFrame title={`${heading} — Mots`} scene="fenetre">
+  <h1 class="auth-title">{heading}</h1>
+  <p class="mt-2 text-ink-soft">
+    {
+      view.step === "email"
+        ? t.login.introEmail
+        : <>{introBefore}<strong>{view.email}</strong>{introAfter}</>
+    }
+  </p>
 
-    <section
-      class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur"
+  {resetDone && (
+    <p role="status" class="notice notice-ok">
+      {t.login.resetDone}
+    </p>
+  )}
+
+  {accountDeleted && (
+    <p role="status" class="notice notice-ok">
+      {t.login.accountDeleted}
+    </p>
+  )}
+
+  {linkWelcome && (
+    <p role="status" data-signup-link="welcome" class="notice notice-ok">
+      {t.signupLink.welcome}
+    </p>
+  )}
+
+  {error && (
+    <p
+      role="alert"
+      class="notice notice-error"
     >
-      <h1 class="font-display text-3xl leading-tight tracking-tight">{heading}</h1>
-      <p class="mt-2 text-sm text-ink-soft">
-        {
-          view.step === "email"
-            ? t.login.introEmail
-            : <>{introBefore}<strong>{view.email}</strong>{introAfter}</>
-        }
-      </p>
+      {error}
+    </p>
+  )}
 
-      {resetDone && (
-        <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
-          {t.login.resetDone}
-        </p>
-      )}
+  <form method="post" class="mt-6 space-y-4">
+    {view.step === "email" ? (
+      <div>
+        <label class="mb-1.5 block text-sm font-medium" for="email">{t.login.email}</label>
+        <input
+          id="email"
+          class="input"
+          name="email"
+          type="email"
+          required
+          autofocus
+          autocomplete="email"
+          placeholder={t.login.emailPlaceholder}
+        />
+      </div>
+    ) : (
+      <input type="hidden" name="email" value={view.email} />
+    )}
 
-      {accountDeleted && (
-        <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
-          {t.login.accountDeleted}
-        </p>
-      )}
-
-      {linkWelcome && (
-        <p role="status" data-signup-link="welcome" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
-          {t.signupLink.welcome}
-        </p>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          class="mt-5 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-3 text-sm text-terracotta-deep"
-        >
-          {error}
-        </p>
-      )}
-
-      <form method="post" class="mt-6 space-y-4">
-        {view.step === "email" ? (
-          <div>
-            <label class="mb-1.5 block text-sm font-medium" for="email">{t.login.email}</label>
-            <input
-              id="email"
-              class="input"
-              name="email"
-              type="email"
-              required
-              autofocus
-              autocomplete="email"
-              placeholder={t.login.emailPlaceholder}
-            />
-          </div>
-        ) : (
-          <input type="hidden" name="email" value={view.email} />
-        )}
-
-        {
-          view.step !== "email" && (
-            <div>
-              <label class="mb-1.5 block text-sm font-medium" for="password">{t.login.password}</label>
+    {
+      view.step !== "email" && (
+        <div>
+          <label class="mb-1.5 block text-sm font-medium" for="password">{t.login.password}</label>
+          <input
+            id="password"
+            class="input"
+            name="password"
+            type="password"
+            required
+            autofocus
+            minlength={view.step === "register" ? "12" : undefined}
+            autocomplete={view.step === "login" ? "current-password" : "new-password"}
+          />
+          {view.step === "register" && (
+            <div class="mt-3">
+              <label class="mb-1.5 block text-sm font-medium" for="confirm">{t.login.confirm}</label>
               <input
-                id="password"
+                id="confirm"
                 class="input"
-                name="password"
+                name="confirm"
                 type="password"
                 required
-                autofocus
-                minlength={view.step === "register" ? "12" : undefined}
-                autocomplete={view.step === "login" ? "current-password" : "new-password"}
+                autocomplete="new-password"
               />
-              {view.step === "register" && (
-                <div class="mt-3">
-                  <label class="mb-1.5 block text-sm font-medium" for="confirm">{t.login.confirm}</label>
-                  <input
-                    id="confirm"
-                    class="input"
-                    name="confirm"
-                    type="password"
-                    required
-                    autocomplete="new-password"
-                  />
-                </div>
-              )}
-              {fieldError ? (
-                <p class="mt-2 text-sm text-terracotta-deep">{fieldError}</p>
-              ) : (
-                view.step === "register" && (
-                  <p class="mt-2 text-sm text-ink-soft">
-                    {t.login.passwordHint}
-                  </p>
-                )
-              )}
             </div>
-          )
-        }
+          )}
+          {fieldError ? (
+            <p class="mt-2 text-sm text-terracotta-deep">{fieldError}</p>
+          ) : (
+            view.step === "register" && (
+              <p class="mt-2 text-sm text-ink-soft">
+                {t.login.passwordHint}
+              </p>
+            )
+          )}
+        </div>
+      )
+    }
 
-        <input type="hidden" name="stage" value={view.step} />
+    <input type="hidden" name="stage" value={view.step} />
 
-        <button type="submit" class="btn-primary w-full">
-          {view.step === "email"
-            ? t.login.continue
-            : view.step === "login"
-              ? t.login.signIn
-              : t.login.createPassword}
-        </button>
-      </form>
+    <button type="submit" class="btn-primary w-full">
+      {view.step === "email"
+        ? t.login.continue
+        : view.step === "login"
+          ? t.login.signIn
+          : t.login.createPassword}
+    </button>
+  </form>
 
-      {view.step === "login" && recoveryOn && (
-        <a href={`/forgot?email=${encodeURIComponent(view.email)}`} class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">
-          {t.login.forgotLink}
-        </a>
-      )}
+  {view.step === "login" && recoveryOn && (
+    <a href={`/forgot?email=${encodeURIComponent(view.email)}`} class="auth-link">
+      {t.login.forgotLink}
+    </a>
+  )}
 
-      {view.step !== "email" && (
-        <a href="/login" class="mt-4 block text-center text-sm text-ink-soft underline decoration-line underline-offset-4">
-          {t.login.otherEmail}
-        </a>
-      )}
-    </section>
-
-    <p class="animate-rise-delay-2 mt-8 text-center text-xs text-ink-soft">
-      {t.login.footer}
-    </p>
-  </main>
-</Layout>
+  {view.step !== "email" && (
+    <a href="/login" class="auth-link">
+      {t.login.otherEmail}
+    </a>
+  )}
+  <p slot="after" class="auth-foot animate-rise-delay-2">
+  {t.login.footer}
+  </p>
+</AuthFrame>

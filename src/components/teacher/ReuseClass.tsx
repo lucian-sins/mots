@@ -34,7 +34,7 @@ export default function ReuseClass({ id, name: from, labels, ui, locale, network
 
   return (
     <>
-      <button type="button" class="btn-ghost btn-sm" onClick={() => setOpen(true)}>{labels.reuse}</button>
+      <button type="button" class="btn-quiet" onClick={() => setOpen(true)}>{labels.reuse}</button>
       <Sheet open={open} onClose={() => setOpen(false)} title={fmt(labels.reuseTitle, { name: from })} closeLabel={ui.close}>
         <form class="teacher-class-form" onSubmit={submit}>
           <p class="admin-hint">{labels.reuseIntro}</p>

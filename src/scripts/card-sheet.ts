@@ -24,8 +24,10 @@ const templateOf = (id: string, doc: Document = document) =>
 
 function fill(at: CardSheet, tpl: HTMLTemplateElement): void {
   at.body.replaceChildren(tpl.content.cloneNode(true));
-  at.title.textContent = tpl.dataset.title ?? "";
-  at.title.lang = tpl.dataset.titleLang ?? "";
+  // The word with its coloured article is the title of the sheet.
+  const name = at.body.querySelector("[data-card-name]");
+  at.title.replaceChildren(...(name?.childNodes ?? []));
+  name?.remove();
 }
 
 function shut(at: CardSheet): void {

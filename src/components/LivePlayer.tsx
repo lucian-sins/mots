@@ -3,6 +3,7 @@ import { fmt, type Dict } from "../i18n";
 import { go } from "../lib/go";
 import { buzz, sfx } from "../lib/sfx";
 import { useCountdown, useLiveGame } from "./live-state";
+import { Icon } from "./ui/icons";
 
 interface Props {
   /** "" = no game yet: wait for one. */
@@ -11,7 +12,7 @@ interface Props {
   labels: Dict["classWork"];
 }
 
-const SHAPES = ["▲", "◆", "●", "■"];
+const SHAPES = ["triangle", "diamond", "circle", "square"] as const;
 
 function Waiting({ labels }: { labels: Props["labels"] }) {
   useEffect(() => {
@@ -86,12 +87,12 @@ function Game({ id, labels }: { id: string; labels: Props["labels"] }) {
                     });
                   }}
                 >
-                  <span aria-hidden="true">{SHAPES[i]}</span> {option}
+                  <Icon name={SHAPES[i]} size={26} /> {option}
                 </button>
               ))}
             </div>
           )}
-          {choice !== null && <p class="text-center font-medium" role="status">{labels.gameSent}</p>}
+          <p class="live-sent" role="status">{choice !== null && labels.gameSent}</p>
         </div>
       )}
       {state.phase === "reveal" && (
@@ -115,7 +116,7 @@ function Game({ id, labels }: { id: string; labels: Props["labels"] }) {
 export default function LivePlayer({ id, exitHref, labels }: Props) {
   return (
     <div class="work">
-      <header class="work-top"><a href={exitHref} class="work-exit" aria-label={labels.exit}>×</a></header>
+      <header class="work-top"><a href={exitHref} class="work-exit" aria-label={labels.exit}><Icon name="close" size={26} /></a></header>
       {id ? <Game id={id} labels={labels} /> : <Waiting labels={labels} />}
     </div>
   );

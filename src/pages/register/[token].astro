@@ -1,7 +1,5 @@
 ---
-import Layout from "../../layouts/Base.astro";
-import Logo from "../../components/Logo.astro";
-import LangSwitch from "../../components/LangSwitch.astro";
+import AuthFrame from "../../components/AuthFrame.astro";
 import { COOKIE_SECURE } from "../../lib/config";
 import { getDb } from "../../lib/db";
 import { openSignupLink } from "../../lib/signup-links";
@@ -41,19 +39,8 @@ Astro.response.headers.set("Cache-Control", "no-store");
 if (outcome.kind === "limited") Astro.response.status = 429;
 ---
 
-<Layout title={`${t.signupLink.invalidTitle} — Mots`}>
-  <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-    <div class="animate-rise mb-10 flex items-center justify-between gap-3">
-      <a href="/" class="block w-fit no-underline" aria-label="Mots">
-        <Logo variant="wordmark" class="h-14 w-auto" />
-      </a>
-      <LangSwitch />
-    </div>
-
-    <section class="animate-rise-delay-1 rounded-card border border-line bg-white/70 p-8 shadow-card backdrop-blur">
-      <h1 class="font-display text-3xl leading-tight tracking-tight" data-signup-link="invalid">{t.signupLink.invalidTitle}</h1>
-      <p class="mt-3 text-sm text-ink-soft">{t.signupLink.invalidBody}</p>
-      <a href="/login" class="btn-primary mt-6 block w-full text-center">{t.signupLink.toLogin}</a>
-    </section>
-  </main>
-</Layout>
+<AuthFrame title={`${t.signupLink.invalidTitle} — Mots`} scene="bouquinistes">
+  <h1 class="auth-title" data-signup-link="invalid">{t.signupLink.invalidTitle}</h1>
+  <p class="mt-3 text-ink-soft">{t.signupLink.invalidBody}</p>
+  <a href="/login" class="btn-primary mt-6 w-full">{t.signupLink.toLogin}</a>
+</AuthFrame>

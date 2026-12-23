@@ -1,10 +1,11 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
 import NavIcon from "../../components/NavIcon.astro";
+import { Icon } from "../../components/ui/icons";
 import { getProgress } from "../../lib/progress";
 import { getStudy } from "../../lib/study";
 import { LEVELS } from "../../lib/xp";
-import { fmt, getDict, plural } from "../../i18n";
+import { fmt, formatNumber, getDict, plural } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
@@ -40,6 +41,13 @@ const levelPct = nextLevel ? Math.round(((progress.totalXp - progress.level.floo
 const heat = progress.heatmap;
 const firstDow = (new Date(`${heat[0].day}T12:00:00Z`).getUTCDay() + 6) % 7;
 const cells = [...Array(firstDow).fill(null), ...heat];
+const weeks = Math.ceil(cells.length / 7);
+// The name of each month over the week it starts in; the last two weeks have no room for one.
+const monthName = new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", { month: "short", timeZone: "UTC" });
+const months = heat
+  .map((d, i) => ({ day: d.day, column: Math.floor((i + firstDow) / 7) + 1 }))
+  .filter((d) => d.day.endsWith("-01") && d.column <= weeks - 2)
+  .map((d) => ({ column: d.column, name: monthName.format(new Date(`${d.day}T12:00:00Z`)) }));
 const maxHeat = Math.max(1, ...heat.map((d) => d.count));
 const heatLevel = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / maxHeat) * 4)));
 const maxForecast = Math.max(1, ...progress.forecast.map((d) => d.count));
@@ -55,6 +63,13 @@ for (const row of progress.accuracyByGame) {
   byGame.set(game, { game, total: sum.total + row.total, correct: sum.correct + row.correct });
 }
 const games = [...byGame.values()].sort((a, b) => b.total - a.total);
+const words = [
+  { name: t.statsPage.memorized, n: progress.mastery.memorized, color: "bg-sage" },
+  { name: t.statsPage.learning, n: progress.mastery.learning, color: "bg-gold" },
+  { name: t.statsPage.fresh, n: progress.mastery.fresh, color: "bg-line" },
+];
+// What is already theirs goes first.
+const achievements = [...progress.achievements].sort((a, b) => Number(b.done) - Number(a.done));
 ---
 
 <AppShell title={`${t.statsPage.title} — Mots`} back={back}>
@@ -63,59 +78,68 @@ const games = [...byGame.values()].sort((a, b) => b.total - a.total);
       <h1 class="font-display text-4xl leading-tight tracking-tight">{t.statsPage.title}</h1>
     </section>
 
-    <section class="animate-rise-delay-2 mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="panel">
+    <section class="stat-board animate-rise-delay-2 mt-6">
+      <div class="stat-level">
         <p class="stat-label">{t.statsPage.level}</p>
-        <p class="mt-2 font-display text-3xl">{progress.level.name}</p>
-        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-cream"><div class="goal-bar" style={`width:${levelPct}%`} /></div>
-        <p class="mt-1 text-xs text-ink-soft">
-          {fmt(t.statsPage.xpTotal, { xp: progress.totalXp })}
-          {nextLevel && ` · ${fmt(t.statsPage.toNext, { n: nextLevel - progress.totalXp, level: LEVELS[progress.level.index + 1]?.es ?? "" })}`}
+        <p class="stat-figure">{progress.level.name}</p>
+        <div class="stat-track"><div class="goal-bar" style={`width:${levelPct}%`} /></div>
+        <p class="stat-note">
+          {fmt(t.statsPage.xpTotal, { xp: formatNumber(progress.totalXp, locale) })}
+          {nextLevel && ` · ${fmt(t.statsPage.toNext, { n: formatNumber(nextLevel - progress.totalXp, locale), level: LEVELS[progress.level.index + 1]?.es ?? "" })}`}
         </p>
       </div>
-      <div class="panel">
+      <div class="stat-cell">
         <p class="stat-label">{t.statsPage.streak}</p>
-        <p class="mt-2 flex items-center gap-2 font-display text-4xl"><NavIcon name="flame" size={32} class="text-gold" /> {progress.streak}</p>
-        <p class="mt-1 text-xs text-ink-soft" title={t.statsPage.freezesHint}>🧊 {plural(t.statsPage.freezes, progress.freezesLeft)}</p>
+        <p class="stat-figure"><NavIcon name="flame" size={26} class="text-flame" /> {progress.streak}</p>
+        <p class="stat-note" title={t.statsPage.freezesHint}><Icon name="snow" size={14} /> {plural(t.statsPage.freezes, progress.freezesLeft)}</p>
       </div>
-      <div class="panel">
+      <div class="stat-cell">
         <p class="stat-label">{t.statsPage.goalToday}</p>
-        <div class="mt-2 flex items-center gap-3">
-          <svg viewBox="0 0 36 36" class="goal-ring" role="img" aria-label={`${progress.doneToday}/${progress.goal}`}>
-            <circle cx="18" cy="18" r="15.9" class="goal-ring-track" />
-            <circle cx="18" cy="18" r="15.9" pathLength="100" class="goal-ring-fill" style={`stroke-dasharray:${goalPct} 100`} />
-          </svg>
-          <p class="font-display text-2xl">{progress.doneToday}<span class="text-base text-ink-soft">/{progress.goal}</span></p>
-        </div>
+        <p class="stat-figure">{progress.doneToday}<span>/{progress.goal}</span></p>
+        <div class:list={["today-bar", { "is-done": goalPct === 100 }]} aria-hidden="true"><span style={`width:${goalPct}%`}></span></div>
       </div>
-      <div class="panel">
+      <div class="stat-cell">
         <p class="stat-label">{t.statsPage.retention}</p>
-        <p class="mt-2 font-display text-4xl">{stats.retentionLast30}<span class="text-base text-ink-soft">%</span></p>
-        <p class="mt-1 text-xs text-ink-soft">{t.statsPage.retentionHint}</p>
+        <p class="stat-figure">{stats.retentionLast30}<span>%</span></p>
+        <p class="stat-note">{t.statsPage.retentionHint}</p>
       </div>
     </section>
 
+    {stats.totalReviews === 0 ? (
+      <section class="empty-card mt-6">
+        <p class="font-display text-xl">{t.statsPage.emptyTitle}</p>
+        <p class="mt-1 text-ink-soft">{t.statsPage.emptyBody}</p>
+        <a class="btn-primary mt-4" href="/app/study">{t.nav.study}</a>
+      </section>
+    ) : (
+    <>
     <section class="mt-6 panel">
       <h2 class="font-display text-2xl">{t.statsPage.mastery}</h2>
       <div class="mastery-bar mt-4" role="img" aria-label={`${progress.mastery.memorized} / ${masteryTotal}`}>
-        <span class="bg-sage" style={`width:${pct(progress.mastery.memorized)}`} />
-        <span class="bg-gold" style={`width:${pct(progress.mastery.learning)}`} />
-        <span class="bg-line" style={`width:${pct(progress.mastery.fresh)}`} />
+        {words.map((kind) => <span class={kind.color} style={`width:${pct(kind.n)}`} />)}
       </div>
-      <div class="mt-3 flex flex-wrap gap-4 text-sm">
-        <span><span class="legend-dot bg-sage" /> {t.statsPage.memorized}: <strong>{progress.mastery.memorized}</strong></span>
-        <span><span class="legend-dot bg-gold" /> {t.statsPage.learning}: <strong>{progress.mastery.learning}</strong></span>
-        <span><span class="legend-dot bg-line" /> {t.statsPage.fresh}: <strong>{progress.mastery.fresh}</strong></span>
-      </div>
-      <p class="mt-2 text-xs text-ink-soft">{t.statsPage.memorizedHint}</p>
+      <dl class="mastery-legend">
+        {words.map((kind) => (
+          <div>
+            <dt><span class={`legend-dot ${kind.color}`} />{kind.name}</dt>
+            <dd>{kind.n}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="mt-3 text-sm text-ink-soft">{t.statsPage.memorizedHint}</p>
     </section>
 
-    <section class="mt-6 panel overflow-x-auto">
+    <section class="mt-6 panel">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-display text-2xl">{t.statsPage.year}</h2>
-        <p class="text-xs text-ink-soft">{fmt(t.statsPage.allTime, { reviews: plural(t.plurals.reviews, stats.totalReviews) })}</p>
+        <p class="text-sm text-ink-soft">{fmt(t.statsPage.allTime, { reviews: plural(t.plurals.reviews, stats.totalReviews) })}</p>
       </div>
-      <div class="heatmap mt-4">
+      <div class="heat-scroll mt-4">
+      <div class="heat-year" style={`--weeks:${weeks}`}>
+      <div class="heat-months" aria-hidden="true">
+        {months.map((month) => <span style={`grid-column:${month.column} / span 3`}>{month.name}</span>)}
+      </div>
+      <div class="heatmap">
         {cells.map((cell) =>
           cell ? (
             <span class={`heat heat-${heatLevel(cell.count)}`} title={fmt(t.statsPage.dayTooltip, { day: cell.day, reviews: plural(t.plurals.reviews, cell.count) })} />
@@ -124,19 +148,22 @@ const games = [...byGame.values()].sort((a, b) => b.total - a.total);
           ),
         )}
       </div>
+      </div>
+      </div>
     </section>
 
-    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+    <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section class="panel">
         <h2 class="font-display text-2xl">{t.statsPage.last14}</h2>
         <div class="mt-5 flex h-32 items-end gap-1.5 sm:gap-2">
-          {stats.activity.map((day) => (
-            <div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={fmt(t.statsPage.dayTooltip, { day: day.day, reviews: plural(t.plurals.reviews, day.count) })}>
+          {stats.activity.map((day, i) => (
+            <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={fmt(t.statsPage.dayTooltip, { day: day.day, reviews: plural(t.plurals.reviews, day.count) })}>
               <div
-                class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-terracotta/80" : "bg-line"]}
+                class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-terracotta" : "bg-line"]}
                 style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxCount) * 100))}%`}
               />
-              <span class="text-[11px] text-ink-soft">{day.day.slice(8)}</span>
+              {/* On the narrowest phones every other day is named, so the numbers do not touch. */}
+              <span class:list={["text-xs text-ink-soft tabular-nums", i % 2 === 0 && "max-[359px]:invisible"]}>{day.day.slice(8)}</span>
             </div>
           ))}
         </div>
@@ -147,9 +174,9 @@ const games = [...byGame.values()].sort((a, b) => b.total - a.total);
         <div class="mt-5 flex h-32 items-end gap-2">
           {progress.forecast.map((day) => (
             <div class="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${day.day}: ${day.count}`}>
-              <span class="text-[11px] text-ink-soft tabular-nums">{day.count}</span>
-              <div class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-sage/80" : "bg-line"]} style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxForecast) * 100))}%`} />
-              <span class="text-[11px] text-ink-soft">{weekday.format(new Date(`${day.day}T12:00:00Z`))}</span>
+              <span class="text-xs text-ink-soft tabular-nums">{day.count}</span>
+              <div class:list={["bar-grow w-full rounded-t-md", day.count > 0 ? "bg-sage" : "bg-line"]} style={`height: ${day.count === 0 ? 3 : Math.max(8, Math.round((day.count / maxForecast) * 100))}%`} />
+              <span class="text-xs text-ink-soft">{weekday.format(new Date(`${day.day}T12:00:00Z`))}</span>
             </div>
           ))}
         </div>
@@ -158,63 +185,71 @@ const games = [...byGame.values()].sort((a, b) => b.total - a.total);
       <section class="panel">
         <h2 class="font-display text-2xl">{t.statsPage.byGame}</h2>
         <div class="mt-4 space-y-3">
-          {games.length === 0 && <p class="text-sm text-ink-soft">—</p>}
+          {games.length === 0 && <p class="text-ink-soft">{t.statsPage.noneLately}</p>}
           {games.map((g) => {
             const p = g.total > 0 ? Math.round((g.correct / g.total) * 100) : 0;
             return (
-              <div class="flex items-center gap-3 text-sm">
-                <span class="w-40 truncate font-medium">{gameName(g.game)}</span>
-                <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-cream"><div class="bar-grow-x h-full rounded-full bg-sage" style={`width:${p}%`} /></div>
-                <span class="w-20 text-right text-ink-soft tabular-nums">{p}% · {g.total}</span>
+              <div class="bar-row">
+                <span class="truncate font-medium">{gameName(g.game)}</span>
+                <span class="text-ink-soft tabular-nums">{p}% · {g.total}</span>
+                <div class="stat-track"><div class="bar-grow-x h-full rounded-full bg-sage" style={`width:${p}%`} /></div>
               </div>
             );
           })}
         </div>
-        <h3 class="mt-6 font-display text-xl">{t.statsPage.ratings}</h3>
-        <div class="mt-3 space-y-2">
-          {ratingRows.map((row) => (
-            <div class="flex items-center gap-3 text-sm">
-              <span class="w-20 font-medium">{row.label}</span>
-              <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-cream">
-                <div class={`bar-grow-x h-full rounded-full ${row.color}`} style={`width: ${ratingTotal > 0 ? Math.round((row.value / ratingTotal) * 100) : 0}%`} />
-              </div>
-              <span class="w-12 text-right text-ink-soft tabular-nums">{row.value}</span>
+        {ratingTotal > 0 && (
+          <>
+            <h3 class="mt-6 font-display text-xl">{t.statsPage.ratings}</h3>
+            <div class="mt-3 space-y-3">
+              {ratingRows.map((row) => (
+                <div class="bar-row">
+                  <span class="font-medium">{row.label}</span>
+                  <span class="text-ink-soft tabular-nums">{row.value}</span>
+                  <div class="stat-track">
+                    <div class={`bar-grow-x h-full rounded-full ${row.color}`} style={`width: ${Math.round((row.value / ratingTotal) * 100)}%`} />
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </section>
 
       <section class="panel">
         <h2 class="font-display text-2xl">{t.statsPage.errors}</h2>
-        <ul class="mt-3 space-y-1 text-sm">
-          {progress.errorKinds.length === 0 && <li class="text-ink-soft">—</li>}
+        <ul class="stat-list mt-3">
+          {progress.errorKinds.length === 0 && <li class="text-ink-soft">{t.statsPage.noneLately}</li>}
           {progress.errorKinds.map((e) => (
             <li class="flex justify-between"><span>{(t.statsPage.errorKinds as Record<string, string>)[e.kind] ?? e.kind}</span><span class="tabular-nums">{e.count}</span></li>
           ))}
         </ul>
-        <h3 class="mt-6 font-display text-xl">{t.statsPage.hardest}</h3>
-        <p class="text-xs text-ink-soft">{t.statsPage.hardestHint}</p>
-        <ul class="mt-2 space-y-1 text-sm">
-          {progress.hardest.slice(0, 10).map((h) => (
-            <li class="flex justify-between gap-2"><span class="truncate">{h.text} → {h.answer}</span><span class="text-ink-soft">{plural(t.statsPage.misses, h.misses)}</span></li>
-          ))}
-        </ul>
         {progress.hardest.length > 0 && (
-          <a class="btn-primary btn-sm mt-4" href={`/app/study/play?mode=mix&cards=${progress.hardest.map((h) => h.cardId).join(",")}`}>{t.statsPage.practiceThese}</a>
+          <>
+            <h3 class="mt-6 font-display text-xl">{t.statsPage.hardest}</h3>
+            <p class="text-sm text-ink-soft">{t.statsPage.hardestHint}</p>
+            <ul class="stat-list mt-2">
+              {progress.hardest.slice(0, 10).map((h) => (
+                <li class="flex justify-between gap-2"><span class="truncate"><strong>{h.text}</strong> <span class="text-ink-soft">{h.answer}</span></span><span class="shrink-0 text-ink-soft">{plural(t.statsPage.misses, h.misses)}</span></li>
+              ))}
+            </ul>
+            <a class="btn-ghost btn-sm mt-4" href={`/app/study/play?mode=mix&cards=${progress.hardest.map((h) => h.cardId).join(",")}`}>{t.statsPage.practiceThese}</a>
+          </>
         )}
       </section>
     </div>
+    </>
+    )}
 
     <section class="mt-6 panel">
       <h2 class="font-display text-2xl">{t.statsPage.achievements}</h2>
-      <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {progress.achievements.map((a, i) => (
-          <div class:list={["badge", { "is-done": a.done }]} style={`animation-delay:${i * 50}ms`}>
-            <span class="badge-icon">{a.done ? "🏅" : "🔒"}</span>
-            <span class="text-sm">{(t.statsPage.achievementNames as Record<string, string>)[a.id]}</span>
-          </div>
+      <ul class="badge-list">
+        {achievements.map((a, i) => (
+          <li class:list={["badge", { "is-done": a.done }]} style={`animation-delay:${i * 50}ms`}>
+            <span class="badge-icon"><Icon name={a.done ? "medal" : "lock"} size={22} /></span>
+            {(t.statsPage.achievementNames as Record<string, string>)[a.id]}
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   </div>
 </AppShell>

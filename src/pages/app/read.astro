@@ -1,7 +1,7 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
-import DeckTile from "../../components/DeckTile.astro";
 import Notice from "../../components/Notice.astro";
+import { Icon } from "../../components/ui/icons";
 import { aiAvailable } from "../../lib/ai";
 import { actorFor, canManage } from "../../lib/admin";
 import { getDeckRepo } from "../../lib/decks";
@@ -43,20 +43,20 @@ const recentViews = recent;
 <AppShell title={`${t.reading.title} — Mots`} back={back} backLabel={fromDeckInfo?.name} width="3xl">
   <div>
     <section class="animate-rise-delay-1 mt-4">
-      <h1 class="font-display text-4xl leading-tight tracking-tight"><img class="inline-icon" src="/icons/set/book-open.webp" alt="" /> {t.reading.title}</h1>
+      <h1 class="font-display text-4xl leading-tight tracking-tight">{t.reading.title}</h1>
       <p class="mt-2 text-ink-soft">{t.reading.intro}</p>
       {ai ? (
         <p class="mt-5 text-sm text-ink-soft">
           {t.reading.fromDeckHint} <a class="font-semibold text-terracotta-deep underline" href="/app">{t.reading.goToDecks}</a>
         </p>
       ) : (
-        <section class="mt-5 rounded-2xl border border-line bg-white px-5 py-4">
+        <section class="panel mt-5">
           <p class="font-display text-2xl">{t.reading.comingSoon}</p>
-          <p class="mt-1 text-sm text-ink-soft">{canManageSettings ? t.reading.noAiAdmin : t.reading.comingSoonHint}</p>
+          <p class="mt-1 text-ink-soft">{canManageSettings ? t.reading.noAiAdmin : t.reading.comingSoonHint}</p>
         </section>
       )}
     </section>
-    <Notice extra={{ "reading-created": "✓" }} />
+    <Notice extra={{ "reading-created": t.reading.created }} />
     {savedViews.length === 0 && recentViews.length === 0 && (
       <p class="mt-8 text-sm text-ink-soft">{t.reading.none}</p>
     )}
@@ -82,34 +82,20 @@ const recentViews = recent;
               return (
                 <article id={`reading-${reading.id}`} class="panel reading" style={`animation-delay:${i * 60}ms`}>
                   <div class="reading-head">
-                    <div class="reading-meta">
-                      {deckName && (
-                        <span class="reading-deck">
-                          {deckInfo ? <DeckTile deck={deckInfo} size={24} /> : <img class="inline-icon" src="/icons/set/book-open.webp" alt="" />}
-                          <span>{deckName}</span>
-                        </span>
-                      )}
-                      {focus && <span class="chip reading-focus">{readingFocusLabel(t, focus)}</span>}
-                      {level && <span class="chip reading-level">{level}</span>}
-                      <time class="reading-date" datetime={reading.createdAt}>
-                        {formatDate(reading.createdAt, locale, Astro.locals.timeZone)}
-                      </time>
-                    </div>
-                    <h3 class="mt-1 font-display text-2xl" lang="fr">{reading.title}</h3>
-                    <p class="reading-tap-hint">{t.reading.tap}</p>
+                    <h3 class="font-display text-2xl" lang="fr">{reading.title}</h3>
+                    <p class="facts mt-1 text-sm">
+                      {deckName && <span>{deckName}</span>}
+                      {focus && <span>{readingFocusLabel(t, focus)}</span>}
+                      {level && <span>{level}</span>}
+                      <time datetime={reading.createdAt}>{formatDate(reading.createdAt, locale, Astro.locals.timeZone)}</time>
+                    </p>
                   </div>
                   {total > 0 && (
                     <div class="reading-stat">
-                      <p class="reading-stat-line">
-                        <span>{fmt(t.reading.stat, { known: safeKnown, total })}</span>
-                        <span
-                          class="reading-info"
-                          role="img"
-                          tabindex="0"
-                          aria-label={t.reading.statHint}
-                          title={t.reading.statHint}
-                        >?</span>
-                      </p>
+                      <details class="reading-stat-line">
+                        <summary><span>{fmt(t.reading.stat, { known: safeKnown, total })}</span> <Icon name="info" size={18} /></summary>
+                        <p>{t.reading.statHint}</p>
+                      </details>
                       <div
                         class="reading-progress"
                         role="progressbar"
@@ -163,7 +149,8 @@ const recentViews = recent;
                       {keepDeck && <input type="hidden" name="deck" value={keepDeck} />}
                       <input type="hidden" name="op" value={reading.savedAt ? "unsave" : "save"} />
                       <button class="btn-ghost btn-sm" type="submit" aria-pressed={reading.savedAt ? "true" : "false"}>
-                        {reading.savedAt ? `★ ${t.reading.unsave}` : `☆ ${t.reading.save}`}
+                        <Icon name={reading.savedAt ? "star-fill" : "star"} size={18} />
+                        {reading.savedAt ? t.reading.unsave : t.reading.save}
                       </button>
                     </form>
                     <details class="reading-delete">

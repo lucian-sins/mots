@@ -4,7 +4,7 @@ import Avatar from "../../../components/Avatar.astro";
 import DeckLangs from "../../../components/DeckLangs.astro";
 import DeckTile from "../../../components/DeckTile.astro";
 import { DeckCard } from "../../../components/DeckCard";
-import { COVER_FOCUS, coverSrcSmall, isCoverKey } from "../../../lib/deck-covers";
+import { isCoverKey, paperSrc } from "../../../lib/deck-covers";
 import CardList from "../../../components/CardList";
 import DeckTools from "../../../components/DeckTools";
 import EnrichRunner from "../../../components/EnrichRunner";
@@ -15,7 +15,7 @@ import Notice from "../../../components/Notice.astro";
 import { ArticleWord } from "../../../components/ArticleWord";
 import { aiAvailable } from "../../../lib/ai";
 import { getReadings, MIN_STUDIED_WORDS } from "../../../lib/readings";
-import { articleFacts, genderClass, sideArticle, spokenSide } from "../../../lib/articles";
+import { articleFacts, sideArticle, spokenSide } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
 import { readDraft } from "../../../lib/card-edit";
@@ -130,7 +130,7 @@ const here = Astro.url.pathname;
 const back = parentOf(here)!;
 
 const color = deckColorFor(deck);
-const hasCover = isCoverKey(deck.cover);
+const cover = isCoverKey(deck.cover) ? deck.cover : null;
 // Mini reading from this deck (default focus and level): offered when AI is on and the learner studies the deck.
 const readingDeck =
   aiAvailable() && deck.studying ? (await getReadings().deckOptions(email)).find((d) => d.id === deck.id) ?? null : null;
@@ -191,20 +191,9 @@ const toolLabels = {
   </button>
 
   <div>
-    <section class:list={["deck-band", hasCover ? "deck-band-cover" : "deck-wash"]} style={hasCover ? undefined : `--c:${deckColorHex(color)}`}>
-      {hasCover ? (
-        <div class="deck-hero">
-          {/* Desktop only: a soft, blurred copy of the scene fills the band around the centred card. */}
-          <img
-            class="deck-hero-backdrop"
-            src={coverSrcSmall(deck.cover as Parameters<typeof coverSrcSmall>[0])}
-            style={`object-position:${COVER_FOCUS[deck.cover as keyof typeof COVER_FOCUS]}% center`}
-            alt=""
-            width="640"
-            height="400"
-            decoding="async"
-            aria-hidden="true"
-          />
+    <section class:list={["deck-band", cover ? "deck-band-cover" : "deck-wash"]} style={cover ? undefined : `--c:${deckColorHex(color)}`}>
+      {cover ? (
+        <div class="deck-hero" style={`--print:url(${paperSrc(cover)})`}>
           <DeckCard deck={deck} mode={deck.mode} count={plural(t.plurals.cards, cards.length)} pinned={deck.pinnedAt !== null} liveCount />
         </div>
       ) : (
@@ -220,17 +209,21 @@ const toolLabels = {
         </div>
       )}
       {deck.description && <p class="deck-band-desc">{deck.description}</p>}
-      <p class="deck-chips-row" data-deck-live="chips">
-        {deck.studying && deckCounts.due > 0 && <span class="chip chip-due">{plural(t.plurals.due, deckCounts.due)}</span>}
-        {deck.studying && deckCounts.fresh > 0 && <span class="chip">{plural(t.plurals.fresh, deckCounts.fresh)}</span>}
+      <div class="deck-state" data-deck-live="chips">
+        <p class="facts">
+          {deck.studying && deckCounts.due > 0 && <span class="fact-due">{plural(t.plurals.due, deckCounts.due)}</span>}
+          {deck.studying && deckCounts.fresh > 0 && <span>{plural(t.plurals.fresh, deckCounts.fresh)}</span>}
+          {sharedNames && <span>{fmt(t.deckUi.chipShared, { groups: sharedNames })}</span>}
+          {deck.archivedAt && <span>{t.deckUi.archivedBanner}</span>}
+        </p>
         {canEdit && audioCoverage.total > 0 && (
-          <button type="button" class="chip chip-audio" data-open="find-audio" title={t.audio.coverageHint}>
+          <button type="button" class="chip-audio" data-open="find-audio" title={t.audio.coverageHint}>
+            <Icon name="volume" size={18} />
             {fmt(t.audio.coverage, { n: audioCoverage.withRecording, total: audioCoverage.total })}
+            <Icon name="chevron" size={16} />
           </button>
         )}
-        {sharedNames && <span class="chip">{fmt(t.deckUi.chipShared, { groups: sharedNames })}</span>}
-        {deck.archivedAt && <span class="chip">{t.deckUi.archivedBanner}</span>}
-      </p>
+      </div>
       {!isOwner && (
         <p class="deck-band-owner">
           <Avatar name={owner.name} seed={deck.userId} src={owner.avatar} size={24} />
@@ -261,7 +254,8 @@ const toolLabels = {
           <form method="post" action="/api/readings" class="deck-reading" data-busy-label={t.reading.generating}>
             <input type="hidden" name="deckId" value={deck.id} />
             <button class="btn-ghost" type="submit" disabled={!readingDeck.eligible} aria-describedby={readingDeck.eligible ? undefined : "deck-reading-hint"}>
-              <img class="inline-icon" src="/icons/set/book-open.webp" alt="" /> {t.reading.createFromDeck}
+              <NavIcon name="read" size={20} />
+              {t.reading.createFromDeck}
             </button>
             {!readingDeck.eligible && (
               <p id="deck-reading-hint" class="mt-1 text-xs text-ink-soft">{fmt(t.reading.deckNotEligible, { min: MIN_STUDIED_WORDS })}</p>
@@ -318,9 +312,10 @@ const toolLabels = {
       cards={cardRows}
       deckName={deck.name}
       mode={deck.mode}
+      articleMode={deck.articleMode}
       canEdit={canEdit}
       targets={targets}
-      labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio }}
+      labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio, gender: t.gender }}
     />
 
     <dialog class="sheet" id="card-sheet" aria-labelledby="card-sheet-title">
@@ -342,49 +337,29 @@ const toolLabels = {
       const others = tricks.filter((m) => m.userId !== email);
       const adder = person(card.userId);
       const fr = frenchIsSource ? card.text : card.answer;
+      const sides = [
+        { word: card.text, lang: sourceLang, gender: card.sourceGender },
+        { word: card.answer, lang: targetLang, gender: card.targetGender },
+      ];
+      const [french, translation] = frenchIsSource ? sides : [sides[1], sides[0]];
+      const words = { pos: card.pos, af: articleFacts(card), mode: deck.articleMode, labels: t.gender };
+      const frenchGender = sideArticle({ ...french, pos: card.pos, af: words.af }).gender;
       const frSay = cardRows.find((row) => row.id === card.id)?.say ?? fr;
       const relatives = (families.get(familyOf(card)) ?? []).filter((w) => w !== fr);
       return (
-        <template data-card-tpl={card.id} data-title={fr} data-title-lang="fr">
-          <p class="card-sheet-words">
-            <ArticleWord word={card.text} lang={sourceLang} gender={card.sourceGender} pos={card.pos} af={articleFacts(card)} mode={deck.articleMode} labels={t.gender} />
-            <span class="px-2 text-terracotta" aria-hidden="true">→</span>
-            <ArticleWord class="text-sage-deep" word={card.answer} lang={targetLang} gender={card.targetGender} pos={card.pos} af={articleFacts(card)} mode={deck.articleMode} labels={t.gender} />
-          </p>
-          <p class="mt-2 text-xs text-ink-soft" data-audio-line>
-            {recordingPage(card.audioUrl) ? (
-              <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">
-                {card.audioCredit ? fmt(t.audio.sheetNativeCredit, { credit: card.audioCredit }) : t.audio.sheetNative}
-              </a>
-            ) : (
-              t.audio.sheetDevice
-            )}
-          </p>
-          <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+        <template data-card-tpl={card.id}>
+          <span data-card-name><ArticleWord {...french} {...words} /></span>
+          <p class="card-sheet-other"><ArticleWord {...translation} {...words} /></p>
+          <div class="card-sheet-say">
             <AudioButton delegated src={card.audioUrl} text={frSay} lang="fr" word={frSay} labels={t.audio} size={18} />
-            {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
-            {card.sourceGender && sideArticle({ word: card.text, lang: sourceLang, gender: card.sourceGender, pos: card.pos, af: articleFacts(card) }).gender !== "" && (
-              <span class={`gender-chip ${genderClass(card.sourceGender)}`}>
-                {fmt(t.deck.frontGenderShort, { g: t.gender[card.sourceGender] })}
-              </span>
-            )}
-            {card.targetGender && sideArticle({ word: card.answer, lang: targetLang, gender: card.targetGender, pos: card.pos, af: articleFacts(card) }).gender !== "" && (
-              <span class={`gender-chip ${genderClass(card.targetGender)}`}>
-                {fmt(t.deck.answerGenderShort, { g: t.gender[card.targetGender] })}
-              </span>
-            )}
-            {card.plural && <span class="chip" lang="fr">{fmt(t.card.plural, { v: card.plural })}</span>}
-            {card.femForm && <span class="chip g-f" lang="fr">{fmt(t.card.femForm, { v: card.femForm })}</span>}
-            {card.falseFriend && <span class="ff-badge" title={card.note}>⚠ {t.card.falseFriend}</span>}
-            {isShared && (
-              <span class="inline-flex items-center gap-1">
-                <Avatar name={adder.name} seed={card.userId} src={adder.avatar} size={16} />
-                {fmt(t.sharing.addedBy, { name: card.userId === email ? t.groups.you : adder.name })}
-              </span>
-            )}
-            <span>{fmt(t.deck.addedOn, { date: formatDate(card.createdAt, locale, Astro.locals.timeZone) })}</span>
-          </p>
-          {card.falseFriend && card.note && <p class="mt-2 text-sm text-ink-soft">⚠ {card.note}</p>}
+            <p class="facts">
+              {card.ipa && <span class="font-ipa">{card.ipa}</span>}
+              {frenchGender && <span>{t.gender[frenchGender]}</span>}
+              {card.plural && <span lang="fr">{fmt(t.card.plural, { v: card.plural })}</span>}
+              {card.femForm && <span lang="fr">{fmt(t.card.femForm, { v: card.femForm })}</span>}
+            </p>
+          </div>
+          {card.falseFriend && <p class="sign-line mt-3 text-sm"><Icon name="warning" size={18} /> <span><strong>{t.card.falseFriend}.</strong> {card.note}</span></p>}
           {card.exampleFr && (
             <div class="example">
               <p class="flex items-start gap-2" lang="fr">
@@ -396,7 +371,7 @@ const toolLabels = {
           {relatives.length > 0 && (
             <p class="mt-2 text-xs text-ink-soft" lang="fr">{fmt(t.card.family, { words: relatives.join(", ") })}</p>
           )}
-          {mine && <p class="mnemonic-line mt-2">💡 {mine.mnemonic}</p>}
+          {mine && <p class="mnemonic-line sign-line mt-2"><Icon name="bulb" size={18} /> <span>{mine.mnemonic}</span></p>}
           {others.map((m) => (
             <p class="mnemonic-line mnemonic-other mt-1">
               <Avatar name={m.displayName} seed={m.userId} src={m.avatar} size={16} />
@@ -404,25 +379,25 @@ const toolLabels = {
             </p>
           ))}
 
-          <div class="mt-4 flex flex-col gap-3 text-sm">
+          <div class="card-sheet-tools text-sm">
             <details>
-              <summary class="cursor-pointer text-ink-soft">💡 {t.mnemonic.title}</summary>
-              <form method="post" action={`/api/cards/${card.id}/mnemonic`} class="mt-3 flex flex-wrap gap-2">
+              <summary><Icon name="bulb" size={20} /> {t.mnemonic.title}</summary>
+              <form method="post" action={`/api/cards/${card.id}/mnemonic`} class="flex flex-wrap gap-2">
                 <input class="input flex-1" name="mnemonic" maxlength="500" value={mine?.mnemonic ?? ""} placeholder={t.mnemonic.placeholder} />
                 <button class="btn-ghost btn-sm" type="submit">{t.mnemonic.save}</button>
               </form>
             </details>
             {canAskAi && (
-              <button type="button" class="cursor-pointer text-left text-ink-soft underline-offset-4 hover:underline" data-new-example={card.id} data-loading={t.card.exampleLoading}>
-                ✨ {t.card.anotherExample}
+              <button type="button" class="card-sheet-tool" data-new-example={card.id} data-loading={t.card.exampleLoading}>
+                <Icon name="refresh" size={20} /> {t.card.anotherExample}
               </button>
             )}
             {canEdit && (
               <details open={card.id === editCardId && editDraft !== null}>
-                <summary class="cursor-pointer text-ink-soft">{t.common.edit}</summary>
-                <form method="post" action={`/api/cards/${card.id}/update`} class="mt-3 grid gap-3 sm:grid-cols-2">
+                <summary><Icon name="edit" size={20} /> {t.common.edit}</summary>
+                <form method="post" action={`/api/cards/${card.id}/update`} class="grid gap-3 sm:grid-cols-2">
                   <label class="block font-medium">
-                    {t.deck.answerField}
+                    {fmt(t.deck.answer, { lang: t.lang[targetLang] })}
                     <input class="input mt-1.5" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" />
                   </label>
                   <label class="block font-medium">
@@ -431,7 +406,7 @@ const toolLabels = {
                   </label>
                   {sourceLang !== "en" && (
                     <label class="block font-medium">
-                      {t.deck.frontGender}
+                      {fmt(t.deck.genderOf, { lang: t.lang[sourceLang] })}
                       <select class="input mt-1.5" name="sourceGender">
                         <option value="" selected={((card.id === editCardId ? editDraft?.sourceGender : undefined) ?? card.sourceGender) === ""}>—</option>
                         <option value="m" selected={((card.id === editCardId ? editDraft?.sourceGender : undefined) ?? card.sourceGender) === "m"}>{t.gender.masculine}</option>
@@ -441,7 +416,7 @@ const toolLabels = {
                   )}
                   {targetLang !== "en" && (
                     <label class="block font-medium">
-                      {t.deck.answerGender}
+                      {fmt(t.deck.genderOf, { lang: t.lang[targetLang] })}
                       <select class="input mt-1.5" name="targetGender">
                         <option value="" selected={((card.id === editCardId ? editDraft?.targetGender : undefined) ?? card.targetGender) === ""}>—</option>
                         <option value="m" selected={((card.id === editCardId ? editDraft?.targetGender : undefined) ?? card.targetGender) === "m"}>{t.gender.masculine}</option>
@@ -458,28 +433,43 @@ const toolLabels = {
                     <input class="input mt-1.5" name="exampleEs" value={(card.id === editCardId ? editDraft?.exampleEs : undefined) ?? card.exampleEs} maxlength="300" lang={other} />
                   </label>
                   <label class="block font-medium">
-                    {fmt(t.card.plural, { v: "" })}
+                    {t.card.pluralField}
                     <input class="input mt-1.5" name="plural" value={(card.id === editCardId ? editDraft?.plural : undefined) ?? card.plural} maxlength="80" lang="fr" />
                   </label>
                   <label class="block font-medium">
-                    {fmt(t.card.femForm, { v: "" })}
+                    {t.card.femField}
                     <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang="fr" />
                   </label>
-                  <label class="flex items-center gap-2 font-medium">
-                    <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="falseFriend" value="on" checked={(card.id === editCardId ? editDraft?.falseFriend : undefined) ?? card.falseFriend} />
-                    {t.card.falseFriendLabel}
-                  </label>
-                  <label class="block font-medium">
+                  <label class="block font-medium sm:col-span-2">
                     {t.card.note}
                     <input class="input mt-1.5" name="note" value={(card.id === editCardId ? editDraft?.note : undefined) ?? card.note} maxlength="300" />
                   </label>
-                  <div class="sm:col-span-2">
-                    <button class="btn-ghost btn-sm" type="submit">{t.deck.saveChanges}</button>
-                  </div>
+                  <label class="flex min-h-11 items-center gap-2 font-medium sm:col-span-2">
+                    <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="falseFriend" value="on" checked={(card.id === editCardId ? editDraft?.falseFriend : undefined) ?? card.falseFriend} />
+                    {t.card.falseFriendLabel}
+                  </label>
+                  <button class="btn-primary sm:col-span-2" type="submit">{t.deck.saveChanges}</button>
                 </form>
               </details>
             )}
           </div>
+          <p class="card-sheet-about facts">
+            <span>
+              {fmt(isShared && card.userId !== email ? t.deck.addedByOn : t.deck.addedOn, {
+                name: adder.name,
+                date: formatDate(card.createdAt, locale, Astro.locals.timeZone),
+              })}
+            </span>
+            <span>
+              {recordingPage(card.audioUrl) ? (
+                <a class="underline underline-offset-2" href={recordingPage(card.audioUrl)} target="_blank" rel="noopener noreferrer">
+                  {card.audioCredit ? fmt(t.audio.sheetNativeCredit, { credit: card.audioCredit }) : t.audio.sheetNative}
+                </a>
+              ) : (
+                t.audio.sheetDevice
+              )}
+            </span>
+          </p>
         </template>
       );
     })}

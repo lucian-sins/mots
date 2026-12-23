@@ -101,11 +101,8 @@ const avatarReady = storedAvatarHasGender(avatar);
                 class:list={["lang-tile", { "is-active": code === locale }]}
                 aria-pressed={code === locale ? "true" : "false"}
               >
-                <Flag lang={code} size={40} />
-                <span>
-                  <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
-                  <span class="lang-tile-code">{code.toUpperCase()}</span>
-                </span>
+                <Flag lang={code} size={32} />
+                <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
               </button>
             ))}
           </div>

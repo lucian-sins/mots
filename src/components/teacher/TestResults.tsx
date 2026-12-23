@@ -6,6 +6,7 @@ import { go } from "../../lib/go";
 import { gradeText } from "../../lib/grade-text";
 import AvatarSvg from "../AvatarSvg";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
+import { Icon } from "../ui/icons";
 import { toast } from "../ui/toast";
 import { postTeacher } from "./post";
 
@@ -46,7 +47,7 @@ export default function TestResults({ id, title, results: initial, labels, ui, l
     <>
       <ul class="mt-3 divide-y divide-line">
         {results.map((row) => (
-          <li key={row.key} class="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+          <li key={row.key} class="flex items-center gap-3 py-2.5">
             <AvatarSvg config={avatarFor(row.avatar, row.seed)} size={36} decorative />
             <a class="min-w-0 flex-1 no-underline" href={`/app/teach/student/${row.key}`}>
               <span class="block truncate font-medium">{row.name}</span>
@@ -55,16 +56,17 @@ export default function TestResults({ id, title, results: initial, labels, ui, l
               </span>
             </a>
             {row.state === "done" && (
-              <span class="max-sm:order-last max-sm:basis-full max-sm:pl-12">
-                <button type="button" class="btn-ghost btn-sm" aria-label={fmt(labels.reopenTitle, { name: row.name })} onClick={() => setAgain(row)}>{labels.reopen}</button>
-              </span>
+              <button type="button" class="btn-quiet test-again" title={labels.reopen} aria-label={fmt(labels.reopenTitle, { name: row.name })} onClick={() => setAgain(row)}>
+                <Icon name="reset" size={20} />
+                <span>{labels.reopen}</span>
+              </button>
             )}
             <span class="test-grade">{row.grade === null ? "—" : gradeText(row.grade, locale)}</span>
           </li>
         ))}
       </ul>
       {error && <p class="admin-error mt-3" role="alert">{error}</p>}
-      <button type="button" class="btn-ghost btn-sm btn-delete mt-5" onClick={() => setRemoving(true)}>{labels.delete}</button>
+      <button type="button" class="btn-quiet btn-quiet-start btn-delete mt-4" onClick={() => setRemoving(true)}>{labels.delete}</button>
       <ConfirmSheet
         open={!!again}
         onClose={() => setAgain(null)}

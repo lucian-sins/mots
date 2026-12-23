@@ -48,9 +48,11 @@ export default function AdminSignupAttempts({ groups: initial, last24h, last7d, 
         {labels.attemptsTitle}
       </h2>
       <p class="admin-hint">{labels.attemptsIntro}</p>
-      <p class="admin-count" data-attempt-totals>
-        {fmt(labels.totals, { day: last24h, week: last7d })}
-      </p>
+      {groups.length > 0 && (
+        <p class="admin-count" data-attempt-totals>
+          {fmt(labels.totals, { day: last24h, week: last7d })}
+        </p>
+      )}
       {error ? (
         <p class="admin-error" role="alert">
           {error}
@@ -63,14 +65,18 @@ export default function AdminSignupAttempts({ groups: initial, last24h, last7d, 
           {groups.map((item) => (
             <li key={item.email} class="admin-row admin-attempt">
               <span class="admin-row-main">
-                <span class="admin-row-title">{item.email}</span>
-                <span class="admin-row-meta">
+                <span class="admin-row-title">
+                  {item.email}
                   {item.reasons.map((reason) => (
                     <span key={reason} class="admin-badge is-bad">
                       {labels.reasons[reason]}
                     </span>
                   ))}
-                  {plural(labels.times, item.count)} · {fmt(labels.firstLast, { first: fmtWhen(item.firstAt), last: fmtWhen(item.lastAt) })}
+                </span>
+                <span class="facts admin-row-meta">
+                  <span>{plural(labels.times, item.count)}</span>
+                  {item.count > 1 && <span>{fmt(labels.firstTime, { when: fmtWhen(item.firstAt) })}</span>}
+                  <span>{fmt(labels.lastTime, { when: fmtWhen(item.lastAt) })}</span>
                 </span>
               </span>
               {item.registered ? (

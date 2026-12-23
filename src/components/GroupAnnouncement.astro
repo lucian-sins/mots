@@ -3,6 +3,7 @@
 import { formatDate, type Dict, type Locale } from "../i18n";
 import type { Announcement } from "../lib/teacher";
 import Avatar from "./Avatar.astro";
+import { Icon } from "./ui/icons";
 
 interface Props {
   announcement: Announcement;
@@ -26,7 +27,7 @@ const author = item.displayName && item.displayName !== item.authorId ? item.dis
     {
       item.pinned && (
         <span class="announcement-pin" role="img" aria-label={t.groups.announcementPinnedLabel} title={t.groups.announcementPinnedLabel}>
-          📌
+          <Icon name="pin" size={18} />
         </span>
       )
     }
@@ -38,13 +39,13 @@ const author = item.displayName && item.displayName !== item.authorId ? item.dis
         <form method="post" action={`/api/groups/${groupId}/announcement-pin`}>
           <input type="hidden" name="id" value={item.id} />
           <input type="hidden" name="pinned" value={item.pinned ? "0" : "1"} />
-          <button class="btn-ghost btn-sm" type="submit">
+          <button class="btn-quiet" type="submit">
             {item.pinned ? t.groups.announcementUnpin : t.groups.announcementPin}
           </button>
         </form>
         <form method="post" action={`/api/groups/${groupId}/announcement-delete`}>
           <input type="hidden" name="id" value={item.id} />
-          <button class="btn-ghost btn-sm btn-delete" type="submit">
+          <button class="btn-quiet btn-delete" type="submit">
             {t.groups.announcementDelete}
           </button>
         </form>

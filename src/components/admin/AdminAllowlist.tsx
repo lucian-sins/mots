@@ -144,7 +144,7 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
           </p>
         ) : null}
         <button type="button" class="btn-primary admin-add" disabled={busy || fresh.length === 0 || tooMany} onClick={add}>
-          {plural(labels.add, fresh.length)}
+          {fresh.length === 0 ? labels.addNone : plural(labels.add, fresh.length)}
         </button>
         {error ? (
           <p class="admin-error" role="alert">
@@ -155,7 +155,7 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
 
       {sel.active ? (
         <SelectionBar count={sel.count} onExit={sel.clear} onSelectAll={sel.selectAll} allSelected={sel.allSelected} labels={ui} />
-      ) : (
+      ) : items.length === 0 ? null : (
         <div class="admin-toolbar">
           <p class="admin-count">{plural(labels.count, items.length)}</p>
           <input
@@ -166,11 +166,9 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
             aria-label={labels.searchLabel}
             onInput={(event) => setQuery((event.target as HTMLInputElement).value)}
           />
-          {items.length > 0 ? (
-            <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
-              {ui.select}
-            </button>
-          ) : null}
+          <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
+            {ui.select}
+          </button>
         </div>
       )}
 
@@ -191,12 +189,15 @@ export default function AdminAllowlist({ items: initial, me, locale, labels, ui,
                   onToggle={() => sel.enter(item.email)}
                 />
                 <span class="admin-row-main">
-                  <span class="admin-row-title">{item.email}</span>
-                  <span class="admin-row-meta">
+                  <span class="admin-row-title">
+                    {item.email}
                     <span class={item.registered ? "admin-badge is-ok" : "admin-badge"}>
                       {item.registered ? labels.registered : labels.pending}
                     </span>
-                    {fmt(labels.addedBy, { name: shortName(item.addedBy) })} · {formatDate(item.createdAt, locale)}
+                  </span>
+                  <span class="facts admin-row-meta">
+                    <span>{fmt(labels.addedBy, { name: shortName(item.addedBy) })}</span>
+                    <span>{formatDate(item.createdAt, locale)}</span>
                   </span>
                 </span>
               </li>

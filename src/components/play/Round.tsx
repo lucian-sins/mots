@@ -509,7 +509,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
     <div class="game-stage">
     <div class="card-place" ref={place}>
     <div class="game-card">
-      <p class="game-eyebrow">✨ {t.discover}</p>
+      <p class="game-eyebrow">{t.discover}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
       </p>
@@ -536,7 +536,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
           <p class="font-display text-3xl text-sage-deep" lang={c.targetLang}>
             <GenderWord c={c} word={c.answer} lang={c.targetLang} gender={c.targetGender} labels={t.gender} />
           </p>
-          {guessed && <p class="mt-1 text-sm text-sage-deep">🎯 {t.correct}</p>}
+          {guessed && <p class="with-sign mt-1 text-sm font-semibold text-sage-deep"><Icon name="check" size={18} /> {t.correct}</p>}
           <div class="mt-3 flex items-center justify-center gap-2">
             <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} lang="fr" active={saying} />
             {c.ipa && <span class="font-ipa text-ink-soft">{c.ipa}</span>}
@@ -653,7 +653,6 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
     <div class="game-stage">
     <div class="card-place">
     <div class="game-card">
-      <p class="game-eyebrow">{t.genderTitle}</p>
       <div
         ref={swipe}
         class={`swipe-card ${tint ? `tint-${tint}` : ""} ${held ? "is-held" : ""} ${flies ? `fly-${flies}` : ""} ${flies && drag ? "is-thrown" : ""}`}
@@ -668,20 +667,21 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
         onPointerUp={(e) => letGo(e)}
         onPointerCancel={() => letGo()}
       >
+        <p class="game-eyebrow">{t.genderTitle}</p>
         <p class="game-prompt" lang="fr">
           {fr.word}
         </p>
-        <p class="text-sm text-ink-soft">{fr.other}</p>
+        <p class="mt-2 text-ink-soft">{fr.other}</p>
       </div>
     </div>
     </div>
     <div class="session-controls">
       <div class="grid w-full grid-cols-2 gap-3" ref={buttons}>
         <button type="button" class={side("m")} onClick={() => choose("m")} disabled={!!result}>
-          ← {t.genderLeft}
+          <Icon name="arrow-left" size={22} /> {t.genderLeft}
         </button>
         <button type="button" class={side("f")} onClick={() => choose("f")} disabled={!!result}>
-          {t.genderRight} →
+          {t.genderRight} <Icon name="arrow-right" size={22} />
         </button>
       </div>
     </div>
@@ -762,7 +762,7 @@ function PairsBoard({
     <div class="game-stage">
     <div class="card-place">
     <div class="game-card">
-      <p class="game-eyebrow">{matched.length === cards.length ? `🎉 ${t.pairsDone}` : t.pairsTitle}</p>
+      <p class="game-eyebrow">{matched.length === cards.length ? t.pairsDone : t.pairsTitle}</p>
       <div class="mt-4 grid w-full max-w-xl grid-cols-2 gap-3" ref={board}>
         <div class="space-y-2">
           {left.map((id, i) => {
@@ -868,7 +868,7 @@ function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: 
     <div class="game-stage">
     <div class="card-place">
     <div class="game-card">
-      <p class="game-eyebrow">🎧 {t.audioTitle}</p>
+      <p class="game-eyebrow">{t.audioTitle}</p>
       <p class="text-sm text-ink-soft">{t.audioHint}</p>
       {shown === card.id ? (
         <>
@@ -877,13 +877,17 @@ function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: 
         </>
       ) : (
         // Audio only: the French word stays hidden until the answer is revealed.
-        <p class="game-prompt mt-4" aria-live="polite">🎧 {running ? t.audioListening : t.audioPressStart}</p>
+        <div class="audio-wait">
+          <Icon name="audio" size={56} />
+          <p aria-live="polite">{running ? t.audioListening : t.audioPressStart}</p>
+        </div>
       )}
     </div>
     </div>
     <div class="session-controls">
       <button class="btn-ghost" type="button" onClick={() => setRunning(!running)}>
-        {running ? `⏸ ${t.audioPause}` : `▶ ${t.audioStart}`}
+        <Icon name={running ? "pause" : "play"} size={20} />
+        {running ? t.audioPause : t.audioStart}
       </button>
       <div class="session-controls-row">
         <button class="btn-ghost" type="button" onClick={() => grade(false)}>{t.audioDidnt}</button>
@@ -978,9 +982,16 @@ function Feedback({
     <div class="card-place" ref={place}>
     <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong" : "is-almost"}`}>
       {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
-      {combo >= 3 && ok && <span class="combo-badge">🔥 {fmt(t.combo, { n: combo })}</span>}
+      {combo >= 3 && ok && <span class="combo-badge"><Icon name="flame" size={16} /> {fmt(t.combo, { n: combo })}</span>}
       <p class="verdict" ref={verdictLine}>
-        {ok ? `✓ ${t.correct}` : answer.verdict === "almost" ? `≈ ${answer.noArticle ? t.noArticleWord : answer.articleMissing ? t.articleMissing : t.almost}` : answer.verdict === "gender" ? `⚥ ${t.genderWrong}` : t.wrong}
+        {answer.verdict !== "wrong" && <Icon name={ok ? "check" : answer.verdict === "gender" ? "gender" : "almost"} size={20} />}
+        <span>
+          {ok
+            ? t.correct
+            : answer.verdict === "almost"
+              ? answer.noArticle ? t.noArticleWord : answer.articleMissing ? t.articleMissing : t.almost
+              : answer.verdict === "gender" ? t.genderWrong : t.wrong}
+        </span>
       </p>
       <p class="mt-2 font-display text-3xl tracking-tight" lang={solutionLang}>
         {item.game === "gender" ? (
@@ -1002,14 +1013,16 @@ function Feedback({
       </div>
       {hint && (
         <p class="hint-line">
-          💡{" "}
-          {hint.isException
-            ? fmt(t.hintException, { word: fr.word, ending: hint.ending })
-            : fmt(t.hint, { ending: hint.ending, gender: hint.gender === "m" ? t.masculine : t.feminine })}
+          <Icon name="bulb" size={18} />
+          <span>
+            {hint.isException
+              ? fmt(t.hintException, { word: fr.word, ending: hint.ending })
+              : fmt(t.hint, { ending: hint.ending, gender: hint.gender === "m" ? t.masculine : t.feminine })}
+          </span>
         </p>
       )}
-      {c.falseFriend && c.note && <p class="hint-line">⚠ {c.note}</p>}
-      {c.mnemonic && <p class="hint-line">💡 {c.mnemonic}</p>}
+      {c.falseFriend && c.note && <p class="hint-line"><Icon name="warning" size={18} /><span>{c.note}</span></p>}
+      {c.mnemonic && <p class="hint-line"><Icon name="bulb" size={18} /><span>{c.mnemonic}</span></p>}
       {c.exampleFr && item.game !== "cloze" && (
         <p class="example mt-3 max-w-md text-left" lang="fr">
           <em>{c.exampleFr}</em>
@@ -1025,7 +1038,7 @@ function Feedback({
         </button>
       )}
       <button ref={nextButton} class="btn-primary" type="button" onClick={onNext}>
-        {t.next} →
+        {t.next} <Icon name="arrow-right" size={20} />
       </button>
     </div>
     </div>
@@ -1139,7 +1152,7 @@ function RoundSummary({
         <div class="game-card">
           <p class="game-eyebrow">{eyebrow}</p>
           <p class="summary-xp" ref={number}>{fmt(t.xpEarned, { xp })}</p>
-          {summary?.levelUp && <p class="mt-2 text-lg text-terracotta-deep" ref={levelLine}>🎉 {fmt(t.levelUp, { level: summary.level.name })}</p>}
+          {summary?.levelUp && <p class="mt-2 text-lg text-terracotta-deep" ref={levelLine}>{fmt(t.levelUp, { level: summary.level.name })}</p>}
           <div class="stat-tiles mt-6 grid w-full max-w-md grid-cols-3 gap-2 text-sm">
             <div class="stat-tile"><p class="font-display text-2xl">{accuracy}%</p><p class="text-xs text-ink-soft">{t.accuracy}</p></div>
             <div class="stat-tile"><p class="font-display text-2xl">{stats.bestCombo}</p><p class="text-xs text-ink-soft">{t.bestCombo}</p></div>
@@ -1150,8 +1163,12 @@ function RoundSummary({
               {summary && (
                 <>
                   <div class="goal-ring-row">
-                    <span>{goalDone ? `✓ ${t.goalDone}` : fmt(t.goalProgress, { done: summary.doneToday, goal: summary.goal })}</span>
-                    <span>🔥 {fmt(t.streakDays, { n: summary.streak })}</span>
+                    {goalDone ? (
+                      <span class="with-sign text-sage-deep"><Icon name="check" size={18} /> {t.goalDone}</span>
+                    ) : (
+                      <span>{fmt(t.goalProgress, { done: summary.doneToday, goal: summary.goal })}</span>
+                    )}
+                    <span class="with-sign sign-flame"><Icon name="flame" size={18} /> {fmt(t.streakDays, { n: summary.streak })}</span>
                   </div>
                   <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-cream">
                     <div class="goal-bar" style={{ width: `${Math.min(100, Math.round((summary.doneToday / Math.max(1, summary.goal)) * 100))}%` }} />
@@ -1185,7 +1202,7 @@ function RoundSummary({
 // ---------------------------------------------------------------------------
 
 /** Survival: three hearts. One is lost the moment a wrong answer is heard (`at`). */
-function Lives({ left, at }: { left: number; at?: number }) {
+function Lives({ left, at, label }: { left: number; at?: number; label: string }) {
   const hearts = useRef<HTMLSpanElement>(null);
   const before = useRef(left);
   useLayoutEffect(() => {
@@ -1193,9 +1210,8 @@ function Lives({ left, at }: { left: number; at?: number }) {
     before.current = left;
   }, [left]);
   return (
-    <span class="lives" ref={hearts}>
-      {"❤️".repeat(Math.max(0, left))}
-      {"🤍".repeat(Math.max(0, 3 - left))}
+    <span class="lives" ref={hearts} role="img" aria-label={`${label}: ${Math.max(0, left)}`}>
+      {[0, 1, 2].map((i) => <Icon key={i} name={i < left ? "heart-fill" : "heart"} size={20} />)}
     </span>
   );
 }
@@ -1517,8 +1533,8 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
       <div class="game-stage">
         <div class="card-place">
           <div class="game-card">
-            <p class="font-display text-2xl">{t.noCards}</p>
-            <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
+            <p class="font-display text-3xl">{t.roundFailed}</p>
+            <p class="mt-2 max-w-md text-sm text-ink-soft">{error || t.roundFailedHint}</p>
           </div>
         </div>
         <div class="session-controls">
@@ -1531,8 +1547,8 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
       <div class="game-stage">
         <div class="card-place">
           <div class="game-card">
-            <p class="font-display text-3xl">{mode === "mix" || mode === "write" || mode === "choice" ? "✓" : ""} {t.noCards}</p>
-            <p class="mt-2 max-w-md text-sm text-ink-soft">{t.noCardsHint}</p>
+            <p class="font-display text-3xl">{practice ? t.noCards : t.nothingDue}</p>
+            <p class="mt-2 max-w-md text-sm text-ink-soft">{practice ? t.noCardsHint : t.nothingDueHint}</p>
           </div>
         </div>
         <div class="session-controls">
@@ -1556,7 +1572,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         stats={stats}
         summary={summary}
         saving={saving}
-        eyebrow={`${challengeId ? `🏆 ${t.challenge}` : t.summaryTitle} · ${title}`}
+        eyebrow={`${challengeId ? t.challenge : t.summaryTitle} · ${title}`}
         mistakes={mistakes}
         t={t}
       >
@@ -1661,7 +1677,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         progressLabel={shell.progress}
         xp={phase === "playing" || phase === "opening" ? liveXp : undefined}
         xpTemplate={shell.xp}
-        badges={phase === "playing" && mode === "survival" ? <Lives left={lives - (verdict === "wrong" ? 1 : 0)} at={answer?.at ?? picked?.at} /> : undefined}
+        badges={phase === "playing" && mode === "survival" ? <Lives left={lives - (verdict === "wrong" ? 1 : 0)} at={answer?.at ?? picked?.at} label={t.lives} /> : undefined}
         combo={phase === "playing" ? liveCombo : 0}
         comboAt={answer?.at ?? picked?.at}
         comboTemplate={t.combo}

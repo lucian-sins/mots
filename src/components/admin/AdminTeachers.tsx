@@ -84,7 +84,7 @@ export default function AdminTeachers({ groups, teachers: initial, labels, netwo
 
   return (
     <section class="admin-teachers">
-      <h2 class="admin-teachers-title">{labels.title}</h2>
+      <h2 class="admin-section-title">{labels.title}</h2>
       <p class="admin-hint">{labels.intro}</p>
       {error ? (
         <p class="admin-error" role="alert">

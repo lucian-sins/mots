@@ -5,6 +5,9 @@ import { es } from "../src/i18n/es";
 import { plural } from "../src/i18n";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+/** What the style sheet says for phones only, in whichever block it is. */
+const phoneRules = (css: string) =>
+  css.replaceAll("\r\n", "\n").split("@media (max-width: 639px)").slice(1).map((rest) => rest.slice(0, rest.indexOf("\n}"))).join("\n");
 
 describe("UX surface fixes", () => {
   it("#2 announcements live only in the Chat tab and are compact on phones", () => {
@@ -27,21 +30,22 @@ describe("UX surface fixes", () => {
     expect(en.groups.announcementsSeeAll).toBe("See all");
   });
 
-  it("#10 roster and class tables become stacked cards under 640px", () => {
+  it("#10 on phones the roster and the class table are a name, a line of words and a bar per deck", () => {
     const roster = read("src/components/teacher/TeacherRoster.tsx");
-    for (const label of ["labels.classes", "labels.teacherLevel", "labels.selfLevel", "labels.tags", "labels.lastActive", "labels.reviews7", "labels.accuracy7"]) {
-      expect(roster).toContain(`data-label={${label}}`);
+    const line = roster.slice(roster.indexOf('class="facts roster-line"'), roster.indexOf("</th>", roster.indexOf('class="facts roster-line"')));
+    for (const part of ["row.classes.map", "levelOf(row)", "labels.weekLine", "labels.accuracyLine", "labels.lastActive", "row.markers.tags.map"]) {
+      expect(line).toContain(part);
     }
     const group = read("src/pages/app/groups/[id].astro");
-    for (const label of ["t.groups.classTeacherLevel", "t.groups.classTags", "t.groups.classLastActive", "t.groups.classReviews7", "t.groups.classAccuracy7", "deck.name"]) {
-      expect(group).toContain(`data-label={${label}}`);
+    const words = group.slice(group.indexOf('class="facts roster-line"'), group.indexOf("</th>", group.indexOf('class="facts roster-line"')));
+    for (const part of ["member.markers.level", "sl.weekLine", "sl.accuracyLine", "sl.lastActive", "member.markers.tags.map"]) {
+      expect(words).toContain(part);
     }
-    const css = read("src/styles/global.css");
-    const mobile = css.slice(css.lastIndexOf("@media (max-width: 639px)"));
-    expect(mobile).toContain(".class-progress-table thead");
-    expect(mobile).toContain("display: none");
-    expect(mobile).toContain("td::before");
-    expect(mobile).toContain("content: attr(data-label)");
+    expect(group).toContain("data-label={deck.name}");
+    const mobile = phoneRules(read("src/styles/global.css"));
+    expect(mobile).toMatch(/\.class-progress-table thead,\s*\.class-progress-table td \{\s*display: none/);
+    expect(mobile).toMatch(/\.class-progress-table td\.class-deck-cell \{\s*display: grid/);
+    expect(mobile).toMatch(/\.class-deck-cell::before \{\s*content: attr\(data-label\)/);
   });
 
   it("#11 chat words have 40px targets, non-colour cues, and a focus-managed popover", () => {
@@ -83,18 +87,17 @@ describe("UX surface fixes", () => {
   });
 
   it("#18 avatar editor tabs wrap on phones so all categories are visible", () => {
-    const css = read("src/styles/global.css");
-    const mobile = css.slice(css.lastIndexOf("@media (max-width: 639px)"));
+    const mobile = phoneRules(read("src/styles/global.css"));
     expect(mobile).toMatch(/\.avatar-editor-tabs \{[^}]*flex-wrap: wrap/);
   });
 
-  it("#19 own decks say 'tu mazo', hide the read-only chip, and challenges have a verb", () => {
+  it("#19 own decks say 'tu mazo', hide the read-only note, and challenges have a verb", () => {
     expect(es.groups.yours).toBe("tu mazo");
     expect(en.groups.yours).toBe("your deck");
     const card = read("src/components/GroupDeckCard.astro");
     expect(card).toContain("t.groups.yours");
     expect(card).not.toContain("t.groups.by, { name: mine ? t.groups.you : owner }");
-    expect(card).toMatch(/\{!mine && \([\s\S]*?t\.groups\.viewOnly/);
+    expect(card).toMatch(/\{!mine && <span>[^\n]*t\.groups\.viewOnly/);
     const page = read("src/pages/app/groups/[id].astro");
     expect(page).toContain("templates.challenge_created");
     expect(page).not.toContain("${name} 🏆 ${detail}");
@@ -119,7 +122,7 @@ describe("UX surface fixes", () => {
     expect(plural(es.statsPage.misses, 1)).toBe("1 fallo");
     expect(plural(es.statsPage.misses, 3)).toBe("3 fallos");
     expect(plural(en.statsPage.misses, 1)).toBe("1 miss");
-    expect(plural(es.statsPage.freezes, 1)).toBe("Congelador de racha: 1");
+    expect(plural(es.statsPage.freezes, 1)).toBe("1 congelador");
     expect(plural(es.groups.classWeeklyGoal, 1)).toBe("Objetivo semanal: 1 repaso por alumno");
     expect(plural(es.groups.announcementsEarlier, 1)).toBe("Ver anterior (1)");
     const stats = read("src/pages/app/stats.astro");
@@ -135,7 +138,7 @@ describe("UX surface fixes", () => {
     };
     expect(block(".chip-btn")).toContain("min-height: 40px");
     expect(block(".word-chip")).toContain("min-height: 40px");
-    expect(block(".chip-audio")).toContain("min-height: 40px");
+    expect(block(".chip-audio")).toContain("min-height: 44px");
     expect(block(".qa-remove")).toContain("height: 40px");
     expect(block(".chat-word")).toContain("min-height: 40px");
   });
@@ -173,14 +176,24 @@ describe("UX surface fixes", () => {
     expect(en.quickAdd.moreSenses).toBe("More senses");
   });
 
+  it("the cards the browser offers late have their room kept on the home page", () => {
+    const home = read("src/pages/app/index.astro");
+    const late = home.slice(home.indexOf('data-late="offer"'), home.indexOf("<ContinueList"));
+    expect(late).toContain("<InstallApp");
+    expect(late).toContain("<NotifyCard");
+    // The room is set on the new page before it is shown: the router scrolls right after that.
+    const pages = read("src/scripts/pages.ts");
+    expect(pages.slice(pages.indexOf('addEventListener("astro:before-swap"'), pages.indexOf('addEventListener("astro:after-swap"'))).toContain("keepRooms(event.newDocument)");
+  });
+
   it("#29 the Tú hub has a level-1 heading", () => {
     const page = read("src/pages/app/me.astro");
     expect(page).toMatch(/<h1[^>]*>\{t\.shell\.me\}<\/h1>/);
   });
 
-  it("#30 the RECOMENDADO eyebrow uses the AA-contrast token", () => {
+  it("#30 the RECOMENDADO note uses the AA-contrast token", () => {
     const css = read("src/styles/global.css");
-    const start = css.indexOf(".mix-card-label {");
+    const start = css.indexOf(".mode-row-note {");
     const label = css.slice(start, css.indexOf("}", start));
     expect(label).toContain("var(--color-terracotta-deep)");
     expect(label).not.toMatch(/color: var\(--color-terracotta\);/);

@@ -5,6 +5,7 @@ import { gradeText } from "../lib/grade-text";
 import { sfx } from "../lib/sfx";
 import { postTeacher as post } from "./teacher/post";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
+import { Icon } from "./ui/icons";
 
 interface Props {
   test: StudentTest;
@@ -94,7 +95,7 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
 
   const top = (
     <header class="work-top">
-      <a href={exit} class="work-exit" aria-label={labels.exit}>×</a>
+      <a href={exit} class="work-exit" aria-label={labels.exit}><Icon name="close" size={26} /></a>
       {question ? (
         <span class="work-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={at + 1}><span style={{ width: `${((at + 1) / total) * 100}%` }}></span></span>
       ) : (
@@ -114,7 +115,7 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
         <ul class="mt-2 divide-y divide-line">
           {test.corrected.map((c, i) => (
             <li key={i} class="flex items-start gap-3 py-3">
-              <span class={`work-mark ${c.points === 1 ? "is-right" : c.points > 0 ? "is-half" : "is-wrong"}`} aria-hidden="true">{c.points === 1 ? "✓" : c.points > 0 ? "½" : "✗"}</span>
+              <span class={`work-mark ${c.points === 1 ? "is-right" : c.points > 0 ? "is-half" : "is-wrong"}`} aria-hidden="true">{c.points === 1 ? <Icon name="check" size={16} /> : c.points > 0 ? "½" : <Icon name="close" size={16} />}</span>
               <span class="min-w-0">
                 <span class="block"><span lang={c.lang}>{c.prompt}</span> → <strong lang="fr">{c.answer}</strong></span>
                 {c.points < 1 && <span class="block text-sm text-ink-soft">{fmt(labels.testYours, { given: c.given || labels.testEmpty })}{c.points > 0 ? ` · ${labels.testHalf}` : ""}</span>}
@@ -131,16 +132,16 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
       <div class="work">
         {top}
         <div class="work-center">
-          <p class="class-task-tag">{labels.test}</p>
           <h1 class="font-display text-4xl">{test.title}</h1>
           {test.state === "closed" ? (
             <p class="text-ink-soft">{labels.testClosed}</p>
           ) : (
             <>
               <p class="text-ink-soft">
-                {plural(labels.testIntro, total)} {test.kind === "write" ? labels.testIntroWrite : labels.testIntroChoice}
-                {test.dueAt ? ` (${fmt(labels.due, { date: formatDate(test.dueAt, locale) })})` : ""}
+                {[labels.test, plural(labels.testCount, total), labels.testOnce].join(" · ")}
+                {test.dueAt && <span class="block first-letter:uppercase">{fmt(labels.due, { date: formatDate(test.dueAt, locale) })}</span>}
               </p>
+              <p>{test.kind === "write" ? labels.testIntroWrite : labels.testIntroChoice}</p>
               {error && <p class="admin-error" role="alert">{error}</p>}
               <button type="button" class="btn-primary" disabled={busy} onClick={() => void start()}>{draft ? labels.testContinue : labels.testStart}</button>
             </>

@@ -362,12 +362,14 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
             </div>
             <div class="join-link-meta">
               <span class={`chip join-status is-${link.status}`}>{labels[joinStatusKey(link.status)]}</span>
-              <span class="chip tabular-nums">
-                {link.maxUses > 0
-                  ? fmt(labels.joinUsesOf, { n: link.uses, max: link.maxUses })
-                  : plural(labels.joinUses, link.uses)}
+              <span class="facts text-sm">
+                <span class="tabular-nums">
+                  {link.maxUses > 0
+                    ? fmt(labels.joinUsesOf, { n: link.uses, max: link.maxUses })
+                    : plural(labels.joinUses, link.uses)}
+                </span>
+                {link.restricted && <span>{labels.joinRestrictedChip}</span>}
               </span>
-              {link.restricted && <span class="chip">{labels.joinRestrictedChip}</span>}
             </div>
           </div>
 
@@ -404,13 +406,13 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
             </button>
             <button
               type="button"
-              class="btn-ghost btn-sm"
+              class="btn-quiet"
               disabled={busy !== ""}
               onClick={() => setConfirmRegenerate(true)}
             >
               {labels.joinRegenerate}
             </button>
-            <button type="button" class="btn-ghost btn-sm" disabled={busy !== ""} onClick={() => void toggleLink()}>
+            <button type="button" class="btn-quiet" disabled={busy !== ""} onClick={() => void toggleLink()}>
               {link.enabled ? labels.joinTurnOff : labels.joinTurnOn}
             </button>
           </div>

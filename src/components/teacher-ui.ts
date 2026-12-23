@@ -27,6 +27,14 @@ export function accuracyPercent(accuracy: number | null): string {
   return `${Math.round(Math.min(1, Math.max(0, accuracy)) * 100)}%`;
 }
 
+/** The nickname to show beside a real name; "" when the name already says it ("Ana" beside "Ana Gil"). */
+export function extraNickname(fullName: string, nickname: string): string {
+  const nick = nickname.trim();
+  const full = fullName.trim().toLowerCase();
+  if (!full || !nick) return "";
+  return full === nick.toLowerCase() || full.split(/\s+/).includes(nick.toLowerCase()) ? "" : nick;
+}
+
 /** 0..100 width for a started/total progress bar. */
 export function progressPercent(started: number, total: number): number {
   if (!Number.isFinite(started) || !Number.isFinite(total) || total <= 0 || started <= 0) return 0;

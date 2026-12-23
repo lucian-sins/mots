@@ -16,12 +16,12 @@ import {
   COVER_NAMES,
   RANDOM_COVER,
   badgeSrc,
-  COVER_FOCUS,
   COVER_HEIGHT,
   COVER_WIDTH,
   coverSrc,
   coverSrcSmall,
   isCoverKey,
+  paperSrc,
   parseCoverChoice,
   pickLeastUsedCover,
 } from "../src/lib/deck-covers";
@@ -54,17 +54,15 @@ const seq = (...values: number[]) => {
 };
 
 describe("cover assets", () => {
-  it("has eight keys, each with a scene, a badge and labels in both languages", () => {
+  it("has eight keys, each with a scene, a badge, a printed paper and a name", () => {
     expect(COVER_KEYS).toHaveLength(8);
     expect(new Set(COVER_KEYS).size).toBe(8);
     for (const key of COVER_KEYS) {
-      for (const [src, max] of [[coverSrc(key), 200_000], [coverSrcSmall(key), 80_000], [badgeSrc(key), 60_000]] as const) {
+      for (const [src, max] of [[coverSrc(key), 200_000], [coverSrcSmall(key), 80_000], [badgeSrc(key), 60_000], [paperSrc(key), 20_000]] as const) {
         const file = new URL(`../public${src}`, import.meta.url);
         expect(existsSync(file), src).toBe(true);
         expect(statSync(file).size, src).toBeLessThan(max);
       }
-      expect(COVER_FOCUS[key], key).toBeGreaterThanOrEqual(0);
-      expect(COVER_FOCUS[key], key).toBeLessThanOrEqual(100);
       expect(COVER_NAMES[key].trim(), key).not.toBe("");
     }
   });
@@ -389,13 +387,12 @@ describe("rendering", () => {
     expect(html).toContain('href="/app/decks/d1"');
     expect(html).toContain("Café y conversación");
     expect(html).toMatch(/<img class="cover-card-scene" src="\/decks\/covers\/cafe-matinal-640\.webp" srcset="\/decks\/covers\/cafe-matinal-640\.webp 640w, \/decks\/covers\/cafe-matinal\.webp 1280w"/);
-    expect(html).toMatch(/object-position: ?65% center/);
     expect(html).toMatch(/alt(="")? width="1280" height="800" loading="lazy" decoding="async"/);
     expect(html).toContain("/decks/badges/cafe-matinal.webp");
     expect(html).toContain("48 tarjetas");
     expect(html).toContain("2 pendientes");
     expect(html).toContain("8 nuevas");
-    expect(html).toContain("📌");
+    expect(html).toContain('class="deck-tile-pin"');
     expect(html).not.toContain('class="deck-row"');
   });
 

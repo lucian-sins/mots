@@ -1,0 +1,44 @@
+---
+/**
+ * The pages before the app (sign in, password, invitations): the logo, the language and one card
+ * built like a deck card: a cream panel with a curved edge for the words, and a scene beside it
+ * (above it on phones). The page writes only what goes in the panel, and a last line under it.
+ */
+import Layout from "../layouts/Base.astro";
+import LangSwitch from "./LangSwitch.astro";
+import Logo from "./Logo.astro";
+import { COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, type CoverKey } from "../lib/deck-covers";
+
+interface Props {
+  title: string;
+  scene: CoverKey;
+}
+
+const { title, scene } = Astro.props;
+---
+
+<Layout title={title}>
+  <main class="auth">
+    <div class="auth-top animate-rise">
+      <a href="/" class="block w-fit no-underline" aria-label="Mots">
+        <Logo variant="wordmark" class="h-14 w-auto" />
+      </a>
+      <LangSwitch />
+    </div>
+    <div class="auth-card animate-rise-delay-1">
+      <img
+        class="auth-scene"
+        src={coverSrcSmall(scene)}
+        srcset={coverSrcSet(scene)}
+        sizes="(min-width: 900px) 520px, 92vw"
+        alt=""
+        width={COVER_WIDTH}
+        height={COVER_HEIGHT}
+      />
+      <section class="auth-body">
+        <slot />
+      </section>
+    </div>
+    <slot name="after" />
+  </main>
+</Layout>

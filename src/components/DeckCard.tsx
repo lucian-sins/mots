@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
-import { COVER_FOCUS, COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, isCoverKey } from "../lib/deck-covers";
+import { COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, isCoverKey } from "../lib/deck-covers";
 import { MODE_LABELS, MODE_LANGS, type Mode } from "../lib/lang";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
 import { Flag } from "./Flag";
@@ -22,8 +22,8 @@ interface Props {
   /** Already pluralised ("2 pendientes" / "8 nuevas"); null = not shown. */
   due?: string | null;
   fresh?: string | null;
-  /** A second muted line, e.g. who shared the deck. */
-  byline?: string;
+  /** More muted lines, e.g. who shared the deck and with which group. */
+  byline?: string[];
   pinned?: boolean;
   /** Where the card leads. Without it the card is a static header (the name becomes the page's <h1>). */
   href?: string;
@@ -46,7 +46,7 @@ interface Props {
  * scene (decorative; the text never sits on the picture). A deck without a cover
  * keeps the compact row with its emoji / icon tile. The whole card is the link.
  */
-export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false, href, linkTabIndex, liveCount = false, before, after, rootProps = {} }: Props) {
+export function DeckCard({ deck, mode, count, due, fresh, byline = [], pinned = false, href, linkTabIndex, liveCount = false, before, after, rootProps = {} }: Props) {
   const live = liveCount ? { "data-deck-live": "count" } : {};
   const cover = isCoverKey(deck.cover) ? deck.cover : null;
   const extra = typeof rootProps.class === "string" ? rootProps.class : "";
@@ -67,7 +67,7 @@ export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false
               <span {...live}>{count}</span>
               {due ? <span class="deck-row-due deck-row-status">{due}</span> : fresh ? <span class="deck-row-status">{fresh}</span> : null}
             </span>
-            {byline ? <span class="deck-row-meta">{byline}</span> : null}
+            {byline.length > 0 ? <span class="deck-row-meta">{byline.join(" · ")}</span> : null}
           </span>
         </LinkTag>
         {after}
@@ -82,7 +82,6 @@ export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false
         src={coverSrcSmall(cover)}
         srcSet={coverSrcSet(cover)}
         sizes={href ? "(min-width: 768px) 440px, 92vw" : "(min-width: 768px) 660px, 92vw"}
-        style={{ objectPosition: `${COVER_FOCUS[cover]}% center` }}
         alt=""
         width={COVER_WIDTH}
         height={COVER_HEIGHT}
@@ -98,12 +97,15 @@ export function DeckCard({ deck, mode, count, due, fresh, byline, pinned = false
             <Langs mode={mode} />
             <span {...live}>{count}</span>
           </span>
-          {byline ? <span class="deck-row-meta">{byline}</span> : null}
+          {byline.length > 0 ? (
+            <span class="cover-card-byline">
+              {byline.map((line) => <span key={line}>{line}</span>)}
+            </span>
+          ) : null}
           {due || fresh ? (
             <span class="cover-card-status">
               {fresh ? <span>{fresh}</span> : null}
-              {due && fresh ? <span aria-hidden="true"> • </span> : null}
-              {due ? <span class="cover-card-due">{due}</span> : null}
+              {due ? <span>{due}</span> : null}
             </span>
           ) : null}
         </span>

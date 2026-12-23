@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
+import { type Lang, MODE_LANGS, type Mode } from "../lib/lang";
 
 interface ImportResponse {
   added: number;
@@ -9,11 +10,22 @@ interface ImportResponse {
 
 interface Props {
   deckId: string;
+  mode: Mode;
+  langNames: Record<Lang, string>;
   labels: Dict["import"];
 }
 
-export default function ImportPanel({ deckId, labels: t }: Props) {
+/** Two lines of a list, to see what is meant. */
+const SAMPLE: Record<Lang, [string, string]> = {
+  fr: ["le chat", "la maison"],
+  es: ["el gato", "la casa"],
+  en: ["the cat", "the house"],
+};
+
+export default function ImportPanel({ deckId, mode, langNames, labels: t }: Props) {
+  const { source, target } = MODE_LANGS[mode];
   const [tsv, setTsv] = useState("");
+  const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ImportResponse | null>(null);
@@ -27,6 +39,7 @@ export default function ImportPanel({ deckId, labels: t }: Props) {
       return;
     }
     setTsv(await file.text());
+    setFileName(file.name);
     setError("");
     setResult(null);
   }
@@ -60,43 +73,39 @@ export default function ImportPanel({ deckId, labels: t }: Props) {
   }
 
   return (
-    <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+    <div class="panel">
       <h2 class="font-display text-2xl">{t.title}</h2>
-      <p class="mt-1 text-sm text-ink-soft">
-        {fmt(t.intro, {
-          format: "text → answer",
-          header: "text / answer / source gender / target gender / IPA",
-          legacy: "text / type / mode / translation",
-        })}
-      </p>
-
-      <div class="mt-4 flex flex-wrap items-center gap-3 text-sm">
-        <input
-          type="file"
-          accept=".tsv,.txt,text/tab-separated-values,text/plain"
-          onChange={onFile}
-          aria-label={t.fileLabel}
-        />
-        <span class="text-xs text-ink-soft">{t.or}</span>
-      </div>
+      <p class="mt-1 text-sm text-ink-soft">{fmt(t.intro, { source: langNames[source], target: langNames[target] })}</p>
 
       <textarea
-        class="input mt-3 h-36 font-mono text-sm"
+        class="input import-list mt-3 h-36"
         value={tsv}
         onInput={(event) => setTsv((event.currentTarget as HTMLTextAreaElement).value)}
-        placeholder={"text\tanswer\tm\tm\t[ˈwɜːd]\nthe dog\tle chien"}
+        placeholder={[0, 1].map((i) => `${SAMPLE[source][i]}\t${SAMPLE[target][i]}`).join("\n")}
         spellcheck={false}
         aria-label={t.contentLabel}
       />
 
-      <button class="btn-primary mt-3" type="button" onClick={run} disabled={busy}>
+      <div class="mt-2 flex items-center gap-3 text-sm">
+        <label class="btn-ghost btn-sm file-btn">
+          <input type="file" class="sr-only" accept=".tsv,.txt,text/tab-separated-values,text/plain" onChange={onFile} />
+          {t.fileLabel}
+        </label>
+        <span class="min-w-0 truncate text-ink-soft">{fileName}</span>
+      </div>
+      <details class="more-options mt-1">
+        <summary>{t.more}</summary>
+        <p class="text-sm text-ink-soft">{t.moreBody}</p>
+      </details>
+
+      <button class="btn-primary mt-3 w-full" type="button" onClick={run} disabled={busy}>
         {busy ? t.importing : t.importCards}
       </button>
 
       {error && (
         <p
           role="alert"
-          class="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-2 text-sm text-terracotta-deep"
+          class="notice notice-error"
         >
           {error}
         </p>
@@ -106,7 +115,7 @@ export default function ImportPanel({ deckId, labels: t }: Props) {
         <div class="mt-4 text-sm">
           <p
             role="status"
-            class="rounded-xl border border-sage/30 bg-sage/10 px-4 py-2 text-sage-deep"
+            class="notice notice-ok"
           >
             {fmt(t.result, { added: result.added, skipped: result.skipped })}{" "}
             <a class="underline underline-offset-2" href={`/app/decks/${deckId}`}>
@@ -120,7 +129,7 @@ export default function ImportPanel({ deckId, labels: t }: Props) {
                   n: result.errors.length,
                 })}
               </summary>
-              <ul class="mt-2 max-h-48 space-y-1 overflow-auto rounded-xl border border-line bg-paper/60 p-3 text-xs">
+              <ul class="mt-2 max-h-48 space-y-1 overflow-auto rounded-xl border border-line p-3 text-sm">
                 {result.errors.slice(0, 100).map((issue, index) => (
                   <li key={index}>
                     {fmt(t.line, { line: issue.line, reason: issue.reason })}

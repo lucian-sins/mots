@@ -44,7 +44,7 @@ const ID = "study-mode-form";
 
 /**
  * "¿Cómo quieres estudiar?": the recommended mix (one tap starts), "repeat last",
- * every mode as a tile with what you will do (disabled with the reason when the
+ * every mode as a line with what you will do (disabled with the reason when the
  * chosen deck(s) have no card for it), the round size and — on the Study tab —
  * the deck. The choice is remembered per device. A plain GET form, so it also
  * starts a session before (or without) hydration.
@@ -122,6 +122,32 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
   const GroupTitle = inline ? "h2" : "h3";
   const last = hasLast && !blocked(prefs.mode) ? prefs : null;
 
+  /** One game as a line of the list: what you do, or why this deck has no card for it. */
+  const row = (m: GameMode, note?: string) => {
+    const reason = blocked(m);
+    return (
+      <button
+        key={m}
+        type="button"
+        role="radio"
+        aria-checked={mode === m}
+        aria-disabled={reason ? true : undefined}
+        class="mode-row"
+        onClick={() => !reason && update({ mode: m })}
+      >
+        <Icon name={m} />
+        <span class="mode-row-text">
+          <span class="mode-row-name">
+            {modeNames[m].name}
+            {note && <span class="mode-row-note">{note}</span>}
+          </span>
+          <span class="mode-row-hint">{reason ? labels.unavailable[reason] : m === "mix" ? labels.mixLine : modeNames[m].hint}</span>
+        </span>
+        <span class="mode-row-check" aria-hidden="true"><Icon name="check" size={14} /></span>
+      </button>
+    );
+  };
+
   function remember(event: Event) {
     const submitter = (event as SubmitEvent).submitter as HTMLButtonElement | null;
     if (submitter?.value) update({ mode: submitter.value as GameMode });
@@ -131,31 +157,18 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
     <form id={ID} method="get" action="/app/study/play" onSubmit={remember} class="mode-sheet">
       {inline && (
         <>
-          <p class="picker-eyebrow">{fmt(labels.eyebrow, { fresh, due })}</p>
           <h1 class="picker-title">{labels.title}</h1>
+          <p class="picker-count">{fmt(labels.eyebrow, { fresh, due })}</p>
         </>
       )}
       <div role="radiogroup" aria-label={labels.title}>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={mode === "mix"}
-          class="mix-card"
-          onClick={() => update({ mode: "mix" })}
-        >
-          <span class="mix-card-label">{labels.recommended}</span>
-          <span class="mix-card-head">
-            <Icon name="mix" size={22} />
-            <span class="mix-card-title">{modeNames.mix.name}</span>
-          </span>
-          <span class="mix-card-line">{labels.mixLine}</span>
-          {mode === "mix" && <span class="select-check"><Icon name="check" size={14} /></span>}
-        </button>
+        <div class="mode-list">{row("mix", labels.recommended)}</div>
 
         {last && (
-          <a class="repeat-chip" href={playHref({ deck: prefs.deck, mode: last.mode, size: last.size })}>
-            <span class="repeat-chip-label">{labels.repeatLast}</span>
-            <span class="repeat-chip-what">{`${modeNames[last.mode].name} · ${cardsLabel(last.size)}`}</span>
+          <a class="repeat-last" href={playHref({ deck: prefs.deck, mode: last.mode, size: last.size })}>
+            <Icon name="reset" size={20} />
+            <span>{labels.repeatLast}</span>
+            <strong>{`${modeNames[last.mode].name} · ${cardsLabel(last.size)}`}</strong>
           </a>
         )}
 
@@ -165,7 +178,7 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
             <div class="deck-chips" role="radiogroup" aria-labelledby="picker-deck">
               <label class="deck-chip">
                 <input type="radio" name="deck" value="" checked={prefs.deck === ""} class="sr-only" onChange={() => update({ deck: "" })} />
-                <span class="deck-tile deck-tile-all" style={{ "--tile": "32px" }} aria-hidden="true"><img class="inline-icon" src="/icons/set/sparkles.webp" alt="" /></span>
+                <span class="deck-tile deck-tile-all" style={{ "--tile": "32px" }} aria-hidden="true"><Icon name="decks" size={18} /></span>
                 <span class="deck-chip-name">{labels.allDecks}</span>
               </label>
               {list.map((deck) => (
@@ -183,35 +196,14 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
         {!decks ? (
           <p class="picker-label" role="status">{failed ? labels.loadError : "…"}</p>
         ) : (
-          MODE_GROUPS.filter((g) => g.key !== "recommended").map((group) => (
-            <section key={group.key}>
-              <GroupTitle class="mode-group-title">{labels.groups[group.key]}</GroupTitle>
-              <div class="mode-grid">
-                {group.modes.map((m) => {
-                  const reason = blocked(m);
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      role="radio"
-                      aria-checked={mode === m}
-                      aria-disabled={reason ? true : undefined}
-                      class="mode-tile"
-                      onClick={() => !reason && update({ mode: m })}
-                    >
-                      <span class="mode-tile-icon"><Icon name={m} size={22} /></span>
-                      <span class="mode-tile-name">{modeNames[m].name}</span>
-                      <span class="mode-tile-hint">{modeNames[m].hint}</span>
-                      {reason && (
-                        <span class="mode-tile-reason"><Icon name="info" size={14} />{labels.unavailable[reason]}</span>
-                      )}
-                      {mode === m && <span class="select-check"><Icon name="check" size={14} /></span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))
+          <div class="mode-groups">
+            {MODE_GROUPS.filter((g) => g.key !== "recommended").map((group) => (
+              <section key={group.key}>
+                <GroupTitle class="mode-group-title">{labels.groups[group.key]}</GroupTitle>
+                <div class="mode-list">{group.modes.map((m) => row(m))}</div>
+              </section>
+            ))}
+          </div>
         )}
       </div>
     </form>

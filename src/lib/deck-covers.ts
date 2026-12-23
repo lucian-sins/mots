@@ -1,7 +1,7 @@
 /**
- * Deck covers: eight illustrated scenes (`public/decks/covers/<key>.webp`) each
- * paired with a badge (`public/decks/badges/<key>.webp`), built by
- * `scripts/build-deck-covers.mjs`.
+ * Deck covers: eight illustrated scenes (`public/decks/covers/<key>.webp`), each with a badge
+ * (`public/decks/badges/<key>.webp`) and a printed paper (`public/decks/papers/<key>.svg`), all
+ * drawn by `scripts/build-art.mjs`.
  *
  * A deck stores the key in `decks.cover` ('' = no cover: the deck keeps its
  * emoji / icon tile). The display names are proper names of the scenes and are
@@ -42,7 +42,7 @@ export function isCoverKey(value: unknown): value is CoverKey {
   return typeof value === "string" && (COVER_KEYS as readonly string[]).includes(value);
 }
 
-/** The scene at 1280 px wide (1280 × 800 originals, built by scripts/build-deck-covers-hd.mjs). */
+/** The scene at 1280 px wide (1280 × 800). Its subject stands in the middle: that is the part a card shows. */
 export function coverSrc(key: CoverKey): string {
   return `/decks/covers/${key}.webp`;
 }
@@ -60,24 +60,13 @@ export function coverSrcSet(key: CoverKey): string {
 export const COVER_WIDTH = 1280;
 export const COVER_HEIGHT = 800;
 
-/**
- * Horizontal framing of each scene on the card (CSS object-position x, in %): the card shows a
- * near-square window of the 16:10 picture, placed so the subject is whole, as in the design
- * templates (the café table and chair, the lamp and cards, the open window, …).
- */
-export const COVER_FOCUS: Record<CoverKey, number> = {
-  "cafe-matinal": 65,
-  bibliotheque: 85,
-  fenetre: 71,
-  marche: 82,
-  jardin: 32,
-  bouquinistes: 26,
-  atelier: 35,
-  train: 50,
-};
-
 export function badgeSrc(key: CoverKey): string {
   return `/decks/badges/${key}.webp`;
+}
+
+/** The small repeating pattern of the scene, for the band behind the card on the deck's page. */
+export function paperSrc(key: CoverKey): string {
+  return `/decks/papers/${key}.svg`;
 }
 
 export type CoverChoice =

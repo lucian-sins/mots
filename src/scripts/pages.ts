@@ -374,8 +374,29 @@ document.addEventListener("astro:before-preparation", (e) => {
   };
 });
 
+/**
+ * Some parts of a page (`[data-late]`) are only known in the browser and come a moment after it. The next
+ * time the page is shown their room is there from the start: nothing under them moves, and Back finds the
+ * page where it was left (the router scrolls before those parts are drawn).
+ */
+const rooms = new Map<string, number>();
+const lateParts = (doc: Document) => [...doc.querySelectorAll<HTMLElement>("[data-late]")];
+function keepRooms(doc: Document): void {
+  for (const part of lateParts(document)) rooms.set(part.dataset.late ?? "", part.getBoundingClientRect().height);
+  for (const part of lateParts(doc)) {
+    const height = rooms.get(part.dataset.late ?? "");
+    if (height) part.style.minHeight = `${height}px`;
+  }
+}
+/** By now they are drawn, or are not coming. */
+const ROOM_MS = 1000;
+function freeRooms(): void {
+  setTimeout(() => lateParts(document).forEach((part) => part.style.removeProperty("min-height")), ROOM_MS);
+}
+
 document.addEventListener("astro:before-swap", (e) => {
   const event = e as TransitionBeforeSwapEvent;
+  keepRooms(event.newDocument);
   // "Undo" belongs to the page being left: without it there is nothing to undo in. Closing the message settles it.
   if (toastStore.view?.actionLabel) toastStore.dismiss();
   const over = () => {
@@ -410,6 +431,7 @@ document.addEventListener("astro:after-swap", () => {
 
 /** A page is complete: the first one (the router may have been loaded too late to say so) and every next one. */
 function arrived(): void {
+  freeRooms();
   if (document.querySelector('[data-shell="root"]')) warmTabs();
 }
 if (document.readyState === "complete") arrived();

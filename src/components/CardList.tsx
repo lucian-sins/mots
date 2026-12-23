@@ -4,11 +4,12 @@ import { genderClass, sideArticle } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
 import { matchesCard } from "../lib/card-search";
-import type { Gender, Mode } from "../lib/lang";
+import type { ArticleMode, Gender, Mode } from "../lib/lang";
 import { otherLang } from "../lib/lang";
 import { cue } from "../lib/sfx";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
+import { ArticleWord } from "./ArticleWord";
 import AudioButton from "./AudioButton";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
 import { ActionBar, type BarAction } from "./ui/ActionBar";
@@ -53,6 +54,8 @@ interface Props {
   cards: CardRow[];
   deckName: string;
   mode: Mode;
+  /** The articles this deck shows its nouns with. */
+  articleMode: ArticleMode;
   canEdit: boolean;
   /** Own decks with the same direction as this one, this deck excluded. */
   targets: MoveTarget[];
@@ -63,6 +66,7 @@ interface Props {
     deckUi: Dict["deckUi"];
     card: Dict["card"];
     plurals: Dict["plurals"];
+    gender: Dict["gender"];
   };
 }
 
@@ -89,7 +93,7 @@ function downloadTsv(name: string, rows: CardRow[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Props) {
+export function CardList({ cards, deckName, mode, articleMode, canEdit, targets, labels }: Props) {
   const { ui, cs, deckUi, plurals, audio } = labels;
   const other = otherLang(mode);
   const [rows, setRows] = useState(cards);
@@ -261,7 +265,7 @@ export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Pr
           {deckUi.cardsHead} <span class="section-count">{visible.length}</span>
         </h2>
         {filtered.length > 0 && !sel.active ? (
-          <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
+          <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
             {cs.select}
           </button>
         ) : null}
@@ -341,9 +345,11 @@ export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Pr
                   <SelectCheck selected={sel.isSelected(card.id)} selecting label="" onToggle={() => {}} />
                 ) : null}
                 <button type="button" class="card-row-main" data-card-open={card.id} aria-label={fmt(deckUi.openCard, { word: `${card.fr} — ${card.es}` })}>
-                  <span class={`gender-dot ${sideArticle({ word: card.fr, lang: "fr", gender: card.frGender, pos: card.pos, af: card.af }).gender ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
+                  {articleMode === "none" ? (
+                    <span class={`gender-dot ${sideArticle({ word: card.fr, lang: "fr", gender: card.frGender, pos: card.pos, af: card.af }).gender ? genderClass(card.frGender) : ""}`} aria-hidden="true"></span>
+                  ) : null}
                   <span class="card-row-words">
-                    <span class="card-row-fr" lang="fr">{card.fr}</span>
+                    <ArticleWord class="card-row-fr" word={card.fr} lang="fr" gender={card.frGender} pos={card.pos} af={card.af} mode={articleMode} labels={labels.gender} />
                     <span class={`card-row-${other}`} lang={other}>{card.es}</span>
                   </span>
                 </button>

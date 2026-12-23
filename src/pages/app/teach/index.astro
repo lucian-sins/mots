@@ -116,7 +116,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
     <p class="mt-1 max-w-xl text-ink-soft">{t.teach.intro}</p>
   </section>
 
-  <nav class="segmented admin-tabs" aria-label={t.teach.tabsLabel}>
+  <nav class="segmented page-tabs admin-tabs" aria-label={t.teach.tabsLabel}>
     <a href="/app/teach" class="segmented-item" aria-current={tab === "overview" ? "page" : undefined}>
       {t.teach.tabOverview}
     </a>
@@ -144,26 +144,23 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
   {
     tab === "tests" && (
       <div class="mt-4">
-        <p class="text-ink-soft">{t.teach.tests.intro}</p>
-        {activeClasses.length > 0 && (
-          <div class="mt-3">
+        <div class={tests.length === 0 ? "empty-card" : "teach-tests-top"}>
+          {tests.length === 0 && <p class="font-display text-xl">{t.teach.tests.empty}</p>}
+          <p class="text-ink-soft">{t.teach.tests.intro}</p>
+          {activeClasses.length > 0 && (
             <NewTest client:load classes={activeClasses.map(({ id, name }) => ({ id, name }))} decks={quizDecks} labels={{ t: t.teach.tests, m: t.teach.tools }} ui={t.ui} locale={locale} networkError={t.common.networkError} />
-          </div>
-        )}
-        {tests.length === 0 ? (
-          <div class="empty-card mt-5"><p class="font-display text-xl">{t.teach.tests.empty}</p></div>
-        ) : (
+          )}
+        </div>
+        {tests.length > 0 && (
           <ul class="mt-5 space-y-3" data-tests>
             {tests.map((test) => (
               <li>
-                <a class="panel block p-5! no-underline" href={`/app/teach/test/${test.id}`}>
-                  <span class="flex items-baseline justify-between gap-3">
-                    <span class="min-w-0 truncate font-display text-xl">{test.title}</span>
-                    <span class="shrink-0 text-sm text-ink-soft">
-                      {test.closed ? t.teach.tests.closed : test.dueAt ? fmt(t.teach.tests.due, { date: formatDate(test.dueAt, locale) }) : t.teach.tests.noDue}
-                    </span>
+                <a class="panel test-card" href={`/app/teach/test/${test.id}`}>
+                  <span class="test-card-name">{test.title}</span>
+                  <span class="test-card-due">
+                    {test.closed ? t.teach.tests.closed : test.dueAt ? fmt(t.teach.tests.due, { date: formatDate(test.dueAt, locale) }) : t.teach.tests.noDue}
                   </span>
-                  <span class="block text-sm text-ink-soft">
+                  <span>
                     {[test.className, fmt(t.teach.tests.line, { done: test.done, total: test.students }), test.average === null ? "" : fmt(t.teach.tests.average, { grade: gradeText(test.average, locale) })].filter(Boolean).join(" · ")}
                   </span>
                 </a>
@@ -201,7 +198,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
         <form method="get" action="/app/teach" class="panel teacher-filters">
           <input type="hidden" name="tab" value="students" />
           {filters.tag && <input type="hidden" name="tag" value={filters.tag} />}
-          <h2 class="font-display text-xl">{t.teach.students.filters}</h2>
+          <h2 class="sr-only">{t.teach.students.filters}</h2>
           <div class="teacher-filter-grid">
             <label class="admin-label">
               {t.teach.students.class}
@@ -226,9 +223,9 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
               </select>
             </label>
             <div class="teacher-filter-actions">
-              <button class="btn-primary btn-sm" type="submit">{t.teach.students.apply}</button>
+              <button class="btn-ghost" type="submit">{t.teach.students.apply}</button>
               {hasFilters && (
-                <a class="btn-ghost btn-sm" href={rosterHref({})}>
+                <a class="btn-quiet" href={rosterHref({})}>
                   {t.teach.students.clear}
                 </a>
               )}

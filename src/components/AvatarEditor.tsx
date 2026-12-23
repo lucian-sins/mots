@@ -35,6 +35,7 @@ import {
   type AvatarTab,
 } from "../lib/avatar-editor";
 import AvatarSvg from "./AvatarSvg";
+import { Icon } from "./ui/icons";
 
 interface Props {
   /** Serialized avatar, or any legacy value (then a varied avatar is derived from `seed`). */
@@ -236,7 +237,7 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
                 <span class="avatar-editor-gender-name">{t.body[body.key]}</span>
                 {selected && (
                   <span class="avatar-editor-gender-check" aria-hidden="true">
-                    ✓
+                    <Icon name="check" size={16} />
                   </span>
                 )}
               </button>
@@ -360,7 +361,7 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
               aria-label={t.random}
               title={t.random}
             >
-              <span aria-hidden="true">🎲</span>
+              <Icon name="dice" size={20} />
               <span>{t.random}</span>
             </button>
             <button
@@ -371,7 +372,8 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
               aria-label={t.undo}
               title={t.undo}
             >
-              {t.undo}
+              <Icon name="reset" size={20} />
+              <span>{t.undo}</span>
             </button>
           </div>
         </div>
@@ -404,7 +406,7 @@ export default function AvatarEditor({ initial, seed, labels: t, name = "avatar"
           </div>
           {!hasGender && (
             <p class="avatar-editor-lock-hint" role="status">
-              <span aria-hidden="true">🔒</span> {t.lockedHint}
+              <Icon name="lock" size={18} /> {t.lockedHint}
             </p>
           )}
           <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={`${uid}-tab-${tab}`} class="avatar-editor-panel">

@@ -58,11 +58,7 @@ interface Props {
 
 const BULK_URL = "/api/decks/bulk";
 
-const Chevron = () => (
-  <svg class="nav-icon deck-row-go" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-    <path d="M9.5 6l6 6-6 6" />
-  </svg>
-);
+const Chevron = () => <span class="deck-row-go"><Icon name="chevron" /></span>;
 
 export default function DeckList({ decks, shared, archived, groups, newDeck, labels }: Props) {
   const { ui, b, deckUi, sharing, plurals, shell } = labels;
@@ -240,7 +236,7 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
 
   const selectButton =
     !sel.active && rows.length > 0 ? (
-      <button type="button" class="btn-ghost btn-sm" data-sel-trigger onClick={() => sel.enter()}>
+      <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
         {ui.select}
       </button>
     ) : null;
@@ -257,7 +253,7 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
         count={plural(plurals.cards, row.cardCount)}
         due={showStatus && row.due > 0 ? plural(plurals.due, row.due) : null}
         fresh={showStatus && row.fresh > 0 ? plural(plurals.fresh, row.fresh) : null}
-        byline={isShared ? `${fmt(sharing.sharedBy, { name: row.ownerName ?? "" })}${row.groups ? ` · ${row.groups}` : ""}` : undefined}
+        byline={isShared ? [fmt(sharing.sharedBy, { name: row.ownerName ?? "" }), row.groups ?? ""].filter(Boolean) : undefined}
         pinned={row.pinnedAt !== null}
         href={`/app/decks/${row.id}`}
         linkTabIndex={sel.active ? -1 : undefined}
@@ -293,7 +289,7 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
       {view === "archived" ? (
         <>
           <div class="section-head">
-            <button type="button" class="btn-ghost btn-sm" onClick={() => switchView("main")}>← {b.backToDecks}</button>
+            <button type="button" class="btn-quiet btn-quiet-start" onClick={() => switchView("main")}><Icon name="arrow-left" size={20} />{b.backToDecks}</button>
             {selectButton}
           </div>
           <h2 class="section-title">
@@ -307,7 +303,7 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
             <>
               <div class="section-head">
                 <h2 class="section-title">{labels.yourDecks}</h2>
-                <span class="flex items-center gap-2">
+                <span class="section-tools">
                   {selectButton}
                   <NewDeckSheet {...newDeck} />
                 </span>

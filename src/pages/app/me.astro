@@ -5,7 +5,7 @@ import Flag from "../../components/Flag.astro";
 import InstallApp from "../../components/InstallApp";
 import NavIcon from "../../components/NavIcon.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
-import { fmt, getDict, plural } from "../../i18n";
+import { fmt, formatNumber, getDict, plural } from "../../i18n";
 import { actorFor, canManage } from "../../lib/admin";
 import { LOCALES } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
@@ -34,7 +34,7 @@ const showNameNotice = needsRealName(profile);
     <Avatar name={name} seed={email} src={profile.avatar} size={72} />
     <span class="min-w-0 flex-1">
       <p class="me-card-name truncate">{name}</p>
-      <p class="me-card-sub">{fmt(t.shell.levelLine, { level: progress.level.name, xp: progress.totalXp })}</p>
+      <p class="me-card-sub">{fmt(t.shell.levelLine, { level: progress.level.name, xp: formatNumber(progress.totalXp, locale) })}</p>
     </span>
     <NavIcon name="chevron" class="me-row-chevron" />
   </a>
@@ -47,7 +47,7 @@ const showNameNotice = needsRealName(profile);
         <span class="me-row-icon"><NavIcon name="stats" size={22} /></span>
         <span class="me-row-label">{t.nav.stats}</span>
         {progress.streak > 0 && (
-          <span class="me-row-value"><NavIcon name="flame" size={18} class="nav-icon-flame" />{plural(t.plurals.days, progress.streak)}</span>
+          <span class="me-row-value"><NavIcon name="flame" size={18} class="text-flame" />{plural(t.plurals.days, progress.streak)}</span>
         )}
         <NavIcon name="chevron" class="me-row-chevron" />
       </a>
@@ -94,11 +94,8 @@ const showNameNotice = needsRealName(profile);
         class:list={["lang-tile", { "is-active": code === locale }]}
         aria-pressed={code === locale ? "true" : "false"}
       >
-        <Flag lang={code} size={40} />
-        <span>
-          <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
-          <span class="lang-tile-code">{code.toUpperCase()}</span>
-        </span>
+        <Flag lang={code} size={32} />
+        <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
       </button>
     ))}
   </form>

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { badgeSrc, COVER_KEYS, coverSrc, coverSrcSmall } from "../src/lib/deck-covers";
+import { badgeSrc, COVER_KEYS, coverSrc, coverSrcSmall, paperSrc } from "../src/lib/deck-covers";
 import { ICON_SET_KEYS, iconSetSrc } from "../src/lib/icon-set";
 
 // public/sw-rules.js is a plain browser script: run it the way the service worker does.
@@ -61,8 +61,8 @@ describe("service worker: which requests are pages", () => {
 });
 
 describe("service worker: which requests are illustrations", () => {
-  it("knows every icon, and every deck cover (both sizes and its badge)", () => {
-    const art = [...ICON_SET_KEYS.map(iconSetSrc), ...COVER_KEYS.flatMap((key) => [coverSrc(key), coverSrcSmall(key), badgeSrc(key)])];
+  it("knows every icon, and every deck cover (both sizes, its badge and its paper)", () => {
+    const art = [...ICON_SET_KEYS.map(iconSetSrc), ...COVER_KEYS.flatMap((key) => [coverSrc(key), coverSrcSmall(key), badgeSrc(key), paperSrc(key)])];
     for (const path of art) {
       expect(rules.isArt(path), path).toBe(true);
       expect(existsSync(new URL(`../public${path}`, import.meta.url)), path).toBe(true);
@@ -70,7 +70,7 @@ describe("service worker: which requests are illustrations", () => {
   });
 
   it("leaves pages, private audio and other files alone", () => {
-    for (const path of ["/app", "/api/audio", "/icon-192.png", "/_astro/x.css", "/icons/set/", "/decks/covers/../../app.webp", "/app/decks/covers/a.webp"]) {
+    for (const path of ["/app", "/api/audio", "/icon-192.png", "/_astro/x.css", "/icons/set/", "/decks/covers/../../app.webp", "/app/decks/covers/a.webp", "/decks/papers/x.js"]) {
       expect(rules.isArt(path), path).toBe(false);
     }
   });

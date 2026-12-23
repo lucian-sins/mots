@@ -3,6 +3,7 @@ import { MODE_LANGS } from "../lib/lang";
 import { useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
 import { go } from "../lib/go";
+import { Icon } from "./ui/icons";
 
 interface Meaning {
   term: string;
@@ -108,7 +109,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
   const { source: sourceLang, target: targetLang } = MODE_LANGS[mode];
 
   return (
-    <div class="rounded-card border border-line bg-white/70 p-6 shadow-card">
+    <div class="panel">
       <h2 class="font-display text-2xl">{t.title}</h2>
       <p class="mt-1 text-sm text-ink-soft">
         {fmt(t.intro, { source: sourceLabel, target: targetLabel })}
@@ -190,8 +191,8 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
                         <span class="font-medium text-sage-deep" lang={targetLang}>{meaning.term}</span>
                         <span class="ml-2 text-xs text-ink-soft">({meaning.source})</span>
                         {meaning.verified && (
-                          <span class="ml-2 text-xs font-medium text-sage-deep" title={t.verified}>
-                            ✓ {t.verified}
+                          <span class="with-sign ml-2 text-xs font-medium text-sage-deep" title={t.verified}>
+                            <Icon name="check" size={14} /> {t.verified}
                           </span>
                         )}
                         {meaning.context && (

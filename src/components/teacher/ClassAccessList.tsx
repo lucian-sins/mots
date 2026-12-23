@@ -165,7 +165,7 @@ export default function ClassAccessList({
       <div class="teacher-section-head">
         <h3 class="teacher-subhead">{labels.accessTitle}</h3>
         {loaded && !loadError && (
-          <span class="chip tabular-nums">
+          <span class="text-sm tabular-nums text-ink-soft">
             {fmt(labels.accessCapacity, { used: entries.length, capacity })}
           </span>
         )}
@@ -257,7 +257,7 @@ export default function ClassAccessList({
                     </span>
                     <button
                       type="button"
-                      class="btn-ghost btn-sm btn-delete access-remove"
+                      class="btn-quiet btn-delete access-remove"
                       disabled={busy !== ""}
                       aria-label={fmt(labels.accessRemoveLabel, { name: label })}
                       onClick={() => {

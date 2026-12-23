@@ -5,6 +5,7 @@ import { go } from "../lib/go";
 import { DeckDirection } from "./DeckDirection";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
+import { Icon } from "./ui/icons";
 
 interface Props {
   labels: Dict["deckUi"];
@@ -78,9 +79,7 @@ export default function NewDeckSheet({
           setOpen(true);
         }}
       >
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" class="nav-icon">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
+        <Icon name="plus" size={20} />
         {openLabel}
       </a>
       <Sheet open={open} onClose={() => setOpen(false)} title={t.newDeck} closeLabel={closeLabel}>

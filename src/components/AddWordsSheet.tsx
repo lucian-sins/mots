@@ -51,7 +51,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
   const show = (id: Segment) => (segment === id ? undefined : true);
   return (
     <Sheet open={open} onClose={onClose} title={t.addWords} closeLabel={closeLabel}>
-      <div class="seg seg-full" role="tablist" aria-label={t.addSegments}>
+      <div class="segmented mb-4 mt-1" role="tablist" aria-label={t.addSegments}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -60,7 +60,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
             id={`add-tab-${tab.id}`}
             aria-selected={segment === tab.id}
             aria-controls={`add-panel-${tab.id}`}
-            class={segment === tab.id ? "seg-on" : ""}
+            class="segmented-item"
             onClick={() => setSegment(tab.id)}
           >
             {tab.label}
@@ -87,7 +87,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
                 if ((field === "sourceGender" ? source : target) === "en") return null;
                 return (
                   <label key={field} class="block text-sm font-medium">
-                    {field === "sourceGender" ? d.frontGender : d.answerGender}
+                    {d.genderOf.replace("{lang}", field === "sourceGender" ? sourceLabel : targetLabel)}
                     <select class="input mt-1.5" name={field}>
                       <option value="">—</option>
                       <option value="m">{l.gender.masculine}</option>
@@ -106,7 +106,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
         </div>
         {seen.includes("import") && (
           <div role="tabpanel" id="add-panel-import" aria-labelledby="add-tab-import" hidden={show("import")}>
-            <ImportPanel deckId={deckId} labels={l.import} />
+            <ImportPanel deckId={deckId} mode={mode} langNames={l.lang as Record<Lang, string>} labels={l.import} />
           </div>
         )}
         {seen.includes("text") && (

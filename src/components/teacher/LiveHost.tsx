@@ -3,6 +3,7 @@ import { fmt, plural, type Dict } from "../../i18n";
 import { sfx } from "../../lib/sfx";
 import { speakText } from "../../lib/speech";
 import { useCountdown, useLiveGame } from "../live-state";
+import { Icon } from "../ui/icons";
 
 interface Props {
   id: string;
@@ -14,7 +15,7 @@ interface Props {
   someone: string;
 }
 
-const SHAPES = ["▲", "◆", "●", "■"];
+const SHAPES = ["triangle", "diamond", "circle", "square"] as const;
 
 /** The teacher's screen of a live game, made to be projected. */
 export default function LiveHost({ id, title, className, address, labels, someone }: Props) {
@@ -46,7 +47,7 @@ export default function LiveHost({ id, title, className, address, labels, someon
   return (
     <div class="work live-host">
       <header class="work-top">
-        <a href="/app/teach" class="work-exit" aria-label={labels.exit} onClick={() => void fetch(`/api/live/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"op":"end"}', keepalive: true }).catch(() => undefined)}>×</a>
+        <a href="/app/teach" class="work-exit" aria-label={labels.exit} onClick={() => void fetch(`/api/live/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"op":"end"}', keepalive: true }).catch(() => undefined)}><Icon name="close" size={26} /></a>
         <p class="min-w-0 flex-1 truncate text-ink-soft">{title} · {className}</p>
         {state && state.q >= 0 && state.phase !== "done" && <p class="tabular-nums text-ink-soft">{fmt(labels.question, { n: state.q + 1, total: state.total })}</p>}
       </header>
@@ -67,7 +68,7 @@ export default function LiveHost({ id, title, className, address, labels, someon
           <div class="live-options">
             {ready <= 0 && state.options.map((option, i) => (
               <div key={option} lang="fr" class={`live-option live-${i} ${state.phase === "reveal" ? (state.correct === i ? "is-mine" : "is-off") : ""}`}>
-                <span aria-hidden="true">{SHAPES[i]}</span> {option}
+                <Icon name={SHAPES[i]} size={36} /> {option}
                 {state.phase === "reveal" && <strong class="ml-auto tabular-nums">{state.counts[i] ?? 0}</strong>}
               </div>
             ))}

@@ -63,7 +63,7 @@ export function ShareSheet({ open, onClose, deckId, groups: initial, labels: t, 
       {groups.length === 0 ? (
         <p class="mt-4 text-sm text-ink-soft">
           {t.noGroups}{" "}
-          <a class="text-terracotta-deep underline underline-offset-2" href="/app/groups">{t.createGroup} →</a>
+          <a class="text-terracotta-deep underline underline-offset-2" href="/app/groups">{t.createGroup}</a>
         </p>
       ) : (
         <ul class="share-list">
@@ -92,12 +92,12 @@ export function ShareSheet({ open, onClose, deckId, groups: initial, labels: t, 
                 </button>
               </div>
               {g.shared && (
-                <div class="seg seg-full" role="group" aria-label={sharing.permission}>
+                <div class="segmented segmented-compact mt-2" role="group" aria-label={sharing.permission}>
                   {(["view", "edit"] as const).map((p) => (
                     <button
                       key={p}
                       type="button"
-                      class={g.permission === p ? "seg-on" : ""}
+                      class="segmented-item"
                       aria-pressed={g.permission === p}
                       disabled={busy === g.id}
                       onClick={() => g.permission !== p && change(g, { shared: true, permission: p })}

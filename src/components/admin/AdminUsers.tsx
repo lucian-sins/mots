@@ -5,7 +5,9 @@ import { avatarFor } from "../../lib/avatar";
 import { refresh } from "../../lib/go";
 import { canSetRole, userActionProblem, type Actor, type UserAction } from "../../lib/roles";
 import AvatarSvg from "../AvatarSvg";
+import { extraNickname } from "../teacher-ui";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
+import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/toast";
 import { postAdmin } from "./post";
@@ -120,15 +122,12 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
     : ["", "", ""];
   const confirmName = confirm ? mainNameOf(confirm.user) : "";
   const rowName = (user: UserItem) => {
-    const full = user.fullName.trim();
-    const nick = nameOf(user);
-    return full ? (
+    const nick = extraNickname(user.fullName, nameOf(user));
+    return (
       <span class="person-name">
-        <span>{full}</span>
-        {nick.toLowerCase() !== full.toLowerCase() ? <span class="person-nick">{nick}</span> : null}
+        <span>{mainNameOf(user)}</span>
+        {nick ? <span class="person-nick">{nick}</span> : null}
       </span>
-    ) : (
-      nick
     );
   };
 
@@ -181,16 +180,19 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
                 <span class="admin-row-main">
                   <span class="admin-row-title">
                     {rowName(user)}
-                    <span class={user.role === "admin" || user.superuser ? "admin-badge is-role" : "admin-badge"}>{roleBadge(user)}</span>
+                    {user.role === "admin" || user.superuser ? <span class="admin-badge is-role">{roleBadge(user)}</span> : null}
                     {user.teacher ? <span class="admin-badge is-ok">{labels.teacherBadge}</span> : null}
                     {user.blocked ? <span class="admin-badge is-bad">{labels.blocked}</span> : null}
                   </span>
-                  <span class="admin-row-meta">{user.email}</span>
-                  <span class="admin-row-meta">
-                    {fmt(labels.joined, { date: formatDate(user.createdAt, locale) })} ·{" "}
-                    {user.lastActive ? fmt(labels.lastActive, { date: formatDate(user.lastActive, locale) }) : labels.neverActive} ·{" "}
-                    {plural(labels.decks, user.decks)}
+                  <span class="facts admin-row-meta">
+                    <span>{user.email}</span>
+                    <span>{fmt(labels.joined, { date: formatDate(user.createdAt, locale) })}</span>
+                    <span>{user.lastActive ? fmt(labels.lastActive, { date: formatDate(user.lastActive, locale) }) : labels.neverActive}</span>
+                    <span>{plural(labels.decks, user.decks)}</span>
                   </span>
+                </span>
+                <span class="admin-row-go">
+                  <Icon name="chevron" size={20} />
                 </span>
               </button>
             </li>

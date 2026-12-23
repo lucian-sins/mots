@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { fmt, formatDate, type Dict, type Locale } from "../../i18n";
+import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
 import { avatarFor } from "../../lib/avatar";
 import type { RosterRow, StudentMarkers } from "../../lib/classes";
 import AvatarSvg from "../AvatarSvg";
@@ -10,7 +10,8 @@ import {
   MAX_TAGS,
   removeTag,
 } from "../teacher-panel-ui";
-import { accuracyPercent } from "../teacher-ui";
+import { accuracyPercent, extraNickname } from "../teacher-ui";
+import { Icon } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/toast";
 import { postTeacher } from "./post";
@@ -50,6 +51,9 @@ export default function TeacherRoster({
 
   const editing = rows.find((row) => row.email === editingEmail) ?? null;
   const nameOf = (row: RosterRow) => row.fullName.trim() || row.displayName;
+  /** The teacher's own mark for the level; without one, what the student says of themselves. */
+  const levelOf = (row: RosterRow) => row.markers.level || row.selfLevel;
+  const anyTags = rows.some((row) => row.markers.tags.length > 0);
 
   function openEditor(row: RosterRow) {
     setEditingEmail(row.email);
@@ -138,12 +142,11 @@ export default function TeacherRoster({
             <tr>
               <th scope="col">{labels.student}</th>
               <th scope="col">{labels.classes}</th>
-              <th scope="col">{labels.teacherLevel}</th>
-              <th scope="col">{labels.selfLevel}</th>
-              <th scope="col">{labels.tags}</th>
+              <th scope="col">{labels.level}</th>
+              {anyTags && <th scope="col">{labels.tags}</th>}
               <th scope="col">{labels.lastActive}</th>
-              <th scope="col">{labels.reviews7}</th>
-              <th scope="col">{labels.accuracy7}</th>
+              <th scope="col" class="is-number">{labels.reviews7}</th>
+              <th scope="col" class="is-number">{labels.accuracy7}</th>
               <th scope="col"><span class="sr-only">{labels.edit}</span></th>
             </tr>
           </thead>
@@ -151,45 +154,60 @@ export default function TeacherRoster({
             {rows.map((row) => {
               const full = row.fullName.trim();
               const nickname = row.displayName;
+              const nick = extraNickname(full, nickname);
               return (
                 <tr key={row.email}>
-                  <th scope="row" class="class-member-cell">
+                  <th scope="row">
                     <span class="class-member">
                       <AvatarSvg config={avatarFor(row.avatar, row.email)} size={32} decorative />
                       <span class="class-member-name teacher-roster-person">
-                        <span class="person-name">
-                          <a href={pages[row.email]}>{full || nickname}</a>
-                          {full && nickname.toLowerCase() !== full.toLowerCase() ? (
-                            <span class="person-nick">{nickname}</span>
-                          ) : null}
+                        <span class="roster-who">
+                          <span class="person-name">
+                            <a href={pages[row.email]}>{full || nickname}</a>
+                            {nick ? <span class="person-nick">{nick}</span> : null}
+                          </span>
+                          {row.belowGoal ? <span class="admin-badge is-bad">{labels.belowGoal}</span> : null}
                         </span>
-                        {row.belowGoal ? <span class="admin-badge is-bad">{labels.belowGoal}</span> : null}
+                        {/* Phones: the row in one line of words, instead of a table. */}
+                        <span class="facts roster-line">
+                          {row.classes.map((cls) => (
+                            <span key={cls.name}>{cls.name}</span>
+                          ))}
+                          {levelOf(row) && <span>{levelOf(row)}</span>}
+                          <span>{plural(labels.weekLine, row.reviews7)}</span>
+                          {row.accuracy7 !== null && <span>{fmt(labels.accuracyLine, { p: accuracyPercent(row.accuracy7) })}</span>}
+                          {row.reviews7 === 0 && <span>{`${labels.lastActive}: ${row.lastActive ? formatDate(row.lastActive, locale, timeZone) : labels.never.toLowerCase()}`}</span>}
+                          {row.markers.tags.map((tag) => (
+                            <span key={tag}>{tag}</span>
+                          ))}
+                        </span>
                       </span>
                     </span>
                   </th>
-                  <td data-label={labels.classes}>{row.classes.length > 0 ? row.classes.map((cls) => cls.name).join(", ") : "—"}</td>
-                  <td data-label={labels.teacherLevel}>{row.markers.level || "—"}</td>
-                  <td data-label={labels.selfLevel}>{row.selfLevel || "—"}</td>
-                  <td data-label={labels.tags}>
-                    {row.markers.tags.length > 0 ? (
-                      <span class="tag-chips">
-                        {row.markers.tags.map((tag) => (
-                          <span class="chip" key={tag}>
-                            {tag}
-                          </span>
-                        ))}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td class="tabular-nums" data-label={labels.lastActive}>
+                  <td>{row.classes.length > 0 ? row.classes.map((cls) => cls.name).join(", ") : "—"}</td>
+                  <td title={row.markers.level ? labels.teacherLevel : labels.selfLevel}>{levelOf(row) || "—"}</td>
+                  {anyTags && (
+                    <td>
+                      {row.markers.tags.length > 0 ? (
+                        <span class="tag-chips">
+                          {row.markers.tags.map((tag) => (
+                            <span class="chip" key={tag}>
+                              {tag}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  )}
+                  <td class="tabular-nums">
                     {row.lastActive ? formatDate(row.lastActive, locale, timeZone) : labels.never}
                   </td>
-                  <td class="tabular-nums" data-label={labels.reviews7}>{row.reviews7}</td>
-                  <td class="tabular-nums" data-label={labels.accuracy7}>{accuracyPercent(row.accuracy7)}</td>
+                  <td class="tabular-nums is-number">{row.reviews7}</td>
+                  <td class="tabular-nums is-number">{accuracyPercent(row.accuracy7)}</td>
                   <td class="roster-edit-cell">
-                    <button type="button" class="btn-ghost btn-sm" onClick={() => openEditor(row)}>
+                    <button type="button" class="btn-quiet" onClick={() => openEditor(row)}>
                       {labels.edit}
                     </button>
                   </td>
@@ -250,7 +268,7 @@ export default function TeacherRoster({
                         aria-label={fmt(labels.tagRemove, { tag })}
                         onClick={() => setTags(removeTag(tags, tag))}
                       >
-                        ×
+                        <Icon name="close" size={14} />
                       </button>
                     </span>
                   ))}

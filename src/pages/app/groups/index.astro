@@ -35,15 +35,11 @@ const groups = await getGroups().listGroups(email, { kind: "group" });
       <div class="deck-list">
         {groups.map((group) => (
           <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }}>
-            <span class="deck-row-meta">
-              <span>{plural(t.groups.members, group.memberCount)} · {plural(t.groups.decks, group.deckCount)}</span>
-              {group.kind === "class" && <span class="chip chip-class">{t.groups.classChip}</span>}
-              {group.kind === "class" && group.level && <span class="chip">{group.level}</span>}
-              {group.archivedAt && <span class="chip chip-archived">{t.groups.archived}</span>}
-              {group.kind === "class" && (group.schedule || group.term) && (
-                <span>{[group.schedule, group.term].filter(Boolean).join(" · ")}</span>
-              )}
-              <span class="chip">{t.groups.roles[group.myRole]}</span>
+            <span class="facts text-sm">
+              <span>{plural(t.groups.members, group.memberCount)}</span>
+              <span>{plural(t.groups.decks, group.deckCount)}</span>
+              <span>{t.groups.roles[group.myRole]}</span>
+              {group.archivedAt && <span>{t.groups.archived}</span>}
             </span>
           </ListRow>
         ))}

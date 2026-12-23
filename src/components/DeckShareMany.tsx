@@ -33,13 +33,13 @@ export function DeckShareMany({ open, onClose, groups, busy, onPick, title, hint
       {groups.length === 0 ? (
         <p class="mt-4 text-sm text-ink-soft">
           {labels.noGroups}{" "}
-          <a class="text-terracotta-deep underline underline-offset-2" href="/app/groups">{labels.createGroup} →</a>
+          <a class="text-terracotta-deep underline underline-offset-2" href="/app/groups">{labels.createGroup}</a>
         </p>
       ) : (
         <>
-          <div class="seg seg-full mt-4" role="group" aria-label={sharing.permission}>
+          <div class="segmented segmented-compact mt-4" role="group" aria-label={sharing.permission}>
             {(["view", "edit"] as const).map((p) => (
-              <button key={p} type="button" class={permission === p ? "seg-on" : ""} aria-pressed={permission === p} onClick={() => setPermission(p)}>
+              <button key={p} type="button" class="segmented-item" aria-pressed={permission === p} onClick={() => setPermission(p)}>
                 {p === "view" ? sharing.view : sharing.edit}
               </button>
             ))}

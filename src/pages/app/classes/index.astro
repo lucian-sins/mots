@@ -4,6 +4,7 @@ import ClassTasks from "../../../components/ClassTasks.astro";
 import { classTasks } from "../../../lib/class-tasks";
 import Notice from "../../../components/Notice.astro";
 import { DeckTile } from "../../../components/DeckTile";
+import { Icon } from "../../../components/ui/icons";
 import { DEFAULT_CLASS_ICON, iconSetValue } from "../../../lib/icon-set";
 import { listStudentClasses } from "../../../lib/student-classes";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
@@ -55,26 +56,25 @@ const [classes, tasks] = await Promise.all([listStudentClasses(email), classTask
                   />
                   <span class="class-card-heading">
                     <span class="class-card-title">{item.name}</span>
-                    <span class="class-card-chips">
-                      {item.level && <span class="chip">{item.level}</span>}
-                      <span class="chip chip-class">{t.groups.classChip}</span>
+                    <span class="facts">
+                      {[item.level, item.schedule, item.term].filter(Boolean).map((fact) => <span>{fact}</span>)}
+                    </span>
+                    <span class="facts">
+                      <span>{fmt(t.classes.teacherLine, { name: item.teacherName || t.classes.teacherUnknown })}</span>
+                      <span>{plural(t.classes.members, item.memberCount)}</span>
                     </span>
                   </span>
                 </span>
-                {(item.schedule || item.term) && (
-                  <span class="class-card-line">{[item.schedule, item.term].filter(Boolean).join(" · ")}</span>
-                )}
-                <span class="class-card-meta">
-                  <span>{fmt(t.classes.teacherLine, { name: item.teacherName || t.classes.teacherUnknown })}</span>
-                  <span>{plural(t.classes.members, item.memberCount)}</span>
-                </span>
-                <span class="class-card-due">
-                  {item.nextDue
-                    ? fmt(t.classes.nextDue, {
-                        deck: item.nextDue.deckName,
-                        date: formatDate(item.nextDue.dueAt, locale, Astro.locals.timeZone),
-                      })
-                    : t.classes.noNextDue}
+                <span class:list={["class-card-due sign-line", !item.nextDue && "is-none"]}>
+                  <Icon name="calendar" size={18} />
+                  <span>
+                    {item.nextDue
+                      ? fmt(t.classes.nextDue, {
+                          deck: item.nextDue.deckName,
+                          date: formatDate(item.nextDue.dueAt, locale, Astro.locals.timeZone),
+                        })
+                      : t.classes.noNextDue}
+                  </span>
                 </span>
                 <span class="class-week">
                   <span class="class-week-text">
