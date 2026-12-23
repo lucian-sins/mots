@@ -91,6 +91,7 @@ const ES_RULES: Rule[] = [
   ],
   [/^Too many cards at once \(max (\d+)\)\.$/, (m) => `Demasiadas tarjetas a la vez (máx. ${m[1]}).`],
   [/^Answer cannot be empty\.$/, () => "La respuesta no puede estar vacía."],
+  [/^That card is already in the deck\.$/, () => "Esa tarjeta ya está en el mazo."],
   [/^Missing cardId\.$/, () => "Falta cardId."],
   [
     /^Rating must be 1 \(again\), 2 \(hard\), 3 \(good\) or 4 \(easy\)\.$/,

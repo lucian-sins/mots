@@ -10,7 +10,7 @@
 
 import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, getDeckRepo } from "./decks";
-import { PHRASE_POS, VERIFY_VERSION, isSingleWord, stripLeadingArticle } from "./articles";
+import { PHRASE_POS, VERIFY_VERSION, isSingleWord, mainWord, stripLeadingArticle } from "./articles";
 import { conciseAnswer } from "./headword";
 import { type Kaikki, RECORDING_MATCH, bareTerm, getKaikki, posHint, recordingScore } from "./kaikki";
 import { type Gender, type Lang, frenchIsSource, otherLang } from "./lang";
@@ -338,6 +338,41 @@ export async function verifyCards(
     if (fresh) done.push(fresh);
   }
   return done;
+}
+
+/**
+ * The check of an edited card asks the dictionary about its two words, nothing else. Recordings count as not
+ * looked for yet: the background search chooses them, with all its sources.
+ */
+export const wordsOnly = (kaikki: Pick<Kaikki, "details">): Enricher => ({
+  kaikki: { details: async (...asked) => ({ ...(await kaikki.details(...asked)), audioUrl: "" }) },
+  example: async () => null,
+  ai: async () => null,
+  lingua: async () => {
+    throw new Error("later");
+  },
+});
+
+/**
+ * A card whose translation was corrected (`edited`, as updateCard returned it) is checked again at once, so the
+ * page comes back with the articles of the new meaning: la livre, la libra → le livre, el libro. Of several
+ * translations ("auto, coche") the first one counts. A gender chosen in that edit stays where the dictionary
+ * cannot tell. If this takes longer than `waitMs`, the page finishes it the way it does with new cards.
+ */
+export async function verifyEdited(repo: DeckRepo, userId: string, edited: Card, enricher: Enricher = wordsOnly(getKaikki()), waitMs = 3500): Promise<void> {
+  const check = async () => {
+    const deck = await repo.getDeck(userId, edited.deckId);
+    if (!deck) return;
+    const side = frenchIsSource(deck.mode) ? "answer" : "text";
+    const found = await enrichCard({ ...edited, [side]: mainWord(edited[side], otherLang(deck.mode)) }, deck, repo, enricher);
+    if (found.pos !== "noun") return;
+    const chosen: CardPatch = {};
+    for (const key of ["sourceGender", "targetGender"] as const) if (edited[key] && !found[key]) chosen[key] = edited[key];
+    if (Object.keys(chosen).length > 0) await repo.applyEnrichment(edited.id, chosen);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([check().catch(() => undefined), new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+  clearTimeout(timer);
 }
 
 /** Enrich up to `limit` pending cards of a deck. Returns how many are left. */

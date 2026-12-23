@@ -3,7 +3,7 @@
  * so the card sheet reopens with the same values (never a bare JSON page).
  */
 
-export const DRAFT_FIELDS = ["answer", "ipa", "sourceGender", "targetGender", "exampleFr", "exampleEs", "plural", "femForm", "note"] as const;
+export const DRAFT_FIELDS = ["text", "answer", "ipa", "sourceGender", "targetGender", "exampleFr", "exampleEs", "plural", "femForm", "note"] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 export type CardDraft = Partial<Record<DraftField, string>> & { falseFriend?: boolean };
 

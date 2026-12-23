@@ -910,6 +910,14 @@ export const es = {
     addedOn: "Añadida el {date}",
     addedByOn: "Añadida por {name} el {date}",
     saveChanges: "Guardar cambios",
+    savingChanges: "Guardando…",
+    translations: {
+      open: "Ver otras traducciones",
+      title: "Traducciones de «{word}»",
+      searching: "Buscando en el diccionario…",
+      none: "El diccionario no tiene más traducciones. Escribe la tuya.",
+      failed: "La búsqueda falló. Revisa tu conexión e inténtalo de nuevo.",
+    },
     settings: "Ajustes del mazo",
     newPerDay: "Tarjetas nuevas al día",
     reviewsPerDay: "Repasos al día (0 = sin límite)",
@@ -1370,6 +1378,10 @@ export const es = {
     clearSearch: "Borrar búsqueda",
     searchCount: "{n} de {total}",
     noMatches: "Ninguna tarjeta coincide con «{q}»",
+    searchMatch: "Qué palabras buscar",
+    searchMatches: { contains: "Contiene", starts: "Empieza por" },
+    noStarts: "Ninguna palabra empieza por «{q}»",
+    showInside: { one: "Ver {n} tarjeta que lo contiene", other: "Ver {n} tarjetas que lo contienen" },
   },
   // Acciones en lote sobre decks de Inicio, miembros del grupo y mensajes del chat (DeckList, MembersPanel, GroupChat)
   bulk: {

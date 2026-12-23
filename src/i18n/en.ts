@@ -908,6 +908,14 @@ export const en: typeof es = {
     addedOn: "Added {date}",
     addedByOn: "Added by {name}, {date}",
     saveChanges: "Save changes",
+    savingChanges: "Saving…",
+    translations: {
+      open: "See other translations",
+      title: "Translations of “{word}”",
+      searching: "Looking in the dictionary…",
+      none: "The dictionary has no other translations. Type your own.",
+      failed: "Lookup failed. Check your connection and try again.",
+    },
     settings: "Deck settings",
     newPerDay: "New cards per day",
     reviewsPerDay: "Reviews per day (0 = no limit)",
@@ -1368,6 +1376,10 @@ export const en: typeof es = {
     clearSearch: "Clear search",
     searchCount: "{n} of {total}",
     noMatches: "No cards match “{q}”",
+    searchMatch: "Which words to look for",
+    searchMatches: { contains: "Contains", starts: "Starts with" },
+    noStarts: "No word starts with “{q}”",
+    showInside: { one: "Show {n} card that contains it", other: "Show {n} cards that contain it" },
   },
   // Bulk actions on Home decks, group members and chat messages (DeckList, MembersPanel, GroupChat)
   bulk: {

@@ -31,6 +31,12 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
   format).
 - **Wiktionary meanings** — numbered meanings with part of speech, glosses,
   gender and IPA (via kaikki.org, cached in SQL for 30 days).
+- **Better translation, one tap away** — when a card is edited, the arrow of
+  the translation field lists the dictionary's other translations with their
+  articles and meanings; choosing one also sets the genders that go with it
+  (*la livre – la libra* → *le livre – el libro*).
+- **Search in a deck** — anywhere in the card or only words that begin with the
+  letters; the closest match is always first.
 - **Articles** — gender-aware `le/la/l'` and `el/la` (definite or indefinite),
   shown on the card list; editable per card and per deck.
 - **Anki-style study** — FSRS-7 scheduling (`ts-fsrs`): 3D flip cards,
@@ -68,6 +74,11 @@ Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
 recording), then a short Tatoeba example, then — only for gaps and only if a
 key is configured — the AI. Wiktionary wins when sources disagree. Paste any
 French text on a deck page to turn unknown words into cards.
+
+Another translation is another meaning: when an edit changes it, the pair is
+checked against Wiktionary again before the page comes back (`verifyEdited`;
+of several translations the first one counts),
+and what belongs to the French word (recording, example, plural) stays.
 
 ## Group chat, challenges and readings
 
@@ -350,6 +361,8 @@ src/
     decks.ts           DeckRepo — decks and cards persistence
     study.ts           StudyService — FSRS queue, reviews, daily limits, stats
     kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
+    translations.ts    the other translations offered in the card editor
+    card-search.ts     search in a deck (contains / starts with)
     tsv.ts             TSV import/export parser
     api.ts             JSON/form request helpers for API routes
     password.ts        Argon2id hashing + policy
@@ -358,7 +371,8 @@ src/
     rate-limit.ts      15-minute login windows
     validate.ts        email validation
     csrf.ts            origin checks
-  scripts/             browser scripts of the shell (page changes, taps, audio buttons)
+  scripts/             browser scripts of the shell (page changes, taps, audio buttons, the
+                       card sheet and its list of translations)
 scripts/
   admin.mjs            access list + accounts (local file or Turso)
 tests/                 vitest suite (no network, no accounts)

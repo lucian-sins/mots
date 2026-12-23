@@ -1,10 +1,12 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
+import { VERIFY_VERSION } from "../../../../lib/articles";
 import { editFailureUrl } from "../../../../lib/card-edit";
-import { getDeckRepo, type CardPatch } from "../../../../lib/decks";
+import { type Card, type CardPatch, DuplicateCardError, getDeckRepo } from "../../../../lib/decks";
+import { verifyEdited } from "../../../../lib/enrich";
 import { MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
 import { getKaikki } from "../../../../lib/kaikki";
-import { normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
+import { frenchSide, normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
 import { translateMessage } from "../../../../i18n";
 import { normalizeCell } from "../../../../lib/tsv";
 
@@ -65,8 +67,17 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     const changed = french !== (MODE_LANGS[deck.mode].source === "fr" ? card.text : card.answer);
     if (refused.length > 0 && changed) return fail(translateMessage(phraseRefusal([french]), locals.locale), 422);
   }
-  const updated = await repo.updateCard(email, cardId, patch);
+  let updated: Card | null;
+  try {
+    updated = await repo.updateCard(email, cardId, patch);
+  } catch (error) {
+    if (error instanceof DuplicateCardError) return fail("That card is already in the deck.", 409);
+    throw error;
+  }
   if (!updated) return fail("You can only view this deck.", 403);
+  // Another translation of the same French word: its articles are looked up before the page comes back.
+  const sameFrench = deck !== null && frenchSide(updated, deck.mode) === frenchSide(card, deck.mode);
+  if (sameFrench && card.verifiedVersion >= VERIFY_VERSION && updated.verifiedVersion < VERIFY_VERSION) await verifyEdited(repo, email, updated);
   if (isJson) return json({ ok: true });
   return seeOther(`/app/decks/${card.deckId}?notice=card-updated`);
 };

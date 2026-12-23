@@ -21,12 +21,12 @@ import { moveTargets } from "../../../lib/card-actions";
 import { readDraft } from "../../../lib/card-edit";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
-import { MODE_LANGS, otherLang } from "../../../lib/lang";
+import { flipMode, MODE_LANGS, otherLang } from "../../../lib/lang";
 import { offeredUiLocale } from "../../../lib/ui-language";
 import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
-import { fmt, formatDate, getDict, plural } from "../../../i18n";
+import { fmt, formatDate, getDict, plural, translateMessage } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
 import { Icon } from "../../../components/ui/icons";
 import StudySheetHost from "../../../components/StudySheetHost.astro";
@@ -126,6 +126,8 @@ const addedText =
   ".";
 const editCardId = Astro.url.searchParams.get("editCard") ?? "";
 const editDraft = readDraft(Astro.url.searchParams.get("draft"));
+/** Why the edit was not saved: also said inside the card, which lies over the page's own message. */
+const editError = editDraft ? translateMessage(Astro.url.searchParams.get("error") ?? "", locale) : "";
 const here = Astro.url.pathname;
 const back = parentOf(here)!;
 
@@ -318,7 +320,12 @@ const toolLabels = {
       labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio, gender: t.gender }}
     />
 
-    <dialog class="sheet" id="card-sheet" aria-labelledby="card-sheet-title">
+    <dialog
+      class="sheet"
+      id="card-sheet"
+      aria-labelledby="card-sheet-title"
+      data-combo-texts={canEdit ? JSON.stringify({ articleMode: deck.articleMode, labels: t.deck.translations, gender: t.gender }) : undefined}
+    >
       <div class="sheet-panel" tabindex="-1">
         <div class="sheet-grab" aria-hidden="true"></div>
         <header class="sheet-head">
@@ -395,12 +402,26 @@ const toolLabels = {
             {canEdit && (
               <details open={card.id === editCardId && editDraft !== null}>
                 <summary><Icon name="edit" size={20} /> {t.common.edit}</summary>
-                <form method="post" action={`/api/cards/${card.id}/update`} class="grid gap-3 sm:grid-cols-2">
-                  <label class="block font-medium">
-                    {fmt(t.deck.answer, { lang: t.lang[targetLang] })}
-                    <input class="input mt-1.5" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" />
-                  </label>
-                  <label class="block font-medium">
+                <form method="post" action={`/api/cards/${card.id}/update`} class="grid gap-3 sm:grid-cols-2" data-busy-label={t.deck.savingChanges}>
+                  {!frenchIsSource && (
+                    <div class="combo" data-combo={flipMode(deck.mode)} data-combo-of="answer">
+                      <label class="font-medium" for="card-text">{fmt(t.deck.front, { lang: t.lang[sourceLang] })}</label>
+                      <div class="combo-field">
+                        <input class="input" id="card-text" name="text" value={(card.id === editCardId ? editDraft?.text : undefined) ?? card.text} required maxlength="200" lang={sourceLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-text-options" autocomplete="off" />
+                        <button type="button" class="combo-open" data-combo-open tabindex="-1" aria-label={t.deck.translations.open} title={t.deck.translations.open}></button>
+                      </div>
+                      <div class="combo-list" data-combo-list hidden></div>
+                    </div>
+                  )}
+                  <div class="combo" data-combo={deck.mode} data-combo-of={frenchIsSource ? undefined : "text"} data-combo-word={frenchIsSource ? card.text : undefined}>
+                    <label class="font-medium" for="card-answer">{fmt(t.deck.answer, { lang: t.lang[targetLang] })}</label>
+                    <div class="combo-field">
+                      <input class="input" id="card-answer" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" lang={targetLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-answer-options" autocomplete="off" />
+                      <button type="button" class="combo-open" data-combo-open tabindex="-1" aria-label={t.deck.translations.open} title={t.deck.translations.open}></button>
+                    </div>
+                    <div class="combo-list" data-combo-list hidden></div>
+                  </div>
+                  <label class:list={["block font-medium", { "sm:col-span-2": !frenchIsSource }]}>
                     {t.deck.ipa}
                     <input class="input mt-1.5 font-ipa" name="ipa" value={(card.id === editCardId ? editDraft?.ipa : undefined) ?? card.ipa} maxlength="160" />
                   </label>
@@ -448,7 +469,10 @@ const toolLabels = {
                     <input class="h-4 w-4 accent-[#c4553d]" type="checkbox" name="falseFriend" value="on" checked={(card.id === editCardId ? editDraft?.falseFriend : undefined) ?? card.falseFriend} />
                     {t.card.falseFriendLabel}
                   </label>
-                  <button class="btn-primary sm:col-span-2" type="submit">{t.deck.saveChanges}</button>
+                  <div class="card-save sm:col-span-2">
+                    {card.id === editCardId && editError && <p class="notice notice-error" role="alert">{editError}</p>}
+                    <button class="btn-primary w-full" type="submit">{t.deck.saveChanges}</button>
+                  </div>
                 </form>
               </details>
             )}
@@ -491,6 +515,7 @@ const toolLabels = {
   </div>
   <script>
     import "../../../scripts/card-sheet.ts";
+    import "../../../scripts/translation-list.ts";
     import "../../../scripts/deck-live.ts";
     import "../../../scripts/ui-lang-offer.ts";
     import "../../../scripts/busy-forms.ts";

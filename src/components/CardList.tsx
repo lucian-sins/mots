@@ -3,7 +3,7 @@ import { fmt, plural, type Dict } from "../i18n";
 import { genderClass, sideArticle } from "../lib/articles";
 import type { BulkResult } from "../lib/bulk";
 import { allowedCardActions, type CardAction } from "../lib/card-actions";
-import { matchesCard } from "../lib/card-search";
+import { searchCards, type SearchMatch } from "../lib/card-search";
 import type { ArticleMode, Gender, Mode } from "../lib/lang";
 import { otherLang } from "../lib/lang";
 import { cue } from "../lib/sfx";
@@ -74,6 +74,9 @@ const LONG_PRESS_MS = 500;
 const UNDO_MS = 6000;
 const BULK_URL = "/api/cards/bulk";
 const SEARCH_MIN_CARDS = 8;
+/** How this device searches its decks, kept for the next time. */
+const MATCH_KEY = "mots.cards.match";
+const MATCHES: SearchMatch[] = ["contains", "starts"];
 const TYPING = /^(input|textarea|select)$/i;
 
 /** The deck header (count, chips, "Estudiar (N)") refreshes itself: see scripts/deck-live.ts. */
@@ -106,16 +109,36 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
   const hidden = new Set([...pending.hidden(), ...inflight.current]);
   const visible = rows.filter((row) => !hidden.has(row.id));
   const [query, setQuery] = useState("");
+  const [match, setMatch] = useState<SearchMatch>("contains");
   const searchRef = useRef<HTMLInputElement>(null);
   const showSearch = rows.length >= SEARCH_MIN_CARDS;
   const activeQuery = showSearch ? query : "";
   const filtering = activeQuery.trim().length > 0;
-  const filtered = filtering ? visible.filter((row) => matchesCard(row, activeQuery)) : visible;
+  const filtered = filtering ? searchCards(visible, activeQuery, match) : visible;
+  /** Nothing begins with it, but it is inside other words: how many. */
+  const inside = filtering && match === "starts" && filtered.length === 0 ? searchCards(visible, activeQuery).length : 0;
   const sel = useSelection({ ids: filtered.map((row) => row.id), label: cs.list, longPressMs: LONG_PRESS_MS });
   const [pick, setPick] = useState<"move" | "copy" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
   const allowed = allowedCardActions(canEdit);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(MATCH_KEY) === "starts") setMatch("starts");
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  function chooseMatch(next: SearchMatch) {
+    setMatch(next);
+    try {
+      localStorage.setItem(MATCH_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  }
 
   function clearSearch() {
     setQuery("");
@@ -300,9 +323,18 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
             ) : null}
           </div>
           {filtering ? (
-            <p class="card-search-status" role="status" aria-live="polite">
-              {fmt(cs.searchCount, { n: filtered.length, total: visible.length })}
-            </p>
+            <div class="card-search-how">
+              <p class="card-search-status" role="status" aria-live="polite">
+                {fmt(cs.searchCount, { n: filtered.length, total: visible.length })}
+              </p>
+              <div class="segmented segmented-compact" role="radiogroup" aria-label={cs.searchMatch}>
+                {MATCHES.map((id) => (
+                  <button key={id} type="button" role="radio" aria-checked={match === id} class="segmented-item" onClick={() => chooseMatch(id)}>
+                    {cs.searchMatches[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -320,7 +352,12 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
         </div>
       ) : filtered.length === 0 ? (
         <div class="empty-card" role="status">
-          <p class="font-display text-2xl">{fmt(cs.noMatches, { q: activeQuery.trim() })}</p>
+          <p class="font-display text-2xl">{fmt(match === "starts" ? cs.noStarts : cs.noMatches, { q: activeQuery.trim() })}</p>
+          {inside > 0 ? (
+            <button type="button" class="btn-primary" onClick={() => chooseMatch("contains")}>
+              {plural(cs.showInside, inside)}
+            </button>
+          ) : null}
           <button type="button" class="btn-ghost" onClick={clearSearch}>
             {cs.clearSearch}
           </button>

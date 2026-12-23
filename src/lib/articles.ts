@@ -210,6 +210,11 @@ export function stripLeadingArticle(text: string, lang: Lang): { word: string; g
   return { word: clean, gender: "", plural: false, stripped: false };
 }
 
+/** The word one side of a card is about: "la libra, el medio kilo (peso)" → "libra". */
+export function mainWord(text: string, lang: Lang): string {
+  return stripLeadingArticle(bareText(text).split(/\s*[,;/]\s*/)[0] ?? "", lang).word;
+}
+
 /**
  * A dictionary headword on its own: one word (aujourd'hui, peut-être, arc-en-ciel). Several
  * words only count when the dictionary has that entry (pomme de terre) — checked by the caller.

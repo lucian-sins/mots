@@ -64,7 +64,7 @@ document.addEventListener(
 
 /** A row of a list or a tab lights up instead (global.css): shrinking, it would come loose from the others. */
 const FLAT =
-  ".me-row, .sheet-item, .card-row, .card-row-main, .member-row, .archived-row, .user-menu-item, .tab-item, .app-nav-link, .segmented-item, .seg button, .chat-word, .sentence > summary";
+  ".me-row, .sheet-item, .card-row, .card-row-main, .member-row, .archived-row, .user-menu-item, .combo-option, .tab-item, .app-nav-link, .segmented-item, .seg button, .chat-word, .sentence > summary";
 /** A link that is only a part of what is pressed. */
 const PART_OF: readonly (readonly [part: string, whole: string])[] = [
   [".cover-card-panel", ".cover-card"],

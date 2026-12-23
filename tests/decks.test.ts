@@ -117,11 +117,11 @@ describe("DeckRepo (libSQL)", () => {
     });
     expect((await repo.cardsToEnrich(deck.id, 10)).cards.map((c) => c.id)).toEqual([card.id]);
 
-    // Changing the Spanish side does not clear French data.
-    await repo.applyEnrichment(card.id, {});
+    // Changing the Spanish side does not clear French data; the pair is checked again.
+    await repo.applyEnrichment(card.id, { ipa: "[ʃjɛ̃]", plural: "chiens" });
     const spanishEdit = await repo.updateCard(ALICE, card.id, { text: "perro" });
-    expect(spanishEdit?.text).toBe("perro");
-    expect((await repo.cardsToEnrich(deck.id, 10)).cards).toHaveLength(0);
+    expect(spanishEdit).toMatchObject({ text: "perro", ipa: "[ʃjɛ̃]", plural: "chiens" });
+    expect((await repo.cardsToEnrich(deck.id, 10)).cards.map((c) => c.id)).toEqual([card.id]);
 
     // In fr→es decks the text is the French side, so editing it clears the data.
     const reverse = await repo.createDeck(ALICE, { name: "F", mode: "fres", articleMode: "definite" });

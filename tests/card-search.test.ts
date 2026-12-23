@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesCard, normalizeForSearch, type SearchableCard } from "../src/lib/card-search";
+import { matchesCard, normalizeForSearch, type SearchableCard, searchCards } from "../src/lib/card-search";
 
 const card = (patch: Partial<SearchableCard> = {}): SearchableCard => ({
   text: "le chat",
@@ -65,5 +65,60 @@ describe("matchesCard", () => {
   it("matches everything for an empty query", () => {
     expect(matchesCard(card(), "")).toBe(true);
     expect(matchesCard(card(), "   ")).toBe(true);
+  });
+});
+
+describe("searchCards", () => {
+  const deck: SearchableCard[] = [
+    { text: "comprendre", answer: "entender" },
+    { text: "tout de suite", answer: "enseguida" },
+    { text: "souvent", answer: "a menudo", note: "En presente." },
+    { text: "encore", answer: "todavía" },
+    { text: "dans", answer: "dentro de, en" },
+    { text: "en", answer: "en, por lo tocante a" },
+    { text: "parler en public", answer: "dar un discurso" },
+  ];
+  const found = (query: string, match?: "contains" | "starts") => searchCards(deck, query, match).map((c) => c.text);
+
+  it("puts the very word first, then what begins with it, then the rest", () => {
+    expect(found("en")).toEqual(["dans", "en", "comprendre", "tout de suite", "encore", "souvent", "parler en public"]);
+  });
+
+  it("keeps only the words that begin with it when asked to", () => {
+    expect(found("en", "starts")).toEqual(["dans", "en", "comprendre", "tout de suite", "encore"]);
+    expect(found("prendre", "starts")).toEqual([]);
+    expect(found("prendre")).toEqual(["comprendre"]);
+  });
+
+  it("does not take a note for a word", () => {
+    expect(searchCards([{ text: "souvent", answer: "a menudo", note: "encima" }], "en", "starts")).toEqual([]);
+    expect(searchCards([{ text: "banc", answer: "banco (enseres)" }], "en", "starts")).toEqual([]);
+  });
+
+  it("begins after the article, the reflexive pronoun and the English to", () => {
+    const starts = (card: SearchableCard, query: string) => searchCards([card], query, "starts").length === 1;
+    expect(starts({ text: "l’école", answer: "la escuela" }, "eco")).toBe(true);
+    expect(starts({ text: "l’école", answer: "la escuela" }, "esc")).toBe(true);
+    expect(starts({ text: "se laver", answer: "lavarse" }, "lav")).toBe(true);
+    expect(starts({ text: "s’en aller", answer: "irse" }, "en")).toBe(true);
+    expect(starts({ text: "laver", answer: "to wash" }, "wash")).toBe(true);
+    // The article or the pronoun can be typed too.
+    expect(starts({ text: "se laver", answer: "lavarse" }, "se la")).toBe(true);
+    expect(starts({ text: "le chat", answer: "el gato" }, "le ch")).toBe(true);
+  });
+
+  it("finds plural and feminine forms by their beginning", () => {
+    expect(searchCards([card({ text: "œil", answer: "ojo", plural: "yeux" })], "yeu", "starts")).toHaveLength(1);
+    expect(searchCards([card({ text: "acteur", answer: "actor", femForm: "actrice" })], "actri", "starts")).toHaveLength(1);
+  });
+
+  it("gives every card back, in its order, when nothing is asked", () => {
+    expect(found("  ", "starts")).toEqual(deck.map((c) => c.text));
+  });
+
+  it("sees a card that was edited", () => {
+    const before = { text: "livre", answer: "libra" };
+    expect(searchCards([before], "libro")).toEqual([]);
+    expect(searchCards([{ ...before, answer: "libro" }], "libro")).toHaveLength(1);
   });
 });

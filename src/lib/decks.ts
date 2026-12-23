@@ -13,7 +13,7 @@
  */
 
 import type { Client, InStatement, Row } from "@libsql/client";
-import { VERIFY_VERSION } from "./articles";
+import { VERIFY_VERSION, mainWord, stripLeadingArticle } from "./articles";
 import { normalizeEntry } from "./headword";
 import { ensureSchema, getDb } from "./db";
 import type { BulkResult } from "./bulk";
@@ -23,6 +23,8 @@ import {
   flipMode,
   type ArticleMode,
   type Gender,
+  type Lang,
+  MODE_LANGS,
   type Mode,
   frenchIsSource,
   isArticleMode,
@@ -30,6 +32,9 @@ import {
 } from "./lang";
 
 export type DeckAccess = "owner" | "edit" | "view";
+
+/** An edit would make a card equal to another one of its deck. */
+export class DuplicateCardError extends Error {}
 
 export interface Deck {
   id: string;
@@ -887,6 +892,7 @@ export class DeckRepo {
     if (!existing) return null;
     const deck = await this.getDeck(userId, existing.deckId);
     if (deck?.access !== "owner" && deck?.access !== "edit") return null;
+    const asWritten = patch;
     // Edits follow the same rule as new cards: no article in the stored word.
     patch = normalizeEntry({ ...patch, text: patch.text ?? existing.text, answer: patch.answer ?? existing.answer }, deck.mode);
     const updated: Card = {
@@ -950,6 +956,19 @@ export class DeckRepo {
       updated.audioCreditEs = patch.audioCreditEs ?? "";
       updated.audioCheckedAt = "";
     }
+    // Another translation is another meaning (la livre = la libra, le livre = el libro): the card is checked
+    // again, and until then only what this very edit says about the genders counts. A second translation
+    // written behind the first one changes nothing.
+    const { source, target } = MODE_LANGS[deck.mode];
+    const main = (card: Card) => (source === "fr" ? mainWord(card.answer, target) : mainWord(card.text, source)).toLowerCase();
+    const meaningChanged = main(updated) !== main(existing);
+    if (meaningChanged) {
+      const said = (side: "text" | "answer", key: "sourceGender" | "targetGender", lang: Lang): Gender =>
+        asWritten[key] !== undefined && asWritten[key] !== existing[key] ? asWritten[key]! : stripLeadingArticle(asWritten[side] ?? "", lang).gender;
+      updated.sourceGender = said("text", "sourceGender", source);
+      updated.targetGender = said("answer", "targetGender", target);
+      updated.verifiedVersion = 0;
+    }
     const sets = ["text = ?", "answer = ?", "source_gender = ?", "target_gender = ?", "ipa = ?"];
     const args: (string | number)[] = [
       updated.text,
@@ -962,13 +981,19 @@ export class DeckRepo {
       sets.push(`${column} = ?`);
       args.push(String(updated[key as keyof Card] ?? ""));
     }
-    if (frenchChanged) sets.push("enriched_at = ''", "verified_version = 0", "h_aspire = 0", "plural_only = 0", "epicene = 0");
+    if (frenchChanged || meaningChanged) sets.push("enriched_at = ''", "verified_version = 0");
+    if (frenchChanged) sets.push("h_aspire = 0", "plural_only = 0", "epicene = 0");
     sets.push("false_friend = ?", "updated_at = ?");
     args.push(updated.falseFriend ? 1 : 0, updated.updatedAt, cardId);
-    await this.client.execute({
-      sql: `UPDATE cards SET ${sets.join(", ")} WHERE id = ?`,
-      args,
-    });
+    try {
+      await this.client.execute({
+        sql: `UPDATE cards SET ${sets.join(", ")} WHERE id = ?`,
+        args,
+      });
+    } catch (error) {
+      if (/unique|constraint/i.test(String(error))) throw new DuplicateCardError();
+      throw error;
+    }
     return updated;
   }
 
