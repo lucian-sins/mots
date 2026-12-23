@@ -228,7 +228,8 @@ The web app has no admin endpoint.
    - **Function region**: Frankfurt (`fra1`, pinned in `vercel.json`), next to the
      Turso database in `aws-eu-central-1`. Keep both in the same region.
    - **Environment variables** (Production, and Preview if you want preview DB):
-     - `APP_URL` — the production URL, e.g. `https://mots.vercel.app` or your domain
+     - `APP_URL` — the production URL, `https://mesmots.app`. Forms are only accepted from this
+       address, so the old one (`mots-sigma.vercel.app`) redirects to it in `vercel.json`
      - `TURSO_DATABASE_URL` — `libsql://…`
      - `TURSO_AUTH_TOKEN` — mark as *Sensitive*
      - optional: `GEMINI_API_KEY` (free key from Google AI Studio, no card) or

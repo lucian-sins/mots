@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "astro",
-  "regions": ["fra1"]
+  "regions": ["fra1"],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "mots-sigma.vercel.app" }],
+      "destination": "https://mesmots.app/:path*",
+      "permanent": false
+    }
+  ]
 }
