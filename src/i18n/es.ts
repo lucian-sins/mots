@@ -1081,6 +1081,16 @@ export const es = {
     source: "Código en GitHub",
   },
   // App shell, home, study picker, session and Tú hub (redesign T2)
+  install: {
+    title: "Instalar Mots",
+    sub: "Ábrela con un toque, como cualquier app.",
+    button: "Instalar",
+    iosShare: "Toca el botón Compartir del navegador.",
+    iosAdd: "Elige «Añadir a pantalla de inicio» y confirma.",
+    iosHint: "Si no ves Compartir, está dentro del menú con los tres puntos. Para ver la opción de añadir quizá tengas que bajar en la lista.",
+    menuOpen: "Abre el menú del navegador, el de los tres puntos.",
+    menuAdd: "Elige «Instalar» o «Añadir a pantalla de inicio».",
+  },
   shell: {
     me: "Tú",
     primaryNav: "Navegación principal",

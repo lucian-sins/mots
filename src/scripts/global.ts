@@ -1,5 +1,6 @@
 import { installSounds } from "../lib/sfx";
 import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
+import { catchInstallPrompt } from "../lib/install";
 import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
 import "./press";
@@ -17,6 +18,9 @@ try {
 } catch {
   // best-effort
 }
+
+// The browser's offer to install the app comes once: kept for the "Instalar Mots" buttons.
+catchInstallPrompt();
 
 // The sound output opens at the first tap and stays open while the app moves between its pages.
 installSounds();

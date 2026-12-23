@@ -1079,6 +1079,16 @@ export const en: typeof es = {
     source: "Source on GitHub",
   },
   // App shell, home, study picker, session and You hub (redesign T2)
+  install: {
+    title: "Install Mots",
+    sub: "Open it with one tap, like any other app.",
+    button: "Install",
+    iosShare: "Tap the browser's Share button.",
+    iosAdd: "Choose “Add to Home Screen” and confirm.",
+    iosHint: "If you do not see Share, it is inside the menu with three dots. You may need to scroll down the list to find the option.",
+    menuOpen: "Open the browser's menu, the one with three dots.",
+    menuAdd: "Choose “Install” or “Add to Home screen”.",
+  },
   shell: {
     me: "You",
     primaryNav: "Main navigation",

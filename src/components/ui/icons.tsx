@@ -1,11 +1,12 @@
 /** Line icons for the shared UI kit: one 24px grid, 1.75 stroke, round caps. */
 
-export type IconName = "close" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "pin" | "share" | "search" | "volume"
+export type IconName = "close" | "add" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "pin" | "share" | "search" | "volume"
   | "info"
   | "mix" | "write" | "choice" | "pairs" | "gender" | "dictation" | "cloze" | "morph" | "conjugation" | "flip" | "audio" | "survival" | "volume-device" | "volume-off";
 
 export const ICON_PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
+  add: "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM12 8.5v7M8.5 12h7",
   volume: "M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4zM15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a8 8 0 0 1 0 11",
   // Speaker with a small sparkle instead of sound waves: the device's own voice reads it.
   "volume-device": "M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4zM17.5 7.5c.3 2.5 1 3.2 3.5 3.5-2.5.3-3.2 1-3.5 3.5-.3-2.5-1-3.2-3.5-3.5 2.5-.3 3.2-1 3.5-3.5z",

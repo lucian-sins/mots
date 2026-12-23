@@ -2,6 +2,7 @@
 import AppShell from "../../layouts/AppShell.astro";
 import Avatar from "../../components/Avatar.astro";
 import Flag from "../../components/Flag.astro";
+import InstallApp from "../../components/InstallApp";
 import NavIcon from "../../components/NavIcon.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
 import { fmt, getDict, plural } from "../../i18n";
@@ -96,6 +97,7 @@ const showNameNotice = needsRealName(profile);
   </form>
 
   <ul class="me-rows mt-6">
+    <InstallApp client:load as="row" labels={t.install} closeLabel={t.ui.close} />
     {canManage(actor) && (
       <li>
         <a href="/app/admin" class="me-row">
