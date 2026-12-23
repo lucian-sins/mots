@@ -6,6 +6,7 @@ import { accuracyPercent, progressPercent } from "../../../../components/teacher
 import { fmt, formatDate, getDict } from "../../../../i18n";
 import { gradeText } from "../../../../lib/grade-text";
 import { MAX_ANNOUNCEMENT_LENGTH } from "../../../../lib/teacher";
+import { hasPush } from "../../../../lib/notify";
 import { teacherDesk } from "../../../../lib/teacher-mail";
 import { studentReport } from "../../../../lib/teacher-tools";
 
@@ -21,6 +22,7 @@ const [report, desk] = await Promise.all([studentReport(email, Astro.params.key 
 if (!report.ok) return Astro.redirect("/app/teach?tab=students");
 const r = report.value;
 const s = r.student;
+const push = await hasPush(s.email);
 const name = s.fullName.trim() || s.displayName;
 const most = Math.max(1, ...r.weeks.map((week) => week.answers));
 const time = r.minutes < 60 ? fmt(l.minutes, { n: r.minutes }) : fmt(l.hours, { h: Math.floor(r.minutes / 60), m: r.minutes % 60 });
@@ -34,7 +36,7 @@ const share = (correct: number, total: number) => accuracyPercent(total > 0 ? co
       <h1 class="section-title">{name}</h1>
       <p class="text-ink-soft">{[s.fullName.trim() ? s.displayName : "", s.classes.map((c) => c.name).join(", "), s.markers.level || s.selfLevel].filter(Boolean).join(" · ")}</p>
     </div>
-    <TeacherMessage client:load student={{ key: r.key, name }} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: t.teach.overview, m: t.teach.tools }} ui={t.ui} locale={locale} timeZone={timeZone} networkError={t.common.networkError} />
+    <TeacherMessage client:load student={{ key: r.key, name, push }} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: t.teach.overview, m: t.teach.tools }} ui={t.ui} locale={locale} timeZone={timeZone} networkError={t.common.networkError} />
   </section>
   <p class="mt-3 text-sm text-ink-soft">{l.scope}</p>
 

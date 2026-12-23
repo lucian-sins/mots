@@ -331,7 +331,7 @@ describe("emails to students", () => {
     expect(await remindStudents(OTHER, input, deps, s.client)).toMatchObject({ ok: false });
     expect(await remindStudents(TEA, input, post(false).deps, s.client)).toMatchObject({ ok: false, status: 502 });
     expect(await classTasks(BEN, s.client, NOW)).toEqual([]);
-    expect(await remindStudents(TEA, input, deps, s.client)).toEqual({ ok: true, value: { reminded: 1, emailed: 1 } });
+    expect(await remindStudents(TEA, input, deps, s.client)).toEqual({ ok: true, value: { reminded: 1, emailed: 1, pushed: 0 } });
     expect(calls[0]!.to).toEqual([BEN]);
     expect(await remindStudents(TEA, input, deps, s.client)).toMatchObject({ ok: false, status: 400 });
 

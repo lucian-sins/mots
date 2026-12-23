@@ -14,6 +14,7 @@ import { APP_URL } from "./config";
 import { ensureSchema, getDb } from "./db";
 import type { GroupResult } from "./groups";
 import { MAIL_BATCH, type MailMessage, mailConfigured, sendMailBatch, senderAs } from "./mail";
+import { MAX_PUSH_TEXT, notifyReminder } from "./notify";
 import { fullNameOf } from "./real-name";
 import { userKey } from "./user-key";
 
@@ -38,6 +39,7 @@ export interface MailDeps {
   send?: SendBatch;
   configured?: boolean;
   now?: Date;
+  notify?: typeof notifyReminder;
 }
 
 interface Student {
@@ -225,6 +227,8 @@ export async function mailDesk(teacherId: string, client: Client = getDb(), now 
 export interface RemindResult {
   reminded: number;
   emailed: number;
+  /** Got a notification on a phone or computer. */
+  pushed: number;
 }
 
 /** Nudge everybody in the class who has not started the deck, or not done the test: in the app, and by email when asked. */
@@ -300,12 +304,14 @@ export async function remindStudents(
     })),
     "write",
   );
-  return { ok: true, value: { reminded: people.length, emailed } };
+  const about = { kind, id: refId, title: String(item.title), dueAt: String(item.due_at ?? ""), className: auth.value.name } as const;
+  const pushed = await (deps.notify ?? notifyReminder)(teacherId, people.map((s) => s.email), about, { client, now });
+  return { ok: true, value: { reminded: people.length, emailed, pushed } };
 }
 
 /** `mailDesk` with what the page shows around it. */
 export async function teacherDesk(teacherId: string) {
   const { on, left, recent } = await mailDesk(teacherId);
   const from = /<([^>]+)>/.exec(senderAs("", TEACHER_MAILBOX))?.[1] ?? "";
-  return { on, left, recent, from, mine: teacherId, maxSubject: MAX_MAIL_SUBJECT, maxBody: MAX_MAIL_BODY };
+  return { on, left, recent, from, mine: teacherId, maxSubject: MAX_MAIL_SUBJECT, maxBody: MAX_MAIL_BODY, maxPush: MAX_PUSH_TEXT };
 }

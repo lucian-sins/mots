@@ -5,6 +5,7 @@ import { classTasks } from "../../lib/class-tasks";
 import ContinueList from "../../components/ContinueList";
 import StudySheetHost from "../../components/StudySheetHost.astro";
 import InstallApp from "../../components/InstallApp";
+import NotifyCard from "../../components/NotifyCard";
 import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
@@ -142,6 +143,7 @@ const newDeck = {
 
   {showNameNotice && <RealNameNotice />}
   <InstallApp client:load as="card" labels={t.install} closeLabel={t.ui.close} />
+  {progress.doneToday > 0 && <NotifyCard client:load labels={t.push} closeLabel={t.ui.close} />}
 
   <ContinueList client:load compact rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
   <StudySheetHost />

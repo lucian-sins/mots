@@ -59,6 +59,9 @@ export function zonedDayKey(date: Date, timeZone: string): string {
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
+/** The local hour (0–23) of `date` in `timeZone`. */
+export const zonedHour = (date: Date, timeZone: string): number => wallClock(date, timeZone).hour!;
+
 /** The instant local midnight began for the day containing `date` in `timeZone`. */
 export function startOfZonedDay(date: Date, timeZone: string): Date {
   const p = wallClock(date, timeZone);

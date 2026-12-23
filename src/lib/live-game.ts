@@ -74,7 +74,7 @@ export class LiveGameRepo {
   }
 
   /** A new game ends any other the class had open. */
-  async create(teacherId: string, input: { classId: unknown; deckId: unknown; count: unknown; seconds: unknown }, now = Date.now()): Promise<GroupResult<{ id: string }>> {
+  async create(teacherId: string, input: { classId: unknown; deckId: unknown; count: unknown; seconds: unknown }, now = Date.now()): Promise<GroupResult<{ id: string; title: string }>> {
     await this.schema;
     const auth = await new ClassAccessRepo(this.client).teacherClass(teacherId, typeof input.classId === "string" ? input.classId : "", { active: true });
     if (!auth.ok) return auth;
@@ -97,7 +97,7 @@ export class LiveGameRepo {
       ],
       "write",
     );
-    return { ok: true, value: { id } };
+    return { ok: true, value: { id, title: deck.name } };
   }
 
   /** The open game of any class of this student, the newest first. */

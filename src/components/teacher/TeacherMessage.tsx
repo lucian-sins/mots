@@ -14,13 +14,15 @@ export interface MailDesk {
   mine: string;
   maxSubject: number;
   maxBody: number;
+  /** The longest text of a notification. */
+  maxPush: number;
 }
 
 interface Props {
   /** Whole classes (an announcement, and an email if wanted)… */
   classes?: ClassOption[];
-  /** …or one student (an email only). */
-  student?: { key: string; name: string };
+  /** …or one student (a notification, when they have them on, or an email). */
+  student?: { key: string; name: string; push: boolean };
   desk: MailDesk;
   /** The longest announcement a class accepts (lib/teacher.ts). */
   maxLength: number;
@@ -31,12 +33,13 @@ interface Props {
   networkError: string;
 }
 
-/** One place to write to the class or to one student: on the class page, by email, or both. */
+/** One place to write to the class or to one student: on the class page, as a notification, by email. */
 export default function TeacherMessage({ classes = [], student, desk, maxLength, labels: { o, m }, ui, locale, timeZone, networkError }: Props) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [subject, setSubject] = useState("");
-  const [email, setEmail] = useState(!!student);
+  const [email, setEmail] = useState(!!student && !student.push);
+  const [push, setPush] = useState(student ? student.push : true);
   const [replies, setReplies] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [off, setOff] = useState<string[]>([]);
@@ -44,7 +47,7 @@ export default function TeacherMessage({ classes = [], student, desk, maxLength,
   const [error, setError] = useState("");
   const [sent, setSent] = useState("");
   const chosen = classes.filter((c) => !off.includes(c.id)).map((c) => c.id);
-  const ready = !busy && !!body.trim() && (!!student || chosen.length > 0) && (!email || (!!subject.trim() && desk.on));
+  const ready = !busy && !!body.trim() && (student ? push || email : chosen.length > 0) && (!email || (!!subject.trim() && desk.on));
   const title = student ? fmt(m.messageTo, { name: student.name }) : m.message;
 
   async function submit(event: Event) {
@@ -64,14 +67,23 @@ export default function TeacherMessage({ classes = [], student, desk, maxLength,
       done.push(plural(m.sentMail, result.data.sent));
       if (result.data.skipped > 0) done.push(plural(m.skipped, result.data.skipped));
     }
-    if (!student) {
-      const result = await postTeacher("/api/teach/classes", { op: "announce", classIds: chosen, body, pinned }, networkError);
+    if (student && push) {
+      const result = await postTeacher("/api/teach/tools", { op: "push", student: student.key, body }, networkError);
       if (!result.ok) {
         setBusy(false);
         setEmail(false);
         return setError([...done, translateMessage(result.error, locale)].join(" "));
       }
-      done.unshift(plural(o.announceDone, chosen.length));
+      done.unshift(plural(m.sentPush, 1));
+    }
+    if (!student) {
+      const result = await postTeacher<{ pushed: number }>("/api/teach/classes", { op: "announce", classIds: chosen, body, pinned, push }, networkError);
+      if (!result.ok) {
+        setBusy(false);
+        setEmail(false);
+        return setError([...done, translateMessage(result.error, locale)].join(" "));
+      }
+      done.unshift(plural(o.announceDone, chosen.length), ...(push ? [result.data.pushed > 0 ? plural(m.sentPush, result.data.pushed) : m.pushNone] : []));
     }
     setBusy(false);
     setSent(done.join(" "));
@@ -95,11 +107,14 @@ export default function TeacherMessage({ classes = [], student, desk, maxLength,
           )}
           <label class="admin-label">
             {o.announceText}
-            <textarea class="input mt-1.5" rows={5} maxLength={student ? desk.maxBody : maxLength} value={body} data-autofocus onInput={(e) => setBody((e.currentTarget as HTMLTextAreaElement).value)} />
+            <textarea class="input mt-1.5" rows={5} maxLength={!student ? maxLength : email ? desk.maxBody : desk.maxPush} value={body} data-autofocus onInput={(e) => setBody((e.currentTarget as HTMLTextAreaElement).value)} />
           </label>
           {!student && <CheckList label={o.announceTo} options={classes} off={off} onChange={setOff} />}
           {!student && <Toggle label={o.announcePin} checked={pinned} onChange={setPinned} />}
-          {!student && desk.on && <Toggle label={m.alsoEmail} checked={email} onChange={setEmail} />}
+          {(!student || student.push) && <Toggle label={m.alsoPush} checked={push} onChange={setPush} />}
+          {!student && push && <p class="admin-hint">{m.pushHint}</p>}
+          {student && !student.push && <p class="admin-hint">{fmt(m.pushNo, { name: student.name })}</p>}
+          {(!student || student.push) && desk.on && <Toggle label={m.alsoEmail} checked={email} onChange={setEmail} />}
           {!desk.on && <p class="admin-hint">{m.emailOff}</p>}
           {email && desk.on && (
             <>

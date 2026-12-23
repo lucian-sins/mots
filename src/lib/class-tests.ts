@@ -119,7 +119,7 @@ export class ClassTestRepo {
     input: { classIds: unknown; deckId: unknown; title?: unknown; count: unknown; kind: unknown; dueAt?: unknown },
     timeZone = "UTC",
     now = new Date(),
-  ): Promise<GroupResult<{ ids: string[] }>> {
+  ): Promise<GroupResult<{ ids: string[]; title: string; /** The test of each class. */ tests: Record<string, string> }>> {
     await this.schema;
     const classIds = Array.isArray(input.classIds) ? [...new Set(input.classIds.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
     if (classIds.length === 0) return fail(400, "Choose at least one class.");
@@ -157,7 +157,7 @@ export class ClassTestRepo {
       })),
       "write",
     );
-    return { ok: true, value: { ids: rows.map((row) => row.id) } };
+    return { ok: true, value: { ids: rows.map((row) => row.id), title, tests: Object.fromEntries(rows.map((row) => [row.classId, row.id])) } };
   }
 
   /** Every test of the teacher's active classes, the newest first. */

@@ -89,6 +89,17 @@ phone, keeps the last study queue and pages for offline use, and queues
 answers given offline until the connection is back. Signing out clears the
 cached pages.
 
+## Notifications
+
+Web Push, with no outside account (`src/lib/web-push.ts`, `src/lib/notify.ts`). Each
+person turns them on per device in their profile; on iPhone only the installed app
+can. Teachers' messages, new decks, tests, reminders and live games go out as
+notifications, and `/cron/daily` (called every hour from `vercel.json`) sends the
+study reminder at the hour each person chose. A device only gets them while the
+session that turned them on lasts. The app makes its own signing keys the first
+time (table `app_keys`): do not delete them, or everybody has to turn notifications
+on again. `CRON_SECRET` is optional: with it, only Vercel can call `/cron/daily`.
+
 ## Sound, movement and page changes
 
 - **One clock for picture and sound.** The moves of the games (`src/lib/moves.ts`)

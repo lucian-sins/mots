@@ -28,10 +28,10 @@ export default function RemindButton({ classId, kind, refId, name, mailOn, label
     if (busy) return;
     setBusy(true);
     setError("");
-    const result = await postTeacher<{ reminded: number; emailed: number }>("/api/teach/tools", { op: "remind", classId, kind, refId, email }, networkError);
+    const result = await postTeacher<{ reminded: number; emailed: number; pushed: number }>("/api/teach/tools", { op: "remind", classId, kind, refId, email }, networkError);
     setBusy(false);
     if (!result.ok) return setError(translateMessage(result.error, locale));
-    setDone([plural(labels.reminded, result.data.reminded), result.data.emailed > 0 ? plural(labels.sentMail, result.data.emailed) : ""].join(" ").trim());
+    setDone([plural(labels.reminded, result.data.reminded), result.data.pushed > 0 ? plural(labels.sentPush, result.data.pushed) : "", result.data.emailed > 0 ? plural(labels.sentMail, result.data.emailed) : ""].filter(Boolean).join(" ").trim());
     setOpen(false);
   }
 

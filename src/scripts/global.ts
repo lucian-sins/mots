@@ -1,6 +1,7 @@
 import { installSounds } from "../lib/sfx";
 import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
 import { catchInstallPrompt } from "../lib/install";
+import { keepPush } from "../lib/push-device";
 import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
 import "./press";
@@ -107,6 +108,7 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
       .then((registration) => registration.active?.postMessage({ type: "user", id: uid }))
       .catch(() => undefined);
   }
+  void keepPush();
 }
 
 // Logout, and deleting the account: before the form is sent, the worker sends what it still can, then wipes this device's

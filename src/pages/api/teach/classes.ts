@@ -1,6 +1,8 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../lib/api";
 import { type ClassInput, getClasses } from "../../../lib/classes";
+import { getDeckRepo } from "../../../lib/decks";
+import { notifyClasses } from "../../../lib/notify";
 import { type JoinExpiry, type JoinLinkOptions, getClassAccess } from "../../../lib/class-access";
 
 export const prerender = false;
@@ -32,8 +34,8 @@ function classFields(data: Record<string, unknown>): Partial<ClassInput> {
  *   { op: "access-add", id, emails: string[] }              → { ok, added, pending, already, blocked, invalid, full }
  *   { op: "access-remove", id, email }                      (cancels a pending entry, or removes a joined student)
  * Several classes:
- *   { op: "assign-deck", deckId, classIds: string[], dueAt?, note? } → { ok, classIds }
- *   { op: "announce", classIds: string[], body, pinned? } → { ok, classIds }
+ *   { op: "assign-deck", deckId, classIds: string[], dueAt?, note? } → { ok, classIds, pushed }   (the students are notified)
+ *   { op: "announce", classIds: string[], body, pinned?, push? } → { ok, classIds, pushed }
  *   { op: "move-student", email, fromId, toId }
  */
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -92,11 +94,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
   if (op === "assign-deck") {
     const result = await access.assignDeck(email, data.deckId, data.classIds, str(data.dueAt), str(data.note));
-    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+    if (!result.ok) return errorResponse(result.error, result.status);
+    const title = (await getDeckRepo().getDeck(email, str(data.deckId)))?.name ?? "";
+    const pushed = await notifyClasses(email, result.value.classIds, { kind: "deck", id: str(data.deckId), title, dueAt: str(data.dueAt) });
+    return json({ ok: true, ...result.value, pushed });
   }
   if (op === "announce") {
     const result = await access.announceTo(email, data.classIds, str(data.body), data.pinned === true);
-    return result.ok ? json({ ok: true, ...result.value }) : errorResponse(result.error, result.status);
+    if (!result.ok) return errorResponse(result.error, result.status);
+    const pushed = data.push === true ? await notifyClasses(email, result.value.classIds, { kind: "message", body: str(data.body) }) : 0;
+    return json({ ok: true, ...result.value, pushed });
   }
   if (op === "move-student") {
     const result = await access.moveStudent(email, data.email, data.fromId, data.toId);

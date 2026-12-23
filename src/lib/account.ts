@@ -153,6 +153,8 @@ function erasePerson(email: string): InStatement[] {
     one("DELETE FROM live_answers WHERE user_id = ?"),
     { sql: "DELETE FROM class_reminders WHERE student_id = ? OR teacher_id = ?", args: [email, email] },
     one("DELETE FROM teacher_emails WHERE teacher_id = ?"),
+    one("DELETE FROM push_devices WHERE user_id = ?"),
+    one("DELETE FROM push_prefs WHERE user_id = ?"),
 
     one("DELETE FROM review_logs WHERE user_id = ?"),
     one("DELETE FROM card_progress WHERE user_id = ?"),

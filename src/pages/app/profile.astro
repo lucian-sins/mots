@@ -3,6 +3,8 @@ import AppShell from "../../layouts/AppShell.astro";
 import AvatarEditor from "../../components/AvatarEditor";
 import Notice from "../../components/Notice.astro";
 import FxPrefs from "../../components/FxPrefs";
+import NotifyPrefs from "../../components/NotifyPrefs";
+import { DAILY_HOURS, getPushPrefs } from "../../lib/notify";
 import {
   LEVELS,
   NAME_MAX,
@@ -28,7 +30,7 @@ const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const profile = await getProfiles().get(email);
-const settings = await getSettings(email);
+const [settings, pushPrefs] = await Promise.all([getSettings(email), getPushPrefs(email)]);
 // Nickname problem from /api/profile (avatar and level were still saved).
 const knownNickErrors: string[] = Object.values(NICKNAME_ERRORS);
 const rawNickError = Astro.url.searchParams.get("nickError") ?? "";
@@ -127,6 +129,11 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
       <h2 class="font-display text-2xl">{t.settings.fxTitle}</h2>
       <p class="mt-1 text-sm text-ink-soft">{t.settings.fxIntro}</p>
       <FxPrefs client:load labels={t.settings} />
+    </section>
+    <section class="mt-6 panel" id="notifications">
+      <h2 class="font-display text-2xl">{t.push.title}</h2>
+      <p class="mt-1 text-sm text-ink-soft">{t.push.intro}</p>
+      <NotifyPrefs client:load prefs={pushPrefs} hours={DAILY_HOURS} labels={t.push} />
     </section>
     <section class="mt-6 panel" id="preferences">
       <h2 class="font-display text-2xl">{t.settings.title}</h2>

@@ -281,6 +281,36 @@ self.addEventListener("message", (event) => {
     );
   }
 });
+// -- notifications (lib/notify.ts writes them) --------------------------------------------------
+
+self.addEventListener("push", (event) => {
+  let raw = null;
+  try {
+    raw = event.data ? event.data.json() : null;
+  } catch {
+    // shown as an empty one: browsers want every push to be seen
+  }
+  const note = rules.noteOf(raw);
+  event.waitUntil(self.registration.showNotification(note.title, { body: note.body, tag: note.tag, renotify: note.tag !== "", icon: "/icon-192.png", data: { url: note.url } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(rules.noteOf(event.notification.data).url, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async (windows) => {
+      const open = windows.find((w) => new URL(w.url).pathname.startsWith("/app"));
+      if (!open) return self.clients.openWindow(url);
+      try {
+        await open.focus();
+        if (open.url !== url) await open.navigate(url);
+      } catch {
+        await self.clients.openWindow(url);
+      }
+    }),
+  );
+});
+
 self.addEventListener("sync", (event) => {
   if (event.tag === "mots-reviews") event.waitUntil(flushReviews());
 });

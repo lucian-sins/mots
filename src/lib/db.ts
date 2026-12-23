@@ -417,6 +417,33 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_teacher_emails ON teacher_emails (teacher_id, created_at)`,
+
+  // Browsers that get notifications (lib/notify.ts). session_hash: only while that session lasts.
+  `CREATE TABLE IF NOT EXISTS push_devices (
+    endpoint TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    session_hash TEXT NOT NULL,
+    time_zone TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_push_devices_user ON push_devices (user_id)`,
+  // What each person wants to hear about; daily_day is the last day the study reminder went out.
+  `CREATE TABLE IF NOT EXISTS push_prefs (
+    user_id TEXT PRIMARY KEY,
+    classes INTEGER NOT NULL DEFAULT 1,
+    live INTEGER NOT NULL DEFAULT 1,
+    daily INTEGER NOT NULL DEFAULT 1,
+    hour INTEGER NOT NULL DEFAULT 19,
+    daily_day TEXT NOT NULL DEFAULT ''
+  )`,
+  // Keys the app makes for itself (lib/web-push.ts).
+  `CREATE TABLE IF NOT EXISTS app_keys (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */

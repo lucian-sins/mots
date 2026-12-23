@@ -117,7 +117,22 @@
     return !/(^|-)2g$/.test(String(connection.effectiveType || ""));
   }
 
+  /** What a notification shows and where a tap on it goes: only ever a page of the app. */
+  function noteOf(raw) {
+    const data = raw && typeof raw === "object" ? raw : {};
+    const text = function (value) {
+      return typeof value === "string" ? value : "";
+    };
+    return {
+      title: text(data.title) || "Mots",
+      body: text(data.body),
+      tag: text(data.tag),
+      url: /^\/app(\/[\w\-/]*)?$/.test(text(data.url)) ? data.url : "/app",
+    };
+  }
+
   root.MotsRules = {
+    noteOf: noteOf,
     PAGES_MAX: PAGES_MAX,
     PAGE_MAX_AGE_MS: PAGE_MAX_AGE_MS,
     pagesToEvict: pagesToEvict,
