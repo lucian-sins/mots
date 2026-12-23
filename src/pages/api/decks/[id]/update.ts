@@ -3,7 +3,7 @@ import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/ap
 import { normalizeDeckIdentity } from "../../../../lib/deck-colors";
 import { parseCoverChoice } from "../../../../lib/deck-covers";
 import { getDeckRepo, type DeckPatch } from "../../../../lib/decks";
-import { isArticleMode } from "../../../../lib/lang";
+import { flipMode, isArticleMode } from "../../../../lib/lang";
 import { normalizeCell } from "../../../../lib/tsv";
 
 export const prerender = false;
@@ -16,8 +16,9 @@ function toInt(value: unknown, fallback: number, min: number, max: number): numb
 
 /**
  * POST /api/decks/[id]/update
- *   { name?, articleMode?, newPerDay?, reviewsPerDay?, typingMode?, cover?, emoji?, color?, description? }
+ *   { name?, mode?, articleMode?, newPerDay?, reviewsPerDay?, typingMode?, cover?, emoji?, color?, description? }
  * `cover` is a cover key or "random" (a least-used one); blank leaves the cover as it is.
+ * `mode` can only be the deck's direction or its flip (the languages of a deck never change); owner only.
  * Identity fields (cover, emoji, color, description) only change when present; the owner is the only one they apply to.
  */
 export const POST: APIRoute = async ({ request, locals, params }) => {
@@ -40,6 +41,11 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (articleMode !== undefined) {
     if (!isArticleMode(articleMode)) return errorResponse("Choose a valid article mode.", 400);
     patch.articleMode = articleMode;
+  }
+  if (data.mode !== undefined && data.mode !== deck.mode) {
+    if (deck.access !== "owner") return errorResponse("Only the deck owner can do that.", 403);
+    if (data.mode !== flipMode(deck.mode)) return errorResponse("Choose a valid direction.", 400);
+    patch.mode = flipMode(deck.mode);
   }
   if (data.newPerDay !== undefined) {
     patch.newPerDay = toInt(data.newPerDay, deck.newPerDay, 0, 9999);

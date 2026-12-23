@@ -20,6 +20,7 @@ import type { BulkResult } from "./bulk";
 import { type DeckColorKey, isDeckColor, normalizeDeckIdentity } from "./deck-colors";
 import { type CoverKey, RANDOM_COVER, isCoverKey, pickLeastUsedCover } from "./deck-covers";
 import {
+  flipMode,
   type ArticleMode,
   type Gender,
   type Mode,
@@ -147,6 +148,8 @@ export interface DeckPatch {
   newPerDay?: number;
   reviewsPerDay?: number;
   typingMode?: boolean;
+  /** The deck's direction turned around. Only the flip of the current one does anything. */
+  mode?: Mode;
 }
 
 export interface CardPatch {
@@ -293,6 +296,26 @@ const CARD_FIELDS: [keyof NewCard, string][] = [
   ["exampleEs", "example_es"],
   ["note", "note"],
 ];
+
+/**
+ * Turn a deck around: the two sides of every card change places, with their genders. Audio, examples and
+ * grammar are stored by language, and progress by card, so they stay as they are.
+ * Every step only works while the deck still has the direction it was read with, so saving twice does not
+ * swap twice. The swap goes through a marked value (char(1)) because (deck, text, answer) is unique and a
+ * deck may hold both "a → b" and "b → a".
+ */
+function flipStatements(userId: string, deckId: string, from: Mode, now: string): InStatement[] {
+  return [
+    {
+      sql: `UPDATE cards SET text = char(1) || answer, answer = text,
+                   source_gender = target_gender, target_gender = source_gender, updated_at = ?
+            WHERE deck_id = ? AND EXISTS (SELECT 1 FROM decks d WHERE d.id = ? AND d.user_id = ? AND d.mode = ?)`,
+      args: [now, deckId, deckId, userId, from],
+    },
+    { sql: "UPDATE cards SET text = substr(text, 2) WHERE deck_id = ? AND substr(text, 1, 1) = char(1)", args: [deckId] },
+    { sql: "UPDATE decks SET mode = ? WHERE id = ? AND user_id = ? AND mode = ?", args: [flipMode(from), deckId, userId, from] },
+  ];
+}
 
 export class DeckRepo {
   private readonly schema: Promise<void>;
@@ -532,7 +555,7 @@ export class DeckRepo {
     // Identity fields are validated here too; an invalid emoji keeps the current one.
     const identity = normalizeDeckIdentity(patch).value;
     const cover = patch.cover === RANDOM_COVER ? await this.pickCover(userId, Math.random, deckId) : isCoverKey(patch.cover) ? patch.cover : deck.cover;
-    await this.client.execute({
+    const update = {
       sql: `UPDATE decks
             SET name = ?, article_mode = ?, new_per_day = ?, reviews_per_day = ?,
                 typing_mode = ?, emoji = ?, color = ?, cover = ?, description = ?, updated_at = ?
@@ -551,7 +574,9 @@ export class DeckRepo {
         deckId,
         userId,
       ],
-    });
+    };
+    const flip = patch.mode !== undefined && patch.mode === flipMode(deck.mode);
+    await this.client.batch(flip ? [update, ...flipStatements(userId, deckId, deck.mode, now)] : [update], "write");
     return true;
   }
 

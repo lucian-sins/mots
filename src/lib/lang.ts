@@ -26,6 +26,13 @@ export function frenchIsSource(mode: Mode): boolean {
   return MODE_LANGS[mode].source === "fr";
 }
 
+const FLIPPED: Record<Mode, Mode> = { esfr: "fres", fres: "esfr", enfr: "fren", fren: "enfr" };
+
+/** The same pair of languages the other way round (Español → Français ⇄ Français → Español). */
+export function flipMode(mode: Mode): Mode {
+  return FLIPPED[mode];
+}
+
 export const LANG_NAMES: Record<Lang, string> = { es: "Spanish", fr: "French", en: "English" };
 
 export const MODE_LABELS: Record<Mode, string> = {

@@ -1,3 +1,4 @@
+import { createClient } from "@libsql/client";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import { DeckDirection } from "../src/components/DeckDirection";
 import { DIRECTION_TILES, directionOf, flipMode } from "../src/components/deck-directions";
 import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
+import { DeckRepo } from "../src/lib/decks";
 import { MODE_LANGS, MODES } from "../src/lib/lang";
 
 describe("new-deck direction tiles", () => {
@@ -68,5 +70,51 @@ describe("new-deck direction tiles", () => {
     expect(html).not.toContain('name="mode"');
     expect(html).toContain('role="switch"');
     expect(html).not.toContain('type="radio"');
+  });
+});
+
+describe("turning an existing deck around", () => {
+  const ANA = "ana@example.com";
+
+  async function deck() {
+    const client = createClient({ url: ":memory:" });
+    const decks = new DeckRepo(client);
+    const { id } = await decks.createDeck(ANA, { name: "Casa", mode: "fres", articleMode: "none" });
+    await decks.addCards(ANA, id, [
+      { text: "table", answer: "mesa", sourceGender: "f", targetGender: "f", exampleFr: "La table.", exampleEs: "La mesa." },
+      { text: "nez", answer: "nariz", sourceGender: "m", targetGender: "f" },
+      // Both ways round in the same deck: the swap may not trip over the unique (text, answer).
+      { text: "a", answer: "b" },
+      { text: "b", answer: "a" },
+    ]);
+    const sides = async () => (await decks.listCards(ANA, id)).map((c) => `${c.text}|${c.answer}|${c.sourceGender}${c.targetGender}`).sort();
+    return { client, decks, id, sides };
+  }
+
+  it("swaps the two sides and their genders, keeps the rest, and comes back the same", async () => {
+    const { client, decks, id, sides } = await deck();
+    const before = await sides();
+    const nez = (await decks.listCards(ANA, id)).find((c) => c.text === "nez")!;
+    await client.execute({ sql: "INSERT INTO card_progress VALUES (?, ?, 'fwd', '{\"a\":1}', '2027-01-01', '2026-12-20')", args: [ANA, nez.id] });
+
+    await decks.updateDeck(ANA, id, { mode: "esfr" });
+    expect((await decks.getDeck(ANA, id))?.mode).toBe("esfr");
+    expect(await sides()).toEqual(["a|b|", "b|a|", "mesa|table|ff", "nariz|nez|fm"]);
+    const cards = await decks.listCards(ANA, id);
+    expect(cards.find((c) => c.answer === "table")).toMatchObject({ exampleFr: "La table.", exampleEs: "La mesa." });
+    expect(cards.find((c) => c.id === nez.id)).toMatchObject({ due: "2027-01-01", fsrs: '{"a":1}' });
+
+    await decks.updateDeck(ANA, id, { mode: "fres" });
+    expect(await sides()).toEqual(before);
+  });
+
+  it("does not swap twice when saved twice at once, nor into another language", async () => {
+    const { decks, id, sides } = await deck();
+    await Promise.all([decks.updateDeck(ANA, id, { mode: "esfr" }), decks.updateDeck(ANA, id, { mode: "esfr" })]);
+    expect((await decks.getDeck(ANA, id))?.mode).toBe("esfr");
+    expect(await sides()).toContain("nariz|nez|fm");
+    await decks.updateDeck(ANA, id, { mode: "enfr" });
+    expect((await decks.getDeck(ANA, id))?.mode).toBe("esfr");
+    expect(await sides()).toContain("nariz|nez|fm");
   });
 });

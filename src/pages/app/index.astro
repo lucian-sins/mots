@@ -56,7 +56,6 @@ for (const deck of [...decks, ...shared.filter((d) => d.studying)]) {
 const goalPct = Math.min(100, Math.round((progress.doneToday / Math.max(1, progress.goal)) * 100));
 const name = shownName(profile.displayName, email);
 const showNameNotice = needsRealName(profile);
-const here = Astro.url.pathname;
 const hasWork = totalDue + totalFresh > 0;
 // "Practise whenever" only makes sense with something to study: an own deck with cards or a shared deck already in study.
 const studyable = decks.some((d) => d.cardCount > 0) || shared.some((d) => d.studying && d.cardCount > 0);
@@ -149,7 +148,6 @@ const newDeck = {
     shared={shared.map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName || t.groups.someone, groups: d.groups.map((g) => g.name).join(", ") }))}
     archived={archived.map(toRow)}
     groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }))}
-    here={here}
     newDeck={newDeck}
     labels={{
       ui: t.ui,
@@ -159,7 +157,6 @@ const newDeck = {
       plurals: t.plurals,
       shell: t.shell,
       yourDecks: t.dashboard.yourDecks,
-      study: t.nav.study,
       createDeck: t.dashboard.createDeck,
       askTeacher: t.shell.askTeacher,
       hasGroups: groups.length > 0,

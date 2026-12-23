@@ -41,8 +41,6 @@ interface Props {
   shared: DeckListRow[];
   archived: DeckListRow[];
   groups: ShareTarget[];
-  /** Path to come back to after the no-JS "Estudiar" form. */
-  here: string;
   newDeck: ComponentProps<typeof NewDeckSheet>;
   labels: {
     ui: Dict["ui"];
@@ -52,7 +50,6 @@ interface Props {
     plurals: Dict["plurals"];
     shell: Dict["shell"];
     yourDecks: string;
-    study: string;
     createDeck: string;
     askTeacher: string;
     hasGroups: boolean;
@@ -67,7 +64,7 @@ const Chevron = () => (
   </svg>
 );
 
-export default function DeckList({ decks, shared, archived, groups, here, newDeck, labels }: Props) {
+export default function DeckList({ decks, shared, archived, groups, newDeck, labels }: Props) {
   const { ui, b, deckUi, sharing, plurals, shell } = labels;
   const [own, setOwn] = useState(() => sortDecks(decks));
   const [arch, setArch] = useState(archived);
@@ -265,20 +262,7 @@ export default function DeckList({ decks, shared, archived, groups, here, newDec
         href={`/app/decks/${row.id}`}
         linkTabIndex={sel.active ? -1 : undefined}
         before={sel.active ? <SelectCheck selected={sel.isSelected(row.id)} selecting label="" onToggle={() => {}} /> : null}
-        after={
-          isShared && !row.studying ? (
-            <div class="deck-row-action sel-hide">
-              <form method="post" action={`/api/decks/${row.id}/sharing`}>
-                <input type="hidden" name="op" value="study" />
-                <input type="hidden" name="redirect" value={here} />
-                <input type="hidden" name="studying" value="on" />
-                <button class="btn-ghost btn-sm" type="submit">{labels.study}</button>
-              </form>
-            </div>
-          ) : (
-            <span class="sel-hide"><Chevron /></span>
-          )
-        }
+        after={<span class="sel-hide"><Chevron /></span>}
       />
     );
   }

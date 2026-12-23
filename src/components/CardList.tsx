@@ -32,7 +32,6 @@ export interface CardRow {
   targetGender: Gender;
   ipa: string;
   audioUrl: string;
-  audioUrlEs: string;
   /** French / other-language side, already resolved for the deck's direction. */
   fr: string;
   es: string;
@@ -349,9 +348,6 @@ export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Pr
                   </span>
                 </button>
                 <AudioButton delegated class="card-row-audio" src={card.audioUrl} text={card.say} lang="fr" word={card.say} labels={audio} size={22} />
-                {other === "en" && (
-                  <AudioButton delegated class="card-row-audio" src={card.audioUrlEs} text={card.es} lang="en" word={card.es} labels={audio} size={22} />
-                )}
               </li>
             );
           })}

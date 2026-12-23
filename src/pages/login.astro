@@ -96,6 +96,7 @@ if (Astro.request.method === "POST") {
 
 const recoveryOn = mailConfigured();
 const resetDone = Astro.request.method === "GET" && Astro.url.searchParams.get("reset") === "1";
+const accountDeleted = Astro.request.method === "GET" && Astro.url.searchParams.get("deleted") === "1";
 // Arrived through a usable registration link: say so on the first step (only the cookie holder sees this).
 const linkWelcome = Astro.request.method === "GET" && view.step === "email" && linkToken !== null && (await findUsableLink(getDb(), linkToken)) !== null;
 
@@ -136,6 +137,12 @@ const [introBefore, introAfter] = (
       {resetDone && (
         <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
           {t.login.resetDone}
+        </p>
+      )}
+
+      {accountDeleted && (
+        <p role="status" class="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink">
+          {t.login.accountDeleted}
         </p>
       )}
 

@@ -105,12 +105,12 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   }
 }
 
-// Logout: before the form is sent, the worker sends what it still can, then wipes this device's
+// Logout, and deleting the account: before the form is sent, the worker sends what it still can, then wipes this device's
 // cached pages, study data, audio and queued answers. The server also sends Clear-Site-Data, but
 // not every browser honours it. Never blocks the logout for more than a few seconds.
 document.addEventListener("submit", (event) => {
   const form = event.target;
-  if (!(form instanceof HTMLFormElement) || form.getAttribute("action") !== "/logout") return;
+  if (!(form instanceof HTMLFormElement) || !["/logout", "/api/account/delete"].includes(form.getAttribute("action") ?? "")) return;
   if (!("serviceWorker" in navigator)) return;
   event.preventDefault();
   const wipe = navigator.serviceWorker.getRegistration().then(

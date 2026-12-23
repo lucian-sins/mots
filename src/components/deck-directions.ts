@@ -1,5 +1,7 @@
 import { MODE_LANGS, type Lang, type Mode } from "../lib/lang";
 
+export { flipMode } from "../lib/lang";
+
 /** Direction tiles shown when creating a deck, in display order. */
 export interface DirectionTile {
   mode: Mode;
@@ -23,13 +25,6 @@ export const DIRECTION_TILES: DirectionTile[] = ORDER.map(({ mode, hint }) => ({
   to: MODE_LANGS[mode].target,
   hint,
 }));
-
-const FLIPPED: Record<Mode, Mode> = { esfr: "fres", fres: "esfr", enfr: "fren", fren: "enfr" };
-
-/** The same pair of languages the other way round (Español → Français ⇄ Français → Español). */
-export function flipMode(mode: Mode): Mode {
-  return FLIPPED[mode];
-}
 
 /** Everything the one-row picker shows for a direction. */
 export function directionOf(mode: Mode): DirectionTile {

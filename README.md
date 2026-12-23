@@ -38,6 +38,8 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
   and browser speech audio. Daily new/review limits per deck, session summary
   with confetti, and a stats page (streak, retention, 14-day activity, ratings).
 - **Export** — download any deck as TSV (re-importable).
+- **Your data** — download everything as one JSON file, or delete the account
+  (password asked again). Groups and decks other people use pass to someone else.
 - **Invite-only accounts** — emails you allow create their own password on
   first login (Argon2id). No open signup.
 

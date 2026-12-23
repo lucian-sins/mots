@@ -99,7 +99,6 @@ const cardRows = cards.map((c) => ({
   targetGender: c.targetGender,
   ipa: c.ipa,
   audioUrl: c.audioUrl,
-  audioUrlEs: c.audioUrlEs,
   fr: frenchIsSource ? c.text : c.answer,
   es: frenchIsSource ? c.answer : c.text,
   pos: c.pos,
@@ -343,7 +342,6 @@ const toolLabels = {
       const adder = person(card.userId);
       const fr = frenchIsSource ? card.text : card.answer;
       const frSay = cardRows.find((row) => row.id === card.id)?.say ?? fr;
-      const otherWord = frenchIsSource ? card.answer : card.text;
       const relatives = (families.get(familyOf(card)) ?? []).filter((w) => w !== fr);
       return (
         <template data-card-tpl={card.id} data-title={fr} data-title-lang="fr">
@@ -363,7 +361,6 @@ const toolLabels = {
           </p>
           <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
             <AudioButton delegated src={card.audioUrl} text={frSay} lang="fr" word={frSay} labels={t.audio} size={18} />
-            {other === "en" && <AudioButton delegated src={card.audioUrlEs} text={otherWord} lang="en" word={otherWord} labels={t.audio} size={18} />}
             {card.ipa && <span class="font-ipa text-sm text-ink">{card.ipa}</span>}
             {card.sourceGender && sideArticle({ word: card.text, lang: sourceLang, gender: card.sourceGender, pos: card.pos, af: articleFacts(card) }).gender !== "" && (
               <span class={`gender-chip ${genderClass(card.sourceGender)}`}>

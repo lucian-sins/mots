@@ -159,6 +159,8 @@ const ES_RULES: Rule[] = [
     () => "Ya existe una cuenta con este email. Inicia sesión.",
   ],
   [/^The current password is not correct\.$/, () => "La contraseña actual no es correcta."],
+  [/^The main administrator's account cannot be deleted\.$/, () => "La cuenta del administrador principal no se puede eliminar."],
+  [/^Hand over or delete your classes first: (.*)\.$/, (m) => `Antes elimina tus clases o pásalas a otra persona: ${m[1]}.`],
   [/^Incorrect email or password\.$/, () => "Email o contraseña incorrectos."],
   [
     /^Too many attempts\. Please wait (\d+) minutes? and try again\.$/,

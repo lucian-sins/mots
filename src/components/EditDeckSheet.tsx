@@ -4,6 +4,8 @@ import type { DeckColorKey } from "../lib/deck-colors";
 import { MAX_DECK_DESCRIPTION } from "../lib/deck-colors";
 import { isCoverKey } from "../lib/deck-covers";
 import { go } from "../lib/go";
+import type { Mode } from "../lib/lang";
+import { DeckDirection } from "./DeckDirection";
 import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
@@ -17,6 +19,7 @@ export interface EditableDeck {
   /** A cover key, or '' for a deck that still has its emoji / icon tile. */
   cover: string;
   description: string;
+  mode: Mode;
   articleMode: string;
   newPerDay: number;
   reviewsPerDay: number;
@@ -60,6 +63,7 @@ export function EditDeckSheet({
   const [emoji, setEmoji] = useState(deck.emoji);
   const [color, setColor] = useState<DeckColorKey>(deck.color);
   const [emojiBad, setEmojiBad] = useState(false);
+  const [mode, setMode] = useState(deck.mode);
   const [articleMode, setArticleMode] = useState(deck.articleMode);
   const [newPerDay, setNewPerDay] = useState(String(deck.newPerDay));
   const [reviewsPerDay, setReviewsPerDay] = useState(String(deck.reviewsPerDay));
@@ -77,7 +81,7 @@ export function EditDeckSheet({
     setError("");
     try {
       const body: Record<string, unknown> = { newPerDay, reviewsPerDay, typingMode };
-      if (isOwner) Object.assign(body, { name: name.trim(), articleMode, emoji, color, description });
+      if (isOwner) Object.assign(body, { name: name.trim(), articleMode, emoji, color, description }, mode !== deck.mode ? { mode } : {});
       await postJson(`/api/decks/${deck.id}/update`, body, t.saveFailed);
       if (isOwner && pinned !== deck.pinned) {
         await postJson("/api/decks/bulk", { op: pinned ? "pin" : "unpin", ids: [deck.id] }, t.saveFailed);
@@ -123,6 +127,10 @@ export function EditDeckSheet({
                 />
               </div>
             )}
+            <div>
+              <DeckDirection mode={mode} onChange={setMode} labels={{ ...t, learn: t.direction }} />
+              {mode !== deck.mode && <p class="mt-1.5 text-xs text-ink-soft" role="status">{t.flipNote}</p>}
+            </div>
             <label class="block text-sm font-medium">
               {articlesLabel}
               <select class="input mt-1.5" value={articleMode} onChange={(e) => setArticleMode((e.currentTarget as HTMLSelectElement).value)}>
