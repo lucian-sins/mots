@@ -274,6 +274,7 @@ const toolLabels = {
             <button class="btn-ghost" type="submit">{t.deckUi.copyToMine}</button>
           </form>
         )}
+        {Astro.locals.user?.teacher && cards.length > 0 && <a class="btn-ghost" href={`/app/print/${deck.id}`}>{t.teach.tools.print}</a>}
       </div>
     </section>
 

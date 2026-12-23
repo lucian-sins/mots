@@ -1,0 +1,126 @@
+---
+import AppShell from "../../../../layouts/AppShell.astro";
+import Avatar from "../../../../components/Avatar.astro";
+import TeacherMessage from "../../../../components/teacher/TeacherMessage";
+import { accuracyPercent, progressPercent } from "../../../../components/teacher-ui";
+import { fmt, formatDate, getDict } from "../../../../i18n";
+import { gradeText } from "../../../../lib/grade-text";
+import { MAX_ANNOUNCEMENT_LENGTH } from "../../../../lib/teacher";
+import { teacherDesk } from "../../../../lib/teacher-mail";
+import { studentReport } from "../../../../lib/teacher-tools";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const timeZone = Astro.locals.timeZone;
+const t = getDict(locale);
+const l = t.teach.student;
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const [report, desk] = await Promise.all([studentReport(email, Astro.params.key ?? ""), teacherDesk(email)]);
+if (!report.ok) return Astro.redirect("/app/teach?tab=students");
+const r = report.value;
+const s = r.student;
+const name = s.fullName.trim() || s.displayName;
+const most = Math.max(1, ...r.weeks.map((week) => week.answers));
+const time = r.minutes < 60 ? fmt(l.minutes, { n: r.minutes }) : fmt(l.hours, { h: Math.floor(r.minutes / 60), m: r.minutes % 60 });
+const share = (correct: number, total: number) => accuracyPercent(total > 0 ? correct / total : null);
+---
+
+<AppShell title={`${name} — Mots`} back={{ tab: "teach", href: "/app/teach?tab=students" }} backLabel={l.back}>
+  <section class="mt-3 flex flex-wrap items-center gap-4">
+    <Avatar name={name} seed={s.email} src={s.avatar} size={64} />
+    <div class="min-w-0 flex-1 basis-52">
+      <h1 class="section-title">{name}</h1>
+      <p class="text-ink-soft">{[s.fullName.trim() ? s.displayName : "", s.classes.map((c) => c.name).join(", "), s.markers.level || s.selfLevel].filter(Boolean).join(" · ")}</p>
+    </div>
+    <TeacherMessage client:load student={{ key: r.key, name }} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: t.teach.overview, m: t.teach.tools }} ui={t.ui} locale={locale} timeZone={timeZone} networkError={t.common.networkError} />
+  </section>
+  <p class="mt-3 text-sm text-ink-soft">{l.scope}</p>
+
+  <div class="mt-5 grid items-start gap-5 lg:grid-cols-2">
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.weeks}</h2>
+      {r.answers === 0 ? (
+        <p class="mt-2 text-sm text-ink-soft">{l.weeksEmpty}</p>
+      ) : (
+        <>
+          <dl class="report-numbers">
+            <div><dt>{l.answers}</dt><dd>{r.answers}</dd></div>
+            <div><dt>{l.accuracy}</dt><dd>{share(r.correct, r.answers)}</dd></div>
+            <div><dt>{l.time}</dt><dd>{time}</dd></div>
+          </dl>
+          <ol class="report-weeks">
+            {r.weeks.map((week) => {
+              const text = fmt(l.weekOf, { date: formatDate(week.start, locale, timeZone), n: week.answers, p: share(week.correct, week.answers) });
+              return (
+                <li title={text}>
+                  <span class="sr-only">{text}</span>
+                  <span class="report-count" aria-hidden="true">{week.answers || ""}</span>
+                  <span class="report-bar" aria-hidden="true" style={`height:${Math.round((week.answers / most) * 100)}%`}><span style={`height:${progressPercent(week.correct, week.answers)}%`}></span></span>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </section>
+
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.weak}</h2>
+      {r.weakWords.length === 0 ? (
+        <p class="mt-2 text-sm text-ink-soft">{l.weakNone}</p>
+      ) : (
+        <ul class="mt-2 divide-y divide-line">
+          {r.weakWords.map((w) => (
+            <li class="flex items-baseline justify-between gap-3 py-2">
+              <span class="min-w-0"><strong lang="fr">{w.fr}</strong> <span class="text-ink-soft" lang={w.otherLang}>{w.other}</span></span>
+              <span class="shrink-0 text-sm text-ink-soft">{fmt(t.teach.overview.missed, { n: w.misses, total: w.answers })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.decks}</h2>
+      <ul class="mt-2 divide-y divide-line">
+        {r.decks.map((deck) => (
+          <li class="py-2.5">
+            <span class="flex items-baseline justify-between gap-3">
+              <span class="min-w-0 truncate font-medium">{deck.name}</span>
+              {deck.dueAt && <span class="shrink-0 text-sm text-ink-soft">{fmt(t.teach.overview.due, { date: formatDate(deck.dueAt, locale) })}</span>}
+            </span>
+            <span class="class-progress-bar mt-1.5 block" aria-hidden="true"><span style={`width:${progressPercent(deck.met, deck.cards)}%`}></span></span>
+            <span class="block text-sm text-ink-soft">{fmt(l.met, { n: deck.met, total: deck.cards })}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.tests}</h2>
+      {r.tests.length === 0 ? (
+        <p class="mt-2 text-sm text-ink-soft">{l.testsNone}</p>
+      ) : (
+        <ul class="mt-2 divide-y divide-line">
+          {r.tests.map((test) => (
+            <li>
+              <a class="flex items-baseline justify-between gap-3 py-2.5 no-underline" href={`/app/teach/test/${test.id}`}>
+                <span class="min-w-0"><span class="font-medium">{test.title}</span> <span class="text-sm text-ink-soft">{test.className}</span></span>
+                {test.grade === null ? <span class="shrink-0 text-sm text-ink-soft">{t.teach.tests.none}</span> : <span class="test-grade">{gradeText(test.grade, locale)}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    {s.markers.note && (
+      <section class="panel lg:col-span-2">
+        <h2 class="font-display text-2xl">{l.note}</h2>
+        <p class="mt-2 whitespace-pre-line">{s.markers.note}</p>
+      </section>
+    )}
+  </div>
+</AppShell>

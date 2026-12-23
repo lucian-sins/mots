@@ -4,17 +4,27 @@ import Avatar from "../Avatar.astro";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
 import type { TeacherOverview } from "../../lib/teacher-overview";
 import { MAX_ANNOUNCEMENT_LENGTH } from "../../lib/teacher";
-import TeacherAnnounce from "./TeacherAnnounce";
+import { userKey } from "../../lib/user-key";
+import LiveStart from "./LiveStart";
+import PracticeWords from "./PracticeWords";
+import RemindButton from "./RemindButton";
+import TeacherMessage, { type MailDesk } from "./TeacherMessage";
+import type { DeckOption } from "./fields";
 
 interface Props {
   data: TeacherOverview;
+  desk: MailDesk;
+  decks: DeckOption[];
   locale: Locale;
   timeZone: string;
   t: Dict;
 }
 
-const { data, locale, timeZone, t } = Astro.props;
+const { data, desk, decks, locale, timeZone, t } = Astro.props;
 const l = t.teach.overview;
+const m = t.teach.tools;
+const classes = data.classes.map(({ id, name }) => ({ id, name }));
+const shared = { ui: t.ui, locale, networkError: t.common.networkError };
 const why = (s: TeacherOverview["attention"][number]) =>
   s.reason === "never"
     ? l.never
@@ -37,17 +47,10 @@ const why = (s: TeacherOverview["attention"][number]) =>
       <p class="mt-4 text-ink-soft" data-teach-summary>
         {[plural(l.classes, data.classes.length), plural(l.students, data.students), plural(l.active, data.activeStudents)].join(" · ")}
       </p>
-      <div class="mt-3 flex flex-wrap gap-2">
+      <div class="teach-actions">
         <a class="btn-primary" href="/app/teach?tab=classes&do=assign">{t.teach.classes.assignDeck}</a>
-        <TeacherAnnounce
-          client:load
-          classes={data.classes.map(({ id, name }) => ({ id, name }))}
-          maxLength={MAX_ANNOUNCEMENT_LENGTH}
-          labels={l}
-          ui={t.ui}
-          locale={locale}
-          networkError={t.common.networkError}
-        />
+        <LiveStart client:load classes={classes} decks={decks} labels={{ l: t.teach.live, m }} {...shared} />
+        <TeacherMessage client:load classes={classes} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: l, m }} timeZone={timeZone} {...shared} />
       </div>
 
       <div class="mt-6 grid items-start gap-5 lg:grid-cols-2">
@@ -58,12 +61,14 @@ const why = (s: TeacherOverview["attention"][number]) =>
           ) : (
             <ul class="mt-3 divide-y divide-line">
               {data.attention.map((s) => (
-                <li class="flex items-center gap-3 py-2.5">
-                  <Avatar name={s.fullName || s.displayName} seed={s.email} src={s.avatar} size={36} />
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate font-medium">{s.fullName || s.displayName}</span>
-                    <span class="block text-sm text-ink-soft">{why(s)} · {s.classes.join(", ")}</span>
-                  </span>
+                <li>
+                  <a class="flex items-center gap-3 py-2.5 no-underline" href={`/app/teach/student/${userKey(s.email)}`} aria-label={fmt(t.teach.student.open, { name: s.fullName || s.displayName })}>
+                    <Avatar name={s.fullName || s.displayName} seed={s.email} src={s.avatar} size={36} />
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-medium">{s.fullName || s.displayName}</span>
+                      <span class="block text-sm text-ink-soft">{why(s)} · {s.classes.join(", ")}</span>
+                    </span>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -92,6 +97,11 @@ const why = (s: TeacherOverview["attention"][number]) =>
                       {d.className} · {fmt(l.finished, { n: d.finished, total: d.students })} · {fmt(l.notStarted, { n: Math.max(0, d.students - d.started) })}
                     </span>
                   </a>
+                  {!d.past && d.started < d.students && (
+                    <div class="mt-2">
+                      <RemindButton client:visible classId={d.classId} kind="deck" refId={d.deckId} name={d.deckName} mailOn={desk.on} labels={m} {...shared} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -112,6 +122,16 @@ const why = (s: TeacherOverview["attention"][number]) =>
                 </li>
               ))}
             </ul>
+          )}
+          {data.hardWords.length > 0 && (
+            <PracticeWords
+              client:visible
+              words={data.hardWords.map(({ cardId, fr, other }) => ({ cardId, fr, other }))}
+              classes={classes}
+              name={`${m.practiceDefault} · ${formatDate(new Date().toISOString(), locale, timeZone)}`}
+              labels={m}
+              {...shared}
+            />
           )}
         </section>
       </div>

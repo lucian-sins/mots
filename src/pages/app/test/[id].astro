@@ -1,0 +1,18 @@
+---
+import AppShell from "../../../layouts/AppShell.astro";
+import ClassTest from "../../../components/ClassTest";
+import { getDict } from "../../../i18n";
+import { getClassTests } from "../../../lib/class-tests";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const test = await getClassTests().forStudent(email, Astro.params.id ?? "");
+if (!test) return Astro.redirect("/app/classes");
+---
+
+<AppShell title={`${test.title} — Mots`} immersive>
+  <ClassTest client:load test={test} labels={t.classWork} ui={t.ui} locale={Astro.locals.locale} networkError={t.common.networkError} />
+</AppShell>

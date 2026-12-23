@@ -11,6 +11,7 @@ import { toast } from "../ui/toast";
 import AssignDeckSheet, { type AssignDeckOption } from "./AssignDeckSheet";
 import ClassAccessList from "./ClassAccessList";
 import JoinLinkCard from "./JoinLinkCard";
+import ReuseClass from "./ReuseClass";
 import { postTeacher } from "./post";
 import { IconPicker } from "../IconPicker";
 import { DeckGlyph } from "../DeckGlyph";
@@ -36,6 +37,7 @@ interface Props {
   /** Opens this sheet on arrival (the shortcuts of the overview). */
   start?: "new" | "assign";
   labels: Dict["teach"]["classes"];
+  tools: Dict["teach"]["tools"];
   iconLabels: Dict["deckUi"]["iconSet"];
   ui: Dict["ui"];
   locale: Locale;
@@ -109,7 +111,7 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, decks, start, labels, iconLabels, ui, locale, timeZone, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, start, labels, tools, iconLabels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -487,6 +489,10 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                   <button type="button" class="btn-ghost btn-sm" onClick={() => openEdit(cls)}>
                     {labels.edit}
                   </button>
+                  <a class="btn-ghost btn-sm" href={`/api/teach/grades?class=${cls.id}`} download>
+                    {tools.grades}
+                  </a>
+                  <ReuseClass id={cls.id} name={cls.name} labels={tools} ui={ui} locale={locale} networkError={networkError} />
                   {cls.archived ? (
                     <button type="button" class="btn-primary btn-sm" disabled={busy} onClick={() => void restoreClass(cls.id)}>
                       {labels.restore}

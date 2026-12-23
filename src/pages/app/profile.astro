@@ -140,6 +140,11 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
           <span class="toggle-track" aria-hidden="true"></span>
           <span>{t.settings.showStats}</span>
         </label>
+        <label class="toggle">
+          <input type="checkbox" role="switch" name="classEmails" value="on" checked={settings.classEmails} />
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>{t.settings.classEmails}</span>
+        </label>
         {/* The account's old sound switch, kept as it is: devices that have not opened the app since still follow it (lib/motion.ts). */}
         {settings.soundEffects && <input type="hidden" name="soundEffects" value="on" />}
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>

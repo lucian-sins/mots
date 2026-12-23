@@ -136,6 +136,8 @@ function erasePerson(email: string): InStatement[] {
     one(`UPDATE allowed_emails SET added_by = COALESCE((SELECT g.owner_id FROM group_invites i JOIN groups g ON g.id = i.group_id
            WHERE i.email = allowed_emails.email AND i.invited_by = allowed_emails.added_by LIMIT 1), '') WHERE added_by = ?`),
     one("UPDATE group_invites SET invited_by = COALESCE((SELECT g.owner_id FROM groups g WHERE g.id = group_invites.group_id), '') WHERE invited_by = ?"),
+    one("UPDATE class_tests SET created_by = COALESCE((SELECT g.owner_id FROM groups g WHERE g.id = class_tests.group_id), '') WHERE created_by = ?"),
+    one("UPDATE live_games SET host_id = COALESCE((SELECT g.owner_id FROM groups g WHERE g.id = live_games.group_id), '') WHERE host_id = ?"),
     one("UPDATE signup_links SET created_by = '' WHERE created_by = ?"),
     one("UPDATE app_settings SET updated_by = '' WHERE updated_by = ?"),
 
@@ -145,6 +147,12 @@ function erasePerson(email: string): InStatement[] {
     one("DELETE FROM group_members WHERE user_id = ?"),
     one("DELETE FROM group_invites WHERE email = ?"),
     { sql: "DELETE FROM teacher_students WHERE teacher_id = ? OR student_id = ?", args: [email, email] },
+
+    one("DELETE FROM class_test_results WHERE user_id = ?"),
+    one("DELETE FROM live_players WHERE user_id = ?"),
+    one("DELETE FROM live_answers WHERE user_id = ?"),
+    { sql: "DELETE FROM class_reminders WHERE student_id = ? OR teacher_id = ?", args: [email, email] },
+    one("DELETE FROM teacher_emails WHERE teacher_id = ?"),
 
     one("DELETE FROM review_logs WHERE user_id = ?"),
     one("DELETE FROM card_progress WHERE user_id = ?"),
@@ -230,6 +238,16 @@ const SECTIONS: readonly Section[] = [
     sql: `SELECT t.rowid AS _row, g.name AS group_name, t.body, t.created_at
           FROM group_announcements t LEFT JOIN groups g ON g.id = t.group_id WHERE t.author_id = ? AND t.deleted_at = ''`,
   },
+  {
+    name: "class_tests",
+    sql: `SELECT t.rowid AS _row, c.title, t.points, t.total, t.started_at, t.finished_at
+          FROM class_test_results t JOIN class_tests c ON c.id = t.test_id WHERE t.user_id = ?`,
+  },
+  {
+    name: "emails_to_students",
+    sql: `SELECT t.rowid AS _row, t.audience, t.subject, t.body, t.sent, t.created_at
+          FROM teacher_emails t WHERE t.teacher_id = ?`,
+  },
 ];
 
 function toJson(row: Row, columns: string[]): string {
@@ -254,7 +272,7 @@ function parsed(value: unknown): unknown {
 export async function* exportAccount(client: Client, email: string, now: Date = new Date()): AsyncGenerator<string> {
   await ensureSchema(client);
   const profile = await client.execute({
-    sql: `SELECT email, first_name, last_name, display_name AS nickname, level, avatar, ui_locale AS language, daily_goal, show_stats, sound_effects, created_at
+    sql: `SELECT email, first_name, last_name, display_name AS nickname, level, avatar, ui_locale AS language, daily_goal, show_stats, sound_effects, class_emails, created_at
           FROM users WHERE email = ?`,
     args: [email],
   });

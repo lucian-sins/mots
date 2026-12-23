@@ -38,7 +38,7 @@ function pageOf(url: URL): string {
 }
 
 /** A page that is played, not browsed: it has no bars and covers everything. */
-export const isSession = (pathname: string): boolean => pathname.replace(/\/+$/, "") === "/app/study/play";
+export const isSession = (pathname: string): boolean => /^\/app\/(study\/play|test\/[^/]+|live(\/[^/]+)?|teach\/live\/[^/]+)\/*$/.test(pathname);
 
 /** 0 for the tab roots, then one per level below them. */
 export function pageDepth(url: URL): number {

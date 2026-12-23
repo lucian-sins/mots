@@ -1,0 +1,66 @@
+---
+/** What the student's classes ask of them now (a live game, tests, reminders); nothing at all when there is none. */
+import { fmt, formatDate, type Dict, type Locale } from "../i18n";
+import type { ClassTask } from "../lib/class-tasks";
+
+interface Props {
+  tasks: ClassTask[];
+  locale: Locale;
+  t: Dict;
+}
+
+const { tasks, locale, t } = Astro.props;
+const l = t.classWork;
+const view = (task: ClassTask) =>
+  task.kind === "live"
+    ? { tag: l.live, href: `/app/live/${task.id}`, go: l.liveJoin }
+    : task.kind === "test"
+      ? { tag: l.test, href: `/app/test/${task.id}`, go: l.testDo }
+      : { tag: l.deck, href: `/app/decks/${task.id}`, go: l.deckGo };
+const line = (task: ClassTask) =>
+  [task.className, task.kind !== "live" && task.dueAt ? fmt(l.due, { date: formatDate(task.dueAt, locale) }) : "", task.kind !== "live" && task.reminder ? fmt(l.from, { name: task.reminder }) : ""]
+    .filter(Boolean)
+    .join(" · ");
+---
+
+{
+  tasks.length > 0 && (
+    <section class="class-tasks" aria-label={l.title}>
+      <ul>
+        {tasks.map((task) => {
+          const { tag, href, go } = view(task);
+          return (
+            <li class:list={["class-task", { "is-live": task.kind === "live" }]}>
+              <span class="min-w-0 flex-1">
+                <span class="class-task-tag">{tag}</span>
+                <span class="class-task-title">{task.title}</span>
+                <span class="class-task-line">{line(task)}</span>
+              </span>
+              <a class="btn-primary btn-sm" href={href}>{go}</a>
+              {task.kind === "deck" && (
+                <button type="button" class="class-task-hide" aria-label={l.dismiss} title={l.dismiss} data-hide-task data-class={task.classId} data-deck={task.id}>×</button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )
+}
+
+<script>
+  document.addEventListener("click", (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLElement>("[data-hide-task]");
+    if (!button) return;
+    const row = button.closest("li");
+    const section = button.closest(".class-tasks");
+    void fetch("/api/classes/work", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "dismiss", classId: button.dataset.class, deckId: button.dataset.deck }),
+      keepalive: true,
+    }).catch(() => undefined);
+    row?.remove();
+    if (section && !section.querySelector("li")) section.remove();
+  });
+</script>

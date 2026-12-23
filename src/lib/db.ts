@@ -336,6 +336,87 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     expires_at TEXT NOT NULL,
     used_at TEXT
   )`,
+
+  // Class tests: the questions (with their answers) are a copy, so later changes to the deck do not touch them.
+  // closes_at is the end of the due day where the teacher lives, '' = no end.
+  `CREATE TABLE IF NOT EXISTS class_tests (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    title TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'choice',
+    questions TEXT NOT NULL,
+    due_at TEXT NOT NULL DEFAULT '',
+    closes_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_class_tests_group ON class_tests (group_id, created_at)`,
+  // One attempt per student. answers = JSON [{ given, points }] in the order of the questions; finished_at '' = started only.
+  `CREATE TABLE IF NOT EXISTS class_test_results (
+    test_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    answers TEXT NOT NULL DEFAULT '[]',
+    points REAL NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (test_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_test_results_user ON class_test_results (user_id)`,
+
+  // Live class game: the phones ask for the state every second or so. q = -1 while people join;
+  // started_at / ends_at are milliseconds; phase is lobby, question, reveal or done.
+  `CREATE TABLE IF NOT EXISTS live_games (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    host_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    questions TEXT NOT NULL,
+    seconds INTEGER NOT NULL DEFAULT 20,
+    phase TEXT NOT NULL DEFAULT 'lobby',
+    q INTEGER NOT NULL DEFAULT -1,
+    started_at INTEGER NOT NULL DEFAULT 0,
+    ends_at INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_live_games_group ON live_games (group_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS live_players (
+    game_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (game_id, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS live_answers (
+    game_id TEXT NOT NULL,
+    q INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    choice INTEGER NOT NULL,
+    points INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (game_id, q, user_id)
+  )`,
+
+  // A teacher's nudge, shown to the student in the app until it is dismissed or done. kind: deck | test.
+  `CREATE TABLE IF NOT EXISTS class_reminders (
+    student_id TEXT NOT NULL,
+    group_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref_id TEXT NOT NULL,
+    teacher_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    seen_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (student_id, group_id, kind, ref_id)
+  )`,
+  // What a teacher has emailed: the text and how many people got it, never to whom.
+  `CREATE TABLE IF NOT EXISTS teacher_emails (
+    id TEXT PRIMARY KEY,
+    teacher_id TEXT NOT NULL,
+    audience TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sent INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_teacher_emails ON teacher_emails (teacher_id, created_at)`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */
@@ -427,6 +508,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE readings ADD COLUMN used TEXT NOT NULL DEFAULT '[]'",
   // Deck covers: the key of an illustrated cover + badge (src/lib/deck-covers.ts); '' = no cover (the emoji / icon tile stays).
   "ALTER TABLE decks ADD COLUMN cover TEXT NOT NULL DEFAULT ''",
+  // Emails from the teachers of their classes (0 = no, thanks). Password emails do not depend on it.
+  "ALTER TABLE users ADD COLUMN class_emails INTEGER NOT NULL DEFAULT 1",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

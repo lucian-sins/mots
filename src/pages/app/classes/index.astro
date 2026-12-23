@@ -1,5 +1,7 @@
 ---
 import AppShell from "../../../layouts/AppShell.astro";
+import ClassTasks from "../../../components/ClassTasks.astro";
+import { classTasks } from "../../../lib/class-tasks";
 import Notice from "../../../components/Notice.astro";
 import { DeckTile } from "../../../components/DeckTile";
 import { DEFAULT_CLASS_ICON, iconSetValue } from "../../../lib/icon-set";
@@ -13,7 +15,7 @@ const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
-const classes = await listStudentClasses(email);
+const [classes, tasks] = await Promise.all([listStudentClasses(email), classTasks(email)]);
 ---
 
 <AppShell title={`${t.classes.title} — Mots`} tab="classes">
@@ -23,6 +25,7 @@ const classes = await listStudentClasses(email);
   </section>
 
   <Notice />
+  <ClassTasks tasks={tasks} locale={locale} t={t} />
 
   {Astro.locals.user?.teacher && (
     <a href="/app/teach" class="panel mt-5 flex items-center justify-between gap-3 no-underline">

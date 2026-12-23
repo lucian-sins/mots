@@ -290,12 +290,14 @@ export interface Settings {
   dailyGoal: number;
   showStats: boolean;
   soundEffects: boolean;
+  /** Emails from the teachers of their classes. */
+  classEmails: boolean;
 }
 
 export async function getSettings(email: string, client: Client = getDb()): Promise<Settings> {
   await ensureSchema(client);
   const result = await client.execute({
-    sql: "SELECT daily_goal, show_stats, sound_effects FROM users WHERE email = ?",
+    sql: "SELECT daily_goal, show_stats, sound_effects, class_emails FROM users WHERE email = ?",
     args: [email],
   });
   const row = result.rows[0];
@@ -303,17 +305,19 @@ export async function getSettings(email: string, client: Client = getDb()): Prom
     dailyGoal: Number(row?.daily_goal ?? 20) || 20,
     showStats: Number(row?.show_stats ?? 1) !== 0,
     soundEffects: Number(row?.sound_effects ?? 1) !== 0,
+    classEmails: Number(row?.class_emails ?? 1) !== 0,
   };
 }
 
 export async function saveSettings(email: string, settings: Settings, client: Client = getDb()): Promise<void> {
   await ensureSchema(client);
   await client.execute({
-    sql: "UPDATE users SET daily_goal = ?, show_stats = ?, sound_effects = ? WHERE email = ?",
+    sql: "UPDATE users SET daily_goal = ?, show_stats = ?, sound_effects = ?, class_emails = ? WHERE email = ?",
     args: [
       Math.max(5, Math.min(200, Math.round(settings.dailyGoal) || 20)),
       settings.showStats ? 1 : 0,
       settings.soundEffects ? 1 : 0,
+      settings.classEmails ? 1 : 0,
       email,
     ],
   });

@@ -1,5 +1,7 @@
 ---
 import AppShell from "../../../layouts/AppShell.astro";
+import ClassTasks from "../../../components/ClassTasks.astro";
+import { classTasks } from "../../../lib/class-tasks";
 import { DeckTile } from "../../../components/DeckTile";
 import Avatar from "../../../components/Avatar.astro";
 import Notice from "../../../components/Notice.astro";
@@ -96,6 +98,7 @@ const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
 );
 const here = Astro.url.pathname;
 const isClassStudent = group.kind === "class" && group.myRole === "member" && !group.iAmTeacher;
+const tasks = isClassStudent ? (await classTasks(email)).filter((task) => task.kind === "live" || task.classId === group.id) : [];
 const isMyClass = group.kind === "class" && group.iAmTeacher;
 const back = isClassStudent
   ? { tab: "classes" as const, href: "/app/classes" }
@@ -145,6 +148,7 @@ function activityText(kind: string, name: string, detail: string): string {
   )}
 
   <Notice />
+  <ClassTasks tasks={tasks} locale={locale} t={t} />
 
   <div class="group-tabs segmented" role="tablist" aria-label={t.shell.groupTabs} data-tabs>
     <button type="button" role="tab" id="tab-chat" class="segmented-item" aria-controls="panel-chat" aria-selected="true" data-tab="chat">{t.shell.tabChat}</button>

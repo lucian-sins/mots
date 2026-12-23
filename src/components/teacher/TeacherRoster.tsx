@@ -17,6 +17,8 @@ import { postTeacher } from "./post";
 
 interface Props {
   rows: RosterRow[];
+  /** The page of each student, by email. */
+  pages: Record<string, string>;
   allTags: string[];
   labels: Dict["teach"]["students"];
   ui: Dict["ui"];
@@ -28,6 +30,7 @@ interface Props {
 /** Teacher panel, Students tab: roster table and the private markers editor sheet. */
 export default function TeacherRoster({
   rows: initial,
+  pages,
   allTags,
   labels,
   ui,
@@ -155,7 +158,7 @@ export default function TeacherRoster({
                       <AvatarSvg config={avatarFor(row.avatar, row.email)} size={32} decorative />
                       <span class="class-member-name teacher-roster-person">
                         <span class="person-name">
-                          <span>{full || nickname}</span>
+                          <a href={pages[row.email]}>{full || nickname}</a>
                           {full && nickname.toLowerCase() !== full.toLowerCase() ? (
                             <span class="person-nick">{nickname}</span>
                           ) : null}

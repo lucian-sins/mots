@@ -133,7 +133,7 @@ export class ClassAccessRepo {
   }
 
   /** The teacher's powers in a class: 403 not a teacher / no powers, 404 not their class. */
-  private async teacherClass(userId: string, classId: string, opts: { active?: boolean } = {}) {
+  async teacherClass(userId: string, classId: string, opts: { active?: boolean } = {}) {
     await this.schema;
     const row = (await this.client.execute({ sql: "SELECT teacher FROM users WHERE email = ?", args: [userId] })).rows[0];
     if (!row || Number(row.teacher) !== 1) return fail(403, "Only teachers can do that.");

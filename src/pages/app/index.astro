@@ -1,5 +1,7 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
+import ClassTasks from "../../components/ClassTasks.astro";
+import { classTasks } from "../../lib/class-tasks";
 import ContinueList from "../../components/ContinueList";
 import StudySheetHost from "../../components/StudySheetHost.astro";
 import DeckList from "../../components/DeckList";
@@ -35,7 +37,7 @@ const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, s
   ]),
 );
 // The home page needs today/streak only, and shows one saved session (compact list).
-const [decks, shared, groups, profile, allOwn, counts, progress, continueRows] = await Promise.all([
+const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, tasks] = await Promise.all([
   decksPromise,
   sharedPromise,
   getGroups().listGroups(email),
@@ -44,6 +46,7 @@ const [decks, shared, groups, profile, allOwn, counts, progress, continueRows] =
   countsPromise,
   getProgress().getTodaySummary(email, new Date(), Astro.locals.timeZone),
   loadContinueRows(email, 1),
+  classTasks(email),
 ]);
 const archived = allOwn.filter((d) => d.archivedAt !== null);
 let totalDue = 0;
@@ -89,6 +92,7 @@ const newDeck = {
 ---
 
 <AppShell title={`${t.dashboard.title} — Mots`} tab="decks">
+  <ClassTasks tasks={tasks} locale={Astro.locals.locale} t={t} />
   <div class="home-top">
     <div>
       <h1 class="home-greeting">{t.dashboard.hello} <em class="italic text-terracotta">{name}</em></h1>

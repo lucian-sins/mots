@@ -1,0 +1,106 @@
+---
+/** A deck on paper: a word list or an exercise, with a second sheet of answers when wanted. */
+import AppShell from "../../../layouts/AppShell.astro";
+import { fmt, getDict } from "../../../i18n";
+import { getDeckRepo } from "../../../lib/decks";
+import { seeded } from "../../../lib/games";
+import { buildQuestions, shuffled, type Question } from "../../../lib/quiz";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const l = t.teach.printing;
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const repo = getDeckRepo();
+const deck = await repo.getDeck(email, Astro.params.id ?? "");
+if (!deck) return Astro.redirect("/app?error=Deck+not+found.");
+
+const KINDS = ["list", "write", "match", "choice"] as const;
+type Kind = (typeof KINDS)[number];
+const params = Astro.url.searchParams;
+const kind: Kind = KINDS.find((k) => k === params.get("kind")) ?? "list";
+const answers = params.get("answers") === "1";
+const order = Math.max(1, Math.min(999, Number(params.get("order")) || 1));
+const MAX = { list: 300, write: 40, match: 12, choice: 20 };
+let n = 0;
+// The same address always prints the same sheet, so the answers fit it.
+const random = () => seeded(`${deck.id}:${kind}:${order}:${n++}`);
+const questions = buildQuestions(await repo.listCards(email, deck.id), deck, MAX[kind], "choice", random);
+const rows: Question[] = questions ?? [];
+if (kind === "list") rows.sort((a, b) => a.answer.replace(/^(l'|les? |la |une? |des )/i, "").localeCompare(b.answer.replace(/^(l'|les? |la |une? |des )/i, ""), "fr"));
+const right = kind === "match" ? shuffled(rows, random) : [];
+const letter = (i: number) => String.fromCharCode(97 + i);
+const help = { list: l.listHelp, write: l.writeHelp, match: l.matchHelp, choice: l.choiceHelp }[kind];
+const href = (over: { kind?: Kind; answers?: boolean; order?: number }) => {
+  const next = { kind, answers, order, ...over };
+  return `/app/print/${deck.id}?kind=${next.kind}${next.answers ? "&answers=1" : ""}${next.order > 1 ? `&order=${next.order}` : ""}`;
+};
+const solution = (q: Question, i: number) =>
+  kind === "match" ? `${i + 1}${letter(right.indexOf(q))}` : kind === "choice" ? `${i + 1}. ${letter(q.options.indexOf(q.answer))}) ${q.answer}` : `${i + 1}. ${q.answer}`;
+---
+
+<AppShell title={`${deck.name} — Mots`} back={{ tab: "decks", href: `/app/decks/${deck.id}` }} backLabel={deck.name} width="3xl">
+  <section class="no-print mt-3">
+    <h1 class="section-title">{l.title}</h1>
+    <nav class="segmented mt-4" aria-label={l.title}>
+      {KINDS.map((k) => <a class="segmented-item no-underline" href={href({ kind: k })} aria-current={k === kind ? "page" : undefined} data-print-kind={k}>{l[k]}</a>)}
+    </nav>
+    {rows.length > 0 && (
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button type="button" class="btn-primary" data-print>{l.button}</button>
+        {kind !== "list" && (
+          <>
+            <a class="btn-ghost" href={href({ answers: !answers })}>{answers ? l.noAnswers : l.answers}</a>
+            <a class="btn-ghost" href={href({ order: order + 1 })}>{l.other}</a>
+          </>
+        )}
+      </div>
+    )}
+  </section>
+
+  {rows.length === 0 ? (
+    <p class="notice mt-5">{l.few}</p>
+  ) : (
+    <article class="sheet-paper">
+      <header>
+        <h2>{deck.name}</h2>
+        {kind !== "list" && <p class="sheet-who"><span>{l.name}:</span><span>{l.date}:</span></p>}
+        <p class="sheet-help">{help}</p>
+      </header>
+      {kind === "list" && (
+        <ul class="sheet-list">{rows.map((q) => <li><strong lang="fr">{q.answer}</strong><span lang={q.lang}>{q.prompt}</span></li>)}</ul>
+      )}
+      {kind === "write" && (
+        <ol class="sheet-write">{rows.map((q) => <li><span lang={q.lang}>{q.prompt}</span><i></i></li>)}</ol>
+      )}
+      {kind === "match" && (
+        <div class="sheet-match">
+          <ol>{rows.map((q) => <li lang="fr">{q.answer}</li>)}</ol>
+          <ol type="a">{right.map((q) => <li lang={q.lang}>{q.prompt}</li>)}</ol>
+        </div>
+      )}
+      {kind === "choice" && (
+        <ol class="sheet-choice">
+          {rows.map((q) => (
+            <li>
+              <span lang={q.lang}>{q.prompt}</span>
+              <span class="sheet-options">{q.options.map((option, i) => <span lang="fr">{letter(i)}) {option}</span>)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {answers && kind !== "list" && (
+        <section class="sheet-answers">
+          <h3>{fmt("{a} · {b}", { a: l.solutions, b: deck.name })}</h3>
+          <ul>{rows.map((q, i) => <li>{solution(q, i)}</li>)}</ul>
+        </section>
+      )}
+    </article>
+  )}
+</AppShell>
+<script>
+  import { onPage } from "../../../scripts/on-page";
+  onPage(() => document.querySelector("[data-print]")?.addEventListener("click", () => window.print()));
+</script>

@@ -1,0 +1,19 @@
+---
+import AppShell from "../../../layouts/AppShell.astro";
+import LivePlayer from "../../../components/LivePlayer";
+import { getDict } from "../../../i18n";
+import { getLiveGames } from "../../../lib/live-game";
+
+export const prerender = false;
+
+const t = getDict(Astro.locals.locale);
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const game = await getLiveGames().meta(email, Astro.params.id ?? "");
+if (!game) return Astro.redirect("/app/live");
+if (game.host) return Astro.redirect(`/app/teach/live/${game.id}`);
+---
+
+<AppShell title={`${t.classWork.live} — Mots`} immersive>
+  <LivePlayer client:load id={game.id} exitHref={`/app/groups/${game.classId}`} labels={t.classWork} />
+</AppShell>

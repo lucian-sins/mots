@@ -1,0 +1,55 @@
+---
+import AppShell from "../../../../layouts/AppShell.astro";
+import RemindButton from "../../../../components/teacher/RemindButton";
+import TestResults from "../../../../components/teacher/TestResults";
+import { fmt, formatDate, getDict } from "../../../../i18n";
+import { getClassTests } from "../../../../lib/class-tests";
+import { gradeText } from "../../../../lib/grade-text";
+import { mailConfigured } from "../../../../lib/mail";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const l = t.teach.tests;
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const report = await getClassTests().report(email, Astro.params.id ?? "");
+if (!report.ok) return Astro.redirect("/app/teach?tab=tests");
+const test = report.value;
+const shared = { ui: t.ui, locale, networkError: t.common.networkError };
+---
+
+<AppShell title={`${test.title} — Mots`} back={{ tab: "teach", href: "/app/teach?tab=tests" }} backLabel={t.teach.tabTests}>
+  <section class="mt-3">
+    <h1 class="section-title">{test.title}</h1>
+    <p class="mt-1 text-ink-soft">
+      {[test.className, test.kind === "write" ? l.write : l.choice, test.closed ? l.closed : test.dueAt ? fmt(l.due, { date: formatDate(test.dueAt, locale) }) : l.noDue].join(" · ")}
+    </p>
+    <p class="mt-1 font-medium">
+      {[fmt(l.line, { done: test.done, total: test.students }), test.average === null ? "" : fmt(l.average, { grade: gradeText(test.average, locale) })].filter(Boolean).join(" · ")}
+    </p>
+    {!test.closed && test.done < test.students && (
+      <div class="mt-3">
+        <RemindButton client:load classId={test.classId} kind="test" refId={test.id} name={test.title} mailOn={mailConfigured()} labels={t.teach.tools} {...shared} />
+      </div>
+    )}
+  </section>
+  <div class="mt-6 grid items-start gap-5 lg:grid-cols-2">
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.results}</h2>
+      <TestResults client:load id={test.id} title={test.title} results={test.results} labels={l} timeZone={Astro.locals.timeZone} {...shared} />
+    </section>
+    <section class="panel">
+      <h2 class="font-display text-2xl">{l.items}</h2>
+      <ul class="mt-3 divide-y divide-line">
+        {test.items.map((item) => (
+          <li class="flex items-baseline justify-between gap-3 py-2">
+            <span class="min-w-0"><strong lang="fr">{item.answer}</strong> <span class="text-ink-soft" lang={item.lang}>{item.prompt}</span></span>
+            {item.answers > 0 && <span class="shrink-0 text-sm text-ink-soft">{fmt(l.itemRight, { n: item.right, total: item.answers })}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
+</AppShell>
