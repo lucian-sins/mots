@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ locals }) => {
 /**
  * POST /api/push (JSON), always about the signed-in person:
  *   { op: "on", endpoint, p256dh, auth }   { op: "off", endpoint }
- *   { op: "prefs", classes?, live?, daily?, hour? } → { ok, prefs }   { op: "check" } sends one to try
+ *   { op: "prefs", classes?, live?, daily?, hour? } → { ok, prefs }   { op: "check" } sends one to try (admin only)
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   const email = locals.user?.email;
@@ -38,6 +38,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     case "prefs":
       return json({ ok: true, prefs: await savePushPrefs(email, data) });
     case "check": {
+      if (locals.user?.role !== "admin" && !locals.user?.isSuperuser) return errorResponse("Forbidden.", 403);
       const tooMany = await limitRoute(email, "push-check", 9);
       if (tooMany) return tooMany;
       const result = await notifyMyself(email);

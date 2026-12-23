@@ -264,6 +264,20 @@ describe("the daily reminder", () => {
   });
 });
 
+it("only an admin can ask for a test notification", async () => {
+  vi.stubEnv("TURSO_DATABASE_URL", ":memory:");
+  const { POST } = await import("../src/pages/api/push");
+  const ask = (role: "admin" | "member", isSuperuser = false) =>
+    POST({
+      request: new Request("http://localhost/api/push", { method: "POST", headers: { "Content-Type": "application/json", cookie: "sid=x" }, body: '{"op":"check"}' }),
+      locals: { user: { email: ANA, role, isSuperuser }, timeZone: "UTC" },
+    } as never) as Promise<Response>;
+  expect((await ask("member")).status).toBe(403);
+  // Allowed, but with no device to send it to.
+  expect([(await ask("admin")).status, (await ask("member", true)).status]).toEqual([502, 502]);
+  vi.unstubAllEnvs();
+});
+
 it("a tap only opens pages of the app", () => {
   const sandbox: { self: { MotsRules?: { noteOf(raw: unknown): Note } } } = { self: {} };
   runInNewContext(readFileSync(new URL("../public/sw-rules.js", import.meta.url), "utf8"), sandbox);

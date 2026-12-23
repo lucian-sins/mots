@@ -133,7 +133,7 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
     <section class="mt-6 panel" id="notifications">
       <h2 class="font-display text-2xl">{t.push.title}</h2>
       <p class="mt-1 text-sm text-ink-soft">{t.push.intro}</p>
-      <NotifyPrefs client:load prefs={pushPrefs} hours={DAILY_HOURS} labels={t.push} />
+      <NotifyPrefs client:load prefs={pushPrefs} hours={DAILY_HOURS} canCheck={Astro.locals.user?.role === "admin" || Astro.locals.user?.isSuperuser === true} labels={t.push} />
     </section>
     <section class="mt-6 panel" id="preferences">
       <h2 class="font-display text-2xl">{t.settings.title}</h2>

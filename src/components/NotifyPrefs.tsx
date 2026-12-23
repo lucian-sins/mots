@@ -7,6 +7,8 @@ import { Toggle } from "./teacher/fields";
 interface Props {
   prefs: PushPrefs;
   hours: number[];
+  /** "Send me a test one": for the admin only (the server checks it too). */
+  canCheck: boolean;
   labels: Dict["push"];
 }
 
@@ -19,7 +21,7 @@ const send = async (body: object) => {
 };
 
 /** "Notificaciones": on or off on this device, and what the account wants to hear about. Kept at once. */
-export default function NotifyPrefs({ prefs: initial, hours, labels }: Props) {
+export default function NotifyPrefs({ prefs: initial, hours, canCheck, labels }: Props) {
   const [state, setState] = useState<PushState | null>(null);
   const [prefs, setPrefs] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -85,7 +87,7 @@ export default function NotifyPrefs({ prefs: initial, hours, labels }: Props) {
             </label>
           )}
           <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn-ghost btn-sm" disabled={busy} onClick={() => void check()}>{labels.check}</button>
+            {canCheck && <button type="button" class="btn-ghost btn-sm" disabled={busy} onClick={() => void check()}>{labels.check}</button>}
             <button type="button" class="btn-ghost btn-sm" disabled={busy} onClick={() => void off()}>{labels.turnOff}</button>
           </div>
         </>
