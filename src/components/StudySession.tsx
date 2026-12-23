@@ -24,7 +24,6 @@ interface Intervals {
 
 interface StudyCard {
   audioUrl?: string;
-  audioUrlEs?: string;
   id: string;
   deckId: string;
   deckName: string;
@@ -101,9 +100,8 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   );
 }
 
-/** The recording of a card's word in `lang`, or "". */
-const recordingFor = (card: { audioUrl?: string; audioUrlEs?: string }, lang: Lang): string =>
-  (lang === "fr" ? card.audioUrl : card.audioUrlEs) ?? "";
+/** The side in French: the only one that is ever said aloud, whichever way the deck goes. */
+const frenchSide = (card: StudyCard): "text" | "answer" => (card.sourceLang === "fr" ? "text" : "answer");
 
 interface Props {
   deckId?: string;
@@ -171,10 +169,10 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     };
   }, []);
 
-  // The next words are fetched ahead: each is ready when its card is turned over.
+  // The next words are fetched ahead: each is ready when it is to be said.
   useEffect(() => {
     prepare(
-      queue.slice(index, index + 3).map((next) => ({ text: said(next, "answer"), lang: next.targetLang, src: recordingFor(next, next.targetLang) })),
+      queue.slice(index, index + 3).map((next) => ({ text: said(next, frenchSide(next)), lang: "fr" as Lang, src: next.audioUrl ?? "" })),
     );
   }, [queue, index]);
 
@@ -193,6 +191,27 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   }
 
   const card = phase === "study" ? queue[index] : undefined;
+
+  /** The card whose word was already heard. */
+  const heard = useRef("");
+
+  function sayFrench(of: StudyCard, at: number) {
+    if (!readFx().voice) return;
+    void play(of.audioUrl ?? "", said(of, frenchSide(of)), "fr", "word", {
+      at,
+      auto: true,
+      onStart: () => {
+        heard.current = of.id;
+        setSaying(true);
+      },
+    }).finally(() => setSaying(false));
+  }
+
+  // French on the front: said as the card is dealt. (On the back it would give the answer away.)
+  useEffect(() => {
+    heard.current = "";
+    if (card && frenchSide(card) === "text") sayFrench(card, performance.now() + FLIP_LAND_MS + 70);
+  }, [card]);
 
   function reveal() {
     if (!card || revealed) return;
@@ -222,12 +241,8 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       react();
       turned();
     });
-    if (!readFx().voice) return;
-    void play(recordingFor(card, card.targetLang), said(card, "answer"), card.targetLang, "word", {
-      at: sayAt,
-      auto: true,
-      onStart: () => setSaying(true),
-    }).finally(() => setSaying(false));
+    // A French front has been said already, unless the card was turned over before that.
+    if (heard.current !== card.id) sayFrench(card, sayAt);
   }
 
   function grade(kind: GradeKey) {
@@ -349,23 +364,21 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     const answer = (
       <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
     );
-    const listen = (side: "text" | "answer") => {
-      const lang = side === "text" ? card.sourceLang : card.targetLang;
-      return (
-        <AudioButton
-          base="btn-ghost btn-sm"
-          class="mt-5 inline-flex items-center gap-2"
-          src={recordingFor(card, lang)}
-          text={said(card, side)}
-          lang={lang}
-          word={said(card, side)}
-          size={18}
-          active={side === "answer" && saying}
-        >
-          {t.listen.replace(/^🔊\s*/u, "")}
-        </AudioButton>
-      );
-    };
+    const french = said(card, frenchSide(card));
+    const listen = (
+      <AudioButton
+        base="btn-ghost btn-sm"
+        class="mt-5 inline-flex items-center gap-2"
+        src={card.audioUrl ?? ""}
+        text={french}
+        lang="fr"
+        word={french}
+        size={18}
+        active={saying}
+      >
+        {t.listen.replace(/^🔊\s*/u, "")}
+      </AudioButton>
+    );
     stage = (
       <div key={`${card.id}-${revealed}`} class="game-stage">
         <div class="card-place">
@@ -380,7 +393,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
                 {card.isNew ? t.newCard : t.review} · {card.deckName}
               </p>
               <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">{front}</p>
-              {listen("text")}
+              {frenchSide(card) === "text" && listen}
               {card.typingMode && (
                 <form
                   class="mt-5 w-full max-w-sm"
@@ -415,7 +428,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
                 <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
               )}
-              {listen("answer")}
+              {listen}
               {card.typingMode && typeVerdict && (
                 <p
                   aria-live="polite"

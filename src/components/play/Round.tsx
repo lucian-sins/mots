@@ -15,7 +15,7 @@ import { pageSettled, warmPage } from "../../lib/go";
 import { applyMotionAttr, readFx } from "../../lib/motion";
 import { CARD_SPARKS, SPARK_COLORS, burst, confetti, dealTile, fadeIn, move, pop, shake } from "../../lib/moves";
 import { beat, buzz, cue, sfx } from "../../lib/sfx";
-import { play, prepare, speakText, stopSpeaking } from "../../lib/speech";
+import { play, prepare, stopSpeaking } from "../../lib/speech";
 import {
   DEAL_LAND_MS,
   FANFARE_CHORD_MS,
@@ -831,16 +831,16 @@ function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: 
     (async () => {
       setShown("");
       const fr = frenchSide(card);
-      const other = otherSide(card);
-      await play(audioFor(card, "fr"), spoken(card, fr.word, "fr", fr.gender), "fr", "word", { at: free.current, auto: true });
+      const say = (at: number) => play(audioFor(card, "fr"), spoken(card, fr.word, "fr", fr.gender), "fr", "word", { at, auto: true });
+      await say(free.current);
       if (cancelled) return;
       await new Promise((r) => setTimeout(r, 3500));
       if (cancelled) return;
-      // The card is turned over, and the answer is said when it lies flat.
+      // The card is turned over to its translation, and the French is said once more.
       const at = performance.now();
       after(table.turn(at));
       setShown(card.id);
-      await speakText(spoken(card, other.word, other.lang, other.gender), other.lang, undefined, "word", { at: at + FLIP_LAND_MS + 70, auto: true });
+      await say(at + FLIP_LAND_MS + 70);
     })();
     return () => {
       cancelled = true;

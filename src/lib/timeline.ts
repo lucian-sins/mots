@@ -27,16 +27,16 @@ export function shuffleLanding(i: number, cards = SHUFFLE_CARDS): number {
 // ---- One card ----
 
 /** A dealt card touches the table (it settles for the rest of DEAL_MS). */
-export const DEAL_LAND_MS = 200;
-export const DEAL_MS = 420;
+export const DEAL_LAND_MS = 150;
+export const DEAL_MS = 310;
 /** A card turned over is edge-on (the faces swap), lies flat again, and has settled. */
-export const FLIP_TURN_MS = 150;
-export const FLIP_LAND_MS = 330;
-export const FLIP_MS = 420;
+export const FLIP_TURN_MS = 110;
+export const FLIP_LAND_MS = 240;
+export const FLIP_MS = 310;
 /** Halfway down, the new side can be read: what it says about an answer is heard and seen here. */
-export const VERDICT_MS = 230;
+export const VERDICT_MS = 170;
 /** A finished card slides away. */
-export const SLIDE_MS = 260;
+export const SLIDE_MS = 200;
 
 // ---- An answer ----
 

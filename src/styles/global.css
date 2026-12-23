@@ -5267,7 +5267,7 @@ summary.text-2xl {
 /* The buttons come up from the edge where the thumb is. */
 .game-stage > .session-controls > :not(.grid),
 .game-stage > .session-controls > .grid > * {
-  animation: dock-in 240ms var(--ease-out-soft) calc(50ms + var(--i, 0) * 28ms) backwards;
+  animation: dock-in 170ms var(--ease-out-soft) calc(20ms + var(--i, 0) * 18ms) backwards;
 }
 @keyframes dock-in {
   from {
