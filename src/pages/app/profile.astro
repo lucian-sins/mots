@@ -123,6 +123,11 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
         <button class="btn-primary btn-sm" type="submit" data-language-save>{t.profile.languageSave}</button>
       </form>
     </section>
+    <section class="mt-6 panel" id="sound">
+      <h2 class="font-display text-2xl">{t.settings.fxTitle}</h2>
+      <p class="mt-1 text-sm text-ink-soft">{t.settings.fxIntro}</p>
+      <FxPrefs client:load labels={t.settings} />
+    </section>
     <section class="mt-6 panel" id="preferences">
       <h2 class="font-display text-2xl">{t.settings.title}</h2>
       <form method="post" action="/api/settings" class="mt-4 space-y-4">
@@ -135,14 +140,10 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
           <span class="toggle-track" aria-hidden="true"></span>
           <span>{t.settings.showStats}</span>
         </label>
-        <label class="toggle">
-          <input type="checkbox" role="switch" name="soundEffects" value="on" checked={settings.soundEffects} />
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span>{t.settings.sounds}</span>
-        </label>
+        {/* The account's old sound switch, kept as it is: devices that have not opened the app since still follow it (lib/motion.ts). */}
+        {settings.soundEffects && <input type="hidden" name="soundEffects" value="on" />}
         <button class="btn-primary btn-sm" type="submit">{t.settings.save}</button>
       </form>
-      <FxPrefs client:load labels={t.settings} />
     </section>
     <section class="mt-6 panel" id="security">
       <h2 class="font-display text-2xl">{t.profile.password}</h2>
@@ -168,11 +169,15 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
 </AppShell>
 
 <script>
+  import { onPage } from "../../scripts/on-page";
+
   // Picking a language saves it at once; the button stays for browsers without scripts.
-  const form = document.querySelector<HTMLFormElement>("[data-language-form]");
-  const save = form?.querySelector<HTMLElement>("[data-language-save]");
-  if (form && save) {
-    save.hidden = true;
-    form.addEventListener("change", () => form.requestSubmit());
-  }
+  onPage(() => {
+    const form = document.querySelector<HTMLFormElement>("[data-language-form]");
+    const save = form?.querySelector<HTMLElement>("[data-language-save]");
+    if (form && save) {
+      save.hidden = true;
+      form.addEventListener("change", () => form.requestSubmit());
+    }
+  });
 </script>

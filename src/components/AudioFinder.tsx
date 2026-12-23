@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { fmt, type Dict } from "../i18n";
+import { refreshWhenCalm } from "../lib/go";
 import { onOpenTrigger } from "./ui/api";
 import { toast } from "./ui/toast";
 
@@ -30,6 +31,8 @@ export default function AudioFinder({ deckId, retryable, labels }: Props) {
 
   useEffect(() => {
     let running = false;
+    /** The deck page was left: the search stops with it. */
+    let gone = false;
     async function run(manual: boolean) {
       if (running) return;
       running = true;
@@ -40,7 +43,7 @@ export default function AudioFinder({ deckId, retryable, labels }: Props) {
       let unreachable = false;
       if (manual) setLeft(retryable);
       try {
-        for (;;) {
+        while (!gone) {
           let data: Batch;
           try {
             const response = await fetch(`/api/decks/${deckId}/audio`, { method: "POST", body, headers: { "Content-Type": "application/json" } });
@@ -61,11 +64,15 @@ export default function AudioFinder({ deckId, retryable, labels }: Props) {
         }
       } finally {
         running = false;
-        if (manual) {
+        if (manual && !gone) {
           setLeft(null);
           if (unreachable || failures >= 3) toast(labels.findFailed);
           else toast(found > 0 ? fmt(labels.foundSome, { n: found }) : labels.foundNone);
-          if (found > 0) setTimeout(() => window.location.reload(), 1200);
+          if (found > 0) {
+            setTimeout(() => {
+              if (!gone) refreshWhenCalm();
+            }, 1200);
+          }
         }
       }
     }
@@ -74,6 +81,7 @@ export default function AudioFinder({ deckId, retryable, labels }: Props) {
     const off = onOpenTrigger("find-audio", manual);
     if (retryable > 0) void run(false);
     return () => {
+      gone = true;
       window.removeEventListener(FIND_AUDIO_EVENT, manual);
       off();
     };

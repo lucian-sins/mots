@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitActions } from "../src/components/ui/actions";
 import { LayerStack, type HistoryLike } from "../src/components/ui/history-layer";
-import { ToastStore } from "../src/components/ui/toast";
+import { DEFAULT_TOAST_MS, readingMs, ToastStore } from "../src/components/ui/toast";
 
 describe("splitActions (action bar layout)", () => {
   const a = (id: string, destructive = false) => ({ id, destructive });
@@ -35,8 +35,11 @@ class FakeHistory implements HistoryLike {
     this.index += 1;
   }
   back() {
+    this.go(-1);
+  }
+  go(delta: number) {
     queueMicrotask(() => {
-      this.index = Math.max(0, this.index - 1);
+      this.index = Math.max(0, this.index + delta);
       this.onPop();
     });
   }
@@ -114,16 +117,65 @@ describe("history layers", () => {
     await tick();
     expect(history.index).toBe(2);
   });
+
+  it("tells an entry of a sheet from the page's own, also when the sheet has been left behind", () => {
+    const { history, stack } = setup();
+    expect(stack.onLayer).toBe(false);
+    stack.push(() => undefined);
+    expect(stack.onLayer).toBe(true);
+    // The page changed under it: the entry stays a sheet's until something takes its place.
+    stack.reset();
+    expect(stack.size).toBe(0);
+    expect(stack.onLayer).toBe(true);
+    history.userBack();
+    expect(stack.onLayer).toBe(false);
+  });
+
+  it("closes every sheet at once and lands on the page's own entry", async () => {
+    const { history, stack } = setup();
+    const order: string[] = [];
+    stack.push(() => order.push("lower"));
+    stack.push(() => order.push("upper"));
+    stack.closeAll();
+    expect(order).toEqual(["upper", "lower"]);
+    await tick();
+    expect(history.index).toBe(0);
+    expect(order).toHaveLength(2);
+  });
+
+  it("a page change waits for the sheet that is closing to give its entry back", async () => {
+    const { history, stack } = setup();
+    const sheet = stack.push(() => undefined);
+    const seen: string[] = [];
+    stack.whenSettled(() => seen.push("nothing closes"));
+    expect(seen).toEqual(["nothing closes"]);
+    sheet.release();
+    stack.whenSettled(() => seen.push(`entry ${history.index}`));
+    expect(seen).toHaveLength(1);
+    await tick();
+    expect(seen[1]).toBe("entry 0");
+  });
+
+  it("forgets the sheets of a page that was replaced: a late release does not go back in the history", async () => {
+    const { history, stack } = setup();
+    const onPop = vi.fn();
+    const sheet = stack.push(onPop);
+    stack.reset();
+    sheet.release();
+    await tick();
+    expect(history.index).toBe(1);
+    expect(onPop).not.toHaveBeenCalled();
+  });
 });
 
 describe("toast store", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("shows one message at a time and expires after 8 s by default", () => {
+  it("shows one message at a time, and one with a button for 8 s", () => {
     const store = new ToastStore();
     const onClose = vi.fn();
-    store.show("hello", { onClose });
+    store.show("hello", { actionLabel: "Deshacer", onClose });
     expect(store.view?.message).toBe("hello");
     vi.advanceTimersByTime(7999);
     expect(store.view).not.toBeNull();
@@ -152,6 +204,17 @@ describe("toast store", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledWith("action");
     expect(store.view).toBeNull();
+  });
+
+  it("shows a plain message for as long as it takes to read it", () => {
+    const store = new ToastStore();
+    store.show("Clase creada.");
+    vi.advanceTimersByTime(3999);
+    expect(store.view).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(store.view).toBeNull();
+    expect(readingMs("No se pudo guardar. Revisa la conexión y prueba otra vez.")).toBeGreaterThan(5000);
+    expect(readingMs("x".repeat(500))).toBe(DEFAULT_TOAST_MS);
   });
 
   it("pauses while hovered and keeps the time it had left", () => {

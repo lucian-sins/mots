@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
 import { filterUsers } from "../../lib/admin-filter";
 import { avatarFor } from "../../lib/avatar";
+import { refresh } from "../../lib/go";
 import { canSetRole, userActionProblem, type Actor, type UserAction } from "../../lib/roles";
 import AvatarSvg from "../AvatarSvg";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -76,8 +77,8 @@ export default function AdminUsers({ users: initial, actor, locale, labels, ui, 
       const teacher = !!extra.teacher;
       patch(user.email, { teacher });
       toast(fmt(teacher ? labels.teacherDone : labels.teacherRemovedDone, { name }));
-      // The Teachers & groups section below loads its own list with the page: reload to refresh it.
-      window.setTimeout(() => window.location.reload(), 700);
+      // The Teachers & groups section below loads its own list with the page: refresh it.
+      window.setTimeout(refresh, 700);
     } else if (extra.role) {
       patch(user.email, { role: extra.role });
       toast(fmt(extra.role === "admin" ? labels.adminDone : labels.memberDone, { name }));

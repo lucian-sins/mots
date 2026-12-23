@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { fmt } from "../../i18n";
-import { comboTier, deflate, wobble } from "../../lib/motion";
+import { go } from "../../lib/go";
+import { comboTier } from "../../lib/motion";
+import { deflate, wobble } from "../../lib/moves";
 import { DeckTile, type DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
 import { useCountUp } from "./fx";
@@ -19,25 +21,35 @@ interface Props {
   badges?: preact.ComponentChildren;
   /** Live combo: the counter shows from x3, wobbles on each increase and deflates when it breaks. */
   combo?: number;
+  /** When the last answer was heard (performance.now()): the counter jumps with its chime. */
+  comboAt?: number;
   /** Localised "Combo ×{n}" template (screen readers). */
   comboTemplate?: string;
 }
 
-function ComboChip({ combo, template }: { combo: number; template: string }) {
+function ComboChip({ combo, at, template }: { combo: number; at?: number; template: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef(0);
+  const last = useRef(combo);
+  const jump = useRef<{ big: boolean; at: number } | null>(null);
   const [shown, setShown] = useState(combo >= 3 ? combo : 0);
+  // Once the counter (which may have just appeared) is on the page.
+  useLayoutEffect(() => {
+    const now = jump.current;
+    if (!now || !ref.current) return;
+    jump.current = null;
+    wobble(ref.current, now.big, now.at);
+  });
   useEffect(() => {
     const before = last.current;
     last.current = combo;
     if (combo >= 3) {
+      if (combo > before) jump.current = { big: comboTier(combo) > comboTier(before), at: Math.max(at ?? 0, performance.now()) };
       setShown(combo);
-      if (combo > before) wobble(ref.current, comboTier(combo) > comboTier(before));
       return;
     }
     if (before >= 3) {
       const done = deflate(ref.current);
-      const timer = setTimeout(() => setShown(0), done ? 260 : 0);
+      const timer = setTimeout(() => setShown(0), done ? 240 : 0);
       return () => clearTimeout(timer);
     }
   }, [combo]);
@@ -54,12 +66,12 @@ function ComboChip({ combo, template }: { combo: number; template: string }) {
  * Top row of an immersive session: ✕ (always the same exit), progress bar, XP.
  * `Esc` does the same as ✕. No confirmation: every answer is already saved.
  */
-export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges, progressLabel, combo = 0, comboTemplate = "×{n}" }: Props) {
+export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badges, progressLabel, combo = 0, comboAt, comboTemplate = "×{n}" }: Props) {
   const xpShown = useCountUp(xp ?? 0);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      window.location.assign(exitHref);
+      go(exitHref);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -74,13 +86,13 @@ export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badg
         <span class="session-spacer" />
       ) : (
         <div class="session-progress" role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-          <span style={{ width: `${progress}%` }} />
+          <span style={{ transform: `translateX(${progress - 100}%)` }} />
         </div>
       )}
       {(badges || xp !== undefined) && (
         <span class="session-badges">
           {badges}
-          <ComboChip combo={combo} template={comboTemplate} />
+          <ComboChip combo={combo} at={comboAt} template={comboTemplate} />
           {xp !== undefined && <span class="session-xp">{fmt(xpTemplate, { xp: xpShown })}</span>}
         </span>
       )}

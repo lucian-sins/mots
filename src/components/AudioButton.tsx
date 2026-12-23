@@ -45,6 +45,8 @@ interface Props {
   delegated?: boolean;
   /** Replaces speech.play, e.g. to keep game sounds quiet while speaking. */
   play?: typeof speechPlay;
+  /** The word is being said by something else (a card that says it by itself): light up as well. */
+  active?: boolean;
   /** Text next to the icon. */
   children?: preact.ComponentChildren;
 }
@@ -54,14 +56,14 @@ interface Props {
  * or nothing, in which case the tap explains it). Astro pages render it without hydration;
  * scripts/audio-buttons.ts then keeps those copies in step.
  */
-export default function AudioButton({ src = "", text, lang, kind = "word", labels, word, size = 20, base = "audio-btn", class: extra = "", delegated = false, play = speechPlay, children }: Props) {
+export default function AudioButton({ src = "", text, lang, kind = "word", labels, word, size = 20, base = "audio-btn", class: extra = "", delegated = false, play = speechPlay, active = false, children }: Props) {
   const voice = useHasVoice(lang);
   const [playing, setPlaying] = useState(false);
   const state = audioState({ src, text, lang, kind, hasVoice: voice });
   const names = labels ?? bodyAudioLabels();
   const label = audioLabel(state, names, word);
   const common = {
-    class: `${base} is-${state} ${extra} ${playing ? "is-playing" : ""}`.replace(/\s+/g, " ").trim(),
+    class: `${base} is-${state} ${extra} ${playing || active ? "is-playing" : ""}`.replace(/\s+/g, " ").trim(),
     "data-audio-state": state,
     title: audioLabel(state, names),
     "aria-label": label,
@@ -85,8 +87,8 @@ export default function AudioButton({ src = "", text, lang, kind = "word", label
       {...common}
       onClick={() => {
         if (state === "none") return notifyNoVoice(lang);
-        setPlaying(true);
-        void play(src, text, lang, kind).finally(() => setPlaying(false));
+        // The button lights up while the word is heard, not while it is being fetched.
+        void play(src, text, lang, kind, { onStart: () => setPlaying(true) }).finally(() => setPlaying(false));
       }}
     >
       {body}

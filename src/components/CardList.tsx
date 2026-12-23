@@ -6,6 +6,7 @@ import { allowedCardActions, type CardAction } from "../lib/card-actions";
 import { matchesCard } from "../lib/card-search";
 import type { Gender, Mode } from "../lib/lang";
 import { otherLang } from "../lib/lang";
+import { cue } from "../lib/sfx";
 import { cardsToTsv } from "../lib/tsv";
 import { PendingDeletes } from "../lib/undo-delete";
 import AudioButton from "./AudioButton";
@@ -170,6 +171,7 @@ export function CardList({ cards, deckName, mode, canEdit, targets, labels }: Pr
     sel.clear();
     const token = pending.stage(ids);
     refresh();
+    cue("trash");
     toast(plural(cs.deleted, ids.length), {
       actionLabel: ui.undo,
       timeoutMs: UNDO_MS,

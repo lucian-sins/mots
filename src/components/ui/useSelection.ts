@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "preact/hooks";
+import { buzz, cue } from "../../lib/sfx";
 import { pushLayer, type Layer } from "./history-layer";
 import { allSelected, EMPTY_SELECTION, isSelected, selectionReducer } from "./selection";
 
@@ -14,6 +15,22 @@ interface Options {
 }
 
 const TYPING = /^(input|textarea|select)$/i;
+
+/** A long press has done its work: the click that may end it must not also toggle, open or be heard. */
+function swallowClick(): void {
+  const done = () => {
+    window.removeEventListener("click", stop, true);
+    window.removeEventListener("pointerdown", done, true);
+  };
+  const stop = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    done();
+  };
+  window.addEventListener("click", stop, true);
+  // Android sends no such click: the next finger down begins something new.
+  window.addEventListener("pointerdown", done, true);
+}
 
 /**
  * Multi-select for a list of rows. Selection state is the pure reducer in
@@ -80,7 +97,7 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
   }, [idsKey]);
 
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const suppressClick = useRef(false);
+  const held = useRef(false);
   const lastTouchAt = useRef(0);
 
   const cancelPress = useCallback(() => {
@@ -104,6 +121,7 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
       onPointerDown: (event: PointerEvent) => {
         if (event.pointerType === "mouse" || event.button !== 0) return;
         lastTouchAt.current = Date.now();
+        held.current = false;
         if (active) return;
         cancelPress();
         press.current = {
@@ -111,8 +129,10 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
           y: event.clientY,
           timer: setTimeout(() => {
             press.current = null;
-            suppressClick.current = true;
-            navigator.vibrate?.(10);
+            held.current = true;
+            swallowClick();
+            cue("select");
+            buzz("light");
             dispatch({ type: "enter", id });
           }, longPressMs),
         };
@@ -127,16 +147,9 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
       onPointerLeave: cancelPress,
       onContextMenu: (event: Event) => {
         // Android shows a context menu on a long-press: not while we are handling it.
-        if (suppressClick.current || Date.now() - lastTouchAt.current < 1500) event.preventDefault();
+        if (held.current || Date.now() - lastTouchAt.current < 1500) event.preventDefault();
       },
       onClick: (event: MouseEvent) => {
-        if (suppressClick.current) {
-          // The click that ends the long-press must not also toggle or navigate.
-          suppressClick.current = false;
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
         if (!active) return;
         event.preventDefault();
         toggle(id, event.shiftKey);
@@ -145,6 +158,8 @@ export function useSelection({ ids, label, longPressMs = LONG_PRESS_MS }: Option
         if (!active || event.target !== event.currentTarget) return;
         if (event.key === " " || event.key === "Enter") {
           event.preventDefault();
+          // (A press of the finger is heard through scripts/press.ts.)
+          cue("select");
           toggle(id, event.shiftKey);
         }
       },

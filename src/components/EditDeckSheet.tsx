@@ -3,6 +3,7 @@ import type { Dict } from "../i18n";
 import type { DeckColorKey } from "../lib/deck-colors";
 import { MAX_DECK_DESCRIPTION } from "../lib/deck-colors";
 import { isCoverKey } from "../lib/deck-covers";
+import { go } from "../lib/go";
 import { DeckIdentityPicker } from "./DeckIdentityPicker";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
@@ -81,7 +82,7 @@ export function EditDeckSheet({
       if (isOwner && pinned !== deck.pinned) {
         await postJson("/api/decks/bulk", { op: pinned ? "pin" : "unpin", ids: [deck.id] }, t.saveFailed);
       }
-      window.location.assign(`${here}?notice=deck-updated`);
+      go(`${here}?notice=deck-updated`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.saveFailed);
       setSaving(false);

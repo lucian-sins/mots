@@ -32,11 +32,24 @@
 
 :root {
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Big things that move across the screen: quick start, long soft landing. */
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Small things that are let go: a little past the end and back. */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --motion-enter: 480ms;
+  --key-edge: inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 -2px 0 rgb(74 24 14 / 0.28);
 }
 
 html {
   scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-color: #d5cab6 transparent;
+}
+/* The room of the scrollbar is always kept: a short page and a long one sit in the same place. */
+@media (min-width: 768px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 body {
@@ -71,18 +84,23 @@ body {
   font-size: 1rem;
   color: var(--color-paper);
   background: linear-gradient(180deg, var(--color-terracotta), var(--color-terracotta-deep));
-  box-shadow: var(--shadow-card);
+  /* A key with an edge: pressed, the edge is gone (scripts/press.ts makes it give way). */
+  box-shadow: var(--key-edge), var(--shadow-card);
   transition:
     transform 160ms var(--ease-out-soft),
     box-shadow 160ms var(--ease-out-soft),
     filter 160ms var(--ease-out-soft);
 }
-.btn-primary:hover {
-  filter: brightness(1.05);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    filter: brightness(1.05);
+    box-shadow: var(--key-edge), var(--shadow-card-hover);
+  }
 }
-.btn-primary:active {
-  transform: scale(0.985);
+.btn-primary:active:not(:disabled) {
+  filter: brightness(0.96);
+  box-shadow: inset 0 1px 0 rgb(30 27 22 / 0.12), inset 0 0 0 transparent, 0 1px 2px rgb(30 27 22 / 0.14);
+  transition-duration: 60ms;
 }
 
 .btn-ghost {
@@ -102,20 +120,24 @@ body {
     border-color 160ms var(--ease-out-soft),
     transform 160ms var(--ease-out-soft);
 }
-.btn-ghost:hover {
-  background: var(--color-cream);
-  border-color: var(--color-ink-soft);
+@media (hover: hover) {
+  .btn-ghost:hover {
+    background: var(--color-cream);
+    border-color: var(--color-ink-soft);
+  }
 }
-.btn-ghost:active {
-  transform: scale(0.985);
+.btn-ghost:active:not(:disabled) {
+  background: var(--color-cream);
 }
 
 .btn-delete {
   color: var(--color-terracotta-deep);
 }
-.btn-ghost:hover.btn-delete {
-  background: color-mix(in srgb, var(--color-terracotta) 10%, transparent);
-  border-color: var(--color-terracotta);
+@media (hover: hover) {
+  .btn-ghost:hover.btn-delete {
+    background: color-mix(in srgb, var(--color-terracotta) 10%, transparent);
+    border-color: var(--color-terracotta);
+  }
 }
 
 /* Compact variant: combine with .btn-primary or .btn-ghost */
@@ -147,30 +169,15 @@ body {
   box-shadow: 0 0 0 3px rgb(196 85 61 / 0.15);
 }
 
-/* Study: 3D flip card */
-.flip-scene {
-  perspective: 1600px;
+/* Classic cards: a tap anywhere on the card turns it over. */
+.game-card.is-turnable {
+  cursor: pointer;
 }
-.flip-card {
-  position: relative;
-  transform-style: preserve-3d;
-  transition: transform 600ms var(--ease-out-soft);
-}
-.flip-card.is-flipped {
-  transform: rotateY(180deg);
-}
-.flip-face {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.flip-face-back {
-  transform: rotateY(180deg);
+/* Keys are for keyboards. */
+@media (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
 }
 
 /* Grade buttons */
@@ -191,12 +198,14 @@ body {
     background 140ms var(--ease-out-soft),
     box-shadow 140ms var(--ease-out-soft);
 }
-.grade-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card);
+@media (hover: hover) {
+  .grade-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+  }
 }
 .grade-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  box-shadow: none;
 }
 .grade-btn:disabled {
   opacity: 0.6;
@@ -216,46 +225,29 @@ body {
   font-weight: 500;
   color: var(--color-ink-soft);
 }
-.grade-again:hover:not(:disabled) {
-  border-color: var(--color-terracotta);
-  background: color-mix(in srgb, var(--color-terracotta) 8%, white);
-}
-.grade-hard:hover:not(:disabled) {
-  border-color: var(--color-gold);
-  background: color-mix(in srgb, var(--color-gold) 12%, white);
-}
-.grade-good:hover:not(:disabled) {
-  border-color: var(--color-sage);
-  background: color-mix(in srgb, var(--color-sage) 10%, white);
-}
-.grade-easy:hover:not(:disabled) {
-  border-color: var(--color-ink-soft);
-  background: var(--color-cream);
-}
-
-/* Confetti on session complete */
-@keyframes confetti-fall {
-  0% {
-    transform: translateY(-10vh) rotate(0deg);
-    opacity: 1;
-  }
-  70% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(105vh) rotate(560deg);
-    opacity: 0;
+@media (hover: hover) {
+  .grade-again:hover:not(:disabled) {
+    border-color: var(--color-terracotta);
+    background: color-mix(in srgb, var(--color-terracotta) 8%, white);
   }
 }
-.confetti-piece {
-  position: fixed;
-  top: 0;
-  width: 10px;
-  height: 18px;
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 20;
-  animation: confetti-fall 2.6s ease-in both;
+@media (hover: hover) {
+  .grade-hard:hover:not(:disabled) {
+    border-color: var(--color-gold);
+    background: color-mix(in srgb, var(--color-gold) 12%, white);
+  }
+}
+@media (hover: hover) {
+  .grade-good:hover:not(:disabled) {
+    border-color: var(--color-sage);
+    background: color-mix(in srgb, var(--color-sage) 10%, white);
+  }
+}
+@media (hover: hover) {
+  .grade-easy:hover:not(:disabled) {
+    border-color: var(--color-ink-soft);
+    background: var(--color-cream);
+  }
 }
 
 /* Entrance animation */
@@ -285,14 +277,8 @@ body {
   .animate-rise-delay-2 {
     animation: none;
   }
-  .flip-card {
-    transition: none;
-  }
   .grade-btn {
     transition: none;
-  }
-  .confetti-piece {
-    display: none;
   }
   html {
     scroll-behavior: auto;
@@ -320,8 +306,10 @@ body {
     background 160ms var(--ease-out-soft),
     color 160ms var(--ease-out-soft);
 }
-.lang-switch-btn:hover {
-  color: var(--color-ink);
+@media (hover: hover) {
+  .lang-switch-btn:hover {
+    color: var(--color-ink);
+  }
 }
 .lang-switch-btn.is-active {
   background: var(--color-ink);
@@ -367,9 +355,11 @@ body {
   text-underline-offset: 4px;
   transition: color 160ms var(--ease-out-soft);
 }
-.nav-link:hover {
-  color: var(--color-ink);
-  text-decoration: underline;
+@media (hover: hover) {
+  .nav-link:hover {
+    color: var(--color-ink);
+    text-decoration: underline;
+  }
 }
 .nav-link.is-active {
   color: var(--color-ink);
@@ -395,8 +385,10 @@ body {
   border-radius: 999px;
   transition: transform 160ms var(--ease-out-soft);
 }
-.avatar-link:hover {
-  transform: scale(1.06);
+@media (hover: hover) {
+  .avatar-link:hover {
+    transform: scale(1.06);
+  }
 }
 .avatar-stack {
   display: inline-flex;
@@ -508,10 +500,12 @@ body {
     transform 200ms var(--ease-out-soft),
     box-shadow 200ms var(--ease-out-soft);
 }
-a.deck-card:hover,
-.deck-card:has(> a:hover) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  a.deck-card:hover,
+  .deck-card:has(> a:hover) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .group-badge {
   display: inline-flex;
@@ -554,8 +548,10 @@ a.deck-card:hover,
   text-align: left;
   font-size: 0.85rem;
 }
-.member-menu-body button:hover {
-  background: var(--color-cream);
+@media (hover: hover) {
+  .member-menu-body button:hover {
+    background: var(--color-cream);
+  }
 }
 .avatar-editor {
   display: grid;
@@ -645,9 +641,11 @@ a.deck-card:hover,
     border-color 140ms var(--ease-out-soft),
     background 140ms var(--ease-out-soft);
 }
-.avatar-editor-tab:hover:not(:disabled) {
-  color: var(--color-ink);
-  background: var(--color-cream);
+@media (hover: hover) {
+  .avatar-editor-tab:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: var(--color-cream);
+  }
 }
 .avatar-editor-tab[aria-selected="true"] {
   color: var(--color-ink);
@@ -725,10 +723,12 @@ a.deck-card:hover,
     box-shadow 140ms var(--ease-out-soft),
     transform 140ms var(--ease-out-soft);
 }
-.avatar-editor-option:hover {
-  border-color: var(--color-ink-soft);
-  background: var(--color-cream);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .avatar-editor-option:hover {
+    border-color: var(--color-ink-soft);
+    background: var(--color-cream);
+    transform: translateY(-1px);
+  }
 }
 .avatar-editor-option[aria-pressed="true"] {
   border-color: var(--color-terracotta);
@@ -763,8 +763,10 @@ a.deck-card:hover,
     box-shadow 140ms var(--ease-out-soft),
     transform 140ms var(--ease-out-soft);
 }
-.avatar-editor-swatch:hover {
-  transform: scale(1.06);
+@media (hover: hover) {
+  .avatar-editor-swatch:hover {
+    transform: scale(1.06);
+  }
 }
 .avatar-editor-swatch[aria-pressed="true"] {
   box-shadow:
@@ -816,10 +818,12 @@ a.deck-card:hover,
     box-shadow 160ms var(--ease-out-soft),
     transform 160ms var(--ease-out-soft);
 }
-.avatar-editor-gender-tile:hover {
-  border-color: var(--color-ink-soft);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card);
+@media (hover: hover) {
+  .avatar-editor-gender-tile:hover {
+    border-color: var(--color-ink-soft);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card);
+  }
 }
 .avatar-editor-gender-tile[aria-pressed="true"] {
   border-color: var(--color-terracotta);
@@ -945,8 +949,10 @@ a.deck-card:hover,
     transform 160ms var(--ease-out-soft),
     border-color 160ms var(--ease-out-soft);
 }
-.word-chip:hover {
-  border-color: var(--color-terracotta);
+@media (hover: hover) {
+  .word-chip:hover {
+    border-color: var(--color-terracotta);
+  }
 }
 .word-chip.is-picked {
   background: var(--color-terracotta);
@@ -967,8 +973,10 @@ a.deck-card:hover,
   font-size: 0.85rem;
   transition: transform 160ms var(--ease-out-soft);
 }
-.audio-btn:hover {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .audio-btn:hover {
+    transform: scale(1.08);
+  }
 }
 .audio-btn .ui-icon {
   display: block;
@@ -1000,9 +1008,6 @@ a.deck-card:hover,
 /* ---------------------------------------------------------------------------
  * Games
  * ------------------------------------------------------------------------- */
-:root {
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
 .game-card {
   position: relative;
   display: flex;
@@ -1017,9 +1022,6 @@ a.deck-card:hover,
   padding: 2rem 1.25rem;
   text-align: center;
   box-shadow: var(--shadow-card);
-}
-.card-enter {
-  animation: card-enter 420ms var(--ease-spring) both;
 }
 @keyframes card-enter {
   from {
@@ -1057,15 +1059,21 @@ a.deck-card:hover,
   padding: 0.8rem 1rem;
   text-align: left;
   font-size: 1.05rem;
+  /* Small cards on the table: a thin edge, gone while one is pressed. */
+  box-shadow: 0 2px 0 rgb(30 27 22 / 0.07);
   transition:
     transform 160ms var(--ease-out-soft),
     border-color 160ms var(--ease-out-soft),
-    background 200ms var(--ease-out-soft);
+    background 200ms var(--ease-out-soft),
+    box-shadow 160ms var(--ease-out-soft),
+    opacity 200ms var(--ease-out-soft);
 }
-.choice-btn:hover:not(:disabled),
-.pair-btn:hover:not(.is-matched) {
-  transform: translateY(-1px);
-  border-color: var(--color-ink-soft);
+@media (hover: hover) {
+  .choice-btn:hover:not(:disabled),
+  .pair-btn:hover:not(.is-matched) {
+    transform: translateY(-1px);
+    border-color: var(--color-ink-soft);
+  }
 }
 .choice-key {
   display: inline-flex;
@@ -1080,20 +1088,24 @@ a.deck-card:hover,
   font-weight: 600;
   color: var(--color-ink-soft);
 }
+/* (The jump, the shake and the sparks are played by lib/moves.ts, on the beat of their sounds.) */
 .choice-btn.is-right,
 .pair-btn.is-matched {
   border-color: var(--color-sage);
-  background: rgb(95 122 97 / 0.2);
-  animation: pulse-ok 560ms var(--ease-spring);
+  background: color-mix(in srgb, var(--color-sage) 20%, #fff);
+}
+.choice-btn:disabled:not(.is-right, .is-wrong) {
+  opacity: 0.45;
 }
 .pair-btn.is-matched {
-  opacity: 0.55;
-  transform: scale(0.97);
+  opacity: 0.5;
+  box-shadow: none;
+  transition-delay: 0ms, 0ms, 0ms, 0ms, 260ms;
 }
-.choice-btn.is-wrong {
+.choice-btn.is-wrong,
+.pair-btn.is-wrong {
   border-color: var(--color-terracotta);
-  background: rgb(196 85 61 / 0.1);
-  animation: shake 320ms ease-in-out;
+  background: color-mix(in srgb, var(--color-terracotta) 10%, #fff);
 }
 .pair-btn {
   justify-content: center;
@@ -1103,37 +1115,11 @@ a.deck-card:hover,
   border-color: var(--color-terracotta);
   box-shadow: 0 0 0 1px var(--color-terracotta), 0 0 0 4px rgb(196 85 61 / 0.18);
 }
-@keyframes pulse-ok {
-  0% {
-    box-shadow: 0 0 0 0 rgb(95 122 97 / 0.55);
-  }
-  40% {
-    transform: scale(1.06);
-    box-shadow: 0 0 0 8px rgb(95 122 97 / 0.28);
-  }
-  to {
-    box-shadow: 0 0 0 14px rgb(95 122 97 / 0);
-  }
-}
-@keyframes shake {
-  20%,
-  60% {
-    transform: translateX(-7px);
-  }
-  40%,
-  80% {
-    transform: translateX(7px);
-  }
-}
-.shake {
-  animation: shake 320ms ease-in-out;
-}
 .feedback.is-ok {
   border-color: rgb(95 122 97 / 0.5);
   box-shadow:
     0 0 0 4px rgb(95 122 97 / 0.12),
     var(--shadow-card);
-  animation: pulse-ok 380ms var(--ease-spring);
 }
 .feedback.is-wrong {
   border-color: rgb(196 85 61 / 0.45);
@@ -1160,7 +1146,8 @@ a.deck-card:hover,
   font-size: 1.125rem;
   font-weight: 700;
   color: #8a6418;
-  animation: xp-float 1100ms var(--ease-out-soft) forwards;
+  /* Once the card has turned. */
+  animation: xp-float 1100ms var(--ease-out-soft) 200ms both;
 }
 @keyframes xp-float {
   0% {
@@ -1186,7 +1173,7 @@ a.deck-card:hover,
   font-size: 0.8rem;
   font-weight: 700;
   color: #7a5a14;
-  animation: pop-in 300ms var(--ease-spring);
+  animation: pop-in 300ms var(--ease-spring) 260ms both;
 }
 .combo-badge.static {
   position: static;
@@ -1209,10 +1196,43 @@ a.deck-card:hover,
   border-radius: 999px;
   background: var(--color-cream);
   color: var(--color-ink);
-  transition: transform 200ms var(--ease-spring);
+  box-shadow: 0 2px 0 rgb(30 27 22 / 0.09);
+  transition:
+    transform 200ms var(--ease-spring),
+    background 200ms var(--ease-out-soft),
+    color 200ms var(--ease-out-soft);
 }
-.big-audio:hover {
-  transform: scale(1.08);
+/* While the word is said, rings run out from the button. */
+.big-audio.is-playing {
+  position: relative;
+  background: color-mix(in srgb, var(--color-sage) 18%, #fff);
+  color: var(--color-sage-deep);
+}
+.big-audio.is-playing::before,
+.big-audio.is-playing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-sage);
+  border-radius: inherit;
+  animation: sound-ring 1100ms ease-out infinite;
+}
+.big-audio.is-playing::after {
+  animation-delay: 550ms;
+}
+@keyframes sound-ring {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+@media (hover: hover) {
+  .big-audio:hover {
+    transform: scale(1.05);
+  }
 }
 .swipe-card {
   margin-top: 1rem;
@@ -1225,9 +1245,14 @@ a.deck-card:hover,
   background: #fff;
   padding: 2rem 1rem;
   box-shadow: var(--shadow-card);
+  /* Let go too early: it springs back to the middle. */
   transition:
     background 160ms ease,
-    transform 60ms linear;
+    transform 380ms var(--ease-spring);
+}
+.swipe-card.is-held {
+  cursor: grabbing;
+  transition: background 160ms ease;
 }
 .swipe-card.tint-m {
   background: color-mix(in srgb, var(--color-masc) 10%, #fff);
@@ -1235,15 +1260,22 @@ a.deck-card:hover,
 .swipe-card.tint-f {
   background: color-mix(in srgb, var(--color-fem) 10%, #fff);
 }
-.swipe-card.fly-m {
-  transition: transform 360ms var(--ease-out-soft), opacity 360ms;
-  transform: translateX(-140%) rotate(-14deg);
+.swipe-card.fly-m,
+.swipe-card.fly-f {
+  transition:
+    transform 330ms cubic-bezier(0.35, 0.1, 0.7, 0.7),
+    opacity 330ms ease-in;
   opacity: 0;
 }
+.swipe-card.fly-m {
+  transform: translateX(-130%) rotate(-14deg);
+}
 .swipe-card.fly-f {
-  transition: transform 360ms var(--ease-out-soft), opacity 360ms;
-  transform: translateX(140%) rotate(14deg);
-  opacity: 0;
+  transform: translateX(130%) rotate(14deg);
+}
+/* It leaves the finger at its speed instead of starting from rest. */
+.swipe-card.is-thrown {
+  transition-timing-function: cubic-bezier(0.25, 0.5, 0.6, 0.9), ease-in;
 }
 .gender-btn {
   border-radius: 0.9rem;
@@ -1251,13 +1283,31 @@ a.deck-card:hover,
   padding: 0.7rem;
   font-family: var(--font-display);
   font-size: 1.4rem;
-  transition: transform 160ms var(--ease-spring);
+  box-shadow: 0 2px 0 color-mix(in srgb, currentColor 45%, transparent);
+  transition:
+    transform 160ms var(--ease-spring),
+    background 160ms var(--ease-out-soft),
+    box-shadow 160ms var(--ease-out-soft),
+    opacity 200ms var(--ease-out-soft);
 }
-.gender-btn:hover {
-  transform: scale(1.04);
+@media (hover: hover) {
+  .gender-btn:hover:not(:disabled) {
+    transform: scale(1.02);
+  }
 }
-.reveal-panel {
-  animation: pop-in 320ms var(--ease-spring);
+.gender-btn:active:not(:disabled) {
+  background: color-mix(in srgb, currentColor 8%, #fff);
+  box-shadow: none;
+}
+/* The card in the hand would be this answer, or this was the answer. */
+.gender-btn:is(.is-near, .is-right) {
+  background: color-mix(in srgb, currentColor 14%, #fff);
+}
+.gender-btn.is-near {
+  transform: scale(1.03);
+}
+.gender-btn:disabled:not(.is-right) {
+  opacity: 0.45;
 }
 .mode-card {
   display: flex;
@@ -1269,15 +1319,16 @@ a.deck-card:hover,
   background: rgb(255 255 255 / 0.75);
   padding: 1rem 1.1rem;
   box-shadow: var(--shadow-card);
-  animation: card-enter 420ms var(--ease-spring) both;
   transition:
     transform 180ms var(--ease-out-soft),
     border-color 180ms var(--ease-out-soft),
     box-shadow 180ms var(--ease-out-soft);
 }
-.mode-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .mode-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .mode-card:has(input:checked) {
   border-color: var(--color-terracotta);
@@ -1345,27 +1396,20 @@ a.deck-card:hover,
     transform: scaleX(0);
   }
 }
-.count-up {
-  animation: pop-in 500ms var(--ease-spring) both;
+/* The XP of the round: figures of one width, so the number does not wobble while it runs. */
+.summary-xp {
+  margin-top: 0.75rem;
+  font-family: var(--font-display);
+  font-size: 3rem;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
 }
-.summary-card {
-  animation: card-enter 500ms var(--ease-spring) both;
+/* Its place is kept while the server answers. */
+.goal-row {
+  min-height: 2.4rem;
 }
 @media (prefers-reduced-motion: reduce) {
-  .card-enter,
-  .mode-card,
-  .summary-card,
-  .count-up,
-  .goal-bar,
-  .feedback.is-ok,
-  .choice-btn.is-right,
-  .choice-btn.is-wrong,
-  .shake,
-  .xp-float,
-  .combo-badge,
-  .reveal-panel {
-    animation: none !important;
-  }
   .swipe-card.fly-m,
   .swipe-card.fly-f {
     transition: opacity 200ms;
@@ -1610,8 +1654,10 @@ a.deck-card:hover,
 .sentence > summary::-webkit-details-marker {
   display: none;
 }
-.sentence > summary:hover {
-  background: rgb(217 164 65 / 0.18);
+@media (hover: hover) {
+  .sentence > summary:hover {
+    background: rgb(217 164 65 / 0.18);
+  }
 }
 .sentence[open] > summary {
   background: rgb(95 122 97 / 0.12);
@@ -1650,8 +1696,10 @@ a.deck-card:hover,
 .today-link {
   transition: transform 180ms var(--ease-out-soft);
 }
-.today-link:hover {
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .today-link:hover {
+    transform: translateY(-2px);
+  }
 }
 .chat-msg > .avatar {
   flex: none;
@@ -1781,8 +1829,10 @@ select.input {
   line-height: 1.2;
   background: white;
 }
-.chip-btn:hover {
-  border-color: var(--color-terracotta);
+@media (hover: hover) {
+  .chip-btn:hover {
+    border-color: var(--color-terracotta);
+  }
 }
 .chip-btn.chip-on {
   background: color-mix(in srgb, var(--color-sage) 20%, white);
@@ -1800,9 +1850,11 @@ select.input {
   font-size: 1.3rem;
   color: var(--color-ink-soft);
 }
-.qa-remove:hover {
-  background: color-mix(in srgb, var(--color-terracotta) 12%, transparent);
-  color: var(--color-terracotta-deep);
+@media (hover: hover) {
+  .qa-remove:hover {
+    background: color-mix(in srgb, var(--color-terracotta) 12%, transparent);
+    color: var(--color-terracotta-deep);
+  }
 }
 @media (max-width: 560px) {
   .qa-row {
@@ -1986,13 +2038,33 @@ dialog.sheet::backdrop {
   background: rgb(30 27 22 / 0.45);
 }
 dialog.sheet[open] {
-  animation: sheet-up 320ms var(--ease-out-soft) both;
+  animation: sheet-up 380ms var(--ease-glide) backwards;
 }
 dialog.sheet[open]::backdrop {
-  animation: scrim-in 240ms ease-out both;
+  opacity: calc(1 - var(--pulled, 0));
+  animation: scrim-in 240ms ease-out backwards;
 }
-body:has(dialog.sheet[open]) {
+/* With a mouse the page behind keeps its scrollbar, so nothing jumps sideways (sheet-motion.ts stops the wheel). */
+@media (hover: none), (max-width: 767px) {
+  body:has(dialog.sheet[open]) {
+    overflow: hidden;
+  }
+}
+/* The picture of a closing sheet (sheet-motion.ts): it slides away while the page below is already free. */
+.sheet-ghost,
+.sheet-ghost-scrim {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+}
+.sheet-ghost {
   overflow: hidden;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+.sheet-ghost-scrim {
+  inset: 0;
+  background: rgb(30 27 22 / 0.45);
 }
 .sheet-panel {
   display: flex;
@@ -2036,9 +2108,11 @@ body:has(dialog.sheet[open]) {
   border-radius: 999px;
   color: var(--color-ink-soft);
 }
-.sheet-close:hover {
-  background: var(--color-cream);
-  color: var(--color-ink);
+@media (hover: hover) {
+  .sheet-close:hover {
+    background: var(--color-cream);
+    color: var(--color-ink);
+  }
 }
 .sheet-body {
   flex: 1 1 auto;
@@ -2071,9 +2145,11 @@ body:has(dialog.sheet[open]) {
   font-weight: 600;
   text-align: left;
 }
-.sheet-item:hover:not(:disabled) {
-  background: var(--color-cream);
-  box-shadow: -0.375rem 0 0 var(--color-cream), 0.375rem 0 0 var(--color-cream);
+@media (hover: hover) {
+  .sheet-item:hover:not(:disabled) {
+    background: var(--color-cream);
+    box-shadow: -0.375rem 0 0 var(--color-cream), 0.375rem 0 0 var(--color-cream);
+  }
 }
 .sheet-item:disabled {
   opacity: 0.5;
@@ -2086,6 +2162,12 @@ body:has(dialog.sheet[open]) {
   font-size: 0.8125rem;
   color: var(--color-ink-soft);
 }
+@media (max-width: 767px) {
+  .sheet-grab,
+  .sheet-head {
+    touch-action: none;
+  }
+}
 @media (min-width: 768px) {
   dialog.sheet {
     margin: auto;
@@ -2097,7 +2179,7 @@ body:has(dialog.sheet[open]) {
       0 30px 80px -20px rgb(30 27 22 / 0.4);
   }
   dialog.sheet[open] {
-    animation: sheet-pop 240ms var(--ease-out-soft) both;
+    animation: sheet-pop 240ms var(--ease-out-soft) backwards;
   }
   .sheet-panel {
     max-height: min(85dvh, 44rem);
@@ -2161,11 +2243,13 @@ body:has(dialog.sheet[open]) {
     background 160ms var(--ease-out-soft),
     transform 160ms var(--ease-out-soft);
 }
-.btn-destructive:hover {
-  background: color-mix(in srgb, var(--color-terracotta) 10%, transparent);
+@media (hover: hover) {
+  .btn-destructive:hover {
+    background: color-mix(in srgb, var(--color-terracotta) 10%, transparent);
+  }
 }
 .btn-destructive:active {
-  transform: scale(0.985);
+  background: color-mix(in srgb, var(--color-terracotta) 14%, transparent);
 }
 .confirm-cancel {
   border-color: transparent;
@@ -2194,7 +2278,7 @@ body:has(dialog.sheet[open]) {
   color: var(--color-paper);
   box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.5);
   pointer-events: auto;
-  animation: snackbar-in 240ms var(--ease-out-soft) both;
+  animation: snackbar-in 300ms var(--ease-glide) both;
 }
 .snackbar-text {
   flex: 1;
@@ -2212,15 +2296,24 @@ body:has(dialog.sheet[open]) {
   font-weight: 700;
   color: #f3c26a;
 }
-.snackbar-action:hover {
-  background: rgb(255 255 255 / 0.08);
+@media (hover: hover) {
+  .snackbar-action:hover {
+    background: rgb(255 255 255 / 0.08);
+  }
 }
 .snackbar :focus-visible {
   outline-color: var(--color-paper);
 }
+.snackbar.is-leaving {
+  pointer-events: none;
+  animation: snackbar-out 160ms ease-in forwards;
+}
 @keyframes snackbar-in {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(20px) scale(0.96); }
   to { opacity: 1; transform: none; }
+}
+@keyframes snackbar-out {
+  to { opacity: 0; transform: translateY(12px) scale(0.98); }
 }
 
 /* ---- Selection ------------------------------------------------------------ */
@@ -2292,8 +2385,10 @@ body:has(dialog.sheet[open]) {
   height: 44px;
   border-radius: 999px;
 }
-.selection-bar-exit:hover {
-  background: rgb(30 27 22 / 0.06);
+@media (hover: hover) {
+  .selection-bar-exit:hover {
+    background: rgb(30 27 22 / 0.06);
+  }
 }
 .selection-bar-count {
   flex: 1;
@@ -2327,6 +2422,10 @@ body:has(dialog.sheet[open]) {
 .action-bar :focus-visible {
   outline-color: var(--color-paper);
 }
+/* What is scrolled into view stops above the bar. */
+html:has(.action-bar) {
+  scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom) + 0.5rem);
+}
 .action-bar-row {
   display: grid;
   grid-auto-flow: column;
@@ -2349,8 +2448,10 @@ body:has(dialog.sheet[open]) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.action-bar-btn:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.07);
+@media (hover: hover) {
+  .action-bar-btn:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.07);
+  }
 }
 .action-bar-btn:disabled {
   opacity: 0.4;
@@ -2578,9 +2679,11 @@ body {
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
   color: var(--color-ink-soft);
 }
-.app-nav-link:hover {
-  color: var(--color-ink);
-  background: var(--color-cream);
+@media (hover: hover) {
+  .app-nav-link:hover {
+    color: var(--color-ink);
+    background: var(--color-cream);
+  }
 }
 .app-nav-link.is-active {
   color: var(--color-ink);
@@ -2631,8 +2734,10 @@ body {
   text-align: left;
   text-decoration: none;
 }
-.user-menu-item:hover {
-  background: var(--color-cream);
+@media (hover: hover) {
+  .user-menu-item:hover {
+    background: var(--color-cream);
+  }
 }
 .user-menu-item.is-signout {
   color: var(--color-terracotta-deep);
@@ -2695,8 +2800,13 @@ body {
   body:has(.tab-bar):not(:has(.action-bar)) {
     --chrome-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
   }
+  /* What is scrolled into view (by the keyboard, a search, a link) stops above the bar, not under it. */
+  html:has(.tab-bar) {
+    scroll-padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 0.5rem);
+  }
 }
 .tab-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2715,14 +2825,41 @@ body {
   place-items: center;
   width: 56px;
   height: 32px;
-  border-radius: 999px;
-  transition: background 160ms var(--ease-out-soft);
 }
 .tab-item.is-active {
   color: var(--color-terracotta-deep);
 }
-.tab-item.is-active .tab-pill {
+.tab-item .nav-icon {
+  transition: transform 260ms var(--ease-spring);
+}
+.tab-item:active .nav-icon {
+  transform: scale(0.84);
+  transition-duration: 80ms;
+}
+/* The mark behind the active tab: one element that slides from tab to tab. */
+.tab-mark {
+  position: absolute;
+  top: 0;
+  left: env(safe-area-inset-left);
+  display: grid;
+  place-items: center;
+  width: calc((100% - env(safe-area-inset-left) - env(safe-area-inset-right)) / 4);
+  height: var(--tab-h);
+  pointer-events: none;
+  transform: translateX(calc(var(--tab, 0) * 100%));
+  transition: transform 340ms var(--ease-glide), opacity 160ms ease-out;
+}
+.tab-mark::before {
+  content: "";
+  width: 56px;
+  height: 32px;
+  /* Behind the icon, which sits above the label (gap and one line of text). */
+  margin-bottom: calc(0.125rem + 0.8125rem * 1.2);
+  border-radius: 999px;
   background: rgb(196 85 61 / 0.13);
+}
+.tab-bar.is-none .tab-mark {
+  opacity: 0;
 }
 .tab-item:focus-visible {
   outline-offset: -4px;
@@ -2755,8 +2892,10 @@ body {
   font-weight: 600;
   text-decoration: none;
 }
-.screen-back:hover {
-  background: rgb(196 85 61 / 0.08);
+@media (hover: hover) {
+  .screen-back:hover {
+    background: rgb(196 85 61 / 0.08);
+  }
 }
 .screen-back:focus-visible {
   border-radius: 0.75rem;
@@ -2790,6 +2929,41 @@ body {
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* The page has its own title. This one takes over when that one goes under the bar, where the browser can tie them together. */
+  opacity: 0;
+}
+@media (max-width: 767px) {
+  @supports (timeline-scope: --page-title) {
+    .app-main-depth {
+      timeline-scope: --page-title;
+    }
+    .app-main-depth h1 {
+      view-timeline: --page-title block;
+      view-timeline-inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0px;
+    }
+    /* A title inside a box with hidden overflow would follow that box instead of the page. */
+    .deck-hero .cover-card {
+      overflow: clip;
+    }
+    .screen-title {
+      /* One property at a time: the build folds `animation` and its timeline into one line that browsers refuse. */
+      animation-name: screen-title;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --page-title;
+      animation-range: exit 25% exit 100%;
+    }
+  }
+}
+@keyframes screen-title {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .screen-actions {
   display: flex;
@@ -2898,11 +3072,13 @@ body {
   text-decoration: none;
   transition: transform 160ms var(--ease-out-soft), filter 160ms var(--ease-out-soft);
 }
-.cta-card:hover {
-  filter: brightness(1.05);
+@media (hover: hover) {
+  .cta-card:hover {
+    filter: brightness(1.05);
+  }
 }
 .cta-card:active {
-  transform: scale(0.99);
+  filter: brightness(0.96);
 }
 .cta-title {
   display: block;
@@ -3013,9 +3189,11 @@ body {
   box-shadow: var(--shadow-card);
   transition: transform 200ms var(--ease-out-soft), box-shadow 200ms var(--ease-out-soft);
 }
-.deck-row:has(.deck-row-link:hover) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .deck-row:has(.deck-row-link:hover) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .deck-row-link {
   display: flex;
@@ -3153,8 +3331,10 @@ body {
   color: inherit;
   text-decoration: none;
 }
-.me-card:hover {
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .me-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .me-card-name {
   margin: 0;
@@ -3186,9 +3366,11 @@ body {
   text-align: left;
   text-decoration: none;
 }
-.me-row:hover {
-  background: color-mix(in srgb, var(--color-cream) 55%, transparent);
-  box-shadow: -0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent), 0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent);
+@media (hover: hover) {
+  .me-row:hover {
+    background: color-mix(in srgb, var(--color-cream) 55%, transparent);
+    box-shadow: -0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent), 0.5rem 0 0 color-mix(in srgb, var(--color-cream) 55%, transparent);
+  }
 }
 .me-row-icon {
   display: grid;
@@ -3394,8 +3576,10 @@ body {
   box-shadow: var(--shadow-card);
   text-align: left;
 }
-.mode-row:hover {
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .mode-row:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .mode-row .mode-icon {
   width: 3.25rem;
@@ -3426,14 +3610,63 @@ body {
   border-radius: 0.9rem;
 }
 .segmented {
+  --pad: 4px;
+  --mark: var(--color-ink);
+  position: relative;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 4px;
-  padding: 4px;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  padding: var(--pad);
   border: 1px solid var(--color-line);
   border-radius: 1rem;
   background: rgb(255 255 255 / 0.85);
+}
+/*
+ * One mark lies behind the chosen option and slides to the next one. The options are equally wide:
+ * `--of` is how many there are and `--at` which one is chosen (up to seven).
+ */
+:is(.segmented, .lang-seg, .seg-full) {
+  --at: 0;
+  --of: 2;
+  --gap: 4px;
+  position: relative;
+}
+:is(.segmented, .lang-seg, .seg-full)::before {
+  content: "";
+  position: absolute;
+  top: var(--pad);
+  bottom: var(--pad);
+  left: var(--pad);
+  width: calc((100% - 2 * var(--pad) - (var(--of) - 1) * var(--gap)) / var(--of));
+  border-radius: 0.75rem;
+  background: var(--mark);
+  box-shadow: 0 1px 3px rgb(30 27 22 / 0.2);
+  transform: translateX(calc(var(--at) * (100% + var(--gap))));
+  transition: transform 300ms var(--ease-glide);
+}
+:is(.lang-seg, .seg-full)::before {
+  border-radius: 999px;
+}
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(3):last-child) { --of: 3; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(4):last-child) { --of: 4; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(5):last-child) { --of: 5; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(6):last-child) { --of: 6; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(7):last-child) { --of: 7; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(2):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(2) > input:checked) { --at: 1; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(3):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(3) > input:checked) { --at: 2; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(4):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(4) > input:checked) { --at: 3; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(5):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(5) > input:checked) { --at: 4; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(6):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(6) > input:checked) { --at: 5; }
+:is(.segmented, .lang-seg, .seg-full):has(> :nth-child(7):is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > :nth-child(7) > input:checked) { --at: 6; }
+/* Nothing chosen yet. */
+:is(.segmented, .lang-seg, .seg-full):not(:has(> :is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]), > * > input:checked))::before {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.segmented, .lang-seg, .seg-full)::before {
+    transition: none;
+  }
 }
 .segmented-item {
   position: relative;
@@ -3446,11 +3679,22 @@ body {
   font-size: 1.0625rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+  transition: color 200ms var(--ease-out-soft);
+}
+/* Five options side by side on a phone: every label stays whole. */
+@media (max-width: 479px) {
+  .segmented:has(> :nth-child(5)) .segmented-item {
+    padding-inline: 0;
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 374px) {
+  .segmented:has(> :nth-child(5)) .segmented-item {
+    font-size: 0.75rem;
+  }
 }
 .segmented-item:has(input:checked),
 .segmented-item[aria-selected="true"] {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 .segmented-item:has(input:focus-visible),
@@ -3467,6 +3711,13 @@ body {
   padding: 2rem 0 0.75rem;
   /* Solid behind the game name and sizes; only the first rem fades. */
   background: linear-gradient(to top, var(--color-paper) calc(100% - 1.5rem), transparent);
+}
+/* From edge to edge, like the row of decks that scrolls under it. */
+@media (max-width: 767px) {
+  .picker-foot {
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+  }
 }
 .picker-start {
   width: 100%;
@@ -3549,6 +3800,10 @@ body {
 }
 
 /* ---- Immersive session: no bar, no tab bar, controls in the thumb zone --------- */
+/* A card that leaves over the side is gone: it does not make the page wider. */
+.app-shell-immersive {
+  overflow-x: clip;
+}
 .app-shell-immersive .app-main {
   display: flex;
   flex-direction: column;
@@ -3584,8 +3839,10 @@ body {
   border-radius: 999px;
   color: var(--color-ink);
 }
-.session-exit:hover {
-  background: rgb(30 27 22 / 0.06);
+@media (hover: hover) {
+  .session-exit:hover {
+    background: rgb(30 27 22 / 0.06);
+  }
 }
 .session-exit:focus-visible {
   border-radius: 999px;
@@ -3602,7 +3859,7 @@ body {
   height: 100%;
   border-radius: inherit;
   background: var(--color-sage);
-  transition: width 500ms var(--ease-out-soft);
+  transition: transform 520ms var(--ease-out-soft);
 }
 .session-spacer {
   flex: 1;
@@ -3614,6 +3871,7 @@ body {
   flex: none;
 }
 .session-xp {
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   min-height: 36px;
@@ -3670,6 +3928,12 @@ body {
   grid-template-columns: 1fr 1.4fr;
   gap: 0.625rem;
 }
+.session-controls-row.is-even {
+  grid-template-columns: 1fr 1fr;
+}
+.session-controls-row > * {
+  padding-inline: 0.75rem;
+}
 .session-controls .choice-btn,
 .session-controls .gender-btn {
   min-height: 56px;
@@ -3693,7 +3957,10 @@ body {
   }
   .session .session-controls {
     position: static;
-    margin: 1.25rem 0 0;
+    /* Room for two rows of answers, always: the card stays in one place from question to answer. */
+    align-content: start;
+    min-height: 7.5rem;
+    margin: 1.5rem 0 0;
     padding: 0;
     background: none;
   }
@@ -3769,6 +4036,14 @@ body {
 .chat-composer .input {
   min-width: 0;
   min-height: 48px;
+}
+/* The box to write in is the foot of the screen: nothing under it. */
+.app-main:has(.chat-tab:not([hidden]) .chat-composer) {
+  padding-bottom: 0;
+}
+/* Messages about the chat ("Deshacer") stand above the box to write in, not on it. */
+body:has(.chat-tab:not([hidden]) .chat-composer):not(:has(.action-bar)) .snackbar-region {
+  bottom: calc(48px + 1.25rem + 13px + env(safe-area-inset-bottom));
 }
 /* Send is an icon button so the placeholder never truncates. */
 .chat-send {
@@ -3850,8 +4125,10 @@ body {
   color: var(--color-terracotta-deep);
   cursor: pointer;
 }
-.dir-flip:hover {
-  background: var(--color-cream);
+@media (hover: hover) {
+  .dir-flip:hover {
+    background: var(--color-cream);
+  }
 }
 .dir-flip:focus-visible {
   outline: 2px solid var(--color-terracotta);
@@ -4021,12 +4298,17 @@ body {
 }
 
 .seg.seg-full {
+  --pad: 0.2rem;
+  --mark: var(--color-sage-deep);
   display: flex;
+  gap: var(--gap);
   width: 100%;
   margin: 0.5rem 0 1rem;
 }
 .seg.seg-full button {
-  flex: 1;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   justify-content: center;
   min-height: 40px;
   font-weight: 600;
@@ -4130,8 +4412,10 @@ body {
   height: 44px;
   border-radius: 999px;
 }
-.screen-more:hover {
-  background: var(--color-cream);
+@media (hover: hover) {
+  .screen-more:hover {
+    background: var(--color-cream);
+  }
 }
 .deck-band {
   margin: 0 -1.25rem;
@@ -4256,8 +4540,10 @@ body {
   padding: 0.5rem 0 0.5rem 1rem;
   text-align: left;
 }
-.card-row-main:hover {
-  background: color-mix(in srgb, var(--color-cream) 60%, transparent);
+@media (hover: hover) {
+  .card-row-main:hover {
+    background: color-mix(in srgb, var(--color-cream) 60%, transparent);
+  }
 }
 .card-row-words {
   display: grid;
@@ -4328,7 +4614,7 @@ body {
 }
 /* Segmented choices inside sheets stay quiet: the sheet's one terracotta button is the action. */
 .seg.seg-full button.seg-on {
-  background: var(--color-sage-deep);
+  background: none;
   color: white;
 }
 
@@ -4395,9 +4681,11 @@ body {
   color: var(--color-ink-soft);
   transform: translateY(-50%);
 }
-.card-search-clear:hover {
-  background: var(--color-cream);
-  color: var(--color-ink);
+@media (hover: hover) {
+  .card-search-clear:hover {
+    background: var(--color-cream);
+    color: var(--color-ink);
+  }
 }
 .card-search-status {
   margin: 0.375rem 0 0;
@@ -4463,8 +4751,8 @@ body {
   line-height: 1.2;
 }
 .admin-tabs {
+  --gap: 2px;
   margin-top: 0.75rem;
-  gap: 2px;
 }
 .admin-tabs .segmented-item {
   min-height: 52px;
@@ -4480,7 +4768,6 @@ body {
   }
 }
 .admin-tabs .segmented-item[aria-current="page"] {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 .admin-pane {
@@ -4598,8 +4885,10 @@ body {
 .admin-row-btn {
   cursor: pointer;
 }
-.admin-row-btn:hover {
-  border-color: var(--color-ink-soft);
+@media (hover: hover) {
+  .admin-row-btn:hover {
+    border-color: var(--color-ink-soft);
+  }
 }
 .admin-row.is-blocked {
   background: color-mix(in srgb, var(--color-cream) 70%, white);
@@ -4764,8 +5053,10 @@ body {
   height: 44px;
   border-radius: 999px;
 }
-.announce-close:hover {
-  background: rgb(30 27 22 / 0.08);
+@media (hover: hover) {
+  .announce-close:hover {
+    background: rgb(30 27 22 / 0.08);
+  }
 }
 
 /* ---- Home: archived decks row and selection --------------------------------- */
@@ -4788,8 +5079,10 @@ body {
 .archived-row > span {
   flex: 1;
 }
-.archived-row:hover {
-  background: rgb(255 255 255 / 0.6);
+@media (hover: hover) {
+  .archived-row:hover {
+    background: rgb(255 255 255 / 0.6);
+  }
 }
 .deck-row .sel-check {
   flex: none;
@@ -4907,52 +5200,99 @@ summary.text-2xl {
 }
 
 /* ---------------------------------------------------------------------------
- * Game juice (append-only): deal, shuffle, combo, burst. Transform/opacity only.
+ * The table of a session (components/play/table.tsx) and its effects (lib/moves.ts).
+ * Transform and opacity only.
  * ------------------------------------------------------------------------- */
-.card-deal {
-  animation: card-deal 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.card-table {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
-@keyframes card-deal {
+.card-table > .game-stage {
+  position: relative;
+  z-index: 1;
+}
+/* Pictures of cards on their way out: above the card in play, or under it. */
+.card-ghosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.card-ghosts.is-over {
+  z-index: 2;
+}
+.card-ghosts,
+.card-ghosts * {
+  animation: none !important;
+  transition: none !important;
+}
+.card-ghosts .xp-float {
+  display: none;
+}
+
+.card-place {
+  position: relative;
+  isolation: isolate;
+}
+/* Paper, not glass: a card hides what lies under it, also while it moves. */
+:is(.card-place, .card-ghosts) > .game-card {
+  background: #fffefb;
+}
+/* The pile under the card in play: a blank card for each one to come, two at most. */
+.card-place::before,
+.card-place::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: none;
+  transform-origin: 50% 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: #fffdf8;
+  box-shadow: 0 1px 2px rgb(30 27 22 / 0.06);
+}
+:is([data-pile="1"], [data-pile="2"]) > .game-stage > .card-place::before {
+  display: block;
+  transform: translateY(6px) scaleX(0.967);
+}
+[data-pile="2"] > .game-stage > .card-place::after {
+  z-index: -2;
+  display: block;
+  transform: translateY(12px) scaleX(0.934);
+}
+
+/* The buttons come up from the edge where the thumb is. */
+.game-stage > .session-controls > :not(.grid),
+.game-stage > .session-controls > .grid > * {
+  animation: dock-in 240ms var(--ease-out-soft) calc(50ms + var(--i, 0) * 28ms) backwards;
+}
+@keyframes dock-in {
   from {
     opacity: 0;
-    transform: translate(-46px, -70px) rotate(var(--tilt, -6deg)) scale(0.9);
-  }
-  62% {
-    opacity: 1;
-    transform: translate(5px, 3px) rotate(calc(var(--tilt, -6deg) / -4)) scale(1.01);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(14px);
   }
 }
-.pair-deal {
-  animation: pair-deal 380ms var(--ease-spring) calc(var(--i, 0) * 55ms) backwards;
+/* Another one was picked: "it was me". */
+.game-stage > .session-controls > .grid > .is-answer {
+  animation: here-i-am 460ms var(--ease-out-soft) 160ms;
 }
-@keyframes pair-deal {
-  from {
-    opacity: 0;
-    transform: translate(-24px, -36px) rotate(-6deg) scale(0.9);
-  }
-}
-.fan-in {
-  animation: fan-in 360ms var(--ease-spring) calc(100ms + var(--i, 0) * 100ms) backwards;
-}
-@keyframes fan-in {
-  from {
-    opacity: 0;
-    transform: translateY(-30px) rotate(calc((var(--i, 0) - 2) * 6deg)) scale(0.9);
-  }
-}
-@keyframes fx-fade {
-  from {
-    opacity: 0;
+@keyframes here-i-am {
+  40% {
+    transform: scale(1.035);
   }
 }
 
-/* Intro shuffle: a stack of card backs (terracotta lattice on cream). */
-.shuffle-intro {
+/* The deck that opens a session: card backs with a terracotta lattice on cream. */
+.game-stage.is-opening {
   cursor: pointer;
+}
+.is-opening .card-place {
+  display: grid;
+  place-items: center;
+  min-height: min(22rem, 46dvh);
 }
 .shuffle-stack {
   position: relative;
@@ -4961,14 +5301,17 @@ summary.text-2xl {
 }
 .shuffle-card {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
   border-radius: 1rem;
   border: 2px solid var(--color-terracotta);
   background:
     repeating-linear-gradient(45deg, transparent 0 9px, rgb(196 85 61 / 0.16) 9px 10px),
     repeating-linear-gradient(-45deg, transparent 0 9px, rgb(196 85 61 / 0.16) 9px 10px),
     var(--color-cream);
-  box-shadow: 0 2px 6px rgb(30 27 22 / 0.14);
+  box-shadow: 0 2px 5px rgb(30 27 22 / 0.12);
   will-change: transform;
 }
 .shuffle-card::after {
@@ -4977,6 +5320,21 @@ summary.text-2xl {
   inset: 0.45rem;
   border-radius: 0.6rem;
   border: 1px solid rgb(196 85 61 / 0.5);
+}
+.shuffle-label {
+  align-self: center;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
+}
+/* Nothing to say yet: only a slow connection gets to see it. */
+.game-stage > .session-controls > .shuffle-label.is-waiting {
+  animation: fx-fade 300ms 700ms both;
+}
+@keyframes fx-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Buttons: lift and lean toward a mouse (--rx/--ry set by script); pressed state for touch. */
@@ -4989,35 +5347,9 @@ summary.text-2xl {
 }
 .choice-btn:active:not(:disabled),
 .pair-btn:active:not(.is-matched) {
-  transform: scale(0.97);
   background: var(--color-cream);
+  box-shadow: none;
   transition-duration: 60ms;
-}
-
-/* Wrong: 3 horizontal cycles of 6 px. */
-@keyframes shake {
-  0%,
-  100% {
-    transform: none;
-  }
-  8%,
-  42%,
-  75% {
-    transform: translateX(-6px);
-  }
-  25%,
-  58%,
-  92% {
-    transform: translateX(6px);
-  }
-}
-.shake,
-.pair-deal.shake,
-.choice-btn.is-wrong {
-  animation: shake 380ms ease-in-out;
-}
-.feedback.is-ok {
-  animation: none;
 }
 
 /* Combo counter in the session bar: warms at x3, x5, x10. */
@@ -5058,34 +5390,55 @@ summary.text-2xl {
 .fx-dot.fx-square {
   border-radius: 3px;
 }
+/* Right: a ring of light around the card or the button (moves.ts gives it its place and moves it outwards). */
 .fx-ring {
   position: fixed;
   z-index: 59;
-  width: 56px;
-  height: 56px;
-  border: 3px solid;
-  border-radius: 999px;
+  box-shadow: 0 0 0 7px rgb(95 122 97 / 0.32);
   pointer-events: none;
   will-change: transform, opacity;
 }
-
-/* Reduced motion (the OS setting, or the "Animaciones: reducidas" choice): fades only. */
-html[data-fx="reduced"] :is(.card-deal, .pair-deal, .fan-in, .shuffle-card) {
-  animation: fx-fade 160ms both !important;
+/* A round worth celebrating: paper rain. */
+.fx-rain {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
 }
-html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, .pair-btn.is-matched) {
+.fx-paper {
+  position: absolute;
+  top: 0;
+  border-radius: 2px;
+}
+.fx-paper.is-round {
+  border-radius: 999px;
+}
+
+/* Reduced motion: the choice in the settings does what the system's setting does. */
+html[data-fx="reduced"] :is(*, *::before, *::after) {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-fx="reduced"] :is(.choice-btn:hover:not(:disabled), .pair-btn:hover:not(.is-matched)) {
+  transform: none;
+}
+html[data-fx="reduced"] :is(.swipe-card.fly-m, .swipe-card.fly-f) {
+  transform: none;
+}
+html[data-fx="reduced"] .xp-float {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.card-deal, .pair-deal, .fan-in) {
-    animation: fx-fade 160ms both !important;
-  }
-  :is(.shake, .choice-btn.is-wrong, .pair-deal.shake) {
-    animation: none !important;
-  }
   .choice-btn:hover:not(:disabled),
   .pair-btn:hover:not(.is-matched) {
     transform: none;
+  }
+  .xp-float {
+    animation: none !important;
   }
 }
 .gender-tag {
@@ -5328,8 +5681,8 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   white-space: nowrap;
 }
 .segmented-compact {
+  --pad: 3px;
   flex: none;
-  padding: 3px;
   border-radius: 0.875rem;
 }
 .segmented-compact .segmented-item {
@@ -5368,9 +5721,11 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   font-weight: 700;
   line-height: 1;
 }
-.chip-audio:hover {
-  border-color: var(--color-terracotta);
-  background: var(--color-cream);
+@media (hover: hover) {
+  .chip-audio:hover {
+    border-color: var(--color-terracotta);
+    background: var(--color-cream);
+  }
 }
 
 /* ===========================================================================
@@ -5749,8 +6104,10 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   border-radius: 999px;
   color: var(--color-ink-soft);
 }
-.notice-close:hover {
-  background: rgb(30 27 22 / 0.08);
+@media (hover: hover) {
+  .notice-close:hover {
+    background: rgb(30 27 22 / 0.08);
+  }
 }
 .person-name {
   display: inline-flex;
@@ -5799,9 +6156,11 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   position: absolute;
   inset: -11px;
 }
-.tag-chip-remove:hover {
-  background: color-mix(in srgb, var(--color-terracotta) 16%, transparent);
-  color: var(--color-terracotta-deep);
+@media (hover: hover) {
+  .tag-chip-remove:hover {
+    background: color-mix(in srgb, var(--color-terracotta) 16%, transparent);
+    color: var(--color-terracotta-deep);
+  }
 }
 .class-meta {
   display: grid;
@@ -5873,9 +6232,11 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
   color: inherit;
   text-decoration: none;
 }
-.teacher-class-name a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .teacher-class-name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .teacher-class-chips {
   display: flex;
@@ -6026,6 +6387,18 @@ html[data-fx="reduced"] :is(.shake, .choice-btn.is-wrong, .choice-btn.is-right, 
 }
 .teacher-roster-person {
   flex-wrap: wrap;
+}
+.teacher-students .admin-count {
+  margin-top: 1rem;
+}
+/* A long row scrolls sideways, but its button stays in sight. */
+@media (min-width: 640px) {
+  .teacher-roster-table :is(thead th:last-child, .roster-edit-cell) {
+    position: sticky;
+    right: 0;
+    padding-left: 1.5rem;
+    background: linear-gradient(to right, transparent, color-mix(in srgb, white 70%, var(--color-paper)) 1rem);
+  }
 }
 .teacher-private-hint {
   margin: 0;
@@ -6583,7 +6956,6 @@ dialog.join-projector[open] {
 
 /* ---- Student classes list, join box and leave action ------------------------ */
 .segmented-item[aria-current="page"] {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 a.segmented-item {
@@ -6609,9 +6981,11 @@ a.segmented-item {
     transform 200ms var(--ease-out-soft),
     box-shadow 200ms var(--ease-out-soft);
 }
-.class-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) {
+  .class-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 .class-card-link {
   display: grid;
@@ -6799,8 +7173,10 @@ a.segmented-item {
     box-shadow 160ms var(--ease-out-soft),
     opacity 160ms var(--ease-out-soft);
 }
-.deck-option:hover {
-  border-color: color-mix(in srgb, var(--color-terracotta) 45%, var(--color-line));
+@media (hover: hover) {
+  .deck-option:hover {
+    border-color: color-mix(in srgb, var(--color-terracotta) 45%, var(--color-line));
+  }
 }
 .deck-option:has(input:checked) {
   border-color: var(--color-terracotta);
@@ -6874,8 +7250,10 @@ a.segmented-item {
     box-shadow 160ms var(--ease-out-soft),
     background 160ms var(--ease-out-soft);
 }
-.focus-option:hover {
-  border-color: color-mix(in srgb, var(--color-terracotta) 45%, var(--color-line));
+@media (hover: hover) {
+  .focus-option:hover {
+    border-color: color-mix(in srgb, var(--color-terracotta) 45%, var(--color-line));
+  }
 }
 .focus-option-name {
   font-size: 0.875rem;
@@ -6913,9 +7291,11 @@ a.segmented-item {
   cursor: not-allowed;
   box-shadow: none;
 }
-.reading-submit:disabled:hover {
-  filter: none;
-  box-shadow: none;
+@media (hover: hover) {
+  .reading-submit:disabled:hover {
+    filter: none;
+    box-shadow: none;
+  }
 }
 @media (min-width: 640px) {
   .reading-submit {
@@ -7100,8 +7480,10 @@ a.segmented-item {
   margin: 0;
   cursor: pointer;
 }
-.icon-pick:hover {
-  border-color: var(--color-terracotta);
+@media (hover: hover) {
+  .icon-pick:hover {
+    border-color: var(--color-terracotta);
+  }
 }
 .icon-pick[aria-checked="true"],
 .icon-pick:has(input:checked) {
@@ -7315,13 +7697,17 @@ a.segmented-item {
   .cover-card-scene {
     transition: transform 500ms var(--ease-out-soft);
   }
-  .cover-card:not([data-static]):has(a.cover-card-panel:hover) {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card-hover);
+  @media (hover: hover) {
+    .cover-card:not([data-static]):has(a.cover-card-panel:hover) {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+    }
   }
-  .cover-card:not([data-static]):has(a.cover-card-panel:hover) .cover-card-scene {
-    transform: scale(1.04);
-    transform-origin: right center;
+  @media (hover: hover) {
+    .cover-card:not([data-static]):has(a.cover-card-panel:hover) .cover-card-scene {
+      transform: scale(1.04);
+      transform-origin: right center;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -7425,13 +7811,14 @@ a.segmented-item {
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   transition: transform 160ms var(--ease-out-soft);
 }
-.toggle input:checked + .toggle-track {
+/* (The text may stand between the box and its track.) */
+.toggle input:checked ~ .toggle-track {
   background: var(--color-terracotta);
 }
-.toggle input:checked + .toggle-track::after {
+.toggle input:checked ~ .toggle-track::after {
   transform: translateX(18px);
 }
-.toggle input:focus-visible + .toggle-track {
+.toggle input:focus-visible ~ .toggle-track {
   outline: 2px solid var(--color-terracotta);
   outline-offset: 3px;
 }
@@ -7442,8 +7829,134 @@ a.segmented-item {
   }
 }
 
+/* ---- "Sound and motion" (FxPrefs.tsx): one line per setting, its control on the right ---- */
+.fx-prefs {
+  margin-top: 0.75rem;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.fx-prefs.is-known {
+  opacity: 1;
+}
+.fx-prefs:not(.is-known) * {
+  transition: none !important;
+}
+.fx-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 64px;
+  padding: 0.625rem 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.fx-line + .fx-line {
+  border-top: 1px solid var(--color-line);
+}
+.fx-line-text {
+  display: grid;
+  flex: 1;
+  gap: 0.125rem;
+  min-width: 0;
+  line-height: 1.35;
+}
+.fx-hint {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--color-ink-soft);
+}
+.fx-volume .range {
+  flex: 0 1 15rem;
+}
+.fx-volume.is-off {
+  opacity: 0.45;
+}
+.fx-choice .segmented {
+  flex: 0 0 auto;
+  width: min(100%, 20rem);
+}
+.fx-choice .segmented-item {
+  min-height: 44px;
+  padding: 0 0.5rem;
+  font-size: 0.9375rem;
+}
+.fx-choice .segmented-item:has(input:disabled) {
+  cursor: default;
+}
+@media (max-width: 599px) {
+  .fx-choice,
+  .fx-volume {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+    padding-bottom: 0.875rem;
+  }
+  .fx-choice .segmented {
+    width: 100%;
+  }
+  .fx-volume .range {
+    flex: none;
+  }
+}
+
+/* A slider: a paper knob on a line of ink. `--fill` is how far it is filled. */
+.range {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.range:disabled {
+  cursor: default;
+}
+.range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-terracotta) var(--fill, 50%), var(--color-line) var(--fill, 50%));
+}
+.range::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-terracotta) var(--fill, 50%), var(--color-line) var(--fill, 50%));
+}
+.range::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: #fffefb;
+  box-shadow: 0 1px 2px rgb(30 27 22 / 0.18), 0 4px 10px -3px rgb(30 27 22 / 0.35);
+  transition: scale 160ms var(--ease-spring);
+}
+.range::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: #fffefb;
+  box-shadow: 0 1px 2px rgb(30 27 22 / 0.18), 0 4px 10px -3px rgb(30 27 22 / 0.35);
+}
+.range:active:not(:disabled)::-webkit-slider-thumb {
+  scale: 1.14;
+}
+.range:focus-visible {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
 /* ---- "Your language" segmented radios in the profile ---- */
 .lang-seg {
+  --pad: 0.25rem;
+  --mark: var(--color-ink);
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.25rem;
@@ -7465,6 +7978,7 @@ a.segmented-item {
   border-radius: 999px;
   font-weight: 600;
   cursor: pointer;
+  transition: color 200ms var(--ease-out-soft);
 }
 .lang-seg-item input {
   position: absolute;
@@ -7474,7 +7988,6 @@ a.segmented-item {
   cursor: pointer;
 }
 .lang-seg-item:has(input:checked) {
-  background: var(--color-ink);
   color: var(--color-paper);
 }
 .lang-seg-item:has(input:focus-visible) {
@@ -7531,4 +8044,334 @@ a.segmented-item {
   .section-head .btn-ghost {
     padding-inline: 0.75rem;
   }
+}
+@media (max-width: 379px) {
+  .section-head {
+    gap: 0.5rem;
+  }
+  .section-head .section-title {
+    font-size: 1.25rem;
+  }
+  .section-head .btn-ghost {
+    padding-inline: 0.6rem;
+  }
+}
+
+/* ===========================================================================
+ * Moving between pages (scripts/pages.ts puts the kind of move in html[data-move])
+ *
+ * The two pages are pictures that the graphics card moves, so nothing is laid out while they travel.
+ * Phones move like a phone: a deeper page comes in from the right, over the one it came from, and
+ * leaves the same way. On a wide window a full slide would be a long way: there the content only
+ * leans to its side. The bars that both pages have stay where they are.
+ * ========================================================================= */
+
+/* Taps go to the new page right away, not to the pictures on their way out. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+/* Bars: always the live one, never a cross-fade of two. */
+html[data-move="tab"] .tab-bar {
+  view-transition-name: tab-bar;
+}
+html[data-move="tab"] .app-bar {
+  view-transition-name: app-bar;
+}
+html:is([data-move="open"], [data-move="shut"]) .tab-bar {
+  view-transition-name: tab-bar;
+}
+@media (min-width: 768px) {
+  html:is([data-move="push"], [data-move="pop"], [data-move="open"], [data-move="shut"], [data-move="stay"]) .app-bar {
+    view-transition-name: app-bar;
+  }
+}
+html[data-move] .snackbar-region {
+  view-transition-name: snackbar;
+}
+::view-transition-group(tab-bar),
+::view-transition-group(app-bar) {
+  z-index: 10;
+  animation: none;
+}
+::view-transition-group(snackbar) {
+  z-index: 20;
+  animation: none;
+}
+::view-transition-old(tab-bar),
+::view-transition-old(app-bar),
+::view-transition-old(snackbar) {
+  display: none;
+}
+::view-transition-new(tab-bar),
+::view-transition-new(app-bar),
+::view-transition-new(snackbar) {
+  animation: none;
+}
+
+/* From tab to tab: the old content is gone at once, the new one settles. */
+html[data-move="tab"]::view-transition-old(root) {
+  animation: page-out 90ms ease-out both;
+}
+html[data-move="tab"]::view-transition-new(root) {
+  animation: page-settle 260ms var(--ease-out-soft) 40ms both;
+}
+html[data-move="stay"]::view-transition-old(root),
+html[data-move="stay"]::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+@keyframes page-out {
+  to { opacity: 0; }
+}
+@keyframes page-settle {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+/* Deeper and back, wide windows. */
+html[data-move="push"]::view-transition-old(root) {
+  animation: page-out 120ms ease-out both;
+}
+html[data-move="push"]::view-transition-new(root) {
+  animation: page-lean-in 300ms var(--ease-out-soft) 40ms both;
+  --lean: 28px;
+}
+html[data-move="pop"]::view-transition-old(root) {
+  animation: page-out 120ms ease-out both;
+}
+html[data-move="pop"]::view-transition-new(root) {
+  animation: page-lean-in 300ms var(--ease-out-soft) 40ms both;
+  --lean: -28px;
+}
+@keyframes page-lean-in {
+  from { opacity: 0; transform: translateX(var(--lean, 0)); }
+}
+
+/* Deeper and back, phones: the pages are two sheets of paper, one over the other. */
+@media (max-width: 767px) {
+  html[data-move="push"]::view-transition-old(root) {
+    animation: page-behind 360ms var(--ease-glide) both;
+  }
+  html[data-move="push"]::view-transition-new(root) {
+    animation: page-over 360ms var(--ease-glide) both;
+    box-shadow: -14px 0 34px -14px rgb(30 27 22 / 0.28);
+  }
+  html[data-move="pop"]::view-transition-old(root) {
+    z-index: 1;
+    animation: page-over 320ms var(--ease-glide) both reverse;
+    animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+    box-shadow: -14px 0 34px -14px rgb(30 27 22 / 0.28);
+  }
+  html[data-move="pop"]::view-transition-new(root) {
+    animation: page-behind 320ms var(--ease-glide) both reverse;
+    animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+  }
+}
+@keyframes page-over {
+  from { transform: translateX(100%); }
+}
+@keyframes page-behind {
+  to { transform: translateX(-26%); filter: brightness(0.94); }
+}
+
+/*
+ * A deck opens from its card: the card (scripts/pages.ts names it "deck-card") goes to the top of the
+ * deck's page while the list gives way and the rest of that page comes up below it, and goes back
+ * into the list the same way.
+ */
+::view-transition-group(deck-card),
+::view-transition-group(deck-text) {
+  z-index: 1;
+  animation-duration: 380ms;
+  animation-timing-function: var(--ease-glide);
+}
+/* A line that only the list has goes with the edge of the text, not over the page. */
+::view-transition-group(deck-text) {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+/* Two pictures of nearly the same card: they share one shape, and one turns into the other. */
+::view-transition-old(deck-card),
+::view-transition-new(deck-card) {
+  height: 100%;
+}
+::view-transition-old(deck-card),
+::view-transition-new(deck-card),
+::view-transition-old(deck-text),
+::view-transition-new(deck-text) {
+  animation-duration: 200ms;
+  animation-timing-function: ease-out;
+}
+html:is([data-move="open"], [data-move="shut"])::view-transition-old(root) {
+  animation: page-out 130ms ease-out both;
+}
+html[data-move="open"]::view-transition-new(root) {
+  animation: page-settle 320ms var(--ease-out-soft) 90ms both;
+}
+html[data-move="shut"]::view-transition-new(root) {
+  animation: page-in 260ms ease-out 60ms both;
+}
+@keyframes page-in {
+  from { opacity: 0; }
+}
+/* The tabs step aside for the deck, and come back (the whole group moves: it carries the blur behind the bar). */
+html[data-move="open"]::view-transition-old(tab-bar) {
+  display: block;
+  animation: none;
+}
+html[data-move="open"]::view-transition-group(tab-bar) {
+  animation: bar-away 240ms cubic-bezier(0.4, 0, 0.9, 0.6) both;
+}
+html[data-move="shut"]::view-transition-group(tab-bar) {
+  animation: bar-away 320ms cubic-bezier(1, 0, 0.68, 0.28) both reverse;
+}
+@keyframes bar-away {
+  to { translate: 0 100%; }
+}
+
+/* A study session comes up over the page like a sheet, and goes down again. */
+html[data-move="rise"]::view-transition-old(root) {
+  animation: page-dim 400ms var(--ease-glide) both;
+}
+html[data-move="rise"]::view-transition-new(root) {
+  animation: page-rise 400ms var(--ease-glide) both;
+  box-shadow: 0 -14px 40px -12px rgb(30 27 22 / 0.3);
+}
+html[data-move="sink"]::view-transition-old(root) {
+  z-index: 1;
+  animation: page-rise 320ms both reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+  box-shadow: 0 -14px 40px -12px rgb(30 27 22 / 0.3);
+}
+html[data-move="sink"]::view-transition-new(root) {
+  animation: page-dim 320ms both reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+@keyframes page-rise {
+  from { transform: translateY(100%); }
+}
+@keyframes page-dim {
+  to { filter: brightness(0.9); }
+}
+
+/* Less motion: pages simply change. */
+html[data-fx="reduced"]::view-transition-group(*),
+html[data-fx="reduced"]::view-transition-old(*),
+html[data-fx="reduced"]::view-transition-new(*) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* A page that takes its time: a thin line of ink at the top. */
+html[data-loading]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-gold), var(--color-terracotta));
+  transform-origin: 0 50%;
+  animation: page-wait 9s cubic-bezier(0.1, 0.75, 0.25, 1) both;
+}
+@keyframes page-wait {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.92); }
+}
+
+/* The page's title, read aloud by screen readers after a move (Astro's router adds it). */
+.astro-route-announcer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+  width: 1px;
+  height: 1px;
+}
+
+/* ===========================================================================
+ * Things, not text (scripts/press.ts gives way and plays the sounds)
+ *
+ * Controls are never selected or dragged like the words of a document, and a second tap is a second
+ * tap, not a zoom. Words, examples and messages can still be selected and copied.
+ * ========================================================================= */
+a,
+button,
+input,
+label,
+select,
+summary,
+textarea {
+  touch-action: manipulation;
+}
+a,
+img {
+  -webkit-user-drag: none;
+}
+.btn-primary,
+.btn-ghost,
+.btn-destructive,
+.app-bar,
+.screen-bar,
+.tab-bar,
+.segmented,
+.seg,
+.toggle,
+.sheet-head,
+.sheet-item,
+.action-bar,
+.selection-bar,
+.snackbar-action,
+.me-row,
+.me-card,
+.cover-card,
+.deck-row,
+.class-card,
+.mode-tile,
+.chip-btn,
+.summary-xp,
+.session {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.session :is(input, textarea, .example) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Installed, a long press on a control does not open the browser's menu for links. */
+@media (display-mode: standalone) {
+  :is(a, button, summary) {
+    -webkit-touch-callout: none;
+  }
+}
+
+/* iPhones zoom in on a field whose text is smaller than this. */
+@media (pointer: coarse) {
+  .input-sm {
+    font-size: 1rem;
+  }
+}
+
+/* A row of a list does not shrink when it is pressed: it lights up. */
+:is(.sheet-item, .user-menu-item, .card-row-main, .archived-row):active:not(:disabled) {
+  background: var(--color-cream);
+}
+.me-row:active {
+  background: var(--color-cream);
+  box-shadow: -0.5rem 0 0 var(--color-cream), 0.5rem 0 0 var(--color-cream);
+}
+
+/* The page itself has just moved in (scripts/pages.ts): what is on it does not arrive a second time. */
+html[data-moved] :is(.animate-rise, .animate-rise-delay-1, .animate-rise-delay-2, .badge, .rank-row, .today-item, .reading) {
+  animation: none;
 }

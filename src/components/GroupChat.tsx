@@ -11,6 +11,7 @@ import { toast } from "./ui/toast";
 import { useSelection } from "./ui/useSelection";
 import { type Dict, fmt } from "../i18n";
 import { avatarFor } from "../lib/avatar";
+import { cue } from "../lib/sfx";
 import AvatarSvg from "./AvatarSvg";
 import { chatLanguage, guessLanguage, isStopword, tokenize } from "../lib/french";
 import { messagesToCheck } from "../lib/spell-select";
@@ -137,6 +138,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       const data = (await response.json()) as { messages: Message[] };
       if (data.messages.length === 0) return;
       last.current = data.messages[data.messages.length - 1].createdAt;
+      // Somebody else wrote while the chat was open.
+      if (!initial && data.messages.some((m) => m.userId !== me)) cue("toast");
       setMessages((current) => {
         const known = new Set(current.map((m) => m.id));
         return initial ? data.messages : [...current, ...data.messages.filter((m) => !known.has(m.id))];
@@ -270,6 +273,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       }
       setBody("");
       last.current = data.message.createdAt;
+      cue("sent");
       setMessages((current) => [...current, data.message!]);
     } catch {
       setError(t.sendFailed);
@@ -311,6 +315,7 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     sel.clear();
     const token = pending.stage(ids);
     refresh();
+    cue("trash");
     toast(plural(bulk.deleted, ids.length), {
       actionLabel: ui.undo,
       timeoutMs: 6000,

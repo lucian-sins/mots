@@ -8,10 +8,10 @@ importScripts("/sw-rules.js");
 const rules = self.MotsRules;
 
 // Bumping the version drops every cache of older workers (they may hold another account's pages).
-const VERSION = "mots-v5";
-// The four tab roots. They need a session, so they are not precached at install (that would
+const VERSION = "mots-v6";
+// The tab roots. They need a session, so they are not precached at install (that would
 // store the login redirect); they are warmed after the first signed-in page load instead.
-const TAB_ROOTS = ["/app", "/app/study", "/app/groups", "/app/me"];
+const TAB_ROOTS = ["/app", "/app/study", "/app/groups", "/app/classes", "/app/me"];
 let warmed = false;
 
 const STATIC = `${VERSION}-static`;
@@ -235,6 +235,30 @@ async function wipeEverything() {
   await clearQueue().catch(() => undefined);
 }
 
+/** Illustrations already compared with the server since the worker started. */
+const checkedArt = new Set();
+
+/**
+ * An illustration: the kept copy at once, so that covers are there when the app opens (and offline),
+ * and a look at the server behind it, for a redrawn one next time.
+ */
+async function serveArt(event) {
+  const cache = await caches.open(STATIC);
+  const hit = await cache.match(event.request);
+  if (hit && checkedArt.has(event.request.url)) return hit;
+  const fresh = fetch(event.request).then(async (response) => {
+    if (response.status === 200) {
+      checkedArt.add(event.request.url);
+      const copy = response.clone();
+      event.waitUntil(cache.put(event.request, copy));
+    }
+    return response;
+  });
+  if (!hit) return fresh;
+  event.waitUntil(fresh.catch(() => undefined));
+  return hit;
+}
+
 /** Keep the clip cache bounded: drop the oldest entries first. */
 async function trimAudio(cache) {
   const keys = await cache.keys();
@@ -322,6 +346,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (rules.isArt(url.pathname)) {
+    event.respondWith(serveArt(event));
+    return;
+  }
+
   // Neural voice clips (same origin, immutable per text): cache first, only real audio (200).
   // Private like everything else here: only served to the account the cache was filled for.
   if (url.pathname === "/api/audio" && !url.searchParams.has("probe")) {
@@ -360,21 +389,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // App pages: network first, cached copy or the offline page when offline.
-  if (request.mode === "navigate") {
+  // App pages: network first, cached copy or the offline page when offline. A page is either loaded by
+  // the browser or fetched by the app to be put in the place of the current one (scripts/pages.ts).
+  const loaded = request.mode === "navigate";
+  if (rules.isPageRequest(request.mode, request.headers.get("X-Mots-Nav"))) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok && url.pathname.startsWith("/app")) {
+          // Kept under its address, so that both ways of asking find it. A redirect belongs to another address.
+          if (response.ok && !response.redirected && url.pathname.startsWith("/app")) {
             event.waitUntil(
-              storePrivate(PAGES, request, response.clone(), response.headers.get(UID_HEADER) || "")
+              storePrivate(PAGES, url.href, response.clone(), response.headers.get(UID_HEADER) || "")
                 .then(() => caches.open(PAGES).then(trimPages))
                 .then(() => warmTabRoots()),
             );
           }
           return response;
         })
-        .catch(() => privateMatch(PAGES, request).then((hit) => hit || caches.match("/offline.html"))),
+        .catch(() =>
+          privateMatch(PAGES, url.href).then((hit) => hit || (loaded ? caches.match("/offline.html") : Response.error())),
+        ),
     );
   }
 });

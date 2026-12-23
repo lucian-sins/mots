@@ -1,6 +1,7 @@
 import type { Mode } from "../lib/lang";
 import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
+import { go } from "../lib/go";
 import { AddWordsSheet } from "./AddWordsSheet";
 import { EditDeckSheet, type EditableDeck } from "./EditDeckSheet";
 import { ShareSheet, type ShareGroup } from "./ShareSheet";
@@ -84,7 +85,7 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
   async function setArchived(archived: boolean) {
     try {
       await postJson("/api/decks/bulk", { op: archived ? "archive" : "unarchive", ids: [deck.id] }, t.saveFailed);
-      window.location.assign(here);
+      go(here);
     } catch (err) {
       toast(err instanceof Error ? err.message : t.saveFailed);
     }
@@ -93,7 +94,7 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
   async function remove() {
     try {
       await postJson(`/api/decks/${deck.id}/delete`, {}, t.deleteFailed);
-      window.location.assign("/app?notice=deck-deleted");
+      go("/app?notice=deck-deleted", { replace: true });
     } catch (err) {
       toast(err instanceof Error ? err.message : t.deleteFailed);
     }
@@ -131,7 +132,7 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
           {items.map((item) => (
             <li key={item.id}>
               {item.href ? (
-                <a class="sheet-item" href={item.href} data-astro-prefetch="false" onClick={close}>
+                <a class="sheet-item" href={item.href} onClick={close}>
                   <span>{item.label}</span>
                 </a>
               ) : (

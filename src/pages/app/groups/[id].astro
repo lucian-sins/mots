@@ -110,7 +110,7 @@ function activityText(kind: string, name: string, detail: string): string {
 }
 ---
 
-<AppShell title={`${group.name} — Mots`} back={back} backLabel={isClassStudent ? t.nav.classes : undefined}>
+<AppShell title={`${group.name} — Mots`} back={back} backLabel={isClassStudent ? t.nav.classes : undefined} barTitle={group.name}>
   <section class="animate-rise-delay-1 group-head">
     <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON), color: group.color }} size={64} />
     <div class="min-w-0">
@@ -591,9 +591,12 @@ function activityText(kind: string, name: string, detail: string): string {
   <noscript><style>[role="tabpanel"][hidden]{display:block}</style></noscript>
   <script>
     import "../../../scripts/tabs.ts";
+    import { go } from "../../../lib/go";
+    import { onPage } from "../../../scripts/on-page";
 
-    const leaveForm = document.querySelector<HTMLFormElement>("[data-leave-class]");
-    if (leaveForm) {
+    onPage(() => {
+      const leaveForm = document.querySelector<HTMLFormElement>("[data-leave-class]");
+      if (!leaveForm) return;
       const errorEl = leaveForm.querySelector<HTMLElement>("[data-leave-error]");
       const button = leaveForm.querySelector<HTMLButtonElement>('button[type="submit"]');
       const classId = leaveForm.querySelector<HTMLInputElement>('input[name="classId"]')?.value ?? "";
@@ -612,7 +615,7 @@ function activityText(kind: string, name: string, detail: string): string {
           });
           const data = (await response.json().catch(() => ({}))) as { error?: string };
           if (!response.ok) throw new Error(data.error || leaveForm.dataset.leaveFailed || "");
-          window.location.assign("/app/classes?notice=class-left");
+          go("/app/classes?notice=class-left", { replace: true });
         } catch (error) {
           if (errorEl) {
             errorEl.textContent =
@@ -622,6 +625,6 @@ function activityText(kind: string, name: string, detail: string): string {
           if (button) button.disabled = false;
         }
       });
-    }
+    });
   </script>
 </AppShell>

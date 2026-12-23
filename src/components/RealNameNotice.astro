@@ -16,22 +16,26 @@ const t = getDict(Astro.locals.locale);
 </div>
 
 <script>
+  import { onPage } from "../scripts/on-page";
+
   const KEY = "mots:real-name-dismissed";
-  let dismissed = false;
-  try {
-    dismissed = window.sessionStorage.getItem(KEY) === "1";
-  } catch {
-    dismissed = false;
-  }
-  for (const notice of document.querySelectorAll<HTMLElement>("[data-real-name-notice]")) {
-    if (dismissed) notice.hidden = true;
-    notice.querySelector("[data-real-name-close]")?.addEventListener("click", () => {
-      notice.hidden = true;
-      try {
-        window.sessionStorage.setItem(KEY, "1");
-      } catch {
-        // best-effort: it comes back on the next page
-      }
-    });
-  }
+  onPage(() => {
+    let dismissed = false;
+    try {
+      dismissed = window.sessionStorage.getItem(KEY) === "1";
+    } catch {
+      dismissed = false;
+    }
+    for (const notice of document.querySelectorAll<HTMLElement>("[data-real-name-notice]")) {
+      if (dismissed) notice.hidden = true;
+      notice.querySelector("[data-real-name-close]")?.addEventListener("click", () => {
+        notice.hidden = true;
+        try {
+          window.sessionStorage.setItem(KEY, "1");
+        } catch {
+          // best-effort: it comes back on the next page
+        }
+      });
+    }
+  });
 </script>

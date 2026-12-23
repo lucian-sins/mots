@@ -286,8 +286,8 @@ const toolLabels = {
     )}
     {added > 0 && <p class="notice notice-ok animate-pop" role="status">{addedText}</p>}
     {added === 0 && skipped > 0 && <p class="notice animate-pop" role="status">{fmt(t.deck.nothingAdded, { dups: plural(t.plurals.duplicates, skipped) })}</p>}
-    <EnrichRunner client:idle deckId={deck.id} pending={pendingEnrich} endpoint={canEdit ? "enrich" : "verify"} labels={{ completing: t.card.completing, completed: t.card.completed }} />
-    {canEdit && <AudioFinder client:idle deckId={deck.id} retryable={audioCoverage.retryable} labels={t.audio} />}
+    <EnrichRunner client:load deckId={deck.id} pending={pendingEnrich} endpoint={canEdit ? "enrich" : "verify"} labels={{ completing: t.card.completing, completed: t.card.completed }} />
+    {canEdit && <AudioFinder client:load deckId={deck.id} retryable={audioCoverage.retryable} labels={t.audio} />}
     <Notice
       extra={{
         "deck-updated": t.deck.deckUpdated,

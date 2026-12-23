@@ -1,7 +1,8 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useId, useRef } from "preact/hooks";
+import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import { pushLayer, type Layer } from "./history-layer";
 import { Icon } from "./icons";
+import { dragToClose, sheetOpened, slideAway } from "./sheet-motion";
 
 interface Props {
   open: boolean;
@@ -19,8 +20,9 @@ interface Props {
  * Bottom sheet on phones, centred dialog from 768px. A native `<dialog>` opened
  * with `showModal()`, so the focus trap, inert background and "return focus to
  * the opener" are the browser's. It pushes a history entry while open: Back
- * closes it before it leaves the page. Put `data-autofocus` on the element that
- * should receive focus first (the browser otherwise picks the first focusable).
+ * closes it before it leaves the page. On phones it can be pulled down by its top.
+ * Put `data-autofocus` on the element that should receive focus first (the
+ * browser otherwise picks the first focusable).
  */
 export function Sheet({ open, onClose, title, closeLabel, children, footer, class: extra }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -29,11 +31,17 @@ export function Sheet({ open, onClose, title, closeLabel, children, footer, clas
   closeRef.current = onClose;
   const pressedScrim = useRef(false);
   const titleId = useId();
+  // Closing: its content may change in this very render, so the picture that slides away is taken now.
+  const wasOpen = useRef(false);
+  if (wasOpen.current && !open && dialog.current) slideAway(dialog.current);
+  wasOpen.current = open;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dialog.current;
     if (!open || !el) return;
     if (!el.open) el.showModal();
+    sheetOpened();
+    const stopDragging = dragToClose(el, () => closeRef.current());
     layer.current = pushLayer(() => {
       layer.current = null;
       closeRef.current();
@@ -43,8 +51,11 @@ export function Sheet({ open, onClose, title, closeLabel, children, footer, clas
       preventScroll: true,
     });
     return () => {
+      stopDragging();
       layer.current?.release();
       layer.current = null;
+      // (Taken out of the page while open: nobody has pictured it yet.)
+      if (wasOpen.current) slideAway(el);
       if (el.open) el.close();
     };
   }, [open]);

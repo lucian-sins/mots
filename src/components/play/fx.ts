@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { motionMode } from "../../lib/motion";
-import { sfx } from "../../lib/sfx";
 
-/** A number that counts up to `value` (about 500 ms, with a tick); jumps straight there when motion is reduced. */
-export function useCountUp(value: number, ms = 500): number {
+/** A number that runs to `value`, from the moment `at` when there is one; it jumps there when motion is reduced. */
+export function useCountUp(value: number, { ms = 500, at }: { ms?: number; at?: number } = {}): number {
   const [shown, setShown] = useState(value);
   const from = useRef(value);
   useEffect(() => {
@@ -13,11 +12,10 @@ export function useCountUp(value: number, ms = 500): number {
       setShown(value);
       return;
     }
-    if (value > start) sfx.tick();
-    const t0 = performance.now();
+    const t0 = Math.max(at ?? 0, performance.now());
     let frame = 0;
     const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / ms);
+      const k = Math.max(0, Math.min(1, (now - t0) / ms));
       const v = Math.round(start + (value - start) * (1 - (1 - k) ** 3));
       from.current = v;
       setShown(v);

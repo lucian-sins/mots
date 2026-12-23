@@ -1,5 +1,8 @@
 ---
-/** Phone bottom tab bar: Decks · Grupos · Clases · Tú. Shown on the root screens only. */
+/**
+ * Phone bottom tab bar: Decks · Grupos · Clases · Tú. Shown on the root screens only.
+ * It stays the same element from tab to tab (scripts/pages.ts moves the mark behind the active one).
+ */
 import NavIcon from "./NavIcon.astro";
 import { getDict } from "../i18n";
 import { phoneTabActive, phoneTabs, type ShellTabKey } from "../lib/class-ui";
@@ -19,16 +22,22 @@ const labels: Record<ShellTabKey, string> = {
 };
 const tabs = phoneTabs();
 const activeKey = phoneTabActive(active);
+const at = tabs.findIndex((tab) => tab.key === activeKey);
 ---
 
-<nav class="tab-bar" aria-label={t.shell.primaryNav}>
+<nav
+  class:list={["tab-bar", { "is-none": at < 0 }]}
+  style={`--tab: ${Math.max(at, 0)}`}
+  aria-label={t.shell.primaryNav}
+  data-astro-transition-persist="tab-bar"
+>
+  <span class="tab-mark" aria-hidden="true"></span>
   {
     tabs.map((tab) => (
       <a
         href={tab.href}
         class:list={["tab-item", { "is-active": tab.key === activeKey }]}
         aria-current={tab.key === activeKey ? "page" : undefined}
-        data-astro-prefetch="viewport"
         data-tab-link
       >
         <span class="tab-pill"><NavIcon name={tab.key} /></span>

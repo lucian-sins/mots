@@ -447,9 +447,9 @@ export default function TeacherClasses({ classes: initial, decks, labels, iconLa
                     <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={38} />
                   </span>
                   <div class="min-w-0 flex-1">
-                    <h3 class="teacher-class-name">
+                    <h2 class="teacher-class-name">
                       <a href={`/app/groups/${cls.id}`}>{cls.name}</a>
-                    </h3>
+                    </h2>
                     <div class="teacher-class-chips">
                       {cls.level && <span class="chip">{cls.level}</span>}
                       {cls.archived && <span class="chip chip-archived">{labels.archivedBadge}</span>}
@@ -505,7 +505,7 @@ export default function TeacherClasses({ classes: initial, decks, labels, iconLa
                     />
 
                     <section class="teacher-roster-section">
-                      <h4 class="teacher-subhead">{labels.roster}</h4>
+                      <h3 class="teacher-subhead">{labels.roster}</h3>
                       {moveError && (
                         <p class="admin-error" role="alert">
                           {moveError}
@@ -577,7 +577,7 @@ export default function TeacherClasses({ classes: initial, decks, labels, iconLa
                     </section>
 
                     <section class="teacher-add">
-                      <h4 class="teacher-subhead">{labels.addTitle}</h4>
+                      <h3 class="teacher-subhead">{labels.addTitle}</h3>
                       <label class="block text-sm font-medium" for={`student-search-${cls.id}`}>
                         {labels.searchLabel}
                         <input

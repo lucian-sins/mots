@@ -2,6 +2,7 @@ import type { Mode } from "../lib/lang";
 import { MODE_LANGS } from "../lib/lang";
 import { useState } from "preact/hooks";
 import { type Dict, fmt } from "../i18n";
+import { go } from "../lib/go";
 
 interface Meaning {
   term: string;
@@ -94,9 +95,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
         setBusy(null);
         return;
       }
-      window.location.assign(
-        `/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}`,
-      );
+      go(`/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}`);
     } catch {
       setError(t.addFailedNetwork);
       setBusy(null);

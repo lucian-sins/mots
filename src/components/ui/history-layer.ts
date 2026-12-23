@@ -13,6 +13,7 @@ export interface HistoryLike {
   state: unknown;
   pushState(state: unknown, unused: string): void;
   back(): void;
+  go(delta: number): void;
 }
 
 export interface Layer {
@@ -34,6 +35,8 @@ export class LayerStack {
   private pendingBacks = 0;
   /** Pushes requested while a back() was in flight: pushing early would be popped by it. */
   private deferred: (() => void)[] = [];
+  /** Page changes waiting for the same reason. */
+  private waiting: (() => void)[] = [];
 
   constructor(private readonly history: HistoryLike) {}
 
@@ -79,6 +82,7 @@ export class LayerStack {
       if (this.pendingBacks === 0) {
         const queued = this.deferred.splice(0);
         for (const start of queued) start();
+        for (const then of this.waiting.splice(0)) then();
       }
       return;
     }
@@ -95,15 +99,55 @@ export class LayerStack {
   get size(): number {
     return this.layers.length;
   }
+
+  /** The current history entry belongs to a layer (open, or left behind), not to the page itself. */
+  get onLayer(): boolean {
+    return this.currentDepth() > 0;
+  }
+
+  /** Close every layer and go back to the page's own entry. */
+  closeAll(): void {
+    const depth = this.currentDepth();
+    const open = [...this.layers].sort((a, b) => b.depth - a.depth);
+    this.layers = [];
+    for (const layer of open) {
+      layer.phase = "released";
+      layer.onPop();
+    }
+    if (depth > 0) {
+      this.pendingBacks += 1;
+      this.history.go(-depth);
+    }
+  }
+
+  /** Runs `then` when no closing layer is still on its way through the history (now, if none is). */
+  whenSettled(then: () => void): void {
+    if (this.pendingBacks === 0) then();
+    else this.waiting.push(then);
+  }
+
+  /** The page under the layers was replaced: forget them without touching the history. */
+  reset(): void {
+    for (const layer of this.layers) layer.phase = "released";
+    this.layers = [];
+    this.deferred = [];
+  }
 }
 
 let shared: LayerStack | null = null;
+let swipedAt = Number.NEGATIVE_INFINITY;
+
+/** The browser has just drawn a Back step itself (a swipe from the edge): nothing is left to animate. */
+export const justSwiped = (): boolean => performance.now() - swipedAt < 200;
 
 /** The page-wide stack (browser only). */
 export function layerStack(): LayerStack {
   if (!shared) {
     shared = new LayerStack(window.history);
-    window.addEventListener("popstate", () => shared?.handlePopState());
+    window.addEventListener("popstate", (event) => {
+      if (event.hasUAVisualTransition) swipedAt = performance.now();
+      shared?.handlePopState();
+    });
   }
   return shared;
 }

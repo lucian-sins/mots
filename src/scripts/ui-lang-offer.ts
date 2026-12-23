@@ -1,4 +1,5 @@
 import { offerStorageKey } from "../lib/ui-language";
+import { onPage } from "./on-page";
 
 /** Hide the interface-language offer after a dismissal stored for this browser. */
 function syncOffers() {
@@ -13,7 +14,7 @@ function syncOffers() {
   });
 }
 
-syncOffers();
+onPage(syncOffers);
 
 document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-ui-lang-offer-dismiss]");

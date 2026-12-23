@@ -1,14 +1,16 @@
 /**
- * Game sounds, all synthesised with WebAudio (no files, no network).
+ * The sounds of the app by name: what the games and the interface ask for.
  *
- * One lazily created AudioContext, resumed on the first user gesture, master volume 0.35.
- * A sound is skipped while a pronunciation plays (`whileSpeaking` / speechSynthesis.speaking):
- * game sfx never talk over a word.
+ * sound-synth.ts draws them, audio-engine.ts plays them on time (or not at all) and the settings
+ * of this device decide which ones are wanted. Every function takes the moment it should be heard
+ * (`at`, a performance.now() time, usually from `beat()`); without it the sound plays at once.
  */
 
-import { readFx } from "./motion";
+import { type Playing, audioRate, beat as nextBeat, installAudio, playBuffer, setEffectsVolume, toBuffer } from "./audio-engine";
+import { FX_DEFAULTS, FX_EVENT, adoptAccountSounds, readFx } from "./motion";
+import { SOUNDS, type SoundName, drawSound, hitOffset } from "./sound-synth";
+import { FLIP_MS, SHUFFLE_MS, SLIDE_MS } from "./timeline";
 
-export const MASTER_VOLUME = 0.35;
 /** Semitone steps of the combo chime: a major pentatonic climb, then it stays on the octave. */
 const COMBO_STEPS = [0, 2, 4, 7, 9, 12];
 
@@ -22,197 +24,174 @@ export function comboPitch(combo: number): number {
   return 2 ** (comboSemitones(combo) / 12);
 }
 
-// ---------------------------------------------------------------------------
-// Context, gesture unlock, speech ducking
-// ---------------------------------------------------------------------------
-
-let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let noise: AudioBuffer | null = null;
-let enabled = true;
-let speaking = 0;
-
-/** The round decides (account setting AND this device's switch). */
-export function setSfxEnabled(on: boolean) {
-  enabled = on;
+/** The volume slider (0-100) as a gain: 1 at the default, up to about +5 dB, silent at 0. */
+export function volumeGain(volume: number): number {
+  return (Math.max(0, Math.min(100, volume)) / FX_DEFAULTS.volume) ** 1.6;
 }
 
-/** Track a pronunciation promise: while it is pending, sfx stay silent. */
-export function whileSpeaking<T>(promise: Promise<T>): Promise<T> {
-  speaking += 1;
-  const done = () => {
-    speaking = Math.max(0, speaking - 1);
+/**
+ * The sounds of the interface (they have their own switch) and how much each one says. One gesture,
+ * one sound: of two that come together, like a button and the sheet it opens, the one that says more
+ * is heard.
+ */
+const SAYS: Partial<Record<SoundName, number>> = {
+  tap: 1, soft: 1, tab: 1, select: 1, on: 1, off: 1,
+  toast: 2,
+  open: 3, close: 3,
+  trash: 4, sent: 4,
+};
+const TOGETHER_MS = 90;
+export const INTERFACE_SOUNDS: ReadonlySet<SoundName> = new Set(Object.keys(SAYS) as SoundName[]);
+let latest: { says: number; at: number; sound: Playing } | null = null;
+
+/** Is an interface sound that says `says` heard now? It takes the place of a lesser one that has just begun. */
+function hasTheWord(says: number, now: number): boolean {
+  if (!latest || now - latest.at >= TOGETHER_MS) return true;
+  if (says <= latest.says) return false;
+  latest.sound.stop(15);
+  return true;
+}
+
+export function soundWanted(name: SoundName, fx = readFx()): boolean {
+  return fx.volume > 0 && (INTERFACE_SOUNDS.has(name) ? fx.ui : fx.sounds);
+}
+
+// ---------------------------------------------------------------------------
+// Buffers
+// ---------------------------------------------------------------------------
+
+const buffers = new Map<string, AudioBuffer>();
+
+function bufferOf(name: SoundName): AudioBuffer | null {
+  const rate = audioRate();
+  const key = `${name}@${rate}`;
+  const known = buffers.get(key);
+  if (known) return known;
+  const buffer = toBuffer(drawSound(name, rate));
+  if (buffer) buffers.set(key, buffer);
+  return buffer;
+}
+
+/** Draw the sounds ahead of time, one per idle moment: none is drawn in the middle of an animation. */
+export function warmSounds(): void {
+  const names = (Object.keys(SOUNDS) as SoundName[]).filter((name) => soundWanted(name));
+  const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 60));
+  const step = () => {
+    const name = names.pop();
+    if (!name || !bufferOf(name)) return;
+    idle(step);
   };
-  promise.then(done, done);
-  return promise;
-}
-
-function speechBusy(): boolean {
-  try {
-    return speaking > 0 || (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.speaking);
-  } catch {
-    return speaking > 0;
-  }
-}
-
-function audio(): AudioContext | null {
-  if (ctx) return ctx;
-  try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return null;
-    ctx = new Ctor();
-    master = ctx.createGain();
-    master.gain.value = MASTER_VOLUME;
-    master.connect(ctx.destination);
-    return ctx;
-  } catch {
-    return null;
-  }
-}
-
-/** Create and resume the context on the first tap/key (browsers refuse before a gesture). */
-export function unlockAudio(): () => void {
-  if (typeof window === "undefined") return () => undefined;
-  const go = () => {
-    void audio()?.resume();
-  };
-  const events = ["pointerdown", "keydown", "touchend"] as const;
-  events.forEach((e) => window.addEventListener(e, go, { once: true, passive: true }));
-  return () => events.forEach((e) => window.removeEventListener(e, go));
-}
-
-/** Run `build` against the context when sounds are allowed right now. */
-function sound(build: (c: AudioContext, out: AudioNode, t: number) => void) {
-  if (!enabled || speechBusy() || !readFx().sounds) return;
-  const c = audio();
-  if (!c || !master) return;
-  if (c.state === "suspended") void c.resume();
-  try {
-    build(c, master, c.currentTime + 0.01);
-  } catch {
-    // audio is optional
-  }
+  idle(step);
 }
 
 // ---------------------------------------------------------------------------
-// Building blocks
+// Playing
 // ---------------------------------------------------------------------------
 
-function env(c: AudioContext, out: AudioNode, t: number, peak: number, attack: number, decay: number): GainNode {
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  g.connect(out);
-  return g;
+interface CueOptions {
+  at?: number;
+  rate?: number;
+  gain?: number;
+  /** Milliseconds of picture the sound follows (audio-engine.ts). */
+  join?: number;
 }
 
-/** A short filtered-noise tick: the paper of a card. */
-function tick(c: AudioContext, out: AudioNode, t: number, freq: number, q: number, peak: number, decay: number, type: BiquadFilterType = "bandpass") {
-  if (!noise) {
-    noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.4), c.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+export function cue(name: SoundName, { at, rate = 1, gain = 1, join }: CueOptions = {}): Playing | null {
+  if (typeof window === "undefined") return null;
+  const fx = readFx();
+  if (!soundWanted(name, fx)) return null;
+  setEffectsVolume(volumeGain(fx.volume));
+  if (at === undefined) {
+    const says = SAYS[name];
+    const now = performance.now();
+    if (says !== undefined && !hasTheWord(says, now)) return null;
+    const sound = playBuffer(() => bufferOf(name), { rate, gain, join });
+    if (says !== undefined) latest = { says, at: now, sound };
+    return sound;
   }
-  const src = c.createBufferSource();
-  src.buffer = noise;
-  const f = c.createBiquadFilter();
-  f.type = type;
-  f.frequency.value = freq;
-  f.Q.value = q;
-  src.connect(f).connect(env(c, out, t, peak, 0.003, decay));
-  src.start(t, Math.random() * 0.2, decay + 0.05);
+  // A sound with a way to its hit (a card sliding in) may lose its beginning, never the moment of the hit.
+  const lead = hitOffset(name) / rate;
+  return playBuffer(() => bufferOf(name), { at: at - lead, rate, gain, join: join ?? (lead || undefined) });
 }
 
-function note(c: AudioContext, out: AudioNode, t: number, freq: number, peak: number, decay: number, type: OscillatorType = "sine") {
-  const g = env(c, out, t, peak, 0.012, decay);
-  const o = c.createOscillator();
-  o.type = type;
-  o.frequency.value = freq;
-  o.connect(g);
-  o.start(t);
-  o.stop(t + decay + 0.05);
+/** The start of a move that has sound (see audio-engine.ts); now when sounds are off. */
+export function beat(): number {
+  const now = performance.now();
+  return readFx().sounds ? Math.max(now, nextBeat()) : now;
 }
 
-/** A bell-ish note: the tone plus a quiet octave and a twelfth above. */
-function chime(c: AudioContext, out: AudioNode, t: number, freq: number, peak: number, decay: number) {
-  note(c, out, t, freq, peak, decay);
-  note(c, out, t, freq * 2, peak * 0.3, decay * 0.6);
-  note(c, out, t, freq * 3, peak * 0.1, decay * 0.4);
-}
-
-// ---------------------------------------------------------------------------
-// The sounds
-// ---------------------------------------------------------------------------
+/** The same thing never sounds exactly the same twice in a row. */
+const VARIATIONS = [1, 1.05, 0.96, 1.08, 0.98];
+let turn = 0;
+const varied = () => VARIATIONS[(turn = (turn + 1) % VARIATIONS.length)];
 
 export const sfx = {
-  /** Riffle: a burst of short clicks that speeds up, like thumbing a deck. */
-  shuffle() {
-    sound((c, out, t) => {
-      for (let i = 0; i < 16; i++) tick(c, out, t + i * 0.036 + (i % 3) * 0.004, 2200 + ((i * 457) % 1800), 3, 0.5, 0.03);
-    });
-  },
-  /** One card slapped on the table. `i` varies the pitch a little. */
-  deal(i = 0) {
-    sound((c, out, t) => {
-      tick(c, out, t, 1300 + (i % 4) * 140, 1.2, 0.7, 0.07);
-      note(c, out, t, 120 + (i % 3) * 10, 0.25, 0.08);
-    });
-  },
-  /** A card turned over: a soft rising swish. */
-  flip() {
-    sound((c, out, t) => {
-      tick(c, out, t, 1800, 0.8, 0.45, 0.14, "highpass");
-      tick(c, out, t + 0.06, 3200, 1.5, 0.3, 0.08);
-    });
-  },
-  /** Bright two-note chime. */
-  correct() {
-    sound((c, out, t) => {
-      chime(c, out, t, 784, 0.4, 0.32);
-      chime(c, out, t + 0.09, 1175, 0.4, 0.4);
-    });
-  },
-  /** Soft low thud: a falling sine and a muffled knock. Never harsh. */
-  wrong() {
-    sound((c, out, t) => {
-      const g = env(c, out, t, 0.55, 0.01, 0.22);
-      const o = c.createOscillator();
-      o.type = "sine";
-      o.frequency.setValueAtTime(170, t);
-      o.frequency.exponentialRampToValueAtTime(80, t + 0.2);
-      o.connect(g);
-      o.start(t);
-      o.stop(t + 0.3);
-      tick(c, out, t, 420, 0.7, 0.25, 0.06, "lowpass");
-    });
-  },
-  /** The correct chime climbing a pentatonic scale with the combo, capped at an octave. */
-  combo(combo: number) {
-    sound((c, out, t) => {
-      const base = 784 * comboPitch(combo);
-      chime(c, out, t, base, 0.4, 0.3);
-      chime(c, out, t + 0.08, base * 1.5, 0.4, 0.36);
-      if (combo >= 5) chime(c, out, t + 0.16, base * 2, 0.3, 0.4);
-    });
-  },
-  /** Two tiles clicking together. */
-  snap() {
-    sound((c, out, t) => {
-      note(c, out, t, 520, 0.4, 0.06, "triangle");
-      tick(c, out, t, 2600, 2, 0.5, 0.025);
-    });
-  },
-  /** End of round: a rising arpeggio that lands on a held chord (~1.3 s). */
-  fanfare() {
-    sound((c, out, t) => {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(c, out, t + i * 0.12, f, 0.32, 0.3, "triangle"));
-      const land = t + 0.5;
-      [523.25, 659.25, 783.99, 1046.5].forEach((f) => chime(c, out, land, f, 0.22, 0.8));
-    });
-  },
-  /** Tiny tick while XP counts up. */
-  tick() {
-    sound((c, out, t) => note(c, out, t, 1900, 0.18, 0.03));
-  },
+  /** The whole opening shuffle; it follows the picture of moves.ts `riffle`. */
+  shuffle: (at?: number) => cue("shuffle", { at, join: SHUFFLE_MS }),
+  /** A card lands at `at`. */
+  deal: (at?: number, i?: number) => cue("deal", { at, rate: i === undefined ? varied() : VARIATIONS[i % VARIATIONS.length] }),
+  /** A card starts turning over at `at`. */
+  flip: (at?: number) => cue("flip", { at, join: FLIP_MS }),
+  slide: (at?: number) => cue("slide", { at, rate: varied(), join: SLIDE_MS }),
+  correct: (at?: number) => cue("correct", { at }),
+  /** The correct chime climbing with the run, with a third note from the fifth in a row. */
+  combo: (combo: number, at?: number) => cue(combo >= 5 ? "combo" : "correct", { at, rate: comboPitch(combo) }),
+  almost: (at?: number) => cue("almost", { at }),
+  wrong: (at?: number) => cue("wrong", { at }),
+  snap: (at?: number) => cue("snap", { at, rate: varied() }),
+  /** One bead of a counter; `step` climbs the scale. */
+  tick: (at?: number, step = 0) => cue("tick", { at, rate: 2 ** (COMBO_STEPS[step % COMBO_STEPS.length] / 12) }),
+  fanfare: (at?: number) => cue("fanfare", { at }),
+  levelUp: (at?: number) => cue("levelUp", { at }),
 };
+
+// ---------------------------------------------------------------------------
+// Vibration
+// ---------------------------------------------------------------------------
+
+const BUZZ = { light: 8, right: 14, wrong: [22, 45, 22], big: [18, 60, 18, 60, 30] } as const;
+
+/** Does this device vibrate? (iPhones do not offer it to web apps; desktops only pretend.) */
+export function canVibrate(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.vibrate === "function" && !!window.matchMedia?.("(pointer: coarse)").matches;
+}
+
+/** Felt at `at` (performance.now()), like the sound it goes with; now when there is none. */
+export function buzz(kind: keyof typeof BUZZ, at = 0): void {
+  if (!canVibrate() || !readFx().haptics) return;
+  const run = () => {
+    try {
+      navigator.vibrate(BUZZ[kind] as number | number[]);
+    } catch {
+      // optional
+    }
+  };
+  const wait = at - performance.now();
+  if (wait > 8) setTimeout(run, wait);
+  else run();
+}
+
+// ---------------------------------------------------------------------------
+// Set-up
+// ---------------------------------------------------------------------------
+
+let started = false;
+
+/** Once per document, from the global script: open the output at the first tap and keep the volume in step. */
+export function installSounds(): void {
+  if (started || typeof window === "undefined") return;
+  started = true;
+  adoptAccountSounds();
+  const wanted = () => {
+    const fx = readFx();
+    return fx.volume > 0 && (fx.sounds || fx.ui);
+  };
+  installAudio(wanted);
+  window.addEventListener(FX_EVENT, () => setEffectsVolume(volumeGain(readFx().volume)));
+  const warm = () => {
+    if (!wanted()) return;
+    window.removeEventListener("click", warm);
+    warmSounds();
+  };
+  window.addEventListener("click", warm);
+}

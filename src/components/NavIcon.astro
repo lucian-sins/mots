@@ -2,7 +2,7 @@
 /** Line icons for the app chrome (tab bar, top bar, Tú rows): 24px grid, 1.75 stroke, round caps. */
 export type NavIconName =
   | "decks" | "study" | "groups" | "classes" | "me" | "stats" | "read" | "settings" | "info" | "logout"
-  | "chevron" | "back" | "flame" | "plus" | "more" | "shield";
+  | "chevron" | "back" | "flame" | "plus" | "more" | "shield" | "sound";
 
 interface Props {
   name: NavIconName;
@@ -40,6 +40,7 @@ const { name, size = 24, class: extra } = Astro.props;
   {name === "back" && <path d="M15 5.5 8.5 12l6.5 6.5"></path>}
   {name === "flame" && <path d="M12 3c.8 3.4 5 5.4 5 10a5 5 0 0 1-10 0c0-2 .9-3.2 2-4.2 0 1.6.9 2.6 2 2.6-.4-3 .1-5.4 1-8.4z" fill="currentColor" stroke="none"></path>}
   {name === "shield" && (<><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.3 7 9 4.1-1.7 7-4.8 7-9V6z"></path><path d="m9 12 2.2 2.2L15.5 10"></path></>)}
+  {name === "sound" && <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4zM15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.5a8 8 0 0 1 0 11"></path>}
   {name === "plus" && <path d="M12 5v14M5 12h14"></path>}
   {name === "more" && <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"></path>}
 </svg>

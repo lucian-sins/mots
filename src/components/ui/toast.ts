@@ -10,7 +10,7 @@ export interface ToastOptions {
   /** Label of the single action button (e.g. "Deshacer"). */
   actionLabel?: string;
   onAction?: () => void;
-  /** Visible time in ms; default 8000 (the undo window). 0 keeps it until dismissed. */
+  /** Visible time in ms; by default the undo window with a button, the time to read it without. 0 keeps it until dismissed. */
   timeoutMs?: number;
   /** Always called once, whichever way the toast ends. Lets "undo" flows commit on `timeout`/`replaced`. */
   onClose?: (reason: ToastCloseReason) => void;
@@ -22,7 +22,13 @@ export interface ToastView {
   actionLabel?: string;
 }
 
+/** With something to press: the undo window. */
 export const DEFAULT_TOAST_MS = 8000;
+
+/** A message that only tells something: long enough to read it calmly, then out of the way. */
+export function readingMs(message: string): number {
+  return Math.min(DEFAULT_TOAST_MS, Math.max(4000, 1500 + message.length * 75));
+}
 
 export class ToastStore {
   private current: (ToastView & { options: ToastOptions }) | null = null;
@@ -37,7 +43,7 @@ export class ToastStore {
     this.finish("replaced", false);
     const id = this.nextId++;
     this.current = { id, message, actionLabel: options.actionLabel, options };
-    this.remaining = options.timeoutMs ?? DEFAULT_TOAST_MS;
+    this.remaining = options.timeoutMs ?? (options.actionLabel ? DEFAULT_TOAST_MS : readingMs(message));
     this.arm();
     this.emit();
     return id;

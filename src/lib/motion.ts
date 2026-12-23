@@ -1,23 +1,40 @@
 /**
- * Game motion and the per-device effect settings (sounds on/off, animations full/reduced).
- *
- * Everything animated here is transform/opacity only, through the Web Animations API (no library).
+ * The per-device effect settings (sounds, words, vibration, animations) and the small decisions
+ * around them. The animations themselves are in moves.ts.
  * `prefers-reduced-motion` forces "reduced": fades only, no shake, particles, shuffle or wobble.
- * The pure helpers (settings, decisions, particle layout) are unit-tested; the DOM ones are thin.
  */
 
 import type { GameArticles } from "./articles";
 
 export type MotionPref = "full" | "reduced";
 export interface FxSettings {
+  /** Game sounds: cards, chimes, fanfare. */
   sounds: boolean;
+  /** Interface sounds: buttons, tabs, sheets, switches. */
+  ui: boolean;
+  /** Loudness of both, 0-100. */
+  volume: number;
+  /** Say the word after an answer without being asked. Listening games always speak. */
+  voice: boolean;
+  /** Short vibrations, on phones that have them. */
+  haptics: boolean;
   motion: MotionPref;
   /** Articles in the games: shown (default), required for nouns, or hidden. */
   articles: GameArticles;
 }
 
 export const FX_KEY = "mots:fx";
-export const FX_DEFAULTS: FxSettings = { sounds: true, motion: "full", articles: "show" };
+export const FX_DEFAULTS: FxSettings = {
+  sounds: true,
+  ui: true,
+  volume: 70,
+  voice: true,
+  haptics: true,
+  motion: "full",
+  articles: "show",
+};
+/** Written with the settings since the account's own sound switch was merged into them. */
+const FX_VERSION = 2;
 /** Fired on window when the settings change, so open islands can follow. */
 export const FX_EVENT = "mots:fx-change";
 
@@ -31,12 +48,27 @@ function deviceStore(): Store | null {
   }
 }
 
-/** Stored JSON -> settings; anything missing or malformed falls back to the defaults. */
-export function parseFx(raw: string | null | undefined): FxSettings {
+/** The account's old "sounds" switch, off: the layout says so on <body> (Base.astro). */
+const accountSounds = (): boolean => typeof document === "undefined" || document.body?.dataset?.sounds !== "off";
+
+/**
+ * Stored JSON -> settings; anything missing or malformed falls back to the defaults.
+ *
+ * Sounds used to have two switches, one of the account and one of the device, and both had to be
+ * on. Until this device saves the merged settings, the account's switch still counts, and somebody
+ * who had turned sounds off does not get the new interface sounds either.
+ */
+export function parseFx(raw: string | null | undefined, account = accountSounds()): FxSettings {
+  const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
   try {
-    const data = JSON.parse(raw ?? "null") as Partial<FxSettings> | null;
+    const data = JSON.parse(raw ?? "null") as (Partial<FxSettings> & { v?: number }) | null;
+    const sounds = flag(data?.sounds, FX_DEFAULTS.sounds) && (data?.v === FX_VERSION || account);
     return {
-      sounds: typeof data?.sounds === "boolean" ? data.sounds : FX_DEFAULTS.sounds,
+      sounds,
+      ui: flag(data?.ui, sounds),
+      volume: typeof data?.volume === "number" && data.volume >= 0 && data.volume <= 100 ? data.volume : FX_DEFAULTS.volume,
+      voice: flag(data?.voice, FX_DEFAULTS.voice),
+      haptics: flag(data?.haptics, FX_DEFAULTS.haptics),
       motion: data?.motion === "reduced" ? "reduced" : FX_DEFAULTS.motion,
       articles: data?.articles === "practice" || data?.articles === "hide" ? data.articles : FX_DEFAULTS.articles,
     };
@@ -56,7 +88,7 @@ export function readFx(store: Store | null = deviceStore()): FxSettings {
 export function writeFx(patch: Partial<FxSettings>, store: Store | null = deviceStore()): FxSettings {
   const next = { ...readFx(store), ...patch };
   try {
-    store?.setItem(FX_KEY, JSON.stringify(next));
+    store?.setItem(FX_KEY, JSON.stringify({ v: FX_VERSION, ...next }));
   } catch {
     // private mode / quota: the choice then lasts for this page only
   }
@@ -65,6 +97,17 @@ export function writeFx(patch: Partial<FxSettings>, store: Store | null = device
     window.dispatchEvent(new CustomEvent(FX_EVENT));
   }
   return next;
+}
+
+/** The first page that says the account's old switch is off settles it for this device: not every page says it. */
+export function adoptAccountSounds(store: Store | null = deviceStore()): void {
+  if (accountSounds()) return;
+  try {
+    const kept = JSON.parse(store?.getItem(FX_KEY) ?? "null") as { v?: number } | null;
+    if (kept?.v !== FX_VERSION) writeFx({}, store);
+  } catch {
+    writeFx({}, store);
+  }
 }
 
 /** The OS setting wins over the user's choice; a user can always choose "reduced" on their own. */
@@ -93,137 +136,5 @@ export function particleVectors(count: number): { dx: number; dy: number; size: 
     const angle = i * 2.399963 + 0.4; // golden angle: even spread, never a regular star
     const reach = 64 + ((i * 29) % 56);
     return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach - 14, size: 10 + ((i * 7) % 7), spin: ((i * 53) % 240) - 120 };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// DOM animations (browser only)
-// ---------------------------------------------------------------------------
-
-const SPRING = "cubic-bezier(0.34, 1.56, 0.64, 1)";
-const SOFT = "cubic-bezier(0.22, 1, 0.36, 1)";
-
-function run(el: Element | null | undefined, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
-  if (!el || typeof el.animate !== "function") return null;
-  return el.animate(keyframes, { fill: "backwards", ...options });
-}
-
-function fade(el: Element | null | undefined, delay = 0) {
-  return run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay });
-}
-
-/** The intro riffle: the stack splits in two halves and the cards interleave back (~700 ms). */
-export function shuffleStack(cards: Element[]): Promise<unknown> {
-  return Promise.all(
-    cards.map((el, i) => {
-      const side = i % 2 ? 1 : -1;
-      const apart = `translate(${side * 58}px, ${(i - cards.length / 2) * 3}px) rotate(${side * 9}deg)`;
-      const a = run(
-        el,
-        [
-          { transform: "translate(0,0) rotate(0)" },
-          { transform: apart, offset: 0.4 },
-          { transform: `translate(${side * 10}px, ${-i * 2}px) rotate(${side * 2}deg)`, offset: 0.75 },
-          { transform: "translate(0,0) rotate(0)" },
-        ],
-        { duration: 640, delay: i * 25, easing: "ease-in-out" },
-      );
-      return a ? a.finished.catch(() => undefined) : Promise.resolve();
-    }),
-  );
-}
-
-/** Correct: the card pops 1.07 with a sage glow and settles. */
-export function pop(el: Element | null | undefined) {
-  if (motionMode() === "reduced") return null;
-  const glow = (a: number, spread: number) => `0 0 0 ${spread}px rgb(95 122 97 / ${a})`;
-  return run(
-    el,
-    [
-      { transform: "scale(1) rotate(0)", boxShadow: glow(0, 0) },
-      { transform: "scale(1.07) rotate(-0.8deg)", boxShadow: glow(0.5, 8), offset: 0.35 },
-      { transform: "scale(1) rotate(0)", boxShadow: glow(0, 14) },
-    ],
-    { duration: 480, easing: SPRING },
-  );
-}
-
-/** Wrong: 3 horizontal cycles of 6 px. */
-export function shake(el: Element | null | undefined) {
-  if (motionMode() === "reduced") return null;
-  const x = (n: number) => ({ transform: `translateX(${n}px)` });
-  return run(el, [x(0), x(-6), x(6), x(-6), x(6), x(-6), x(6), x(0)], { duration: 380, easing: "ease-in-out" });
-}
-
-/** The right answer turns up like a card turned over. */
-export function flip(el: Element | null | undefined) {
-  if (motionMode() === "reduced") return fade(el);
-  return run(el, [{ opacity: 0, transform: "perspective(600px) rotateX(-85deg)" }, { opacity: 1, transform: "none" }], { duration: 340, delay: 120, easing: SOFT });
-}
-
-/** Combo counter: scale + wobble on each increase, bigger at the x3 / x5 / x10 tiers. */
-export function wobble(el: Element | null | undefined, big: boolean) {
-  if (motionMode() === "reduced") return null;
-  const s = big ? 1.55 : 1.28;
-  const r = big ? 14 : 8;
-  return run(
-    el,
-    [
-      { transform: "scale(1) rotate(0)" },
-      { transform: `scale(${s}) rotate(${-r}deg)`, offset: 0.3 },
-      { transform: `scale(${1 + (s - 1) / 2}) rotate(${r}deg)`, offset: 0.55 },
-      { transform: `scale(1.05) rotate(${-r / 3}deg)`, offset: 0.8 },
-      { transform: "scale(1) rotate(0)" },
-    ],
-    { duration: big ? 560 : 420, easing: "ease-out" },
-  );
-}
-
-/** A broken combo deflates. */
-export function deflate(el: Element | null | undefined) {
-  if (motionMode() === "reduced") return null;
-  return run(el, [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.4) rotate(-12deg)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" });
-}
-
-/** Confetti dots and squares flying out of an element, plus a ring (fixed, above everything, removed when done; <= 800 ms). */
-export function burst(el: Element | null | undefined, colors: string[], count = 14, power = 1) {
-  if (!el || motionMode() === "reduced" || typeof document === "undefined") return;
-  const rect = el.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const ring = document.createElement("span");
-  ring.setAttribute("aria-hidden", "true");
-  ring.className = "fx-ring";
-  ring.style.cssText = `left:${cx}px;top:${cy}px;border-color:${colors[0]}`;
-  document.body.appendChild(ring);
-  const r = run(
-    ring,
-    [
-      { opacity: 0.9, transform: "translate(-50%,-50%) scale(0.3)", easing: SOFT },
-      { opacity: 0.7, transform: `translate(-50%,-50%) scale(${1.6 * Math.min(power, 1.6)})`, offset: 0.4 },
-      { opacity: 0, transform: `translate(-50%,-50%) scale(${2.4 * Math.min(power, 1.6)})` },
-    ],
-    { duration: 560, easing: "linear", fill: "forwards" },
-  );
-  if (r) r.onfinish = () => ring.remove();
-  else ring.remove();
-  particleVectors(count).forEach((p, i) => {
-    const dot = document.createElement("span");
-    dot.setAttribute("aria-hidden", "true");
-    dot.className = i % 3 === 0 ? "fx-dot fx-square" : "fx-dot";
-    dot.style.cssText = `left:${cx}px;top:${cy}px;width:${p.size}px;height:${p.size}px;background:${colors[i % colors.length]}`;
-    document.body.appendChild(dot);
-    const a = run(
-      dot,
-      [
-        { opacity: 1, transform: "translate(-50%,-50%) scale(0.5)", easing: SOFT },
-        { opacity: 1, transform: `translate(calc(-50% + ${p.dx * power * 0.7}px), calc(-50% + ${p.dy * power * 0.7}px)) rotate(${p.spin / 2}deg) scale(1.2)`, offset: 0.3, easing: "ease-out" },
-        { opacity: 1, transform: `translate(calc(-50% + ${p.dx * power * 0.9}px), calc(-50% + ${p.dy * power * 0.9 + 6}px)) rotate(${p.spin * 0.8}deg) scale(1)`, offset: 0.62, easing: "ease-in" },
-        { opacity: 0, transform: `translate(calc(-50% + ${p.dx * power}px), calc(-50% + ${p.dy * power + 28}px)) rotate(${p.spin}deg) scale(0.35)` },
-      ],
-      { duration: 700 + (i % 4) * 50, easing: "linear", fill: "forwards" },
-    );
-    if (a) a.onfinish = () => dot.remove();
-    else dot.remove();
   });
 }

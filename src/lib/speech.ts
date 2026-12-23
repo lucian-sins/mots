@@ -12,8 +12,13 @@
  * The browser voice is strict: it only speaks with an installed voice whose language is
  * the card's (French, Spanish or English). Without one, nothing is spoken and the result is
  * "no-voice": the default voice is never used for another language.
+ *
+ * A recording or a server clip is played by word-clip.ts (fetched ahead, trimmed, never cut dead)
+ * and, where that is not possible, by a plain <audio> element.
  */
 
+import { clipsAudible, duckEffects } from "./audio-engine";
+import { playWord, preloadWords, wordEndsAt } from "./word-clip";
 import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } from "./spoken";
 import { RECORDING_ORIGIN, recordingExists, recordingServes, voiceSource } from "./voice-source";
 
@@ -32,13 +37,29 @@ export interface SpeakRequest {
   /** A word card speaks every alternative ("le", then "la"); a sentence is spoken in order. */
   kind?: "word" | "sentence";
   rate?: number;
+  /** Earliest moment for the first sound (performance.now() ms), e.g. after the chime of an answer. */
+  at?: number;
+  /** Nobody asked for it (the word after an answer): a word that is almost over may finish first. */
+  auto?: boolean;
+  /** Runs when the voice can be heard. */
+  onStart?: () => void;
 }
+
+/** What `play` and `speakText` take besides the text. */
+export type SpeakOptions = Pick<SpeakRequest, "at" | "auto" | "onStart">;
 
 /** Fired on window when no voice exists for a language (once per session per language). */
 export const NO_VOICE_EVENT = "mots:no-voice";
 
 const PAUSE_BETWEEN_PARTS_MS = 350;
 const VOICE_WAIT_MS = 5000;
+/** Browsers swallow the first syllable of a text spoken right after cancel(). */
+const AFTER_CANCEL_MS = 60;
+/** The word before may finish if it ends within this time; then a breath, then the next one. */
+const FINISH_MS = 900;
+const BREATH_MS = 140;
+
+const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 
 // ---------------------------------------------------------------------------
 // Voices
@@ -178,18 +199,45 @@ function announceNoVoice(lang: SpeechLang): void {
 
 type Outcome = SpeakResult | "skip";
 export type Source = (
-  req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string; text: string },
+  req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string; text: string } & SpeakOptions,
   parts: string[],
 ) => Outcome | Promise<Outcome>;
 
-let current: HTMLAudioElement | null = null;
+let current: { stop(): void } | null = null;
 let generation = 0;
+
+/** Run at the requested moment: right here (inside the click) when it is now or already past. */
+function atMoment(at: number | undefined, run: () => void): void {
+  const wait = (at ?? 0) - now();
+  if (wait > 8) setTimeout(run, wait);
+  else run();
+}
+
+interface FileOptions {
+  at?: number;
+  onStart?: () => void;
+  /** Runs when the file could not be played. */
+  onFail?: () => void;
+}
 
 /**
  * Play one audio file. Resolves "played" when it ended or was stopped by the next request,
- * "skip" when it could not start (the next source takes over). `onFail` runs on that failure.
+ * "skip" when it could not start (the next source takes over).
  */
-function playFile(src: string, onFail?: () => void): Promise<Outcome> {
+function playFile(src: string, options: FileOptions = {}): Outcome | Promise<Outcome> {
+  if (!clipsAudible()) return typeof Audio === "undefined" ? "skip" : playElement(src, options);
+  const mine = generation;
+  const word = playWord(src, { at: options.at, onStart: options.onStart });
+  current = word;
+  return word.done.then((result) => {
+    if (result === "played" || mine !== generation) return "played";
+    // Not loaded or not decodable here: the plain element may still manage.
+    return typeof Audio === "undefined" ? "skip" : playElement(src, options);
+  });
+}
+
+/** The same with an <audio> element: old iPhones, and whatever Web Audio cannot decode. */
+function playElement(src: string, { at, onStart, onFail }: FileOptions): Promise<Outcome> {
   return new Promise<Outcome>((resolve) => {
     const fail = (): Outcome => {
       onFail?.();
@@ -197,19 +245,24 @@ function playFile(src: string, onFail?: () => void): Promise<Outcome> {
     };
     try {
       const audio = new Audio(src);
-      current = audio;
+      const mine = { stop: () => audio.pause() };
+      current = mine;
       let started = false;
       audio.onplaying = () => {
+        if (!started) onStart?.();
         started = true;
       };
       audio.onended = () => resolve("played");
       // Stopped by the next request: whoever waits for us is done.
       audio.onpause = () => {
-        if (current !== audio) resolve("played");
+        if (current !== mine) resolve("played");
       };
       audio.onerror = () => resolve(started ? "played" : fail());
-      // A rejected play() (autoplay policy, bad file) falls through to the next source.
-      audio.play().catch(() => resolve(current === audio ? fail() : "played"));
+      atMoment(at, () => {
+        if (current !== mine) return resolve("played");
+        // A rejected play() (autoplay policy, bad file) falls through to the next source.
+        audio.play().catch(() => resolve(current === mine ? fail() : "played"));
+      });
     } catch {
       resolve(fail());
     }
@@ -217,16 +270,11 @@ function playFile(src: string, onFail?: () => void): Promise<Outcome> {
 }
 
 /** A native recording says one bare word: no article, no second word. */
-const recordingSource: Source = (req) => {
-  if (typeof Audio === "undefined" || !recordingServes(req)) return "skip";
-  return playFile(req.src);
-};
+const recordingSource: Source = (req) => (recordingServes(req) ? playFile(req.src, req) : "skip");
 
 /** Last resort when no voice exists: the recording of the headword, even without its article. */
-const looseRecordingSource: Source = (req) => {
-  if (typeof Audio === "undefined" || !recordingExists(req) || !req.src.startsWith(RECORDING_ORIGIN)) return "skip";
-  return playFile(req.src);
-};
+const looseRecordingSource: Source = (req) =>
+  recordingExists(req) && req.src.startsWith(RECORDING_ORIGIN) ? playFile(req.src, req) : "skip";
 
 // ---------------------------------------------------------------------------
 // Server neural voice (/api/audio)
@@ -291,16 +339,20 @@ export function serverVoiceUrl(req: { text: string; lang: SpeechLang; kind: "wor
 }
 
 /**
- * The server neural voice. `new Audio(url)` and `play()` run right here, inside the click
- * (gesture-safe). Any failure (404 not configured, 429, 502, offline) goes to the next source.
+ * The server neural voice, started right here, inside the click (gesture-safe). Any failure
+ * (404 not configured, 429, 502, offline) goes to the next source.
  */
 const serverSource: Source = (req, parts) => {
-  if (serverVoice === "off" || req.lang !== "fr" || typeof Audio === "undefined") return "skip";
+  if (serverVoice === "off" || req.lang !== "fr") return "skip";
   const url = serverVoiceUrl(req, parts);
   if (!url) return "skip";
-  return playFile(url, () => {
+  return playFile(url, {
+    at: req.at,
+    onStart: req.onStart,
     // A 404 means "not configured": find out once, so the next clicks skip this source at once.
-    if (serverVoice === "unknown") probeServerVoice();
+    onFail: () => {
+      if (serverVoice === "unknown") probeServerVoice();
+    },
   });
 };
 
@@ -311,7 +363,7 @@ const browserVoiceSource: Source = (req, parts) => {
   const run = (): Outcome | Promise<Outcome> => {
     const voice = pickVoice(voiceCache, req.lang);
     if (!voice) return "no-voice";
-    return speakParts(synth, voice, parts, req.rate);
+    return speakParts(synth, voice, parts, req);
   };
   primeVoices();
   // A matching voice already loaded: speak() runs right here, inside the user's click (iOS needs that).
@@ -331,38 +383,117 @@ export function chainFor(req: Pick<SpeakRequest, "text" | "lang" | "src" | "kind
   return [browserVoiceSource, looseRecordingSource];
 }
 
-function speakParts(synth: SpeechSynthesis, voice: SpeechSynthesisVoice, parts: string[], rate: number): Promise<Outcome> {
-  return new Promise((resolve) => {
-    const mine = generation;
+/**
+ * What the device voice is saying and when that is over. (Held here also because Chrome forgets an
+ * utterance nobody holds, and its "end" never comes.)
+ */
+let uttering: { utterance: SpeechSynthesisUtterance; of: number; over: Promise<void> } | null = null;
+
+const rest = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function speakParts(
+  synth: SpeechSynthesis,
+  voice: SpeechSynthesisVoice,
+  parts: string[],
+  { rate, at, auto, onStart }: { rate: number } & SpeakOptions,
+): Promise<Outcome> {
+  let unduck: () => void = () => undefined;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  const mine = generation;
+  return new Promise<Outcome>((resolve) => {
     try {
-      // cancel() only when something is playing or queued. Speaking right after it needs no
-      // delay: the old utterance's end/error events are ignored through `generation`.
-      if (synth.speaking || synth.pending) synth.cancel();
       let index = 0;
       const next = () => {
         if (mine !== generation) return resolve("played");
         const utterance = new SpeechSynthesisUtterance(parts[index]);
+        let ended: () => void = () => undefined;
+        uttering = { utterance, of: mine, over: new Promise((resolve) => (ended = resolve)) };
         utterance.voice = voice;
         utterance.lang = voice.lang;
         utterance.rate = rate;
+        utterance.onstart = () => {
+          if (index > 0 || mine !== generation) return;
+          unduck = duckEffects();
+          onStart?.();
+        };
         utterance.onend = () => {
+          ended();
+          clearTimeout(watchdog);
           index += 1;
           if (index < parts.length) setTimeout(next, PAUSE_BETWEEN_PARTS_MS);
           else resolve("played");
         };
         utterance.onerror = (event) => {
+          ended();
           const error = (event as SpeechSynthesisErrorEvent).error;
           if (error === "canceled" || error === "interrupted") resolve("played");
           else if (error === "language-unavailable" || error === "voice-unavailable") resolve("no-voice");
           else resolve("blocked");
         };
         synth.speak(utterance);
+        // Some engines never report the end: whoever waits is let go after a generous time.
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => resolve("played"), 6000 + (parts[index].length * 160) / rate);
       };
-      next();
+      /** Whoever still speaks is stopped, and then a moment of rest: spoken straight after cancel(), the first syllable is lost. */
+      const begin = () => {
+        if (mine !== generation) return resolve("played");
+        const busy = synth.speaking || synth.pending;
+        if (busy) synth.cancel();
+        atMoment(Math.max(at ?? 0, busy ? now() + AFTER_CANCEL_MS : 0), next);
+      };
+      // Moving on does not cut a word: it may finish, within reason, and the next one waits its turn.
+      if (auto && uttering && synth.speaking) void Promise.race([uttering.over.then(() => rest(BREATH_MS)), rest(FINISH_MS)]).then(begin);
+      else begin();
     } catch {
       resolve("blocked");
     }
+  }).finally(() => {
+    clearTimeout(watchdog);
+    unduck();
+    if (uttering?.of === mine) uttering = null;
   });
+}
+
+/**
+ * iPhones and iPads let a page talk by itself (the word after an answer) only once it has spoken
+ * inside a tap. An empty text counts and says nothing; its "end" tells that it was accepted.
+ */
+export function openVoice(): void {
+  const synth = synthesis();
+  // Only they have navigator.standalone; other browsers need nothing of the kind.
+  if (!synth || !("standalone" in navigator)) return;
+  const types = ["click", "touchend", "keydown"] as const;
+  const open = () => {
+    if (synth.speaking || synth.pending) return;
+    const silence = new SpeechSynthesisUtterance("");
+    silence.onend = () => types.forEach((type) => window.removeEventListener(type, open, true));
+    synth.speak(silence);
+  };
+  for (const type of types) window.addEventListener(type, open, { capture: true, passive: true });
+}
+
+/** Stop whatever is being said (leaving a page, closing a reading). */
+export function stopSpeaking(): void {
+  generation += 1;
+  current?.stop();
+  current = null;
+  const synth = synthesis();
+  if (uttering && synth && (synth.speaking || synth.pending)) synth.cancel();
+}
+
+/** Fetch what will be said next, so that it starts at once. Only what `speak` would play from a file. */
+export function prepare(requests: readonly SpeakRequest[]): void {
+  preloadWords(
+    requests.map((request) => {
+      const kind = request.kind ?? "word";
+      const choice = voiceSource(request, { azure: serverVoice === "on" });
+      if (choice === "recording") return request.src ?? "";
+      if (choice !== "azure") return "";
+      const parts = normaliseSpoken(request.text, request.lang, { sentence: kind === "sentence" });
+      return parts.length > 0 ? serverVoiceUrl({ text: request.text, lang: request.lang, kind }, parts) : "";
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -379,10 +510,14 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
   if (parts.length === 0) return Promise.resolve("nothing-to-say");
 
   generation += 1;
-  current?.pause();
+  let at = request.at;
+  const left = wordEndsAt() - now();
+  // Moving on does not cut a word that is nearly done: the next one waits its turn.
+  if (request.auto && current && left > 0 && left < FINISH_MS) at = Math.max(at ?? 0, wordEndsAt() + BREATH_MS);
+  else current?.stop();
   current = null;
 
-  const req = { lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "", text: request.text };
+  const req = { lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "", text: request.text, at, auto: request.auto, onStart: request.onStart };
   const finish = (result: Outcome): SpeakResult => {
     // Every source passed: nothing playable and nobody to say it.
     const final: SpeakResult = result === "skip" ? "no-voice" : result;
@@ -412,13 +547,25 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
 }
 
 /** Speak text with the browser voice (no recording). */
-export function speakText(text: string, lang: SpeechLang, rate = 0.92, kind: "word" | "sentence" = "word"): Promise<SpeakResult> {
-  return speak({ text, lang, rate, kind });
+export function speakText(
+  text: string,
+  lang: SpeechLang,
+  rate = 0.92,
+  kind: "word" | "sentence" = "word",
+  options: SpeakOptions = {},
+): Promise<SpeakResult> {
+  return speak({ text, lang, rate, kind, ...options });
 }
 
 /** Play the recording of a word; falls back to a checked browser voice. */
-export function play(src: string, fallbackText: string, lang: SpeechLang, kind: "word" | "sentence" = "word"): Promise<SpeakResult> {
-  return speak({ text: fallbackText, lang, src, kind });
+export function play(
+  src: string,
+  fallbackText: string,
+  lang: SpeechLang,
+  kind: "word" | "sentence" = "word",
+  options: SpeakOptions = {},
+): Promise<SpeakResult> {
+  return speak({ text: fallbackText, lang, src, kind, ...options });
 }
 
 // Start loading the voice list as soon as the page runs, so the first click can speak synchronously.
@@ -426,6 +573,7 @@ export function play(src: string, fallbackText: string, lang: SpeechLang, kind: 
 // the very first click already goes straight to the browser voice.
 if (typeof window !== "undefined") {
   primeVoices();
+  openVoice();
   // Signed-out pages play nothing and would only get a 401.
   if (typeof document === "undefined" || document.body?.dataset?.uid) probeServerVoice();
 }

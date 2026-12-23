@@ -21,6 +21,8 @@ export interface Profile {
   /** Real name of the user themself (for prefilled forms). Empty from getMany: never expose it for others. */
   firstName: string;
   lastName: string;
+  /** The account's old sound switch (only from `get`): devices take it over once, see lib/motion.ts. */
+  soundEffects?: boolean;
 }
 
 export interface ProfilePatch {
@@ -133,7 +135,7 @@ export class ProfileRepo {
   async get(email: string): Promise<Profile> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT display_name, avatar, level, first_name, last_name FROM users WHERE email = ?",
+      sql: "SELECT display_name, avatar, level, first_name, last_name, sound_effects FROM users WHERE email = ?",
       args: [email],
     });
     const row = result.rows[0];
@@ -145,6 +147,7 @@ export class ProfileRepo {
       level: isLevel(level) ? level : "",
       firstName: String(row?.first_name ?? ""),
       lastName: String(row?.last_name ?? ""),
+      soundEffects: Number(row?.sound_effects ?? 1) !== 0,
     };
   }
 

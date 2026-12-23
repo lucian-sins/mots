@@ -22,6 +22,8 @@ const { text } = Astro.props;
 </div>
 
 <script>
+  import { onPage } from "../scripts/on-page";
+
   const KEY = "mots:announcement-dismissed";
   const read = () => {
     try {
@@ -30,15 +32,17 @@ const { text } = Astro.props;
       return null;
     }
   };
-  for (const banner of document.querySelectorAll<HTMLElement>("[data-announcement]")) {
-    if (read() === banner.dataset.announcement) banner.hidden = true;
-    banner.querySelector("[data-announcement-close]")?.addEventListener("click", () => {
-      banner.hidden = true;
-      try {
-        window.sessionStorage.setItem(KEY, banner.dataset.announcement ?? "");
-      } catch {
-        // best-effort: it comes back on the next page
-      }
-    });
-  }
+  onPage(() => {
+    for (const banner of document.querySelectorAll<HTMLElement>("[data-announcement]")) {
+      if (read() === banner.dataset.announcement) banner.hidden = true;
+      banner.querySelector("[data-announcement-close]")?.addEventListener("click", () => {
+        banner.hidden = true;
+        try {
+          window.sessionStorage.setItem(KEY, banner.dataset.announcement ?? "");
+        } catch {
+          // best-effort: it comes back on the next page
+        }
+      });
+    }
+  });
 </script>

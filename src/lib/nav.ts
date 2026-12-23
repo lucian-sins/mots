@@ -118,7 +118,8 @@ function pathOf(url: string, origin: string): string | null {
 /**
  * The `‹ Parent` link is a real link. Only when the page we came from *is* that
  * parent do we call `history.back()` instead, so scroll position and state come
- * back and the history stack does not grow. `referrer` is `document.referrer`.
+ * back and the history stack does not grow. `referrer` is the page below this one
+ * (lib/go.ts `cameFrom`): inside the app `document.referrer` never changes.
  */
 export function shouldUseHistoryBack(opts: {
   referrer: string;

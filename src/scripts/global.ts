@@ -1,6 +1,8 @@
+import { installSounds } from "../lib/sfx";
 import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
 import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
+import "./press";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
 try {
@@ -15,6 +17,9 @@ try {
 } catch {
   // best-effort
 }
+
+// The sound output opens at the first tap and stays open while the app moves between its pages.
+installSounds();
 
 // `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` for plain Astro scripts.
 installMotsGlobal();
@@ -42,9 +47,10 @@ document.addEventListener("click", (event) => {
   const lang: SpeechLang = rawLang === "en" ? "en" : rawLang === "es" ? "es" : "fr";
   // Nothing to play and no voice: say why (every time) instead of silently doing nothing.
   if (button.dataset.audioState === "none") return notifyNoVoice(lang);
-  button.classList.add("is-playing");
   const kind = button.dataset.kind === "sentence" ? "sentence" : "word";
-  void play(button.dataset.src ?? "", button.dataset.text ?? "", lang, kind).finally(() =>
+  // The button lights up while the word is heard, not while it is being fetched.
+  const onStart = () => button.classList.add("is-playing");
+  void play(button.dataset.src ?? "", button.dataset.text ?? "", lang, kind, { onStart }).finally(() =>
     button.classList.remove("is-playing"),
   );
 });
@@ -57,10 +63,11 @@ document.addEventListener("click", async (event) => {
   if (!button) return;
   event.preventDefault();
   const label = button.textContent;
+  const id = button.dataset.newExample ?? "";
   button.disabled = true;
   button.textContent = button.dataset.loading ?? "…";
   try {
-    const response = await fetch(`/api/cards/${button.dataset.newExample}/example`, { method: "POST" });
+    const response = await fetch(`/api/cards/${id}/example`, { method: "POST" });
     const data = (await response.json()) as { error?: string };
     if (!response.ok) {
       // Show why, and let the person try again (the button used to stay disabled for good).
@@ -71,7 +78,12 @@ document.addEventListener("click", async (event) => {
       }, 4000);
       return;
     }
-    window.location.reload();
+    // The card on screen shows its new sentence (scripts/card-sheet.ts); the button ends as it began.
+    const done = () => {
+      button.textContent = label;
+      button.disabled = false;
+    };
+    window.dispatchEvent(new CustomEvent("mots:card-changed", { detail: { id, done } }));
   } catch {
     button.textContent = label;
     button.disabled = false;

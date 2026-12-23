@@ -370,6 +370,94 @@ describe("speak (strict voice)", () => {
     expect(synth.speak).toHaveBeenCalledTimes(2);
   });
 
+  /** A device voice that needs `ms` for a text. */
+  function slowVoice(ms: number) {
+    let saying: { u: FakeUtterance; timer: ReturnType<typeof setTimeout> } | null = null;
+    const browser = fakeBrowser(FR, (u) => {
+      browser.synth.speaking = true;
+      const timer = setTimeout(() => {
+        browser.synth.speaking = false;
+        saying = null;
+        u.onend?.();
+      }, ms);
+      saying = { u, timer };
+    });
+    browser.synth.cancel.mockImplementation(() => {
+      const cut = saying;
+      saying = null;
+      browser.synth.speaking = false;
+      if (!cut) return;
+      clearTimeout(cut.timer);
+      cut.u.onerror?.({ error: "interrupted" });
+    });
+    return browser;
+  }
+
+  it("moving on does not cut a word the device is saying: the next one waits for its end", async () => {
+    const { synth, spoken } = slowVoice(500);
+    const { play } = await import("../src/lib/speech");
+    const first = play("", "arriver", "fr", "word", { auto: true });
+    await vi.advanceTimersByTimeAsync(200);
+    const second = play("", "aussi", "fr", "word", { auto: true });
+    await vi.advanceTimersByTimeAsync(290);
+    expect(spoken.map((u) => u.text)).toEqual(["arriver"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(spoken.map((u) => u.text)).toEqual(["arriver", "aussi"]);
+    expect(synth.cancel).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(await Promise.all([first, second])).toEqual(["played", "played"]);
+  });
+
+  it("but it does not wait for ever, and a word somebody taps is said at once", async () => {
+    const { synth, spoken } = slowVoice(5000);
+    const { play } = await import("../src/lib/speech");
+    void play("", "arriver", "fr", "word", { auto: true });
+    void play("", "aussi", "fr", "word", { auto: true });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(spoken.map((u) => u.text)).toEqual(["arriver", "aussi"]);
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    void play("", "encore", "fr");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(spoken.map((u) => u.text)).toEqual(["arriver", "aussi", "encore"]);
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("only the last of several waiting words is said", async () => {
+    const { spoken } = slowVoice(400);
+    const { play } = await import("../src/lib/speech");
+    const all = ["un", "deux", "trois"].map((word) => play("", word, "fr", "word", { auto: true }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(spoken.map((u) => u.text)).toEqual(["un", "trois"]);
+    expect(await Promise.all(all)).toEqual(["played", "played", "played"]);
+  });
+
+  it("on an iPhone the voice is opened inside a tap, until the browser accepted it", async () => {
+    const { spoken } = fakeBrowser(FR, () => undefined);
+    const taps = new Map<string, () => void>();
+    Object.assign(window, {
+      addEventListener: (type: string, run: () => void) => taps.set(type, run),
+      removeEventListener: (type: string) => taps.delete(type),
+    });
+    vi.stubGlobal("navigator", { standalone: false });
+    await import("../src/lib/speech");
+    taps.get("click")?.();
+    expect(spoken.map((u) => u.text)).toEqual([""]);
+    // The end of a scroll is no tap: the browser says nothing, so the next touch tries again.
+    expect(taps.size).toBe(3);
+    taps.get("touchend")?.();
+    spoken[1].onend?.();
+    expect(taps.size).toBe(0);
+  });
+
+  it("other browsers need no such thing", async () => {
+    fakeBrowser(FR);
+    const listen = vi.fn();
+    Object.assign(window, { addEventListener: listen, removeEventListener: vi.fn() });
+    vi.stubGlobal("navigator", {});
+    await import("../src/lib/speech");
+    expect(listen).not.toHaveBeenCalled();
+  });
+
   it("waits for voices that load late, then speaks with a French one", async () => {
     const voices: Array<{ lang: string; name: string; localService: boolean }> = [];
     const { synth, spoken } = fakeBrowser(voices);

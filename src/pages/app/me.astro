@@ -62,6 +62,13 @@ const showNameNotice = needsRealName(profile);
       </a>
     </li>
     <li>
+      <a href="/app/profile#sound" class="me-row">
+        <span class="me-row-icon"><NavIcon name="sound" size={22} /></span>
+        <span class="me-row-label">{t.settings.fxTitle}</span>
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+    <li>
       <a href="/app/profile#preferences" class="me-row">
         <span class="me-row-icon"><NavIcon name="settings" size={22} /></span>
         <span class="me-row-label">{t.shell.preferences}</span>
@@ -118,7 +125,7 @@ const showNameNotice = needsRealName(profile);
       </a>
     </li>
     <li>
-      <form action="/logout" method="post" data-astro-prefetch="false">
+      <form action="/logout" method="post">
         <button type="submit" class="me-row is-signout">
           <span class="me-row-icon"><NavIcon name="logout" size={22} /></span>
           <span class="me-row-label">{t.common.signOut}</span>

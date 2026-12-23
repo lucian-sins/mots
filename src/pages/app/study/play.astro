@@ -7,7 +7,6 @@ import { getDeckRepo } from "../../../lib/decks";
 import { isGameMode } from "../../../lib/games";
 import { sessionExitHref } from "../../../lib/nav";
 import { getDict } from "../../../i18n";
-import { getSettings } from "../../../lib/profiles";
 import { getStudySessions } from "../../../lib/study-sessions";
 
 export const prerender = false;
@@ -28,7 +27,6 @@ const resume = saved && mode !== "flip" ? { id: saved.id, cardIds: saved.cardIds
 const cardIds = params.get("cards") ?? "";
 const challengeId = params.get("challenge") ?? "";
 
-const settings = await getSettings(email);
 let title = t.games.modes[mode].name;
 let tile: { id: string; name: string; emoji: string; color: string; cover: string } | undefined;
 let challengeGroupId = "";
@@ -51,11 +49,10 @@ const exitHref = sessionExitHref({ deckId, challengeGroupId });
 <AppShell title={`${t.games.modes[mode].name} — Mots`} immersive>
   <h1 class="sr-only">{title}</h1>
   {mode === "flip" ? (
-    <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender }} shell={t.shell} />
+    <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender, shuffling: t.games.shuffling }} shell={t.shell} />
   ) : (
     <Round
       client:load
-      sounds={settings.soundEffects}
       deckId={deckId}
       mode={mode}
       size={size}

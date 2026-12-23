@@ -33,7 +33,8 @@ const cspFor = (scriptHashes: string[]) => [
   "img-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   ["script-src 'self'", ...scriptHashes.map((h) => `'sha256-${h}'`)].join(" "),
-  "connect-src 'self'",
+  // Recorded words are fetched, to cut their silence (lib/word-clip.ts): the same single origin as media-src.
+  "connect-src 'self' https://upload.wikimedia.org",
   "media-src 'self' https://upload.wikimedia.org",
   "manifest-src 'self'",
   "worker-src 'self'",

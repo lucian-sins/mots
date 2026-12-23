@@ -1,0 +1,14 @@
+---
+/**
+ * Signed-in pages change in place, inside one document (scripts/pages.ts). The first two metas are
+ * what Astro's router looks for on a page ("swap": browsers without view transitions change the page
+ * without an animation); the third names the build the page was made by.
+ */
+---
+
+<meta name="astro-view-transitions-enabled" content="true" />
+<meta name="astro-view-transitions-fallback" content="swap" />
+<meta name="mots-build" content={__MOTS_BUILD__} />
+<script>
+  import "../scripts/pages.ts";
+</script>

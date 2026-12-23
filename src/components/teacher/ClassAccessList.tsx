@@ -163,7 +163,7 @@ export default function ClassAccessList({
   return (
     <section class="teacher-section access-list-section">
       <div class="teacher-section-head">
-        <h4 class="teacher-subhead">{labels.accessTitle}</h4>
+        <h3 class="teacher-subhead">{labels.accessTitle}</h3>
         {loaded && !loadError && (
           <span class="chip tabular-nums">
             {fmt(labels.accessCapacity, { used: entries.length, capacity })}

@@ -5,16 +5,21 @@ import "@fontsource-variable/inter";
 import "@fontsource/charis-sil/400.css";
 import "@fontsource/charis-sil/700.css";
 import { getDict } from "../i18n";
+import SoftPages from "../components/SoftPages.astro";
 import { Snackbar } from "../components/ui/Snackbar";
 
 interface Props {
   title: string;
   description?: string;
+  /** The account's old sound switch is off (lib/motion.ts). */
+  soundsOff?: boolean;
 }
 
 const locale = Astro.locals.locale;
 const dict = getDict(locale);
-const { title, description = dict.meta.tagline } = Astro.props;
+const { title, description = dict.meta.tagline, soundsOff = false } = Astro.props;
+// Inside the app the bars and the system's status bar are the same paper; outside, the brand colour.
+const inApp = Boolean(Astro.locals.userKey);
 ---
 
 <!doctype html>
@@ -24,13 +29,17 @@ const { title, description = dict.meta.tagline } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#c4553d" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" data-astro-transition-persist="icon" />
+    <link rel="manifest" href="/manifest.webmanifest" data-astro-transition-persist="manifest" />
+    <meta name="theme-color" content={inApp ? "#faf7f1" : "#c4553d"} />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" data-astro-transition-persist="touch-icon" />
     <meta name="generator" content={Astro.generator} />
+    {/* The few full page loads left (signing in, forms that save) fade instead of blinking. Written here and
+        not in global.css: a browser that has only just received the stylesheet decides before reading it. */}
+    <style is:inline data-astro-transition-persist="fade-loads">@view-transition { navigation: auto; }</style>
+    {inApp && <SoftPages />}
   </head>
-  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-no-voice-en={dict.speech.noVoiceEn} data-audio-recording={dict.audio.recording} data-audio-device={dict.audio.device} data-audio-none={dict.audio.none} data-uid={Astro.locals.userKey}>
+  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-no-voice-en={dict.speech.noVoiceEn} data-audio-recording={dict.audio.recording} data-audio-device={dict.audio.device} data-audio-none={dict.audio.none} data-uid={Astro.locals.userKey} data-sounds={soundsOff ? "off" : undefined}>
     <!--
       Flag sprite: the only place the flag artwork lives (Flag.astro and Flag.tsx
       point at it with <use href="#flag-xx">, so there is no clipPath id clash).
@@ -60,7 +69,7 @@ const { title, description = dict.meta.tagline } = Astro.props;
       </defs>
     </svg>
     <slot />
-    <Snackbar client:load />
+    <Snackbar client:load transition:persist="snackbar" />
     <script>
       import "../scripts/global.ts";
     </script>

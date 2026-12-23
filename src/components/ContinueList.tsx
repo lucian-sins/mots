@@ -32,7 +32,7 @@ export default function ContinueList({ rows: initial, compact = false, locale, m
     if (compact || url.searchParams.get("saved") !== "1") return;
     toast(labels.saved);
     url.searchParams.delete("saved");
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   }, []);
 
   function post(body: Record<string, unknown>) {
@@ -80,7 +80,7 @@ export default function ContinueList({ rows: initial, compact = false, locale, m
               </span>
             </div>
             <a class="btn-primary btn-sm" href={`/app/study/play?resume=${session.id}`}>{labels.resume}</a>
-            <button type="button" class="continue-discard" aria-label={labels.discard} title={labels.discard} onClick={() => void discard(row)}>
+            <button type="button" class="continue-discard" data-sound="trash" aria-label={labels.discard} title={labels.discard} onClick={() => void discard(row)}>
               <Icon name="close" size={22} />
             </button>
           </div>

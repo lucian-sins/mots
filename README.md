@@ -87,6 +87,25 @@ phone, keeps the last study queue and pages for offline use, and queues
 answers given offline until the connection is back. Signing out clears the
 cached pages.
 
+## Sound, movement and page changes
+
+- **One clock for picture and sound.** The moves of the games (`src/lib/moves.ts`)
+  and the sounds (`src/lib/sfx.ts`, drawn in code by `sound-synth.ts`, no audio
+  files) read their times from `timeline.ts` and take the same start moment.
+  `audio-engine.ts` owns the only sound output: it never schedules a sound while
+  the browser still blocks it, and takes off the measured delay of the speaker.
+- **Recorded words** (`word-clip.ts`) are fetched ahead, trimmed to the voice and
+  brought to one level. That is why the Content-Security-Policy has
+  `connect-src https://upload.wikimedia.org`: the same single origin as `media-src`.
+- **Settings of each device** (`FxPrefs.tsx`, `motion.ts`): volume, game sounds, app
+  sounds, words said after each answer, vibration and animations, in *You →
+  Sound and motion*. The system's "reduce motion" always wins.
+- **Signed-in pages change inside one document** (`src/scripts/pages.ts`, on Astro's
+  router), which keeps the sound allowed and the bars still. Page scripts start
+  from `onPage()` (`src/scripts/on-page.ts`); islands move with `go()` and
+  `refresh()` (`src/lib/go.ts`), not with `location`. A page of another build or
+  another account, or outside `/app`, is loaded the normal way.
+
 ## Groups and shared decks
 
 Decks are **personal by default**. To learn the same words as a class:
@@ -324,6 +343,7 @@ src/
     rate-limit.ts      15-minute login windows
     validate.ts        email validation
     csrf.ts            origin checks
+  scripts/             browser scripts of the shell (page changes, taps, audio buttons)
 scripts/
   admin.mjs            access list + accounts (local file or Turso)
 tests/                 vitest suite (no network, no accounts)

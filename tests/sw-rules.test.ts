@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { badgeSrc, COVER_KEYS, coverSrc, coverSrcSmall } from "../src/lib/deck-covers";
+import { ICON_SET_KEYS, iconSetSrc } from "../src/lib/icon-set";
 
 // public/sw-rules.js is a plain browser script: run it the way the service worker does.
 const sandbox: Record<string, unknown> = {};
@@ -18,6 +20,8 @@ const rules = sandbox.MotsRules as {
   PAGE_MAX_AGE_MS: number;
   pagesToEvict(entries: { url: string; at: number }[], now: number, keep?: string[]): string[];
   mayWarm(connection?: { saveData?: boolean; effectiveType?: string } | null): boolean;
+  isPageRequest(mode: string, header: string | null): boolean;
+  isArt(pathname: string): boolean;
 };
 
 const item = (key: number, userId: string, url = "/api/study/review", body = "{}") => ({
@@ -44,6 +48,31 @@ describe("service worker: whose data is cached", () => {
     expect(rules.mayStore("user-a", "user-a")).toBe(true);
     expect(rules.mayStore("user-b", "user-a")).toBe(false);
     expect(rules.mayStore("user-a", "")).toBe(false);
+  });
+});
+
+describe("service worker: which requests are pages", () => {
+  it("knows a page the browser loads and one the app fetches to put in place, and nothing else", () => {
+    expect(rules.isPageRequest("navigate", null)).toBe(true);
+    expect(rules.isPageRequest("cors", "1")).toBe(true);
+    expect(rules.isPageRequest("cors", null)).toBe(false);
+    expect(rules.isPageRequest("same-origin", "")).toBe(false);
+  });
+});
+
+describe("service worker: which requests are illustrations", () => {
+  it("knows every icon, and every deck cover (both sizes and its badge)", () => {
+    const art = [...ICON_SET_KEYS.map(iconSetSrc), ...COVER_KEYS.flatMap((key) => [coverSrc(key), coverSrcSmall(key), badgeSrc(key)])];
+    for (const path of art) {
+      expect(rules.isArt(path), path).toBe(true);
+      expect(existsSync(new URL(`../public${path}`, import.meta.url)), path).toBe(true);
+    }
+  });
+
+  it("leaves pages, private audio and other files alone", () => {
+    for (const path of ["/app", "/api/audio", "/icon-192.png", "/_astro/x.css", "/icons/set/", "/decks/covers/../../app.webp", "/app/decks/covers/a.webp"]) {
+      expect(rules.isArt(path), path).toBe(false);
+    }
   });
 });
 

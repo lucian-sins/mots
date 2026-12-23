@@ -33,13 +33,17 @@ describe("client overhead (#30)", () => {
 
   it("re-enables the AI example button after an error answer", () => {
     const source = readFileSync(new URL("../src/scripts/global.ts", import.meta.url), "utf8");
-    const failed = source.slice(source.indexOf("if (!response.ok)"), source.indexOf("window.location.reload()"));
+    const failed = source.slice(source.indexOf("if (!response.ok)"), source.indexOf("// The card on screen shows its new sentence"));
     expect(failed).toContain("button.disabled = false");
+    expect(failed.length).toBeLessThan(600);
   });
 
-  it("prefetches on tap, not on hover", () => {
+  it("fetches a page when its link is pressed, not when the pointer passes over it", () => {
     const config = readFileSync(new URL("../astro.config.mjs", import.meta.url), "utf8");
-    expect(config).toMatch(/defaultStrategy:\s*"tap"/);
+    expect(config).toMatch(/prefetch:\s*false/);
+    const mover = readFileSync(new URL("../src/scripts/pages.ts", import.meta.url), "utf8");
+    expect(mover).toContain('"pointerdown"');
+    expect(mover).not.toMatch(/"(mouse|pointer)(over|enter|move)"/);
   });
 });
 

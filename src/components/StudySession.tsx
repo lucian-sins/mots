@@ -1,11 +1,18 @@
-import { play } from "../lib/speech";
+import { play, prepare, stopSpeaking } from "../lib/speech";
 import AudioButton from "./AudioButton";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { sideArticle, spokenSide } from "../lib/articles";
+import { holdAudio } from "../lib/audio-engine";
+import { pageSettled } from "../lib/go";
+import { applyMotionAttr, readFx } from "../lib/motion";
+import { CARD_SPARKS, SPARK_COLORS, burst, confetti, dealTile, shake } from "../lib/moves";
+import { buzz, sfx } from "../lib/sfx";
+import { FANFARE_CHORD_MS, FLIP_LAND_MS, PAIR_LAND_MS, SUMMARY_CHORD_MS, SUMMARY_TILES_MS, VERDICT_MS, WORD_AFTER_MS } from "../lib/timeline";
 import { ArticleWord } from "./ArticleWord";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
 import { SessionBar, SessionEyebrow } from "./play/SessionBar";
+import { CardTable, Deck, Table, useAfterRender } from "./play/table";
 import type { DeckTileDeck } from "./DeckTile";
 
 interface Intervals {
@@ -54,7 +61,7 @@ const said = (card: StudyCard, side: "text" | "answer") =>
   card.articleMode === "none" ? sideArticle(sideOf(card, side), "none").word : spokenSide(sideOf(card, side), card.articleMode);
 
 type GradeKey = "again" | "hard" | "good" | "easy";
-type Phase = "loading" | "error" | "empty" | "study" | "summary";
+type Phase = "opening" | "error" | "empty" | "study" | "summary";
 
 const RATING: Record<GradeKey, number> = { again: 1, hard: 2, good: 3, easy: 4 };
 const GRADE_ORDER: GradeKey[] = ["again", "hard", "good", "easy"];
@@ -94,20 +101,9 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   );
 }
 
-/** A native recording of that side's word when the card has one; otherwise the browser voice. */
-function speak(text: string, lang: Lang, audioUrl = ""): void {
-  void play(audioUrl, text, lang);
-}
-
 /** The recording of a card's word in `lang`, or "". */
 const recordingFor = (card: { audioUrl?: string; audioUrlEs?: string }, lang: Lang): string =>
   (lang === "fr" ? card.audioUrl : card.audioUrlEs) ?? "";
-
-const CONFETTI = Array.from({ length: 18 }, (_, i) => ({
-  left: (i * 41) % 100,
-  delay: (i % 6) * 0.12,
-  color: ["#c4553d", "#5f7a61", "#d9a441", "#1e1b16"][i % 4],
-}));
 
 interface Props {
   deckId?: string;
@@ -115,12 +111,14 @@ interface Props {
   tile?: DeckTileDeck;
   /** Where ✕ and the end-of-session buttons go (always the same place). */
   exitHref: string;
-  labels: Dict["study"] & { gender: Dict["gender"] };
+  labels: Dict["study"] & { gender: Dict["gender"]; shuffling: string };
   shell: Dict["shell"];
 }
 
+type Loaded = { kind: "cards"; cards: StudyCard[] } | { kind: "empty" } | { kind: "error"; message: string };
+
 export default function StudySession({ deckId = "", title = "", tile, exitHref, labels: t, shell }: Props) {
-  const [phase, setPhase] = useState<Phase>("loading");
+  const [phase, setPhase] = useState<Phase>("opening");
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [queue, setQueue] = useState<StudyCard[]>([]);
@@ -128,97 +126,161 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   const [revealed, setRevealed] = useState(false);
   const [typed, setTyped] = useState("");
   const [typeVerdict, setTypeVerdict] = useState<"correct" | "wrong" | null>(null);
-  const [busy, setBusy] = useState(false);
   const [counts, setCounts] = useState({ again: 0, hard: 0, good: 0, easy: 0 });
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [shuffling, setShuffling] = useState(false);
+  const [saying, setSaying] = useState(false);
   const startedAt = useRef(0);
   const cardShownAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const table = useState(() => new Table())[0];
+  const after = useAfterRender();
+  /** When the summary began (performance.now()). */
+  const endedAt = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
+    applyMotionAttr();
+    const release = holdAudio();
+    return () => {
+      release();
+      table.leave();
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
     (async () => {
-      try {
-        const response = await fetch(
-          `/api/study/queue?mode=flip${deckId ? `&deck=${encodeURIComponent(deckId)}` : ""}`,
-        );
-        const data = (await response.json()) as { cards?: StudyCard[]; error?: string };
-        if (cancelled) return;
-        if (!response.ok) {
-          setError(data.error ?? t.loadFailed);
-          setPhase("error");
-          return;
-        }
-        const cards = data.cards ?? [];
-        if (cards.length === 0) {
-          setPhase("empty");
-          return;
-        }
-        setQueue(cards);
+      const loading = load();
+      await pageSettled();
+      if (live) await table.shuffle(loading, () => live, setShuffling);
+      const result = await loading;
+      if (!live) return;
+      after(table.draw(performance.now()));
+      if (result.kind === "error") setError(result.message);
+      if (result.kind === "cards") {
+        setQueue(result.cards);
         setIndex(0);
         startedAt.current = Date.now();
         cardShownAt.current = Date.now();
-        setPhase("study");
-      } catch {
-        if (!cancelled) {
-          setError(t.loadFailedNetwork);
-          setPhase("error");
-        }
       }
+      setPhase(result.kind === "cards" ? "study" : result.kind);
     })();
     return () => {
-      cancelled = true;
+      live = false;
     };
   }, []);
+
+  // The next words are fetched ahead: each is ready when its card is turned over.
+  useEffect(() => {
+    prepare(
+      queue.slice(index, index + 3).map((next) => ({ text: said(next, "answer"), lang: next.targetLang, src: recordingFor(next, next.targetLang) })),
+    );
+  }, [queue, index]);
+
+  async function load(): Promise<Loaded> {
+    try {
+      const response = await fetch(
+        `/api/study/queue?mode=flip${deckId ? `&deck=${encodeURIComponent(deckId)}` : ""}`,
+      );
+      const data = (await response.json()) as { cards?: StudyCard[]; error?: string };
+      if (!response.ok) return { kind: "error", message: data.error ?? t.loadFailed };
+      const cards = data.cards ?? [];
+      return cards.length > 0 ? { kind: "cards", cards } : { kind: "empty" };
+    } catch {
+      return { kind: "error", message: t.loadFailedNetwork };
+    }
+  }
 
   const card = phase === "study" ? queue[index] : undefined;
 
   function reveal() {
     if (!card || revealed) return;
+    const at = performance.now();
+    const turned = table.turn(at);
+    let react: () => void = () => undefined;
     setRevealed(true);
+    let sayAt = at + FLIP_LAND_MS + 70;
     if (card.typingMode) {
-      setTypeVerdict(typedCorrect(typed, card) ? "correct" : "wrong");
+      const right = typedCorrect(typed, card);
+      setTypeVerdict(right ? "correct" : "wrong");
+      if (typed.trim()) {
+        // Heard and seen as the answer comes into view; the word follows.
+        const seen = at + VERDICT_MS;
+        if (right) sfx.correct(seen);
+        else sfx.wrong(seen);
+        buzz(right ? "right" : "wrong", seen);
+        react = () => {
+          const place = table.root?.querySelector(".card-place");
+          if (right) burst(place, SPARK_COLORS, { at: seen, count: CARD_SPARKS });
+          else shake(place, seen);
+        };
+        sayAt = Math.max(sayAt, seen + WORD_AFTER_MS);
+      }
     }
-    speak(
-      said(card, "answer"),
-      card.targetLang,
-      recordingFor(card, card.targetLang),
-    );
+    after(() => {
+      react();
+      turned();
+    });
+    if (!readFx().voice) return;
+    void play(recordingFor(card, card.targetLang), said(card, "answer"), card.targetLang, "word", {
+      at: sayAt,
+      auto: true,
+      onStart: () => setSaying(true),
+    }).finally(() => setSaying(false));
   }
 
-  async function grade(kind: GradeKey) {
-    if (!card || busy) return;
-    setBusy(true);
-    setActionError("");
-    const durationMs = Date.now() - cardShownAt.current;
-    try {
-      const response = await fetch("/api/study/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ cardId: card.id, rating: RATING[kind], durationMs }),
-      });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setActionError(data.error ?? t.saveFailed);
-        setBusy(false);
-        return;
+  function grade(kind: GradeKey) {
+    if (!card || !revealed) return;
+    const at = performance.now();
+    save(card.id, RATING[kind], Date.now() - cardShownAt.current);
+    setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
+    after(table.next(at));
+    setRevealed(false);
+    setTyped("");
+    setTypeVerdict(null);
+    if (index + 1 >= queue.length) {
+      endedAt.current = at;
+      setElapsedSeconds(Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)));
+      setPhase("summary");
+    } else {
+      setIndex(index + 1);
+      cardShownAt.current = Date.now();
+    }
+  }
+
+  // The next card does not wait for the last answer to be stored. Answers go out in order, each
+  // with its own key, so one that failed can be sent again with the next one without counting twice.
+  const unsaved = useRef<{ key: string; body: string }[]>([]);
+  const sending = useRef<Promise<void>>(Promise.resolve());
+
+  function save(cardId: string, rating: number, durationMs: number) {
+    unsaved.current.push({ key: crypto.randomUUID(), body: JSON.stringify({ cardId, rating, durationMs }) });
+    sending.current = sending.current.then(sendUnsaved);
+  }
+
+  async function sendUnsaved() {
+    while (unsaved.current.length > 0) {
+      const { key, body } = unsaved.current[0];
+      try {
+        const response = await fetch("/api/study/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+          body,
+        });
+        if (!response.ok) {
+          const data = (await response.json().catch(() => ({}))) as { error?: string };
+          setActionError(data.error ?? t.saveFailed);
+          // Refused for good (a deleted card): the others still have to go out.
+          if (response.status >= 500 || response.status === 429) return;
+          unsaved.current.shift();
+          continue;
+        }
+      } catch {
+        return setActionError(t.saveFailedNetwork);
       }
-      setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
-      const nextIndex = index + 1;
-      setRevealed(false);
-      setTyped("");
-      setTypeVerdict(null);
-      if (nextIndex >= queue.length) {
-        setElapsedSeconds(Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)));
-        setPhase("summary");
-      } else {
-        setIndex(nextIndex);
-        cardShownAt.current = Date.now();
-      }
-      setBusy(false);
-    } catch {
-      setActionError(t.saveFailedNetwork);
-      setBusy(false);
+      unsaved.current.shift();
+      setActionError("");
     }
   }
 
@@ -228,108 +290,237 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       const target = event.target as HTMLElement | null;
       const inField =
         !!target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      if (inField) return; // Enter submits the typing form
       if (!revealed) {
-        if (inField) return; // Enter submits the typing form
         if (event.code === "Space" || event.code === "Enter") {
           event.preventDefault();
           reveal();
         }
         return;
       }
-      if (busy || inField) return;
-      if (event.key === "1") {
-        event.preventDefault();
-        void grade("again");
-      } else if (event.key === "2") {
-        event.preventDefault();
-        void grade("hard");
-      } else if (event.key === "3") {
-        event.preventDefault();
-        void grade("good");
-      } else if (event.key === "4") {
-        event.preventDefault();
-        void grade("easy");
-      }
+      const kind = GRADE_ORDER[Number(event.key) - 1];
+      if (!kind) return;
+      event.preventDefault();
+      grade(kind);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, card, revealed, busy, typed, index, queue.length]);
+  }, [phase, card, revealed, typed, index, queue.length]);
 
-  const bar = (progress?: number) => (
-    <SessionBar exitHref={exitHref} exitLabel={shell.exitSession} progress={progress} progressLabel={shell.progress} xpTemplate={shell.xp} />
+  /** A message on the table (nothing to study, something went wrong) and the way out. */
+  const message = (children: preact.ComponentChildren, leave: string) => (
+    <div class="game-stage">
+      <div class="card-place">
+        <div class="game-card">{children}</div>
+      </div>
+      <div class="session-controls">
+        <a class="btn-primary" href={exitHref}>
+          {leave}
+        </a>
+      </div>
+    </div>
   );
 
-  if (phase === "loading") {
-    return (
-      <div class="session">
-        {bar()}
-        <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center text-ink-soft shadow-card">
-          {t.loading}
+  let stage: preact.ComponentChildren = null;
+  if (phase === "opening") {
+    stage = <Deck label={t.shuffling} shuffling={shuffling} onSkip={table.skip} />;
+  } else if (phase === "error") {
+    stage = message(
+      <>
+        <p class="font-display text-2xl">{t.startFailed}</p>
+        <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
+      </>,
+      t.goBack,
+    );
+  } else if (phase === "empty") {
+    stage = message(
+      <>
+        <p class="font-display text-3xl">{t.caughtUp}</p>
+        <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.caughtUpHint}</p>
+      </>,
+      shell.done,
+    );
+  } else if (phase === "summary") {
+    stage = <SessionSummary at={endedAt.current} counts={counts} seconds={elapsedSeconds} title={title} exitHref={exitHref} t={t} shell={shell} />;
+  } else if (card) {
+    const front = (
+      <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
+    );
+    const answer = (
+      <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
+    );
+    const listen = (side: "text" | "answer") => {
+      const lang = side === "text" ? card.sourceLang : card.targetLang;
+      return (
+        <AudioButton
+          base="btn-ghost btn-sm"
+          class="mt-5 inline-flex items-center gap-2"
+          src={recordingFor(card, lang)}
+          text={said(card, side)}
+          lang={lang}
+          word={said(card, side)}
+          size={18}
+          active={side === "answer" && saying}
+        >
+          {t.listen.replace(/^🔊\s*/u, "")}
+        </AudioButton>
+      );
+    };
+    stage = (
+      <div key={`${card.id}-${revealed}`} class="game-stage">
+        <div class="card-place">
+          {!revealed ? (
+            <div
+              class="game-card is-turnable"
+              onClick={(event) => {
+                if (!(event.target as Element).closest("button, input, a")) reveal();
+              }}
+            >
+              <p class="game-eyebrow">
+                {card.isNew ? t.newCard : t.review} · {card.deckName}
+              </p>
+              <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">{front}</p>
+              {listen("text")}
+              {card.typingMode && (
+                <form
+                  class="mt-5 w-full max-w-sm"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    reveal();
+                  }}
+                >
+                  <input
+                    ref={inputRef}
+                    class="input text-center"
+                    value={typed}
+                    onInput={(event) =>
+                      setTyped((event.currentTarget as HTMLInputElement).value)
+                    }
+                    placeholder={t.typePlaceholder}
+                    lang={card.targetLang}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellcheck={false}
+                    aria-label={t.typeLabel}
+                  />
+                </form>
+              )}
+              <p class="key-hint absolute bottom-5 text-xs text-ink-soft">{t.revealHint}</p>
+            </div>
+          ) : (
+            <div class="game-card">
+              <p class="game-eyebrow">{front}</p>
+              <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">{answer}</p>
+              {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
+              {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
+                <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
+              )}
+              {listen("answer")}
+              {card.typingMode && typeVerdict && (
+                <p
+                  aria-live="polite"
+                  class={`mt-3 text-sm font-medium ${
+                    typeVerdict === "correct" ? "text-sage-deep" : "text-terracotta-deep"
+                  }`}
+                >
+                  {typeVerdict === "correct"
+                    ? t.correct
+                    : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        <div class="session-controls">
+          {!revealed ? (
+            <button class="btn-primary w-full" type="button" onClick={reveal}>
+              {t.showAnswer}
+            </button>
+          ) : (
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {GRADE_ORDER.map((kind, i) => (
+                <button key={kind} type="button" class={`grade-btn grade-${kind}`} style={{ "--i": i }} onClick={() => grade(kind)}>
+                  <span class="grade-key">{i + 1}</span>
+                  <span>{t.grades[kind]}</span>
+                  <span class="grade-interval">{card.intervals[kind]}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  if (phase === "error") {
-    return (
-      <div class="session">
-        {bar()}
-        <div class="w-full rounded-card border border-terracotta/30 bg-terracotta/5 p-8 text-center shadow-card">
-          <p class="font-display text-2xl">{t.startFailed}</p>
-          <p class="mt-2 text-sm text-terracotta-deep">{error}</p>
-          <a class="btn-ghost btn-sm mt-5" href={exitHref}>
-            {t.goBack}
-          </a>
-        </div>
-      </div>
-    );
-  }
+  const progress = phase === "summary" ? 100 : queue.length > 0 ? Math.round((index / queue.length) * 100) : 0;
+  return (
+    <div class="session">
+      <SessionBar
+        exitHref={exitHref}
+        exitLabel={shell.exitSession}
+        progress={phase === "error" || phase === "empty" ? undefined : progress}
+        progressLabel={shell.progress}
+        xpTemplate={shell.xp}
+      />
+      {(phase === "opening" || phase === "study") && (
+        <SessionEyebrow tile={tile} text={card ? `${title} · ${fmt(shell.cardOf, { i: index + 1, n: queue.length })}` : title} />
+      )}
+      <CardTable table={table} pile={card ? queue.length - index - 1 : 0}>
+        {stage}
+      </CardTable>
+      {actionError && (
+        <p
+          role="alert"
+          class="mt-4 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-2 text-sm text-terracotta-deep"
+        >
+          {actionError}
+        </p>
+      )}
+    </div>
+  );
+}
 
-  if (phase === "empty") {
-    return (
-      <div class="session">
-        {bar()}
-        <div class="w-full rounded-card border border-line bg-white/70 p-10 text-center shadow-card">
-          <p class="font-display text-3xl">{t.caughtUp}</p>
-          <p class="mx-auto mt-2 max-w-md text-sm text-ink-soft">{t.caughtUpHint}</p>
-          <a class="btn-primary mt-6" href={exitHref}>
-            {shell.done}
-          </a>
-        </div>
-      </div>
-    );
-  }
+const CONFETTI = ["#c4553d", "#5f7a61", "#d9a441", "#1e1b16"];
 
-  if (phase === "summary") {
-    const total = counts.again + counts.hard + counts.good + counts.easy;
-    return (
-      <div class="session">
-      {bar()}
-      <div class="relative w-full">
-        {CONFETTI.map((piece, i) => (
-          <span
-            key={i}
-            class="confetti-piece"
-            style={{
-              left: `${piece.left}%`,
-              backgroundColor: piece.color,
-              animationDelay: `${piece.delay}s`,
-            }}
-          />
-        ))}
-        <div class="rounded-card border border-line bg-white/80 p-10 text-center shadow-card">
-          <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-            {t.complete}
-          </p>
+/** The end of the session: the results are dealt onto the card, then the tune, with the same clock as a round's. */
+function SessionSummary({
+  at,
+  counts,
+  seconds,
+  title,
+  exitHref,
+  t,
+  shell,
+}: Pick<Props, "exitHref" | "shell"> & { at: number; counts: Record<GradeKey, number>; seconds: number; title: string; t: Props["labels"] }) {
+  const total = counts.again + counts.hard + counts.good + counts.easy;
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const chord = at + SUMMARY_CHORD_MS;
+    const tiles = place.current?.querySelectorAll(".stat-tile") ?? [];
+    const sounds = [...tiles].map((tile, i) => {
+      const lands = at + SUMMARY_TILES_MS[0] + i * (SUMMARY_TILES_MS[1] - SUMMARY_TILES_MS[0]);
+      dealTile(tile, lands - PAIR_LAND_MS, (i - 1.5) * 4);
+      return sfx.deal(lands, i);
+    });
+    sounds.push(sfx.fanfare(chord - FANFARE_CHORD_MS));
+    buzz("big", chord);
+    confetti(CONFETTI, chord, 34);
+    return () => sounds.forEach((sound) => sound?.stop(120));
+  }, []);
+  return (
+    <div class="game-stage is-summary">
+      <div class="card-place" ref={place}>
+        <div class="game-card">
+          <p class="game-eyebrow">{t.complete}</p>
           <h2 class="mt-2 font-display text-4xl tracking-tight">
             {total === 1 ? t.reviewsDoneOne : fmt(t.reviewsDone, { n: total })}
           </h2>
           <p class="mt-2 text-sm text-ink-soft">
-            {fmt(t.inSeconds, { s: elapsedSeconds, title })}
+            {fmt(t.inSeconds, { s: seconds, title })}
           </p>
-          <div class="mx-auto mt-8 grid max-w-md grid-cols-4 gap-2 text-sm">
+          <div class="mx-auto mt-8 grid w-full max-w-md grid-cols-4 gap-2 text-sm">
             {GRADE_ORDER.map((kind) => (
-              <div key={kind} class="rounded-xl border border-line bg-paper/60 px-2 py-3">
+              <div key={kind} class="stat-tile">
                 <p class="font-display text-2xl">{counts[kind]}</p>
                 <p class="text-xs text-ink-soft">{t.grades[kind]}</p>
               </div>
@@ -340,161 +531,17 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               ? t.flawless
               : t.againHint}
           </p>
-          <div class="mt-8 flex flex-wrap justify-center gap-3">
-            <a class="btn-primary" href={exitHref}>
-              {shell.done}
-            </a>
-            <a class="btn-ghost" href="/app/stats">
-              {t.viewStats}
-            </a>
-          </div>
         </div>
       </div>
-      </div>
-    );
-  }
-
-  if (!card) return null;
-
-  const frontText = said(card, "text");
-  const answerText = said(card, "answer");
-  const front = (
-    <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
-  );
-  const answer = (
-    <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
-  );
-  const progress = Math.round((index / queue.length) * 100);
-
-  return (
-    <div class="session">
-      {bar(progress)}
-      <SessionEyebrow tile={tile} text={`${title} · ${fmt(shell.cardOf, { i: index + 1, n: queue.length })}`} />
-
-      <div class="flip-scene h-80 sm:h-96">
-        <div class={`flip-card h-full w-full ${revealed ? "is-flipped" : ""}`}>
-          <div
-            class="flip-face rounded-card border border-line bg-white/85 p-8 shadow-card"
-            aria-hidden={revealed}
-          >
-            <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-              {card.isNew ? t.newCard : t.review} · {card.deckName}
-            </p>
-            <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
-              {front}
-            </p>
-            <AudioButton
-              base="btn-ghost btn-sm"
-              class="mt-5 inline-flex items-center gap-2"
-              src={recordingFor(card, card.sourceLang)}
-              text={frontText}
-              lang={card.sourceLang}
-              word={frontText}
-              size={18}
-            >
-              {t.listen.replace(/^🔊\s*/u, "")}
-            </AudioButton>
-            {card.typingMode && (
-              <form
-                class="mt-5 w-full max-w-sm"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  reveal();
-                }}
-              >
-                <input
-                  ref={inputRef}
-                  class="input text-center"
-                  value={typed}
-                  onInput={(event) =>
-                    setTyped((event.currentTarget as HTMLInputElement).value)
-                  }
-                  placeholder={t.typePlaceholder}
-                  lang={card.targetLang}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellcheck={false}
-                  aria-label={t.typeLabel}
-                />
-              </form>
-            )}
-            <p class="absolute bottom-5 text-xs text-ink-soft">
-              {t.revealHint}
-            </p>
-          </div>
-
-          <div
-            class="flip-face flip-face-back rounded-card border border-line bg-white/90 p-8 shadow-card"
-            aria-hidden={!revealed}
-          >
-            <p class="text-xs font-semibold tracking-wide text-ink-soft uppercase">
-              {front}
-            </p>
-            <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">
-              {answer}
-            </p>
-            {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
-            {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
-              <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
-            )}
-            <AudioButton
-              base="btn-ghost btn-sm"
-              class="mt-4 inline-flex items-center gap-2"
-              src={recordingFor(card, card.targetLang)}
-              text={answerText}
-              lang={card.targetLang}
-              word={answerText}
-              size={18}
-            >
-              {t.listen.replace(/^🔊\s*/u, "")}
-            </AudioButton>
-            {card.typingMode && typeVerdict && (
-              <p
-                aria-live="polite"
-                class={`mt-3 text-sm font-medium ${
-                  typeVerdict === "correct" ? "text-sage-deep" : "text-terracotta-deep"
-                }`}
-              >
-                {typeVerdict === "correct"
-                  ? t.correct
-                  : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {actionError && (
-        <p
-          role="alert"
-          class="mt-4 rounded-xl border border-terracotta/30 bg-terracotta/10 px-4 py-2 text-sm text-terracotta-deep"
-        >
-          {actionError}
-        </p>
-      )}
-
       <div class="session-controls">
-      {!revealed ? (
-        <button class="btn-primary w-full" type="button" onClick={reveal}>
-          {t.showAnswer}
-        </button>
-      ) : (
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {GRADE_ORDER.map((kind, i) => (
-            <button
-              key={kind}
-              type="button"
-              class={`grade-btn grade-${kind}`}
-              onClick={() => void grade(kind)}
-              disabled={busy}
-            >
-              <span class="grade-key">{i + 1}</span>
-              <span>{t.grades[kind]}</span>
-              <span class="grade-interval">{card.intervals[kind]}</span>
-            </button>
-          ))}
+        <div class="session-controls-row is-even">
+          <a class="btn-ghost" href="/app/stats">
+            {t.viewStats}
+          </a>
+          <a class="btn-primary" href={exitHref}>
+            {shell.done}
+          </a>
         </div>
-      )}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { cameFrom } from "../lib/go";
 import { shouldUseHistoryBack } from "../lib/nav";
 
 /**
@@ -18,7 +19,7 @@ document.addEventListener("click", (event) => {
   const back = target.closest<HTMLAnchorElement>("a[data-back-link]");
   if (back && plain) {
     const useBack = shouldUseHistoryBack({
-      referrer: document.referrer,
+      referrer: cameFrom(),
       origin: window.location.origin,
       parentHref: back.getAttribute("href") ?? "",
       historyLength: window.history.length,

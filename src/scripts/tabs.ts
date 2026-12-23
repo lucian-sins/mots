@@ -4,8 +4,16 @@
  * work); switching uses replaceState, so system Back leaves the screen instead
  * of stepping through tabs, and the `‹ Parent` back link can use history.back().
  */
-const root = document.querySelector<HTMLElement>("[data-tabs]");
-if (root) {
+import { onPage } from "./on-page";
+
+/** Shows the tab named in the address, on the page on screen. */
+let follow: (() => void) | null = null;
+window.addEventListener("hashchange", () => follow?.());
+
+onPage(() => {
+  follow = null;
+  const root = document.querySelector<HTMLElement>("[data-tabs]");
+  if (!root) return;
   const tabs = Array.from(root.querySelectorAll<HTMLElement>("[data-tab]"));
   const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
   const names = tabs.map((tab) => tab.dataset.tab ?? "");
@@ -22,8 +30,8 @@ if (root) {
   };
 
   const fromHash = () => window.location.hash.replace(/^#/, "");
-  activate(fromHash());
-  window.addEventListener("hashchange", () => activate(fromHash()));
+  follow = () => activate(fromHash());
+  follow();
 
   root.addEventListener("click", (event) => {
     const tab = (event.target as HTMLElement).closest<HTMLElement>("[data-tab]");
@@ -42,4 +50,4 @@ if (root) {
     activate(name, true);
     window.history.replaceState(window.history.state, "", `#${name}`);
   });
-}
+});

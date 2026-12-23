@@ -100,7 +100,17 @@
     return dropped;
   }
 
-  /** Warming the tab roots costs four page renders: not on data-saver or a slow connection. */
+  /** Is this a page: a load by the browser, or a fetch of the app that puts the page in place itself? */
+  function isPageRequest(mode, header) {
+    return mode === "navigate" || header === "1";
+  }
+
+  /** The app's illustrations (icons, deck covers and their badges): the same for everybody, at an address that never changes. */
+  function isArt(pathname) {
+    return /^\/(icons\/set|decks\/covers|decks\/badges)\/[\w-]+\.webp$/.test(pathname);
+  }
+
+  /** Warming the tab roots costs five page renders: not on data-saver or a slow connection. */
   function mayWarm(connection) {
     if (!connection) return true;
     if (connection.saveData) return false;
@@ -112,6 +122,8 @@
     PAGE_MAX_AGE_MS: PAGE_MAX_AGE_MS,
     pagesToEvict: pagesToEvict,
     mayWarm: mayWarm,
+    isPageRequest: isPageRequest,
+    isArt: isArt,
     QUEUED_PATHS: QUEUED_PATHS,
     ownerAction: ownerAction,
     mayServePrivate: mayServePrivate,

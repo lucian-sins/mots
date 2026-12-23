@@ -1,78 +1,163 @@
-import { useEffect, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import type { GameArticles } from "../lib/articles";
-import { type MotionPref, readFx, writeFx } from "../lib/motion";
-import { sfx } from "../lib/sfx";
+import { FX_DEFAULTS, type FxSettings, type MotionPref, readFx, writeFx } from "../lib/motion";
+import { buzz, canVibrate, cue, sfx } from "../lib/sfx";
 
-/** Per-device game effects: sounds on/off and animations full/reduced (kept in localStorage, no server round trip). */
-export default function FxPrefs({ labels }: { labels: Dict["settings"] }) {
-  const [sounds, setSounds] = useState(true);
-  const [motion, setMotion] = useState<MotionPref>("full");
-  const [articles, setArticles] = useState<GameArticles>("show");
-  const [os, setOs] = useState(false);
-  useEffect(() => {
-    const saved = readFx();
-    setSounds(saved.sounds);
-    setMotion(saved.motion);
-    setArticles(saved.articles);
-    setOs(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, []);
+/** One line: what it does on the left, its switch on the right. The whole line is the target. */
+function Switch({ name, hint, on, onChange }: { name: string; hint: string; on: boolean; onChange: (on: boolean) => void }) {
+  const id = useId();
   return (
-    <fieldset class="mt-6 space-y-3 border-t border-line pt-4">
-      <legend class="text-sm font-semibold">{labels.fxTitle}</legend>
-      <label class="toggle">
+    <label class="toggle fx-line">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        aria-labelledby={id}
+        aria-describedby={`${id}-hint`}
+        onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)}
+      />
+      <span class="fx-line-text">
+        <span id={id}>{name}</span>
+        <span id={`${id}-hint`} class="fx-hint">{hint}</span>
+      </span>
+      <span class="toggle-track" aria-hidden="true"></span>
+    </label>
+  );
+}
+
+function Choice<T extends string>(props: { name: string; hint: string; value: T; options: [T, string][]; off?: boolean; onChange: (value: T) => void }) {
+  const id = useId();
+  return (
+    <div class="fx-line fx-choice">
+      <span class="fx-line-text">
+        <span id={id}>{props.name}</span>
+        <span id={`${id}-hint`} class="fx-hint">{props.hint}</span>
+      </span>
+      <div class="segmented" role="radiogroup" aria-labelledby={id} aria-describedby={`${id}-hint`}>
+        {props.options.map(([value, label]) => (
+          <label key={value} class="segmented-item">
+            <input class="sr-only" type="radio" name={id} value={value} checked={props.value === value} disabled={props.off} onChange={() => props.onChange(value)} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Sound and motion": how the app sounds and moves on this device. Every change is kept at once (in
+ * the browser, no server) and answers with what it changes: a switch that turns the sounds on is heard.
+ */
+export default function FxPrefs({ labels: t }: { labels: Dict["settings"] }) {
+  // Unknown until the browser says what is kept: until then the lines are there, but not to be seen.
+  const [known, setKnown] = useState<FxSettings | null>(null);
+  const [device, setDevice] = useState({ vibrates: false, calm: false });
+  const step = useRef(-1);
+  const volumeId = useId();
+  useLayoutEffect(() => {
+    setKnown(readFx());
+    setDevice({ vibrates: canVibrate(), calm: window.matchMedia("(prefers-reduced-motion: reduce)").matches });
+  }, []);
+  const fx = known ?? FX_DEFAULTS;
+  const save = (patch: Partial<FxSettings>) => setKnown(writeFx(patch));
+  const click = (on: boolean) => cue(on ? "on" : "off");
+
+  /** The slider is heard as it moves, a note higher the louder it gets. */
+  function volume(value: number) {
+    save({ volume: value });
+    const now = Math.round(value / 10);
+    if (now === step.current) return;
+    step.current = now;
+    if (fx.sounds) sfx.tick(undefined, Math.floor(now / 2));
+    else cue("select");
+  }
+
+  const motion = device.calm ? "reduced" : fx.motion;
+  const articleHints: Record<GameArticles, string> = { show: t.fxArticlesShowHint, practice: t.fxArticlesPracticeHint, hide: t.fxArticlesHideHint };
+  return (
+    <div class={`fx-prefs ${known ? "is-known" : ""}`} data-sound="">
+      <Switch
+        name={t.fxSounds}
+        hint={t.fxSoundsHint}
+        on={fx.sounds}
+        onChange={(on) => {
+          save({ sounds: on });
+          if (on) sfx.correct();
+          else click(on);
+        }}
+      />
+      <Switch
+        name={t.fxUi}
+        hint={t.fxUiHint}
+        on={fx.ui}
+        onChange={(on) => {
+          // Off is heard before it is off.
+          if (!on) click(on);
+          save({ ui: on });
+          if (on) click(on);
+        }}
+      />
+      <div class={`fx-line fx-volume ${fx.sounds || fx.ui ? "" : "is-off"}`}>
+        <label class="fx-line-text" for={volumeId}>{t.fxVolume}</label>
         <input
-          type="checkbox"
-          role="switch"
-          checked={sounds}
-          onChange={(e) => {
-            const on = (e.currentTarget as HTMLInputElement).checked;
-            setSounds(on);
-            writeFx({ sounds: on });
-            if (on) sfx.correct();
+          id={volumeId}
+          class="range"
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={fx.volume}
+          style={{ "--fill": `${fx.volume}%` }}
+          disabled={!fx.sounds && !fx.ui}
+          aria-valuetext={`${fx.volume}%`}
+          onInput={(e) => volume(Number((e.currentTarget as HTMLInputElement).value))}
+          onChange={() => fx.sounds && sfx.correct()}
+        />
+      </div>
+      <Switch
+        name={t.fxVoice}
+        hint={t.fxVoiceHint}
+        on={fx.voice}
+        onChange={(on) => {
+          save({ voice: on });
+          click(on);
+        }}
+      />
+      {device.vibrates && (
+        <Switch
+          name={t.fxHaptics}
+          hint={t.fxHapticsHint}
+          on={fx.haptics}
+          onChange={(on) => {
+            save({ haptics: on });
+            click(on);
+            buzz("right");
           }}
         />
-        <span class="toggle-track" aria-hidden="true"></span>
-        <span>{labels.fxSounds}</span>
-      </label>
-      <label class="block max-w-xs text-sm font-medium">
-        {labels.fxMotion}
-        <select
-          class="input mt-1.5"
-          value={os ? "reduced" : motion}
-          disabled={os}
-          onChange={(e) => {
-            const value = (e.currentTarget as HTMLSelectElement).value === "reduced" ? "reduced" : "full";
-            setMotion(value);
-            writeFx({ motion: value });
-          }}
-        >
-          <option value="full">{labels.fxFull}</option>
-          <option value="reduced">{labels.fxReduced}</option>
-        </select>
-      </label>
-      {os && <p class="text-xs text-ink-soft">{labels.fxOsReduced}</p>}
-      <label class="block max-w-xs text-sm font-medium">
-        {labels.fxArticles}
-        <select
-          class="input mt-1.5"
-          value={articles}
-          aria-describedby="fx-articles-hint"
-          onChange={(e) => {
-            const raw = (e.currentTarget as HTMLSelectElement).value;
-            const value: GameArticles = raw === "practice" || raw === "hide" ? raw : "show";
-            setArticles(value);
-            writeFx({ articles: value });
-          }}
-        >
-          <option value="show">{labels.fxArticlesShow}</option>
-          <option value="practice">{labels.fxArticlesPractice}</option>
-          <option value="hide">{labels.fxArticlesHide}</option>
-        </select>
-        <span id="fx-articles-hint" class="mt-1 block text-xs font-normal text-ink-soft">
-          {articles === "practice" ? labels.fxArticlesPracticeHint : articles === "hide" ? labels.fxArticlesHideHint : labels.fxArticlesShowHint}
-        </span>
-      </label>
-    </fieldset>
+      )}
+      <Choice<MotionPref>
+        name={t.fxMotion}
+        hint={device.calm ? t.fxOsReduced : motion === "reduced" ? t.fxReducedHint : t.fxFullHint}
+        value={motion}
+        options={[["full", t.fxFull], ["reduced", t.fxReduced]]}
+        off={device.calm}
+        onChange={(value) => {
+          save({ motion: value });
+          cue("select");
+        }}
+      />
+      <Choice<GameArticles>
+        name={t.fxArticles}
+        hint={articleHints[fx.articles]}
+        value={fx.articles}
+        options={[["show", t.fxArticlesShow], ["practice", t.fxArticlesPractice], ["hide", t.fxArticlesHide]]}
+        onChange={(value) => {
+          save({ articles: value });
+          cue("select");
+        }}
+      />
+    </div>
   );
 }

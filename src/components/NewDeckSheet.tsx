@@ -1,6 +1,7 @@
 import type { Mode } from "../lib/lang";
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
+import { go } from "../lib/go";
 import { DeckDirection } from "./DeckDirection";
 import { Sheet } from "./ui/Sheet";
 import { postJson } from "./ui/api";
@@ -60,7 +61,7 @@ export default function NewDeckSheet({
         if (reviewsPerDay !== "") settings.reviewsPerDay = reviewsPerDay;
         await postJson(`/api/decks/${id}/update`, settings, t.createFailed).catch(() => undefined);
       }
-      window.location.assign(`/app/decks/${id}?add=1`);
+      go(`/app/decks/${id}?add=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.createFailed);
       setSaving(false);

@@ -55,5 +55,6 @@ export function startAudioButtons(): void {
       scheduled = true;
       requestAnimationFrame(flush);
     }
-  }).observe(document.body, { childList: true, subtree: true });
+    // (<html>, not <body>: moving to another page of the app replaces the body.)
+  }).observe(document.documentElement, { childList: true, subtree: true });
 }

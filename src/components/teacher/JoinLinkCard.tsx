@@ -325,7 +325,7 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
 
   return (
     <section class="teacher-section join-link-section">
-      <h4 class="teacher-subhead">{labels.joinTitle}</h4>
+      <h3 class="teacher-subhead">{labels.joinTitle}</h3>
       {!loaded ? (
         <p class="admin-hint">{labels.joinLoading}</p>
       ) : loadError ? (

@@ -125,9 +125,12 @@ const classes = await listStudentClasses(email);
 
 <script>
   import { normalizeClassCode } from "../../../lib/class-ui";
+  import { go } from "../../../lib/go";
+  import { onPage } from "../../../scripts/on-page";
 
-  const form = document.querySelector<HTMLFormElement>("[data-class-join]");
-  if (form) {
+  onPage(() => {
+    const form = document.querySelector<HTMLFormElement>("[data-class-join]");
+    if (!form) return;
     const input = form.querySelector<HTMLInputElement>('input[name="code"]');
     const errorEl = document.querySelector<HTMLElement>("[data-join-error]");
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -159,11 +162,11 @@ const classes = await listStudentClasses(email);
         if (!response.ok || !data.ok || !data.classId) {
           throw new Error(data.error || form.dataset.joinFailed || "");
         }
-        window.location.assign(`/app/groups/${encodeURIComponent(data.classId)}`);
+        go(`/app/groups/${encodeURIComponent(data.classId)}`);
       } catch (error) {
         showError(error instanceof Error && error.message ? error.message : (form.dataset.joinFailed ?? ""));
         if (button) button.disabled = false;
       }
     });
-  }
+  });
 </script>

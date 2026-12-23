@@ -2,8 +2,9 @@
 /**
  * Top bar of every depth-2 screen: `‹ Parent` on the left (a real link, so it
  * works without JS and offline; scripts/nav.ts upgrades it to history.back()
- * when the previous entry is that parent), an optional centred title, and the
- * `actions` slot (a `⋯` menu, a share button…) on the right.
+ * when the previous entry is that parent), the page's title once the big one has
+ * gone under the bar (phones, global.css), and the `actions` slot (a `⋯` menu, a
+ * share button…) on the right.
  */
 import NavIcon from "./NavIcon.astro";
 import { getDict } from "../i18n";
@@ -30,6 +31,6 @@ const parentName = names[parent.tab];
     <NavIcon name="back" size={22} />
     <span>{parentName}</span>
   </a>
-  {title ? <p class="screen-title">{title}</p> : <span class="screen-title-gap"></span>}
+  {title ? <p class="screen-title" aria-hidden="true">{title}</p> : <span class="screen-title-gap"></span>}
   <div class="screen-actions"><slot /></div>
 </header>

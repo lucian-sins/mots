@@ -6,7 +6,8 @@
  *                Desktop: the top bar plus a `‹ Parent` row above the title.
  *  - `immersive` a study session: no bar at all (the page draws its own ✕).
  *  - none        a bare step (welcome): just the page.
- * `title` is the document title; `barTitle` an optional centred title in the `‹ Parent` bar.
+ * `title` is the document title. On a phone the `‹ Parent` bar says it too, once the big title has
+ * gone under it (`barTitle` when that is another text, or when there is a `backLabel`).
  * The `actions` slot lands on the right of the bar.
  */
 import Base from "./Base.astro";
@@ -42,6 +43,7 @@ const t = getDict(Astro.locals.locale);
 const { title, description, tab, back, backLabel, immersive = false, barTitle, width = "5xl", mainClass } = Astro.props;
 const mode = immersive ? "immersive" : tab ? "root" : back ? "depth" : "bare";
 const activeTab: TabKey | ShellTabKey | null = tab ?? back?.tab ?? null;
+const smallTitle = barTitle ?? (backLabel ? "" : title.replace(/ — Mots$/, ""));
 
 const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
@@ -68,7 +70,7 @@ const menu = [
 ];
 ---
 
-<Base title={title} description={description}>
+<Base title={title} description={description} soundsOff={profile?.soundEffects === false}>
   <div class:list={["app-shell", `app-shell-${mode}`]} data-shell={mode}>
     {
       showBar && (
@@ -104,7 +106,7 @@ const menu = [
                       {menu.map((item) => (
                         <a href={item.href} class="user-menu-item">{item.label}</a>
                       ))}
-                      <form action="/logout" method="post" data-astro-prefetch="false">
+                      <form action="/logout" method="post">
                         <button type="submit" class="user-menu-item is-signout">{t.common.signOut}</button>
                       </form>
                     </div>
@@ -125,11 +127,11 @@ const menu = [
               <NavIcon name="back" size={22} />
               <span>{backLabel}</span>
             </a>
-            {barTitle ? <p class="screen-title">{barTitle}</p> : <span class="screen-title-gap"></span>}
+            {smallTitle ? <p class="screen-title" aria-hidden="true">{smallTitle}</p> : <span class="screen-title-gap"></span>}
             <div class="screen-actions"><slot name="actions" /></div>
           </header>
         ) : (
-          <ScreenBar parent={back} title={barTitle}><slot name="actions" /></ScreenBar>
+          <ScreenBar parent={back} title={smallTitle}><slot name="actions" /></ScreenBar>
         )
       )}
       <slot />

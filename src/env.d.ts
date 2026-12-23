@@ -12,6 +12,9 @@ interface SessionUser {
 }
 
 declare global {
+  /** Which build of the app a page belongs to (astro.config.mjs). */
+  const __MOTS_BUILD__: string;
+
   namespace App {
     interface Locals {
       /** Set by src/middleware.ts for authenticated requests under /app. */

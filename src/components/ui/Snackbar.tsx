@@ -1,5 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
+import { cue } from "../../lib/sfx";
 import { toastStore } from "./toast";
+
+/** How long the message takes to leave (global.css `snackbar-out`). */
+const LEAVE_MS = 170;
 
 /**
  * The one snackbar of the page (mounted in Base.astro). Messages come from
@@ -8,10 +12,25 @@ import { toastStore } from "./toast";
  */
 export function Snackbar() {
   const [view, setView] = useState(toastStore.view);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    setView(toastStore.view);
-    return toastStore.subscribe(() => setView(toastStore.view));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const follow = () => {
+      clearTimeout(timer);
+      const next = toastStore.view;
+      setLeaving(!next);
+      if (next) {
+        setView(next);
+        cue("toast");
+      } else timer = setTimeout(() => setView(null), LEAVE_MS);
+    };
+    if (toastStore.view) setView(toastStore.view);
+    const stop = toastStore.subscribe(follow);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
   }, []);
 
   const hold = () => toastStore.pause();
@@ -21,7 +40,7 @@ export function Snackbar() {
     <div class="snackbar-region" role="status" aria-live="polite" aria-atomic="true">
       {view ? (
         <div
-          class="snackbar"
+          class={leaving ? "snackbar is-leaving" : "snackbar"}
           key={view.id}
           onPointerEnter={hold}
           onPointerLeave={release}

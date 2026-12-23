@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { fmt } from "../i18n";
+import { refreshWhenCalm } from "../lib/go";
 
 interface Props {
   deckId: string;
@@ -37,7 +38,9 @@ export default function EnrichRunner({ deckId, pending, labels, endpoint = "enri
       }
       if (!cancelled && left === 0) {
         setDone(true);
-        setTimeout(() => window.location.reload(), 900);
+        setTimeout(() => {
+          if (!cancelled) refreshWhenCalm();
+        }, 900);
       }
     })();
     return () => {

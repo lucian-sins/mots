@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type Dict, fmt, plural } from "../i18n";
+import { go } from "../lib/go";
 import { isList, parseEntries } from "../lib/quickadd";
 import { sideArticle } from "../lib/articles";
 import { Flag } from "./Flag";
@@ -164,7 +165,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
       });
       const data = (await response.json()) as { added?: number; skipped?: number; error?: string };
       if (!response.ok) throw new Error(data.error || t.failed);
-      window.location.assign(`/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}#cards`);
+      go(`/app/decks/${deckId}?added=${data.added ?? 0}&skipped=${data.skipped ?? 0}#cards`);
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : t.failed);
       setSaving(false);

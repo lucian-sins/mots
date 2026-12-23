@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../i18n";
+import { go } from "../lib/go";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { postJson } from "./ui/api";
 import { toast } from "./ui/toast";
@@ -25,7 +26,7 @@ export default function GroupDanger({ groupId, name, isOwner, memberCount, deckC
   async function confirm() {
     try {
       await postJson(`/api/groups/${groupId}/${action}`, {}, b.failed);
-      window.location.assign(`/app/groups?notice=${isOwner ? "group-deleted" : "group-left"}`);
+      go(`/app/groups?notice=${isOwner ? "group-deleted" : "group-left"}`, { replace: true });
     } catch (error) {
       toast(error instanceof Error ? error.message : b.failed);
     }

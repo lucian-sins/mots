@@ -1,0 +1,380 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LATE_MS, outputLatency, planStart } from "../src/lib/audio-engine";
+import { INTERFACE_SOUNDS } from "../src/lib/sfx";
+import { SOUNDS, type SoundName, drawSound, hitOffset, loudness } from "../src/lib/sound-synth";
+import { DEAL_LAND_MS, DEAL_MS, FLIP_LAND_MS, FLIP_MS, FLIP_TURN_MS, SHUFFLE_CARDS, SHUFFLE_MS, SHUFFLE_SQUARE_MS, shuffleLanding } from "../src/lib/timeline";
+import { trimWord } from "../src/lib/word-clip";
+
+const RATE = 48_000;
+const names = Object.keys(SOUNDS) as SoundName[];
+const peakOf = (s: Float32Array) => s.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+const at = (s: Float32Array, ms: number, width = 6) => peakOf(s.slice(Math.round(((ms - width / 2) * RATE) / 1000), Math.round(((ms + width / 2) * RATE) / 1000)));
+
+describe("the drawn sounds", () => {
+  it.each(names)("%s is audible, never clips and is silent at both ends", (name) => {
+    const s = drawSound(name, RATE);
+    expect(s.every(Number.isFinite)).toBe(true);
+    expect(peakOf(s)).toBeGreaterThan(0.02);
+    expect(peakOf(s)).toBeLessThanOrEqual(0.91);
+    // A step at either end would be heard as a click.
+    expect(Math.abs(s[0])).toBe(0);
+    expect(Math.abs(s[s.length - 1])).toBeLessThan(1e-4);
+    // No constant offset either.
+    expect(Math.abs(s.reduce((a, x) => a + x, 0) / s.length)).toBeLessThan(0.002);
+    expect(loudness(s, RATE)).toBeCloseTo(SOUNDS[name].loud, 0);
+  });
+
+  it("is the same sound at another sample rate, and every time", () => {
+    for (const name of names) {
+      const a = drawSound(name, RATE);
+      const b = drawSound(name, 44_100);
+      expect(b.length / 44_100).toBeCloseTo(a.length / RATE, 2);
+      expect(loudness(b, 44_100)).toBeCloseTo(loudness(a, RATE), 0);
+    }
+    expect(drawSound("shuffle", RATE)).toEqual(drawSound("shuffle", RATE));
+  });
+
+  it("keeps the interface clearly quieter than the games, and short", () => {
+    const quietestReward = Math.min(...(["correct", "combo", "fanfare", "wrong", "almost"] as const).map((n) => SOUNDS[n].loud));
+    for (const name of INTERFACE_SOUNDS) {
+      expect(SOUNDS[name].loud).toBeLessThanOrEqual(quietestReward - 8);
+      expect(drawSound(name, RATE).length / RATE).toBeLessThan(0.45);
+    }
+  });
+});
+
+describe("sound and picture read the same clock", () => {
+  it("every card of the shuffle has its tick where the card lands", () => {
+    const s = drawSound("shuffle", RATE);
+    for (let i = 0; i < SHUFFLE_CARDS; i++) {
+      const landing = shuffleLanding(i);
+      expect(at(s, landing + 2)).toBeGreaterThan(3 * at(s, landing - 22, 8));
+    }
+    expect(at(s, SHUFFLE_SQUARE_MS + 3)).toBeGreaterThan(0.1);
+    // Silence between the split and the riffle: nothing sounds without a move.
+    expect(at(s, 270, 40)).toBeLessThan(0.002);
+  });
+
+  it("the riffle speeds up and is over before the deck is squared", () => {
+    const landings = Array.from({ length: SHUFFLE_CARDS }, (_, i) => shuffleLanding(i));
+    const gaps = landings.slice(1).map((x, i) => x - landings[i]);
+    expect(gaps.every((g, i) => g > 0 && (i === 0 || g < gaps[i - 1]))).toBe(true);
+    expect(landings[SHUFFLE_CARDS - 1]).toBeLessThan(SHUFFLE_SQUARE_MS - 40);
+    expect(SHUFFLE_SQUARE_MS).toBeLessThan(SHUFFLE_MS);
+  });
+
+  it("a dealt card and a turned card slap the table when they touch it", () => {
+    expect(hitOffset("deal")).toBe(DEAL_LAND_MS);
+    const deal = drawSound("deal", RATE);
+    expect(at(deal, DEAL_LAND_MS + 3)).toBeCloseTo(peakOf(deal), 1);
+    const flip = drawSound("flip", RATE);
+    expect(at(flip, FLIP_LAND_MS + 3)).toBeGreaterThan(5 * at(flip, FLIP_LAND_MS - 12));
+    expect(FLIP_TURN_MS).toBeLessThan(FLIP_LAND_MS);
+    expect(FLIP_LAND_MS).toBeLessThan(FLIP_MS);
+    expect(DEAL_LAND_MS).toBeLessThan(DEAL_MS);
+  });
+});
+
+describe("when a sound starts", () => {
+  const base = { asked: 1000, at: 1000, now: 1000, clock: 5, latency: 0.02, seconds: 0.3 };
+
+  it("compensates the delay of the output", () => {
+    // Asked to be heard in 100 ms with 20 ms of latency: scheduled 80 ms from now.
+    expect(planStart({ ...base, at: 1100 })).toEqual({ when: 5.08, offset: 0 });
+  });
+  it("plays at once what was asked for now, however slow the headphones are", () => {
+    expect(planStart({ ...base, latency: 0.25 })).toEqual({ when: 5, offset: 0 });
+  });
+  it("drops a short sound whose moment has gone while the output was waking up", () => {
+    expect(planStart({ ...base, now: 1000 + LATE_MS - 5 })).toEqual({ when: 5, offset: 0 });
+    expect(planStart({ ...base, now: 1000 + LATE_MS + 5 })).toBeNull();
+    expect(planStart({ ...base, now: 4000 })).toBeNull();
+  });
+  it("joins a sound that follows a picture where the picture is, never late", () => {
+    const shuffle = { ...base, seconds: 1.1, join: true };
+    const joined = planStart({ ...shuffle, now: 1400 });
+    expect(joined?.when).toBe(5);
+    expect(joined?.offset).toBeCloseTo(0.42, 5);
+    // The shuffle is over: silence, not a shuffle over a still card.
+    expect(planStart({ ...shuffle, now: 2100 })).toBeNull();
+  });
+  it("measures the delay when the browser can, and does not believe nonsense", () => {
+    expect(outputLatency({ clock: 10, now: 2000, stamp: { contextTime: 9.9, performanceTime: 1950 }, reported: 0.2 })).toBeCloseTo(0.05, 6);
+    expect(outputLatency({ clock: 10, now: 2000, stamp: { contextTime: 0, performanceTime: 0 }, reported: 0.12 })).toBe(0.12);
+    expect(outputLatency({ clock: 10, now: 2000, stamp: { contextTime: 3, performanceTime: 1990 }, reported: 0.03 })).toBe(0.03);
+    expect(outputLatency({ clock: 10, now: 2000, stamp: null, reported: Number.NaN })).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The engine on a pretend browser
+// ---------------------------------------------------------------------------
+
+interface Started {
+  when: number;
+  offset: number;
+  duration: number;
+}
+
+function fakeAudio(allowed: () => boolean) {
+  const started: Started[] = [];
+  const stopped: number[] = [];
+  const contexts: FakeContext[] = [];
+  const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ connect: (to: unknown) => to, disconnect() {} });
+  class FakeContext {
+    state = "suspended";
+    sampleRate = RATE;
+    baseLatency = 0.01;
+    outputLatency = 0.02;
+    destination = {};
+    private listeners: (() => void)[] = [];
+    private origin = 0;
+    private frozen = 0;
+    constructor() {
+      contexts.push(this);
+    }
+    get currentTime() {
+      return this.state === "running" ? this.frozen + (performance.now() - this.origin) / 1000 : this.frozen;
+    }
+    addEventListener(_: string, run: () => void) {
+      this.listeners.push(run);
+    }
+    change(state: string) {
+      if (state === this.state) return;
+      if (state === "running") this.origin = performance.now();
+      else this.frozen = this.currentTime;
+      this.state = state;
+      this.listeners.forEach((run) => run());
+    }
+    async resume() {
+      if (allowed()) this.change("running");
+    }
+    async suspend() {
+      this.change("suspended");
+    }
+    createGain() {
+      return { ...node(), gain: param() };
+    }
+    createOscillator() {
+      return { ...node(), frequency: param(), start() {}, stop() {} };
+    }
+    createBuffer(_: number, length: number, rate: number) {
+      return { duration: length / rate, getChannelData: () => new Float32Array(length) };
+    }
+    createBufferSource() {
+      return {
+        ...node(),
+        buffer: null,
+        playbackRate: { value: 1 },
+        onended: null as (() => void) | null,
+        start: (when: number, offset: number, duration: number) => void started.push({ when, offset, duration }),
+        stop: (when = 0) => void stopped.push(when),
+      };
+    }
+  }
+  return { FakeContext, started, stopped, contexts };
+}
+
+describe("the engine", () => {
+  let allowed = false;
+  let fake: ReturnType<typeof fakeAudio>;
+  let gestures: Record<string, (event: unknown) => void>;
+  let page: { visibilityState: string; listeners: Record<string, () => void> };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    allowed = false;
+    gestures = {};
+    fake = fakeAudio(() => allowed);
+    page = { visibilityState: "visible", listeners: {} };
+    vi.stubGlobal("window", {
+      AudioContext: fake.FakeContext,
+      addEventListener: (type: string, run: (event: unknown) => void) => void (gestures[type] = run),
+      removeEventListener() {},
+      localStorage: { getItem: () => null, setItem() {} },
+    });
+    vi.stubGlobal("document", {
+      body: { dataset: {} },
+      get visibilityState() {
+        return page.visibilityState;
+      },
+      addEventListener: (type: string, run: () => void) => void (page.listeners[type] = run),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  async function tap() {
+    allowed = true;
+    gestures.pointerup?.({});
+    await settle();
+  }
+
+  it("schedules nothing before the first tap, and the tap does not set off what was missed", async () => {
+    const { installAudio } = await import("../src/lib/audio-engine");
+    const { sfx } = await import("../src/lib/sfx");
+    installAudio(() => true);
+    // The round opens by itself: the shuffle and the first card are asked for in silence.
+    sfx.shuffle(performance.now());
+    await vi.advanceTimersByTimeAsync(1000);
+    sfx.deal(performance.now() + 200);
+    await vi.advanceTimersByTimeAsync(2500);
+    await tap();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fake.started).toEqual([]);
+    // From here on every sound is on time.
+    sfx.correct();
+    expect(fake.started).toHaveLength(1);
+    expect(fake.started[0].offset).toBe(0);
+  });
+
+  it("joins a shuffle in the middle when sound becomes possible during it", async () => {
+    const { installAudio } = await import("../src/lib/audio-engine");
+    const { sfx } = await import("../src/lib/sfx");
+    installAudio(() => true);
+    sfx.shuffle(performance.now());
+    await vi.advanceTimersByTimeAsync(400);
+    await tap();
+    expect(fake.started).toHaveLength(1);
+    expect(fake.started[0].offset).toBeGreaterThan(0.38);
+    expect(fake.started[0].offset).toBeLessThan(0.45);
+  });
+
+  it("one gesture has one sound: what says more takes the place of the plain tap", async () => {
+    const { installAudio } = await import("../src/lib/audio-engine");
+    const { cue } = await import("../src/lib/sfx");
+    installAudio(() => true);
+    await tap();
+    cue("tap");
+    await vi.advanceTimersByTimeAsync(12);
+    // The button opened a sheet: its sound is heard, the tap that had just begun is not.
+    cue("open");
+    expect(fake.started).toHaveLength(2);
+    expect(fake.stopped).toHaveLength(1);
+    // What says less is not added to it.
+    expect(cue("toast")).toBeNull();
+    expect(cue("soft")).toBeNull();
+    expect(fake.started).toHaveLength(2);
+    // The next gesture is a new one.
+    await vi.advanceTimersByTimeAsync(400);
+    cue("soft");
+    expect(fake.started).toHaveLength(3);
+    expect(fake.stopped).toHaveLength(1);
+  });
+
+  it("opens no output at all while every sound is off", async () => {
+    const { installAudio } = await import("../src/lib/audio-engine");
+    installAudio(() => false);
+    await tap();
+    expect(fake.contexts).toHaveLength(0);
+  });
+
+  it("goes quiet when the app is left, and nothing is finished later", async () => {
+    const { audioRunning, installAudio, wakeAudio } = await import("../src/lib/audio-engine");
+    const { sfx } = await import("../src/lib/sfx");
+    installAudio(() => true);
+    await tap();
+    const playing = sfx.fanfare();
+    page.visibilityState = "hidden";
+    page.listeners.visibilitychange();
+    await settle();
+    expect(audioRunning()).toBe(false);
+    await expect(playing?.done).resolves.toBe(true);
+    page.visibilityState = "visible";
+    page.listeners.visibilitychange();
+    await settle();
+    expect(audioRunning()).toBe(true);
+    expect(fake.started).toHaveLength(1);
+    wakeAudio();
+  });
+
+  it("comes back after a phone call: any gesture restarts an interrupted output", async () => {
+    const { audioRunning, installAudio } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    await tap();
+    fake.contexts[0].change("interrupted");
+    expect(audioRunning()).toBe(false);
+    await tap();
+    expect(audioRunning()).toBe(true);
+    expect(fake.contexts).toHaveLength(1);
+  });
+
+  it("switches the output off after a while without sounds, but not during a session", async () => {
+    const { audioRunning, holdAudio, installAudio } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    await tap();
+    const release = holdAudio();
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(audioRunning()).toBe(true);
+    release();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(audioRunning()).toBe(false);
+  });
+
+  it("starts a move a little ahead so that slow headphones and the picture agree", async () => {
+    const { beat, installAudio } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    expect(beat()).toBe(performance.now());
+    await tap();
+    const lead = beat() - performance.now();
+    expect(lead).toBeGreaterThanOrEqual(20);
+    expect(lead).toBeLessThanOrEqual(150);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Words
+// ---------------------------------------------------------------------------
+
+/** A pretend recording: noise of the room, then a "word" (a vowel with a soft consonant before it). */
+function recording({ before = 0.25, voice = 0.6, after = 0.3, level = 0.3, room = 0.0006, click = 0 } = {}) {
+  const out = new Float32Array(Math.round((before + voice + after) * RATE));
+  let seed = 7;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE - before;
+    out[i] = noise() * room;
+    if (t >= 0 && t < 0.06) out[i] += noise() * level * 0.09;
+    else if (t >= 0.06 && t < voice) out[i] += Math.sin(2 * Math.PI * 180 * t) * level * Math.min(1, (voice - t) / 0.05);
+  }
+  if (click > 0) for (let i = 0; i < 0.004 * RATE; i++) out[Math.round(0.03 * RATE) + i] = click * (1 - i / (0.004 * RATE));
+  return out;
+}
+const rms = (s: Float32Array) => 20 * Math.log10(Math.sqrt(s.reduce((a, x) => a + x * x, 0) / s.length));
+
+describe("trimming a recorded word", () => {
+  it("cuts the silence but keeps the soft consonant and the end", () => {
+    const cut = trimWord(recording(), RATE);
+    expect(cut.from).toBeGreaterThan(0.17);
+    expect(cut.from).toBeLessThan(0.25);
+    expect(cut.to).toBeGreaterThan(0.85);
+    expect(cut.to).toBeLessThan(1.05);
+  });
+  it("ignores a click of the microphone long before the word", () => {
+    expect(trimWord(recording({ click: 0.25 }), RATE).from).toBeGreaterThan(0.15);
+  });
+  it("leaves a recording that starts on the voice whole", () => {
+    const cut = trimWord(recording({ before: 0, after: 0 }), RATE);
+    expect(cut.from).toBe(0);
+    expect(cut.to).toBeCloseTo(0.6, 2);
+  });
+  it("brings quiet and loud speakers to the same level without clipping", () => {
+    const levels = [0.02, 0.08, 0.3, 0.9].map((level) => {
+      const s = recording({ level, room: level * 0.002 });
+      const { gain, from, to } = trimWord(s, RATE);
+      const voice = s.slice(Math.round((from + 0.15) * RATE), Math.round((to - 0.25) * RATE)).map((x) => x * gain);
+      expect(peakOf(voice)).toBeLessThan(0.9);
+      return rms(voice);
+    });
+    expect(Math.max(...levels) - Math.min(...levels)).toBeLessThan(3);
+  });
+  it("does not blow up on silence", () => {
+    expect(trimWord(new Float32Array(RATE), RATE)).toEqual({ from: 0, to: 1, gain: 1 });
+    expect(trimWord(new Float32Array(10), RATE).gain).toBe(1);
+  });
+});
