@@ -22,7 +22,9 @@ const available = mailConfigured();
 Astro.response.headers.set("Referrer-Policy", "same-origin");
 Astro.response.headers.set("Cache-Control", "no-store");
 
-const cookieOptions = { httpOnly: true, secure: COOKIE_SECURE, sameSite: "strict" as const, path: "/reset" };
+// "lax", not "strict": a link clicked in webmail comes from another site, and a strict cookie would not be sent
+// after the redirect below ("this link does not work"). Posts from other sites still carry no cookie.
+const cookieOptions = { httpOnly: true, secure: COOKIE_SECURE, sameSite: "lax" as const, path: "/reset" };
 let state: "unavailable" | "invalid" | "form" = "form";
 let fieldError = "";
 

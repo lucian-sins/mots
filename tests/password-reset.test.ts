@@ -162,6 +162,8 @@ describe("pages", () => {
       expect(read(page)).toContain(`"Referrer-Policy", "same-origin"`);
       expect(read(page)).not.toContain(`"Referrer-Policy", "no-referrer"`);
     }
+    // A strict cookie is not sent after a click in webmail, so the link looked broken.
+    expect(read("reset.astro")).toContain(`httpOnly: true, secure: COOKIE_SECURE, sameSite: "lax"`);
     expect(read("login.astro")).toMatch(/recoveryOn &&/);
   });
 });
