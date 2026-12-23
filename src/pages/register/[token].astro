@@ -35,7 +35,8 @@ if (outcome.kind === "ok") {
     headers: { Location: outcome.location, "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" },
   });
 }
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+// "same-origin", not "no-referrer": the language form on this page must still say where it comes from.
+Astro.response.headers.set("Referrer-Policy", "same-origin");
 Astro.response.headers.set("Cache-Control", "no-store");
 if (outcome.kind === "limited") Astro.response.status = 429;
 ---

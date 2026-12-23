@@ -156,8 +156,12 @@ describe("pages", () => {
     }
     expect(read("forgot.astro")).toMatch(/else if \(available\)/); // the request only runs when configured
   });
-  it("reset sets no-referrer and login shows the link only when configured", () => {
-    expect(read("reset.astro")).toContain(`"Referrer-Policy", "no-referrer"`);
+  it("reset keeps its address from other sites without breaking its own form, and login shows the link only when configured", () => {
+    // "no-referrer" makes browsers post the form with "Origin: null", which isSameOrigin refuses.
+    for (const page of ["reset.astro", "join/[code].astro", "register/[token].astro"]) {
+      expect(read(page)).toContain(`"Referrer-Policy", "same-origin"`);
+      expect(read(page)).not.toContain(`"Referrer-Policy", "no-referrer"`);
+    }
     expect(read("login.astro")).toMatch(/recoveryOn &&/);
   });
 });

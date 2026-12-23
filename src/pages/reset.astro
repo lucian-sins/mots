@@ -17,8 +17,9 @@ const RESET_COOKIE = "reset";
 const locale = Astro.locals.locale;
 const t = getDict(locale);
 const available = mailConfigured();
-// The token travels in the URL once: keep it out of Referer headers and caches.
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+// The token travels in the URL once: keep it out of Referer headers to other sites, and out of caches.
+// Not "no-referrer": browsers then send "Origin: null" with this page's own form and isSameOrigin refuses it.
+Astro.response.headers.set("Referrer-Policy", "same-origin");
 Astro.response.headers.set("Cache-Control", "no-store");
 
 const cookieOptions = { httpOnly: true, secure: COOKIE_SECURE, sameSite: "strict" as const, path: "/reset" };
