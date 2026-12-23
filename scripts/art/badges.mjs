@@ -87,6 +87,69 @@ const train = () => [
   line("M21 54.5H43", HONEY, 2.6),
 ];
 
+const port = () => [
+  rect(30.6, 9.5, 2.8, 32, CREAM, 1.4),
+  path("M36 13C43.5 20 48 28.5 49 37.5H36Z", CREAM),
+  path("M28.2 17.5C25 25 20.5 32 15 37.5H28.2Z", SHADE),
+  path("M11 41H53C52 48 47.5 53 41 53H23C16.5 53 12 48 11 41Z", HONEY),
+  path("M42 41H53C52 48 47.5 53 41 53H34.5C39.5 50.5 41.5 46.5 42 41Z", AMBER),
+];
+
+const mountain = () => [
+  circle(46.5, 18.5, 5.8, HONEY),
+  path("M7.5 49.5L26.5 15.5L36.5 33.5L41.5 26L56.5 49.5Z", CREAM),
+  path("M26.5 15.5L36.5 33.5L41.5 26L56.5 49.5H35L38.5 42L32.5 36.5L33 29.5L27.5 26Z", SHADE),
+  rect(7.5, 49.5, 49, 4.2, HONEY, 2.1),
+];
+
+const beach = () => [
+  group(
+    [
+      rect(30.7, 27, 2.8, 25, CREAM, 1.4),
+      path("M10.5 31C10.5 18.5 20 10.5 32 10.5S53.5 18.5 53.5 31C50 28 46 28 42.8 31C39.5 28 35.5 28 32 31C28.5 28 24.5 28 21.2 31C18 28 14 28 10.5 31Z", CREAM),
+      path("M32 10.5C26 15 21.8 22 21.2 31C24.5 28 28.5 28 32 31ZM32 10.5C41 12 50 19 53.5 31C50 28 46 28 42.8 31C42.2 22 38 15 32 10.5Z", HONEY),
+      circle(32, 9.8, 2, CREAM),
+    ],
+    { transform: "rotate(-13 32 34)" },
+  ),
+  path("M12 53.5C18 47.5 27 46.5 36 47.5S50 50 53 53.5Z", HONEY),
+];
+
+const bakery = () => [
+  ...[[-13, 23, 15], [12, 41, 16], [0, 32, 9]].map(([turn, x, y], i) =>
+    group([rect(-5, 0, 10, 36, i === 2 ? HONEY : AMBER, 5), range(3, (k) => line(`M-2.4 ${8.5 + k * 7.5}L2.4 ${5 + k * 7.5}`, i === 2 ? CREAM : HONEY, 2.2))], { transform: `translate(${x} ${y}) rotate(${turn})` }),
+  ),
+  path("M17.5 32H46.5L43.5 52C43.3 53.2 42.3 54 41 54H23C21.7 54 20.7 53.2 20.5 52Z", CREAM),
+  path("M37 32H46.5L43.5 52C43.3 53.2 42.3 54 41 54H34.5C36 47 37 40 37 32Z", SHADE),
+  line("M24.5 43.5H35", AMBER, 2.4),
+];
+
+const lamp = () => [
+  circle(32, 11, 2.3, CREAM),
+  path("M19.5 24.5L27.5 14H36.5L44.5 24.5Z", CREAM), path("M34 14H36.5L44.5 24.5H36Z", SHADE),
+  path("M22.5 24.5H41.5L38 40H26Z", HONEY), path("M33.5 24.5H41.5L38 40H32.8Z", AMBER), line("M32.3 25V39.5", CREAM, 1.6),
+  rect(25, 39.5, 14, 3.6, CREAM, 1.8), rect(30, 43, 4, 8, CREAM), rect(23.5, 50.5, 17, 4, CREAM, 2),
+];
+
+const cinema = () => [
+  path("M30 46H53.5V52C53.5 53.1 52.6 54 51.5 54H32Z", HONEY), range(4, (i) => rect(35.5 + i * 4.5, 48.8, 2.5, 2.5, DARK, 0.6)),
+  circle(29.5, 31, 20.5, CREAM), path("M29.5 10.5A20.5 20.5 0 0 1 29.5 51.5C41 46 44 20 29.5 10.5Z", SHADE),
+  range(5, (i) => circle(29.5 + Math.sin(i * 1.2566) * 11.6, 31 - Math.cos(i * 1.2566) * 11.6, 4.7, DARK)), circle(29.5, 31, 2.6, DARK),
+];
+
+const windmill = () => [
+  path("M25.5 30L22 54H42L38.5 30Z", CREAM), path("M34 30H38.5L42 54H35Z", SHADE), path("M29 54V47.5A3 3 0 0 1 35 47.5V54Z", DARK),
+  path("M22.5 31.5C25 25 28 21.5 32 18C36 21.5 39 25 41.5 31.5Z", HONEY),
+  range(4, (i) => group([rect(1, -20.5, 6, 14, i % 2 ? CREAM : SHADE, 0.8), rect(-1.3, -21, 2.6, 21, HONEY, 1.3)], { transform: `translate(32 26) rotate(${45 + i * 90})` })),
+  circle(32, 26, 2.8, DARK),
+];
+
+const balloon = () => [
+  line("M27.5 41L29 47M36.5 41L35 47", CREAM, 1.8),
+  clipped(path("M32 8C42.5 8 49 15 49 23.5C49 32 41.5 37 37.5 43H26.5C22.5 37 15 32 15 23.5C15 15 21.5 8 32 8Z", "#000"), [rect(12, 6, 40, 40, CREAM), path("M32 6C38.5 14 40.5 30 34.5 44H29.5C23.5 30 25.5 14 32 6Z", HONEY), path("M32 6C48 14 47 32 38 44H54V6ZM32 6C16 14 17 32 26 44H10V6Z", HONEY), path("M40 8C50 18 47 34 37 44H54V8Z", AMBER)]),
+  rect(27, 46.5, 10, 8, CREAM, 1.8), rect(32.5, 46.5, 4.5, 8, SHADE, 1.8),
+];
+
 const GLYPHS = {
   "cafe-matinal": cafe,
   bibliotheque: library,
@@ -96,6 +159,14 @@ const GLYPHS = {
   bouquinistes: booksellers,
   atelier: desk,
   train,
+  port,
+  montagne: mountain,
+  plage: beach,
+  boulangerie: bakery,
+  montmartre: lamp,
+  cinema,
+  moulin: windmill,
+  montgolfiere: balloon,
 };
 
 export const BADGES = Object.fromEntries(

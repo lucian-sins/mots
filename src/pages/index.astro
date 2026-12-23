@@ -5,6 +5,7 @@ import LangSwitch from "../components/LangSwitch.astro";
 import { DeckCard } from "../components/DeckCard";
 import { fmt, getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
+import { iconSetSrc } from "../lib/icon-set";
 import { hashSessionToken, parseCookies } from "../lib/session";
 import { getStore } from "../lib/store";
 
@@ -71,7 +72,7 @@ const samples = [
       {
         t.home.features.map((feature, i) => (
           <li>
-            <img src={`/icons/set/${["pen", "headphones", "book-open", "bubbles"][i]}.webp`} alt="" width="40" height="40" />
+            <img src={iconSetSrc((["pen", "headphones", "book-open", "bubbles"] as const)[i])} alt="" width="40" height="40" />
             <span>{feature}</span>
           </li>
         ))

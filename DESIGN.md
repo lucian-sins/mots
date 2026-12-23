@@ -262,12 +262,13 @@ Cards and panels 1.25rem, sheets of rows and segmented controls 1rem, buttons an
 
 ## Pictures
 
-All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: eight scenes for the deck cards, one badge and one printed paper per scene, the icons for groups and classes, and the logo. After changing one, raise `VERSION` in `public/sw.js`.
+All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: sixteen scenes for the deck cards with the parts that move in them, one badge and one printed paper per scene, the icons for groups and classes, and the logo. After changing one, raise `DRAWN` in `src/lib/drawn.ts` (its address) and `VERSION` in `public/sw.js` (what devices have stored).
 
 - **One palette** (`C` in `scripts/art/kit.mjs`): the app's colours with the lights and shades a flat picture needs. No colour outside it.
 - **Flat shapes, light from the top left.** Two or three tones per thing, a hard-edged shade on the side away from the light. No outlines, textures, noise, glow or soft gradients.
 - **No lettering.** Books, signs and letters are shapes: text in a picture is always wrong in some language.
 - **A real place with one subject**, standing in the middle of the right half (the left half is under the cream panel). Straight things are straight; what repeats is counted.
+- **Something lives in it.** Each scene has one to three small movements that belong there: steam, a tail, boats, the land behind a train window (`src/lib/scene-life.ts`, drawn in `scripts/art/life.mjs`). They are slow, they never leave the picture, and at rest every part lies where it is drawn, so the still picture is whole without them. No movement that asks to be looked at: the words beside it are what is read.
 - **The badge** is the subject again, alone, in cream and gold on terracotta. **The paper** is the same subject as a small repeat in two tones, behind the deck card on wide screens only.
 - **The logo** is three cards of a deck, sage, gold and terracotta, the front one with an *m* (`src/lib/logo.ts`).
 
@@ -324,7 +325,7 @@ A number stands with its label in a line or a cell of one shared sheet, never in
 
 ## Motion
 
-The cards are the show: dealt, dragged, turned, flown to the pile; confetti closes a round. Pages of the app change inside one document and the deck card travels to its page (`src/scripts/pages.ts`). Everything else is short: 160ms for colour, 300ms for a mark or a panel, `--ease-out-soft` (`cubic-bezier(.22,1,.36,1)`), `--ease-glide` for large things, `--ease-spring` only for small things that are let go. `prefers-reduced-motion` and "Animaciones: Reducidas" leave only soft fades.
+The cards are the show: dealt, dragged, turned, flown to the pile; confetti closes a round. Pages of the app change inside one document and the deck card travels to its page (`src/scripts/pages.ts`). The scenes go on quietly while they are on the screen (see Pictures); they are the only thing that moves by itself. Everything else is short: 160ms for colour, 300ms for a mark or a panel, `--ease-out-soft` (`cubic-bezier(.22,1,.36,1)`), `--ease-glide` for large things, `--ease-spring` only for small things that are let go. `prefers-reduced-motion` and "Animaciones: Reducidas" leave only soft fades.
 
 ## Do's and Don'ts
 

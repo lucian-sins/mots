@@ -1,8 +1,9 @@
 import type { ComponentChildren, JSX } from "preact";
-import { COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, isCoverKey } from "../lib/deck-covers";
+import { isCoverKey } from "../lib/deck-covers";
 import { MODE_LABELS, MODE_LANGS, type Mode } from "../lib/lang";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
 import { Flag } from "./Flag";
+import { Scene } from "./Scene";
 
 /** "FR → ES" with the two flags; the label is the direction's name. */
 export function Langs({ mode }: { mode: Mode }) {
@@ -77,17 +78,7 @@ export function DeckCard({ deck, mode, count, due, fresh, byline = [], pinned = 
 
   return (
     <div {...rootProps} class={extra ? `cover-card ${extra}` : "cover-card"} data-cover={cover} data-static={href ? undefined : ""}>
-      <img
-        class="cover-card-scene"
-        src={coverSrcSmall(cover)}
-        srcSet={coverSrcSet(cover)}
-        sizes={href ? "(min-width: 768px) 440px, 92vw" : "(min-width: 768px) 660px, 92vw"}
-        alt=""
-        width={COVER_WIDTH}
-        height={COVER_HEIGHT}
-        loading="lazy"
-        decoding="async"
-      />
+      <Scene cover={cover} class="cover-card-scene" sizes={href ? "(min-width: 768px) 440px, 92vw" : "(min-width: 768px) 660px, 92vw"} />
       {before}
       <LinkTag {...linkProps} class="cover-card-panel">
         <DeckTile deck={deck} size={44} pinned={pinned} class="cover-card-badge" />

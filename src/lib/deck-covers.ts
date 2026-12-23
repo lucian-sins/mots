@@ -1,14 +1,16 @@
 /**
- * Deck covers: eight illustrated scenes (`public/decks/covers/<key>.webp`), each with a badge
+ * Deck covers: sixteen illustrated scenes (`public/decks/covers/<key>.webp`), each with a badge
  * (`public/decks/badges/<key>.webp`) and a printed paper (`public/decks/papers/<key>.svg`), all
- * drawn by `scripts/build-art.mjs`.
+ * drawn by `scripts/build-art.mjs`. What moves in a scene is in `scene-life.ts`.
  *
  * A deck stores the key in `decks.cover` ('' = no cover: the deck keeps its
  * emoji / icon tile). The display names are proper names of the scenes and are
  * the same in every language, so they live here; the accessible labels and the
- * picker texts live in the i18n dictionaries. This module has no imports (the
+ * picker texts live in the i18n dictionaries. This module imports next to nothing (the
  * build script imports it too) and ships in every client chunk that draws a tile.
  */
+
+import { DRAWN } from "./drawn.ts";
 
 export const COVER_KEYS = [
   "cafe-matinal",
@@ -19,6 +21,14 @@ export const COVER_KEYS = [
   "bouquinistes",
   "atelier",
   "train",
+  "port",
+  "montagne",
+  "plage",
+  "boulangerie",
+  "montmartre",
+  "cinema",
+  "moulin",
+  "montgolfiere",
 ] as const;
 
 export type CoverKey = (typeof COVER_KEYS)[number];
@@ -33,6 +43,14 @@ export const COVER_NAMES: Record<CoverKey, string> = {
   bouquinistes: "Les Bouquinistes",
   atelier: "Atelier d'Écriture",
   train: "Voyage en Train",
+  port: "Le Vieux Port",
+  montagne: "Chalet des Alpes",
+  plage: "La Plage",
+  boulangerie: "La Boulangerie",
+  montmartre: "Escaliers de Montmartre",
+  cinema: "Le Petit Cinéma",
+  moulin: "Le Moulin",
+  montgolfiere: "En Montgolfière",
 };
 
 /** The picker's "choose for me" value. It is never stored: the server turns it into a key. */
@@ -44,12 +62,12 @@ export function isCoverKey(value: unknown): value is CoverKey {
 
 /** The scene at 1280 px wide (1280 × 800). Its subject stands in the middle: that is the part a card shows. */
 export function coverSrc(key: CoverKey): string {
-  return `/decks/covers/${key}.webp`;
+  return `/decks/covers/${key}.webp${DRAWN}`;
 }
 
 /** The scene at 640 px wide (deck list cards, pickers). */
 export function coverSrcSmall(key: CoverKey): string {
-  return `/decks/covers/${key}-640.webp`;
+  return `/decks/covers/${key}-640.webp${DRAWN}`;
 }
 
 export function coverSrcSet(key: CoverKey): string {
@@ -61,12 +79,12 @@ export const COVER_WIDTH = 1280;
 export const COVER_HEIGHT = 800;
 
 export function badgeSrc(key: CoverKey): string {
-  return `/decks/badges/${key}.webp`;
+  return `/decks/badges/${key}.webp${DRAWN}`;
 }
 
 /** The small repeating pattern of the scene, for the band behind the card on the deck's page. */
 export function paperSrc(key: CoverKey): string {
-  return `/decks/papers/${key}.svg`;
+  return `/decks/papers/${key}.svg${DRAWN}`;
 }
 
 export type CoverChoice =
@@ -91,8 +109,7 @@ export function parseCoverChoice(input: unknown): CoverChoice {
 
 /**
  * Pick uniformly among the covers used least by `inUse` (one entry per deck, ''
- * and unknown keys ignored), so eight decks get eight different covers before
- * any repeats. `rng` returns [0, 1); inject it in tests.
+ * and unknown keys ignored), so every cover is used once before any repeats. `rng` returns [0, 1); inject it in tests.
  */
 export function pickLeastUsedCover(inUse: readonly string[], rng: () => number = Math.random): CoverKey {
   const counts = new Map<CoverKey, number>(COVER_KEYS.map((key) => [key, 0]));

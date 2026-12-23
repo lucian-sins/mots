@@ -87,5 +87,5 @@ export const dice = (seed) => {
 
 export const range = (count, fn) => Array.from({ length: count }, (_, i) => fn(i));
 
-export const svg = (w, h, content, o) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"${attrs(o)}>${[content].flat(Infinity).join("")}</svg>`;
+export const svg = (w, h, content, { viewBox = `0 0 ${w} ${h}` } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${n(w)}" height="${n(h)}">${[content].flat(Infinity).join("")}</svg>`;

@@ -516,7 +516,7 @@ export class DeckRepo {
 
   /**
    * The cover for a new (or re-rolled) deck: uniformly among the covers the user's own
-   * non-archived decks use least, so eight decks get eight different covers before any repeats.
+   * non-archived decks use least, so every cover is used once before any repeats.
    * `excludeDeckId` leaves one deck out of the count (the one being re-rolled).
    */
   async pickCover(userId: string, rng: () => number = Math.random, excludeDeckId = ""): Promise<CoverKey> {

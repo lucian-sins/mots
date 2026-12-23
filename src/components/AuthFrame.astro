@@ -7,7 +7,8 @@
 import Layout from "../layouts/Base.astro";
 import LangSwitch from "./LangSwitch.astro";
 import Logo from "./Logo.astro";
-import { COVER_HEIGHT, COVER_WIDTH, coverSrcSet, coverSrcSmall, type CoverKey } from "../lib/deck-covers";
+import { Scene } from "./Scene";
+import type { CoverKey } from "../lib/deck-covers";
 
 interface Props {
   title: string;
@@ -26,15 +27,7 @@ const { title, scene } = Astro.props;
       <LangSwitch />
     </div>
     <div class="auth-card animate-rise-delay-1">
-      <img
-        class="auth-scene"
-        src={coverSrcSmall(scene)}
-        srcset={coverSrcSet(scene)}
-        sizes="(min-width: 900px) 520px, 92vw"
-        alt=""
-        width={COVER_WIDTH}
-        height={COVER_HEIGHT}
-      />
+      <Scene cover={scene} class="auth-scene" sizes="(min-width: 900px) 820px, 92vw" eager />
       <section class="auth-body">
         <slot />
       </section>

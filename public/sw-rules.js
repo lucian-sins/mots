@@ -105,9 +105,9 @@
     return mode === "navigate" || header === "1";
   }
 
-  /** The app's illustrations (icons, deck covers, their badges and papers): the same for everybody, at an address that never changes. */
+  /** The app's illustrations (icons, deck covers with what moves in them, their badges and papers): the same for everybody, at an address that never changes. */
   function isArt(pathname) {
-    return /^\/((icons\/set|decks\/covers|decks\/badges)\/[\w-]+\.webp|decks\/papers\/[\w-]+\.svg)$/.test(pathname);
+    return /^\/((icons\/set|decks\/covers|decks\/badges)\/[\w-]+\.webp|decks\/(papers|life)\/[\w-]+\.svg)$/.test(pathname);
   }
 
   /** Warming the tab roots costs five page renders: not on data-saver or a slow connection. */

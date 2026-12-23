@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { badgeSrc, COVER_KEYS, coverSrc, coverSrcSmall, paperSrc } from "../src/lib/deck-covers";
+import { DRAWN } from "../src/lib/drawn";
 import { ICON_SET_KEYS, iconSetSrc } from "../src/lib/icon-set";
+import { allParts, lifeSrc, SCENE_LIFE } from "../src/lib/scene-life";
 
 // public/sw-rules.js is a plain browser script: run it the way the service worker does.
 const sandbox: Record<string, unknown> = {};
@@ -61,16 +63,27 @@ describe("service worker: which requests are pages", () => {
 });
 
 describe("service worker: which requests are illustrations", () => {
-  it("knows every icon, and every deck cover (both sizes, its badge and its paper)", () => {
-    const art = [...ICON_SET_KEYS.map(iconSetSrc), ...COVER_KEYS.flatMap((key) => [coverSrc(key), coverSrcSmall(key), badgeSrc(key), paperSrc(key)])];
-    for (const path of art) {
-      expect(rules.isArt(path), path).toBe(true);
-      expect(existsSync(new URL(`../public${path}`, import.meta.url)), path).toBe(true);
+  it("knows every icon, and every deck cover (both sizes, what moves in it, its badge and its paper)", () => {
+    const art = [...ICON_SET_KEYS.map(iconSetSrc), ...COVER_KEYS.flatMap((key) => [coverSrc(key), coverSrcSmall(key), badgeSrc(key), paperSrc(key), ...allParts(SCENE_LIFE[key]).flatMap((part) => (part.art ? [lifeSrc(key, part.art)] : []))])];
+    for (const src of art) {
+      const { pathname } = new URL(src, "https://mots.test");
+      expect(rules.isArt(pathname), src).toBe(true);
+      expect(existsSync(new URL(`../public${pathname}`, import.meta.url)), src).toBe(true);
+    }
+  });
+
+  it("gives redrawn pictures a new address, so one kept on the device is never mixed with the new ones", () => {
+    const srcs = [iconSetSrc("map"), coverSrc("train"), coverSrcSmall("train"), badgeSrc("train"), paperSrc("train"), lifeSrc("train", "far")];
+    for (const src of srcs) expect(src.endsWith(DRAWN), src).toBe(true);
+    // No picture is named anywhere else, or it would miss the edition.
+    for (const file of readdirSync(new URL("../src/", import.meta.url), { recursive: true, encoding: "utf8" })) {
+      if (!/\.(ts|tsx|astro)$/.test(file) || /lib[\\/](deck-covers|scene-life|icon-set)\.ts$/.test(file)) continue;
+      expect(readFileSync(new URL(`../src/${file.replaceAll("\\", "/").replaceAll("[", "%5B").replaceAll("]", "%5D")}`, import.meta.url), "utf8"), file).not.toMatch(/["'`]\/(icons\/set|decks\/(covers|badges|papers|life))\//);
     }
   });
 
   it("leaves pages, private audio and other files alone", () => {
-    for (const path of ["/app", "/api/audio", "/icon-192.png", "/_astro/x.css", "/icons/set/", "/decks/covers/../../app.webp", "/app/decks/covers/a.webp", "/decks/papers/x.js"]) {
+    for (const path of ["/app", "/api/audio", "/icon-192.png", "/_astro/x.css", "/icons/set/", "/decks/covers/../../app.webp", "/app/decks/covers/a.webp", "/decks/papers/x.js", "/decks/life/x.webp", "/app/decks/life/x.svg"]) {
       expect(rules.isArt(path), path).toBe(false);
     }
   });

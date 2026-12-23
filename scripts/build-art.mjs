@@ -2,21 +2,24 @@
 //   decks/covers/<key>.webp (1280 px) and <key>-640.webp   the scenes of the deck cards
 //   decks/badges/<key>.webp                                the badge of each scene
 //   decks/papers/<key>.svg                                 the pattern behind a deck on wide screens
+//   decks/life/<key>-<part>.svg                            what moves in each scene (src/lib/scene-life.ts)
 //   icons/set/<key>.webp                                   the icons for groups, classes and decks
 //   favicon.svg, icon-*.png, apple-touch-icon.png          the logo (src/lib/logo.ts)
 //
 // Usage: node scripts/build-art.mjs
 // After changing a picture, raise VERSION in public/sw.js: the app keeps these files on the device.
 import sharp from "sharp";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COVER_HEIGHT, COVER_KEYS, COVER_WIDTH } from "../src/lib/deck-covers.ts";
 import { ICON_SET_KEYS } from "../src/lib/icon-set.ts";
 import { logoMark } from "../src/lib/logo.ts";
+import { allParts, SCENE_LIFE } from "../src/lib/scene-life.ts";
 import { BADGES } from "./art/badges.mjs";
 import { ICONS } from "./art/icons.mjs";
 import { resetIds, svg } from "./art/kit.mjs";
+import { LIFE } from "./art/life.mjs";
 import { PAPERS } from "./art/papers.mjs";
 import { SCENES } from "./art/scenes.mjs";
 
@@ -37,7 +40,12 @@ const draw = (parts, key, w, h) => {
 const covers = folder("decks", "covers");
 const badges = folder("decks", "badges");
 const papers = folder("decks", "papers");
+const life = folder("decks", "life");
 const icons = folder("icons", "set");
+
+/** Every drawing of a scene that moves, with the place in the picture it is drawn at (its first box). */
+const moving = (key) => new Map(allParts(SCENE_LIFE[key]).filter((part) => part.art).reverse().map((part) => [part.art, part.box]));
+for (const file of readdirSync(life)) rmSync(join(life, file));
 
 for (const key of COVER_KEYS) {
   const scene = draw(SCENES, key, COVER_WIDTH, COVER_HEIGHT);
@@ -45,6 +53,11 @@ for (const key of COVER_KEYS) {
   await raster(scene, COVER_WIDTH, 640).removeAlpha().webp({ quality: 90, effort: 6, smartSubsample: true }).toFile(join(covers, `${key}-640.webp`));
   await raster(draw(BADGES, key, 64, 64), 64, 192).webp({ lossless: true, effort: 6 }).toFile(join(badges, `${key}.webp`));
   writeFileSync(join(papers, `${key}.svg`), draw(PAPERS, key, 144, 144));
+  for (const [art, [x, y, w, h]] of moving(key)) {
+    if (!LIFE[key]?.[art]) throw new Error(`nothing drawn for ${key}/${art}`);
+    resetIds();
+    writeFileSync(join(life, `${key}-${art}.svg`), svg(w, h, LIFE[key][art](), { viewBox: `${x} ${y} ${w} ${h}` }));
+  }
 }
 for (const key of ICON_SET_KEYS) await raster(draw(ICONS, key, 64, 64), 64, 160).webp({ lossless: true, effort: 6 }).toFile(join(icons, `${key}.webp`));
 

@@ -9,6 +9,8 @@
  * must not import them, because it ships in every client chunk that draws a tile.
  */
 
+import { DRAWN } from "./drawn.ts";
+
 export const ICON_SET_KEYS = [
   "book-open",
   "books",
@@ -53,7 +55,7 @@ export function parseIconSet(value: string): IconSetKey | null {
 }
 
 export function iconSetSrc(key: IconSetKey): string {
-  return `/icons/set/${key}.webp`;
+  return `/icons/set/${key}.webp${DRAWN}`;
 }
 
 /**

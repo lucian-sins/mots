@@ -1,7 +1,9 @@
-// The eight scenes of the deck covers: 1280 × 800, composed around x = 668 because the card shows
+// The scenes of the deck covers: 1280 × 800, composed around x = 668 because the card shows
 // the middle of the picture (.cover-card-scene in global.css) with its left edge under the text.
+// What moves is left out here: it is drawn in life.mjs and laid over the picture (src/lib/scene-life.ts).
 import { C, at, circle, clipped, dice, ellipse, group, line, path, poly, range, rect } from "./kit.mjs";
-import { bistroChair, croissant, cup, cypress, openBook, sprig, topiary } from "./things.mjs";
+import { MORE } from "./scenes2.mjs";
+import { bistroChair, croissant, cup, openBook, sprig, topiary } from "./things.mjs";
 
 const W = 1280;
 const H = 800;
@@ -129,7 +131,6 @@ function library() {
   out.push(ellipse(606, 681, 74, 6, C.honey));
   out.push(path("M528 678C528 656 556 648 582 648S636 656 636 678Z", C.gold), path("M592 648.5C616 650 636 658 636 678H602Z", C.ochre), rect(572, 430, 20, 222, C.gold), rect(583, 430, 9, 222, C.ochre));
   out.push(path("M408 436C408 366 450 326 512 326H652C714 326 756 366 756 436Z", C.sage), path("M424 420C428 372 462 344 514 344H580C506 350 460 374 446 420Z", C.leaf), path("M668 327C722 332 756 372 756 436H712C712 386 698 350 668 327Z", C.pine), rect(396, 430, 372, 17, C.butter, 8), circle(582, 319, 13, C.gold));
-  out.push(line("M684 448V520", C.gold, 3.5), circle(684, 528, 8, C.gold));
 
   // An open book in the light, and three waiting.
   out.push(at(784, 680, openBook(250)));
@@ -225,7 +226,6 @@ function rooftops() {
   // The cat, looking out.
   out.push(
     ellipse(524, 668, 104, 9, C.stone),
-    line("M580 654C632 656 650 698 622 734C610 750 586 746 584 730", C.ink, 18),
     path("M444 668C432 606 452 566 482 540C492 531 500 526 502 518H548C550 526 558 531 568 540C598 566 618 606 606 668Z", C.ink),
     path("M470 486C466 466 468 440 474 424C476 418 482 417 487 421L507 437C518 434 532 434 543 437L563 421C568 417 574 418 576 424C582 440 584 466 580 486C576 514 554 530 525 530S474 514 470 486Z", C.ink),
     path("M462 640C456 604 470 574 494 556C480 584 476 612 480 648Z", C.bark, { opacity: 0.8 }),
@@ -264,10 +264,10 @@ function market() {
       const x = a + (b - a) * t;
       const y = 178 + sag * 4 * t * (1 - t) * 0.5 * 2 * 0.5;
       if (Math.abs(x - 880) < 40) continue;
-      out.push(rect(x - 5, y - 2, 10, 13, C.gold), circle(x, y + 23, 25, C.butter, { opacity: 0.2 }), circle(x, y + 23, 14, C.butter));
+      out.push(rect(x - 5, y - 2, 10, 13, C.gold), circle(x, y + 23, 14, C.butter));
     }
   }
-  out.push(line("M880 150V196", C.gold, 5), circle(880, 214, 34, C.gold), circle(880, 214, 25, C.white), line("M880 214L893 199", C.terra, 4), line("M880 248V262M836 284L880 260L924 284", C.gold, 4.5), path("M820 282H940C935 310 911 318 880 318S825 310 820 282Z", C.gold), path("M880 282H940C935 310 911 318 880 318Z", C.ochre));
+  out.push(line("M880 150V196", C.gold, 5), circle(880, 214, 34, C.gold), circle(880, 214, 25, C.white), line("M880 248V262M836 284L880 260L924 284", C.gold, 4.5), path("M820 282H940C935 310 911 318 880 318S825 310 820 282Z", C.gold), path("M880 282H940C935 310 911 318 880 318Z", C.ochre));
 
   // What is in the crates, one piece around (0, 0).
   const leafTop = path("M-9 -9C-4 -13 4 -13 9 -9L3 -6L6 1L0 -4L-6 1L-3 -6Z", C.pine);
@@ -500,7 +500,7 @@ function booksellers() {
   return out;
 }
 
-/** Atelier d'Écriture: the desk from above. */
+/** Atelier d'Écriture: the desk from above. The pen and the line it writes are in life.mjs. */
 function desk() {
   const out = [rect(0, 0, W, H, C.terra)];
   for (const y of range(5, (i) => 96 + i * 168)) out.push(rect(0, y, W, 4, C.brick, 0, { opacity: 0.55 }));
@@ -534,17 +534,12 @@ function desk() {
     for (let i = 0; i < count; i++) p += `c${w * 0.7} ${-h * 0.12} ${w * 1.05} ${-h} ${w * 0.55} ${-h}s${-w * 0.35} ${h} ${w * 0.45} ${h}`;
     return p;
   };
-  page.push(line(loops(-222, -110, 8, 19, 30), C.navy, 4), line(loops(-222, -52, 8, 19, 30), C.navy, 4), line(loops(-222, 6, 4, 19, 30), C.navy, 4), line(loops(94, -110, 8, 19, 30), C.navy, 4), line(loops(94, -52, 5, 19, 30), C.navy, 4));
+  page.push(line(loops(-222, -110, 8, 19, 30), C.navy, 4), line(loops(-222, -52, 8, 19, 30), C.navy, 4), line(loops(-222, 6, 4, 19, 30), C.navy, 4), line(loops(94, -110, 8, 19, 30), C.navy, 4), line(loops(94, -52, 8, 19, 30), C.navy, 4));
   page.push(path("M150 186V214L162 204L174 214V186Z", C.gold));
   out.push(group([group(rect(-292, -196, 584, 392, C.ink, 16), { transform: "translate(18 18)", ...dark }), page], { transform: "translate(652 452) rotate(-7)" }));
 
   // Ink and its cap.
   out.push(rect(388, 634, 128, 128, C.ink, 26, dark), rect(374, 616, 128, 128, C.navy, 26), clipped(rect(374, 616, 128, 128, "#000", 26), [poly([[374, 616], [502, 616], [438, 680]], C.blue), poly([[374, 616], [374, 744], [438, 680]], C.blue, { opacity: 0.6 }), poly([[374, 744], [502, 744], [438, 680]], C.deep)]), circle(438, 680, 42, C.deep), circle(438, 680, 39, C.haze), circle(438, 680, 30, C.night), path("M416 674C418 662 428 656 438 656C430 662 425 668 424 676Z", C.steel), circle(560, 716, 34, C.ink, dark), circle(550, 702, 34, C.gold), circle(550, 702, 24, C.ochre), circle(546, 698, 20, C.honey));
-
-  // Fountain pen, about to go on writing.
-  const pen = [path("M26 -15H-135A15 15 0 0 0 -135 15H26Z", C.sage), path("M-150 0A15 15 0 0 0 -135 15H26V0Z", C.pine), rect(-6, -16, 12, 32, C.gold), rect(26, -13, 74, 26, C.sage), rect(26, 0, 74, 13, C.pine), rect(96, -12, 8, 24, C.gold), path("M104 -11C124 -11 142 -5 158 0C142 5 124 11 104 11Z", C.gold), path("M104 0H158C142 5 124 11 104 11Z", C.ochre), line("M122 0H152", C.bark, 2), circle(120, 0, 3, C.bark), rect(-132, -21, 92, 7, C.gold, 3.5)];
-  const lying = "rotate(152) scale(1.22 -1.22)";
-  out.push(group(path("M104 -11V-15H-135A15 15 0 0 0 -135 15H104V11C124 11 142 5 158 0C142 -5 124 -11 104 -11Z", C.ink), { transform: `translate(938 522) ${lying}`, ...dark }), group(pen, { transform: `translate(926 506) ${lying}` }));
 
   // Pencil and a branch of eucalyptus.
   const pencil = [rect(-150, -10, 250, 20, C.gold), rect(-150, -3, 250, 13, C.ochre), rect(-150, -3, 250, 6, C.honey), rect(-172, -10, 24, 20, C.haze), rect(-196, -10, 26, 20, C.coral, 5), path("M100 -10L138 0L100 10Z", C.sand), path("M124 -3.7L138 0L124 3.7Z", C.ink)];
@@ -555,33 +550,16 @@ function desk() {
   return [table, group(out, { transform: "translate(70 28) scale(0.93)" })];
 }
 
-/** Voyage en Train: a compartment, and Provence going by. */
+/** Voyage en Train: a compartment. Provence goes by behind the window (life.mjs). */
 function train() {
   const out = [rect(0, 0, W, H, C.brick), rect(0, 0, W, 60, C.wine)];
   const win = [340, 108, 656, 420, 58];
   const view = [rect(300, 60, 740, 520, C.butter), rect(300, 60, 740, 110, C.sky), path("M300 150C420 176 520 140 680 162S920 184 1040 150V190H300Z", C.butter), path("M300 158C420 184 520 148 680 170S920 192 1040 158V120H300Z", C.sky), circle(812, 236, 56, C.white)];
-  view.push(path("M400 214H520C526 200 508 194 498 198C492 180 462 180 456 196C444 190 428 196 430 206C416 202 404 206 400 214Z", C.white));
-  view.push(path("M300 330C360 292 420 262 490 268S600 318 668 316S830 254 900 262S1010 306 1040 318V420H300Z", C.lilac));
-  view.push(path("M300 356C390 322 450 318 540 340S700 352 790 330S960 318 1040 348V430H300Z", C.moss));
-  // Village on its hill.
-  view.push(path("M620 392C700 386 730 326 806 314S900 316 940 332S1020 356 1040 366V420H620Z", C.sage));
-  for (const [x, y, w, h] of [[790, 318, 34, 26], [820, 306, 40, 34], [880, 312, 36, 30], [912, 324, 34, 24]]) view.push(rect(x, y, w, h, C.cream), rect(x + w * 0.62, y, w * 0.38, h, C.stone), path(`M${x - 4} ${y}L${x + 5} ${y - 12}H${x + w - 5}L${x + w + 4} ${y}Z`, C.terra), rect(x + 7, y + 9, 6, 9, C.navy));
-  view.push(rect(856, 268, 24, 62, C.cream), rect(870, 268, 10, 62, C.stone), path("M852 268L868 238L884 268Z", C.terra), rect(864, 280, 8, 13, C.navy, 4));
-  // Lavender: rows that meet far away.
-  view.push(rect(300, 388, 740, 200, C.leaf));
-  const vx = 560;
-  const vy = 372;
-  for (let i = -16; i <= 16; i++) {
-    const a = vx + i * 74;
-    view.push(poly([[vx + i * 7, 390], [vx + i * 7 + 4.5, 390], [a + 46, 590], [a, 590]], C.lavender), poly([[vx + i * 7 + 3, 390], [vx + i * 7 + 4.5, 390], [a + 46, 590], [a + 28, 590]], C.plum));
-  }
-  view.push(rect(300, 384, 740, 9, C.sage));
-  view.push(at(400, 402, cypress(112, 34, C.pine, C.forest)), at(434, 398, cypress(82, 27, C.pine, C.forest)), at(720, 396, cypress(96, 30, C.pine, C.forest)), at(958, 404, cypress(124, 36, C.pine, C.forest)));
-  view.push(rect(742, 372, 56, 26, C.white), rect(778, 372, 20, 26, C.stone), path("M736 372L750 356H792L804 372Z", C.terra));
+  view.push(rect(300, 330, 740, 60, C.moss), rect(300, 388, 740, 200, C.leaf));
 
   const [x, y, w, h, r] = win;
   out.push(rect(x - 30, y - 30, w + 60, h + 60, C.wine, r + 26), rect(x - 20, y - 20, w + 40, h + 40, C.gold, r + 18), rect(x - 12, y - 12, w + 24, h + 24, C.cream, r + 10));
-  out.push(clipped(rect(x, y, w, h, "#000", r), [view, poly([[x + 60, y + h], [x + 300, y], [x + 392, y], [x + 152, y + h]], C.white, { opacity: 0.16 }), poly([[x + 178, y + h], [x + 418, y], [x + 440, y], [x + 200, y + h]], C.white, { opacity: 0.16 })]));
+  out.push(clipped(rect(x, y, w, h, "#000", r), view));
 
   // Rack with a suitcase and a hat box.
   out.push(rect(0, 60, W, 9, C.gold), rect(0, 66, W, 4, C.ochre));
@@ -616,4 +594,5 @@ export const SCENES = {
   bouquinistes: booksellers,
   atelier: desk,
   train,
+  ...MORE,
 };

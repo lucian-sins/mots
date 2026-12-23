@@ -44,6 +44,8 @@ async function setup() {
   return { client, decks: new DeckRepo(client), groups: new GroupRepo(client) };
 }
 
+const LAST = COVER_KEYS[COVER_KEYS.length - 1];
+
 const make = (decks: DeckRepo, name: string, extra: { cover?: string } = {}, user = ANA) =>
   decks.createDeck(user, { name, mode: "esfr", articleMode: "definite", ...extra });
 
@@ -54,9 +56,9 @@ const seq = (...values: number[]) => {
 };
 
 describe("cover assets", () => {
-  it("has eight keys, each with a scene, a badge, a printed paper and a name", () => {
-    expect(COVER_KEYS).toHaveLength(8);
-    expect(new Set(COVER_KEYS).size).toBe(8);
+  it("has sixteen keys, each with a scene, a badge, a printed paper and a name", () => {
+    expect(COVER_KEYS).toHaveLength(16);
+    expect(new Set(COVER_KEYS).size).toBe(16);
     for (const key of COVER_KEYS) {
       for (const [src, max] of [[coverSrc(key), 200_000], [coverSrcSmall(key), 80_000], [badgeSrc(key), 60_000], [paperSrc(key), 20_000]] as const) {
         const file = new URL(`../public${src}`, import.meta.url);
@@ -111,20 +113,20 @@ describe("cover validation", () => {
 });
 
 describe("least-used random pick", () => {
-  it("picks among all eight when nothing is in use, by the injected random number", () => {
+  it("picks among all of them when nothing is in use, by the injected random number", () => {
     expect(pickLeastUsedCover([], seq(0))).toBe(COVER_KEYS[0]);
-    expect(pickLeastUsedCover([], seq(0.999))).toBe(COVER_KEYS[7]);
-    expect(pickLeastUsedCover([], seq(0.5))).toBe(COVER_KEYS[4]);
+    expect(pickLeastUsedCover([], seq(0.999))).toBe(LAST);
+    expect(pickLeastUsedCover([], seq(0.5))).toBe(COVER_KEYS[8]);
   });
 
   it("only picks from the least-used covers", () => {
     const inUse = ["cafe-matinal", "cafe-matinal", "train", "jardin"];
-    // never used: the five others
+    // never used: the thirteen others
     const pool = COVER_KEYS.filter((key) => !inUse.includes(key));
-    expect(pool).toHaveLength(5);
+    expect(pool).toHaveLength(13);
     for (const r of [0, 0.2, 0.4, 0.6, 0.8, 0.999]) expect(pool).toContain(pickLeastUsedCover(inUse, seq(r)));
     expect(pickLeastUsedCover(inUse, seq(0))).toBe(pool[0]);
-    expect(pickLeastUsedCover(inUse, seq(0.999))).toBe(pool[4]);
+    expect(pickLeastUsedCover(inUse, seq(0.999))).toBe(pool[12]);
   });
 
   it("starts the second round once every cover has been used once", () => {
@@ -137,14 +139,14 @@ describe("least-used random pick", () => {
 
   it("ignores blank and unknown values, and a random number of exactly 1 stays in range", () => {
     expect(pickLeastUsedCover(["", "nope", "cafe-matinal"], seq(0))).toBe("bibliotheque");
-    expect(pickLeastUsedCover([], seq(1))).toBe(COVER_KEYS[7]);
+    expect(pickLeastUsedCover([], seq(1))).toBe(LAST);
   });
 
-  it("gives 8 decks 8 different covers whatever the random numbers are", () => {
+  it("gives as many decks as there are covers a different one each, whatever the random numbers are", () => {
     const rng = Math.random;
     const used: string[] = [];
-    for (let i = 0; i < 8; i++) used.push(pickLeastUsedCover(used, rng));
-    expect(new Set(used).size).toBe(8);
+    for (let i = 0; i < COVER_KEYS.length; i++) used.push(pickLeastUsedCover(used, rng));
+    expect(new Set(used).size).toBe(COVER_KEYS.length);
   });
 });
 
@@ -203,13 +205,13 @@ describe("decks and covers", () => {
   it("random picks the covers the user's own non-archived decks use least", async () => {
     const { decks } = await setup();
     const seen: string[] = [];
-    for (let i = 0; i < 8; i++) seen.push((await decks.createDeck(ANA, { name: `D${i}`, mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0.3 + i / 100))).cover);
-    expect(new Set(seen).size).toBe(8);
-    // The ninth deck starts over; the one after it picks something else than the ninth.
-    const ninth = await decks.createDeck(ANA, { name: "D8", mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0));
-    expect(ninth.cover).toBe(COVER_KEYS[0]);
-    const tenth = await decks.createDeck(ANA, { name: "D9", mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0));
-    expect(tenth.cover).toBe(COVER_KEYS[1]);
+    for (let i = 0; i < COVER_KEYS.length; i++) seen.push((await decks.createDeck(ANA, { name: `D${i}`, mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0.3 + i / 100))).cover);
+    expect(new Set(seen).size).toBe(COVER_KEYS.length);
+    // The next deck starts over; the one after it picks something else.
+    const next = await decks.createDeck(ANA, { name: "Next", mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0));
+    expect(next.cover).toBe(COVER_KEYS[0]);
+    const after = await decks.createDeck(ANA, { name: "After", mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0));
+    expect(after.cover).toBe(COVER_KEYS[1]);
   });
 
   it("archived decks, legacy decks and other people's decks do not count", async () => {
@@ -227,7 +229,7 @@ describe("decks and covers", () => {
   it("random on edit does not count the deck itself", async () => {
     const { decks } = await setup();
     const deck = await make(decks, "A", { cover: "train" });
-    expect(await decks.pickCover(ANA, seq(0.999), deck.id)).toBe(COVER_KEYS[7]);
+    expect(await decks.pickCover(ANA, seq(0.999), deck.id)).toBe(LAST);
     for (let i = 0; i < 8; i++) await decks.updateDeck(ANA, deck.id, { cover: RANDOM_COVER });
     expect(isCoverKey((await decks.getDeck(ANA, deck.id))?.cover)).toBe(true);
   });
@@ -353,7 +355,7 @@ describe("the deck API", () => {
 describe("rendering", () => {
   it("DeckTile uses the cover's badge, and the old tile without one", () => {
     const badge = render(h(DeckTile, { deck: { id: "a", name: "Café", emoji: "🥐", cover: "cafe-matinal" }, size: 48 }));
-    expect(badge).toContain('src="/decks/badges/cafe-matinal.webp"');
+    expect(badge).toContain('src="/decks/badges/cafe-matinal.webp?v=2"');
     expect(badge).toMatch(/ alt(="")?[ \/>]/);
     expect(badge).toContain('width="48"');
     expect(badge).toContain('height="48"');
@@ -386,7 +388,8 @@ describe("rendering", () => {
     expect(html).toContain('class="cover-card"');
     expect(html).toContain('href="/app/decks/d1"');
     expect(html).toContain("Café y conversación");
-    expect(html).toMatch(/<img class="cover-card-scene" src="\/decks\/covers\/cafe-matinal-640\.webp" srcset="\/decks\/covers\/cafe-matinal-640\.webp 640w, \/decks\/covers\/cafe-matinal\.webp 1280w"/);
+    expect(html).toMatch(/<span class="scene cover-card-scene" data-scene="cafe-matinal" aria-hidden="true">/);
+    expect(html).toMatch(/<img class="scene-still" src="\/decks\/covers\/cafe-matinal-640\.webp\?v=2" srcset="\/decks\/covers\/cafe-matinal-640\.webp\?v=2 640w, \/decks\/covers\/cafe-matinal\.webp\?v=2 1280w"/);
     expect(html).toMatch(/alt(="")? width="1280" height="800" loading="lazy" decoding="async"/);
     expect(html).toContain("/decks/badges/cafe-matinal.webp");
     expect(html).toContain("48 tarjetas");

@@ -42,7 +42,7 @@ describe("illustrated icon set", () => {
   });
 
   it("resolves img: to an image, icon: to line art, text to emoji, junk to nothing", () => {
-    expect(resolveIcon("img:globe")).toEqual({ kind: "image", key: "globe", src: "/icons/set/globe.webp" });
+    expect(resolveIcon("img:globe")).toEqual({ kind: "image", key: "globe", src: "/icons/set/globe.webp?v=2" });
     expect(resolveIcon("icon:globe")?.kind).toBe("line");
     expect(resolveIcon("🇫🇷")).toEqual({ kind: "emoji", text: "🇫🇷" });
     expect(resolveIcon("img:nope")).toBeNull();
@@ -54,7 +54,7 @@ describe("illustrated icon set", () => {
 
   it("renders a tile with an <img>, and the old forms as before", () => {
     const image = render(h(DeckTile, { deck: { id: "a", name: "A", emoji: "img:beret" }, size: 48 }));
-    expect(image).toContain('src="/icons/set/beret.webp"');
+    expect(image).toContain('src="/icons/set/beret.webp?v=2"');
     expect(image).toMatch(/ alt(="")?[ \/>]/);
     expect(render(h(DeckTile, { deck: { id: "a", name: "A", emoji: "icon:book" }, size: 48 }))).toContain("<svg");
     expect(render(h(DeckTile, { deck: { id: "a", name: "A", emoji: "🥐" }, size: 48 }))).toContain("🥐");
