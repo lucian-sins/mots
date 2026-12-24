@@ -25,9 +25,10 @@ import { askNobody, askTatoeba, findExample } from "./tatoeba";
 export interface Enricher {
   /**
    * details(word, lang, hint, otherEdition, meaning); verifies(word, candidate, src, tgt) is the back-translation check;
-   * forms(word, lang) tells whether a sentence says the word (comer: como); lookup(word, mode) gives its translations.
+   * forms(word, lang) tells whether a sentence says the word (comer: como); lookup(word, mode) gives its translations;
+   * wordInfo(word, lang, hint, otherEdition, meaning) has the pronunciation of a word in either language.
    */
-  kaikki: Pick<Kaikki, "details"> & Partial<Pick<Kaikki, "verifies" | "forms" | "lookup">>;
+  kaikki: Pick<Kaikki, "details"> & Partial<Pick<Kaikki, "verifies" | "forms" | "lookup" | "wordInfo">>;
   example: typeof findExample;
   ai: typeof enrichWithAi;
   /** Lingua Libre recordings (Wikimedia Commons). Throws when Commons cannot be reached. */
@@ -255,8 +256,25 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       }
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
-      // Older cards have the dictionary's mark of the h in their pronunciation.
-      if (card.ipa?.includes("((h ")) patch.ipa = normalizeIpa(card.ipa.slice(1, -1));
+      if (!card.ipa) {
+        if (details.ipa) patch.ipa = details.ipa;
+      } else if (card.ipa.includes("((h ")) {
+        // Older cards have the dictionary's mark of the h in their pronunciation…
+        patch.ipa = normalizeIpa(card.ipa.slice(1, -1));
+      } else if (verify && card.ipa !== details.ipa && /^\[.+\]$/.test(card.ipa)) {
+        // …or the pronunciation of the other word: with French on the front the app stored that one (chat = gato: [ˈgat̪o]).
+        // French ones have no ˈ. Without it the other word is asked for its own, because what somebody wrote stays.
+        if (details.ipa && card.ipa.includes("ˈ")) patch.ipa = details.ipa;
+        else if (enricher.hurry) later = true;
+        else {
+          try {
+            const others = await enricher.kaikki.wordInfo?.(otherText, side.other, "", "fr", frWord);
+            if (others?.ipa === card.ipa) patch.ipa = details.ipa;
+          } catch {
+            later = true;
+          }
+        }
+      }
       // A card that already has its recording is not looked up again when only its words are verified.
       const wrongAudio = verify && saysAnother(card.audioUrl, frWord, "fr");
       if (wrongAudio) Object.assign(patch, { audioUrl: "", audioCredit: "" });
@@ -405,7 +423,7 @@ export async function enrichCard(card: Card, deck: Deck, repo: DeckRepo, enriche
   const verifying = patch.verifiedVersion !== undefined;
   // A sentence the app had chosen for another meaning is replaced, or goes.
   const sentence = card.exampleFr && patch.exampleFr !== undefined ? (["exampleFr", "exampleEs"] as const) : [];
-  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...(patch.ipa ? (["ipa"] as const) : []), ...clear, ...sentence, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
+  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...(card.ipa && patch.ipa !== undefined ? (["ipa"] as const) : []), ...clear, ...sentence, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
   return patch;
 }
 
@@ -471,7 +489,7 @@ export async function verifyEdited(repo: DeckRepo, userId: string, edited: Card,
     const chosen: CardPatch = {};
     if (found.pos === "noun") for (const key of ["sourceGender", "targetGender"] as const) if (edited[key] && !found[key]) chosen[key] = edited[key];
     const unfinished = found.verifiedVersion !== VERIFY_VERSION;
-    if (unfinished || Object.keys(chosen).length > 0) await repo.applyEnrichment(edited.id, chosen, [], unfinished);
+    if (unfinished || Object.keys(chosen).length > 0) await repo.applyEnrichment(edited.id, chosen, [], unfinished ? "" : undefined);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([check().catch(() => undefined), new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
@@ -511,7 +529,8 @@ export async function retryDeckAudio(
     const patch = await retryAudio(card, deck, enricher);
     if (patch.audioUrl || patch.audioUrlEs) found++;
     if (patch.audioCheckedAt) checked++;
-    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt"]);
+    // Only its recordings were looked for: a card whose words wait for their check goes on waiting for it.
+    await repo.applyEnrichment(card.id, patch, ["audioCheckedAt"], card.enrichedAt);
   }
   const { remaining } = await repo.cardsToRetryAudio(deck.id, 0, cutoff);
   return { processed: cards.length, remaining, found, checked };

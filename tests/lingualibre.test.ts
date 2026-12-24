@@ -236,6 +236,16 @@ describe("retrying missing recordings for a deck", () => {
     expect(forced.processed).toBe(2);
   });
 
+  it("does not put off the check of the words, which runs at the same time", async () => {
+    const repo = new DeckRepo(createClient({ url: ":memory:" }));
+    const deck = await repo.createDeck("a@example.com", { name: "D", mode: "fres", articleMode: "definite" });
+    const { ids } = await repo.addCards("a@example.com", deck.id, [{ text: "chat", answer: "gato", verifiedVersion: 1 }]);
+    await repo.applyEnrichment(ids[0]!, { pos: "noun" }, [], "2026-01-01T00:00:00.000Z");
+    const nothing = { kaikki: { details: async () => null }, example: async () => null, ai: async () => null, lingua: async () => null } as unknown as Enricher;
+    expect(await retryDeckAudio(deck, 10, undefined, repo, nothing)).toMatchObject({ processed: 1, checked: 1 });
+    expect((await repo.cardsToEnrich(deck.id, 0)).remaining).toBe(1);
+  });
+
   it("a Commons outage leaves the card eligible", async () => {
     const repo = new DeckRepo(createClient({ url: ":memory:" }));
     const deck = await repo.createDeck("a@example.com", { name: "D", mode: "fres", articleMode: "definite" });

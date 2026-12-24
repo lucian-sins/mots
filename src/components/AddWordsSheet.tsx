@@ -99,7 +99,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
             </div>
             <label class="block text-sm font-medium">
               {d.ipaOptional}
-              <input class="input mt-1.5 font-ipa" name="ipa" maxLength={160} placeholder="[ka.to]" />
+              <input class="input mt-1.5 font-ipa" name="ipa" maxLength={160} placeholder="[ʃa]" />
             </label>
             <button class="btn-primary w-full" type="submit">{d.addCard}</button>
           </form>

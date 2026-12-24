@@ -437,9 +437,12 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
             </div>
           ) : (
             <div class="game-card">
-              <p class="game-eyebrow">{front}</p>
+              <p class="game-eyebrow">
+                {front}
+                {card.ipa && frenchSide(card) === "text" && <span class="ml-2 font-ipa">{card.ipa}</span>}
+              </p>
               <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">{answer}</p>
-              {card.ipa && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
+              {card.ipa && frenchSide(card) === "answer" && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
               {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
                 <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
               )}

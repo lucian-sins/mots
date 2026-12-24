@@ -25,8 +25,8 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 - **Neural voice** — optional server-side Azure voices for words and sentences,
   cached and capped per month; the browser voice is the fallback
   (see [Voz neural](#voz-neural-azure)).
-- **Add cards three ways** — Wiktionary lookup with selectable meanings (gender
-  and IPA for the answer filled in automatically), manual entry, or TSV import
+- **Add cards three ways** — Wiktionary lookup with selectable meanings (genders
+  and the IPA of the French word filled in automatically), manual entry, or TSV import
   (simple `text → answer` format or the legacy CLI `text/type/mode/translation`
   format).
 - **Wiktionary meanings** — numbered meanings with part of speech, glosses,
@@ -201,7 +201,7 @@ On a deck page, *Import TSV* accepts one card per line (tab-separated):
 
 ```
 text    answer    source gender    target gender    IPA
-gato    chat      m                m                [ɡato]
+gato    chat      m                m                [ʃa]
 hola    salut
 ```
 

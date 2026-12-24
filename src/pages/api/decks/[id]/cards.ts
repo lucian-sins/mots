@@ -32,7 +32,7 @@ interface ItemInput {
  * JSON:  { items: [{ text, answer, sourceGender?, targetGender?, ipa? }], enrich?: boolean }
  * Form:  text, answer, sourceGender, targetGender, ipa  (manual single card)
  *
- * With enrich=true, missing genders and the answer IPA are filled from
+ * With enrich=true, missing genders and the IPA of the French word are filled from
  * Wiktionary (kaikki.org); lookup failures never block saving the card.
  */
 export const POST: APIRoute = async ({ request, locals, params }) => {
@@ -118,13 +118,16 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     // A few lookups at a time, and only for the first cards: a slow upstream must not hold the whole save.
     await mapPool(items.slice(0, MAX_ENRICH_NOW), ENRICH_CONCURRENCY, async (item) => {
       try {
-        if (!item.sourceGender) {
-          item.sourceGender = (await kaikki.wordInfo(item.text, source, "", target, item.answer)).gender;
+        // The pronunciation on a card is the one of its French word, on whichever side that is.
+        if (!item.sourceGender || (source === "fr" && !item.ipa)) {
+          const info = await kaikki.wordInfo(item.text, source, "", target, item.answer);
+          item.sourceGender ||= info.gender;
+          if (source === "fr") item.ipa ||= info.ipa;
         }
-        if (!item.targetGender || !item.ipa) {
+        if (!item.targetGender || (target === "fr" && !item.ipa)) {
           const info = await kaikki.wordInfo(item.answer, target, "", source, item.text);
-          if (!item.targetGender) item.targetGender = info.gender;
-          if (!item.ipa) item.ipa = info.ipa;
+          item.targetGender ||= info.gender;
+          if (target === "fr") item.ipa ||= info.ipa;
         }
       } catch {
         warnings.add(`Wiktionary was unavailable for “${item.answer}” — saved without gender/IPA.`);

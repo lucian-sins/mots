@@ -1373,10 +1373,10 @@ export class DeckRepo {
   }
 
   /**
-   * Write automatically found word data; only empty fields are filled unless `overwrite`. An `unfinished` card is
-   * completed by the page of its deck, like a new one.
+   * Write automatically found word data; only empty fields are filled unless `overwrite`. `checkedAt` is when the words
+   * of the card were looked up: now, or "" for a card that the page of its deck completes, like a new one.
    */
-  async applyEnrichment(cardId: string, patch: CardPatch, overwrite: (keyof CardPatch)[] = [], unfinished = false): Promise<void> {
+  async applyEnrichment(cardId: string, patch: CardPatch, overwrite: (keyof CardPatch)[] = [], checkedAt = new Date().toISOString()): Promise<void> {
     await this.schema;
     const current = await this.client.execute({
       sql: `SELECT ${CARD_SELECT} FROM cards c LEFT JOIN card_progress p ON 0 WHERE c.id = ?`,
@@ -1390,7 +1390,7 @@ export class DeckRepo {
     const fill = (key: keyof CardPatch, column: string, value: string | boolean | undefined) => {
       if (value === undefined) return;
       // An empty value only counts as "clear it" for a field the caller asked to overwrite.
-      const clearable: (keyof CardPatch)[] = ["sourceGender", "targetGender", "pos", "exampleFr", "exampleEs"];
+      const clearable: (keyof CardPatch)[] = ["sourceGender", "targetGender", "ipa", "pos", "exampleFr", "exampleEs"];
       if (value === "" && !(overwrite.includes(key) && clearable.includes(key))) return;
       const existing = card[key as keyof Card];
       if (!overwrite.includes(key) && existing !== "" && existing !== false) return;
@@ -1422,7 +1422,7 @@ export class DeckRepo {
     const words = [patch.text !== undefined && patch.text !== card.text ? ["text", patch.text] : null, patch.answer !== undefined && patch.answer !== card.answer ? ["answer", patch.answer] : null];
     const setWords = words.filter((w): w is string[] => w !== null);
     sets.push("enriched_at = ?");
-    args.push(unfinished ? "" : new Date().toISOString(), cardId);
+    args.push(checkedAt, cardId);
     const update = (extra: string[][]) =>
       this.client.execute({
         sql: `UPDATE cards SET ${[...extra.map(([column]) => `${column} = ?`), ...sets].join(", ")} WHERE id = ?`,
