@@ -6,11 +6,12 @@
 import { type Card, type Deck } from "./decks";
 import { AF_VERIFIED, articleFacts, articleForms, sideArticle } from "./articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
+import { GRAMMAR_GAMES, type Grammar, type GrammarGame, bestVerdict, grammarTasks } from "./grammar";
 import { type Verdict, acceptedAnswers, gradeAnswer } from "./grading";
 import { type Gender, type Lang, MODE_LANGS } from "./lang";
 
 /** Games whose answer is typed text the server can grade from the card. */
-export const TYPED_GAMES: ReadonlySet<string> = new Set(["write", "write-rev", "dictation", "cloze", "morph", "conjugation"]);
+export const TYPED_GAMES: ReadonlySet<string> = new Set(["write", "write-rev", "article", "dictation", "cloze", "morph", "plural", "conjugation"]);
 
 const RANK: Record<Verdict, number> = { wrong: 0, almost: 1, gender: 1, correct: 2 };
 
@@ -62,8 +63,6 @@ export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: s
       return { accepted: accepted(card, deck, french, "fr", frenchGender), lang: "fr" };
     case "cloze":
       return french ? { accepted: [french], lang: "fr" } : null;
-    case "morph":
-      return card.femForm ? { accepted: [card.femForm], lang: "fr" } : null;
     case "conjugation": {
       // The client picks person and tense per day; any form of the verb can be right.
       const verb = french.toLowerCase();
@@ -84,9 +83,25 @@ export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: s
   }
 }
 
+/** Everything a game on grammar can have asked about this card. */
+function tasksFor(card: Card, deck: Deck, game: string, grammar: Grammar | null) {
+  const frenchIsText = MODE_LANGS[deck.mode].source === "fr";
+  const [french, frenchGender] = frenchIsText ? [card.text, card.sourceGender] : [card.answer, card.targetGender];
+  return grammarTasks(game as GrammarGame, { id: card.id, isNew: false, stability: 0, french, frenchGender, pos: card.pos, af: articleFacts(card), grammar, exampleFr: "" });
+}
+
+/** Can the server tell what is right in this game for this card? */
+export function isGradeable(card: Card, deck: Deck, game: string, grammar: Grammar | null = null): boolean {
+  return GRAMMAR_GAMES.has(game) ? tasksFor(card, deck, game, grammar).length > 0 : acceptedFor(card, deck, game) !== null;
+}
+
 /** The server's own verdict for a typed answer; null when it cannot grade this game or card. */
-export function gradeTyped(card: Card, deck: Deck, game: string, typed: string): Verdict | null {
+export function gradeTyped(card: Card, deck: Deck, game: string, typed: string, grammar: Grammar | null = null): Verdict | null {
   if (!TYPED_GAMES.has(game)) return null;
+  if (GRAMMAR_GAMES.has(game)) {
+    const tasks = tasksFor(card, deck, game, grammar);
+    return tasks.length > 0 ? bestVerdict(typed.slice(0, 200), tasks) : null;
+  }
   const spec = acceptedFor(card, deck, game);
   if (!spec) return null;
   // The server is lenient about articles; the client may be stricter ("Practise" mode) and that stands.

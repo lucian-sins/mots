@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { yourAnswerLabel } from "../src/lib/feedback-copy";
 import { done, failed } from "../src/lib/forms";
 import { editFailureUrl, readDraft } from "../src/lib/card-edit";
-import { canPlay, isFeminineInflection } from "../src/lib/games";
 import { groupBack } from "../src/lib/group-tabs";
 
 describe("failed card edits stay in the app (#4)", () => {
@@ -22,31 +21,12 @@ describe("failed card edits stay in the app (#4)", () => {
   });
 });
 
-describe("masculine ↔ feminine only uses real inflections (#22)", () => {
-  const base = { id: "c", isNew: false, stability: 40, frenchGender: "m" as const, french: "", pos: "noun", femForm: "", exampleFr: "" };
-  it("accepts regular inflection pairs", () => {
-    for (const [m, f] of [["chat", "chatte"], ["beau", "belle"], ["un", "une"], ["étudiant", "étudiante"], ["acteur", "actrice"], ["vieux", "vieille"]]) {
-      expect(isFeminineInflection(m, f), `${m} → ${f}`).toBe(true);
-    }
-  });
-  it("rejects lexical pairs, pronouns and identical forms", () => {
-    for (const [m, f] of [["père", "mère"], ["il", "elle"], ["homme", "femme"], ["roi", "reine"], ["oncle", "tante"], ["mon", "ma"], ["chat", "chat"], ["", "x"]]) {
-      expect(isFeminineInflection(m, f), `${m} → ${f}`).toBe(false);
-    }
-  });
-  it("canPlay(morph) follows the rule", () => {
-    expect(canPlay("morph", { ...base, french: "chat", femForm: "chatte" })).toBe(true);
-    expect(canPlay("morph", { ...base, french: "père", femForm: "mère" })).toBe(false);
-    expect(canPlay("morph", { ...base, french: "il", pos: "pron", femForm: "elle" })).toBe(false);
-  });
-});
-
 describe("feedback wording per game (#6)", () => {
   const labels = { youTyped: "typed", youChose: "chose" };
   it("picks the verb that matches how the answer was given", () => {
     expect(yourAnswerLabel("choice", labels)).toBe("chose");
     expect(yourAnswerLabel("gender", labels)).toBe("chose");
-    for (const g of ["write", "write-rev", "dictation", "cloze", "morph", "conjugation"] as const) expect(yourAnswerLabel(g, labels)).toBe("typed");
+    for (const g of ["write", "write-rev", "article", "dictation", "cloze", "morph", "plural", "conjugation"] as const) expect(yourAnswerLabel(g, labels)).toBe("typed");
   });
 });
 

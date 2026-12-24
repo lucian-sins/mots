@@ -1,5 +1,6 @@
 /** What the study sheet and the "Continuar" rows need from the server. */
 
+import { commonGrammar } from "./common-words";
 import { getDeckRepo } from "./decks";
 import { getStudy } from "./study";
 import { type Eligible, eligibleCounts } from "./study-modes";
@@ -35,7 +36,7 @@ export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
       cover: d.cover,
       due: counts.get(d.id)?.due ?? 0,
       fresh: counts.get(d.id)?.fresh ?? 0,
-      eligible: eligibleCounts(cardsByDeck.get(d.id) ?? [], d),
+      eligible: eligibleCounts(cardsByDeck.get(d.id) ?? [], d, commonGrammar),
     })),
   );
 }

@@ -43,6 +43,6 @@ export function serializeStudyPrefs(prefs: StudyPrefs): string {
 export const MODE_GROUPS: readonly { key: "recommended" | "writeListen" | "grammar" | "classics"; modes: readonly GameMode[] }[] = [
   { key: "recommended", modes: ["mix"] },
   { key: "writeListen", modes: ["write", "dictation", "cloze", "audio"] },
-  { key: "grammar", modes: ["gender", "morph", "conjugation"] },
+  { key: "grammar", modes: ["gender", "article", "morph", "plural", "conjugation"] },
   { key: "classics", modes: ["choice", "pairs", "flip", "survival"] },
 ];

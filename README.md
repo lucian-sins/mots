@@ -53,10 +53,12 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 ## Learning modes
 
 `/app/study` offers a **smart mix** (default) and single games: type the
-translation, pick the right one, pairs, *le ou la ?*, dictation, fill the
-sentence, masculine ↔ feminine, conjugation (présent / passé composé), classic
-flip cards, headphones mode (audio only, Media Session keys), survival (3
-lives). The smart mix follows
+translation, pick the right one, pairs, *le ou la ?*, type the article,
+dictation, fill the sentence, masculine ↔ feminine (both ways: *le père → la
+mère*, *une actrice → un acteur*), singular → plural, conjugation (présent /
+passé composé), classic flip cards, headphones mode (audio only, Media Session
+keys), survival (3 lives). A French noun typed without its article is only
+"almost" right; the profile page has a setting for that. The smart mix follows
 a mastery ladder per card (discover → recognise → recall → produce → use),
 interleaves decks, and every answer feeds the same FSRS schedule. Practice on
 cards that are not due is logged (XP, stats) but does not move the schedule.
@@ -68,6 +70,14 @@ year heatmap, accuracy per game, kinds of mistakes, hardest words and the
 7-day forecast. Mistakes on gender show the ending rule (-tion → feminine…).
 
 ## Word data
+
+The most common French words, about 3,900 of them, come from our own list, written
+and checked by hand (`src/data/common-words.ts`): their meanings in Spanish and
+English with the usual one first, their gender, plural, partner of the other
+gender and pronunciation. Lookups and new cards take them from there, without any
+request, and only ask Wiktionary for rarer words. The games on grammar
+(`grammar.ts`) ask only what this list knows. The list stays on the server
+(`common-words.ts` in `src/lib`).
 
 New cards are completed in the background (`/api/decks/:id/enrich`):
 Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
@@ -370,6 +380,8 @@ src/
     store.ts           AuthStore (SqlAuthStore + MemoryAuthStore for tests)
     decks.ts           DeckRepo — decks and cards persistence
     study.ts           StudyService — FSRS queue, reviews, daily limits, stats
+    common-words.ts    our own word list: meanings and grammar of the most common words
+    grammar.ts         the games on grammar: what is asked, and what an answer is worth
     kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
     translations.ts    the other translations offered in the card editor
     card-search.ts     search in a deck (contains / starts with)

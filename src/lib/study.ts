@@ -16,8 +16,10 @@ import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 import { LEARN_AHEAD_MS } from "./learn-again";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 import { loadActivityDays } from "./activity";
-import { TYPED_GAMES, acceptedFor, gradeTyped, lowerVerdict } from "./answer-check";
+import { TYPED_GAMES, gradeTyped, isGradeable, lowerVerdict } from "./answer-check";
+import { commonGrammar } from "./common-words";
 import { PRODUCTION, RECOGNITION } from "./games";
+import { GRAMMAR_GAMES, type Grammar } from "./grammar";
 import {
   MAX_ANSWER_XP,
   MAX_COMBO,
@@ -61,6 +63,8 @@ export interface StudyCard {
   verifiedVersion: number;
   plural: string;
   femForm: string;
+  /** What the games on grammar can ask about the French word; null when our word list does not have it. */
+  grammar: Grammar | null;
   exampleFr: string;
   exampleEs: string;
   audioUrl: string;
@@ -399,6 +403,7 @@ export class StudyService {
         verifiedVersion: item.card.verifiedVersion,
         plural: item.card.plural,
         femForm: item.card.femForm,
+        grammar: commonGrammar(item.card, item.deck.mode),
         exampleFr: item.card.exampleFr,
         exampleEs: item.card.exampleEs,
         audioUrl: item.card.audioUrl,
@@ -526,11 +531,12 @@ export class StudyService {
     let rating = Number(input.rating);
     // Typed games the server can grade: `checked` once the typed text was graded here,
     // `unchecked` when the client sent no text (an old queued answer or a forged request).
-    const gradeable = TYPED_GAMES.has(game) && acceptedFor(card, deck, game) !== null;
+    const grammar = GRAMMAR_GAMES.has(game) ? commonGrammar(card, deck.mode) : null;
+    const gradeable = TYPED_GAMES.has(game) && isGradeable(card, deck, game, grammar);
     let checked = false;
     let overridden = false;
     if (verdict && gradeable && typeof input.typed === "string") {
-      const graded = gradeTyped(card, deck, game, input.typed);
+      const graded = gradeTyped(card, deck, game, input.typed, grammar);
       if (graded) {
         if (input.override === true && verdict === "correct" && graded !== "correct") {
           // "I was right": accepted, but as an unverified claim (no Easy, no production or combo bonus).

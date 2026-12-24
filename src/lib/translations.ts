@@ -86,7 +86,7 @@ export function candidates(meanings: readonly Meaning[], target: Lang): Candidat
 
 /** The list for a word, and the `verbs` it is a form of when it has none (or the words it may be a misspelling of). */
 async function candidatesFor(kaikki: Dictionary, word: string, mode: Mode): Promise<{ word: string; list: Candidate[]; verbs: string[] }> {
-  const found = await kaikki.lookup(word, mode);
+  const found = await kaikki.lookup(word, mode, true);
   return { word: found.word, list: candidates(found.meanings, MODE_LANGS[mode].target), verbs: found.suggestions ?? [] };
 }
 

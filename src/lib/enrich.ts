@@ -14,7 +14,7 @@ import { PHRASE_POS, SHOWN_VERSION, VERIFY_VERSION, isSingleWord, mainWord, stri
 import { foldForSearch } from "./fold";
 import { acceptedAnswers } from "./grading";
 import { conciseAnswer } from "./headword";
-import { type Kaikki, RECORDING_MATCH, bareEnglish, bareTerm, getKaikki, posHint, recordingScore } from "./kaikki";
+import { type Kaikki, RECORDING_MATCH, bareEnglish, bareTerm, getKaikki, normalizeIpa, posHint, recordingScore } from "./kaikki";
 import { type Gender, type Lang, MODE_LANGS, type Mode, flipMode, frenchIsSource, otherLang } from "./lang";
 import { type LinguaLibreHints, type Recording, RETRY_DAYS, findLinguaLibre, saysAnother } from "./lingualibre";
 
@@ -53,17 +53,20 @@ async function lookupRecording(
 ): Promise<{ recording: Recording | null; unreachable: boolean }> {
   const listed = details?.audioUrl && !saysAnother(details.audioUrl, word, lang) ? { url: details.audioUrl, credit: "" } : null;
   if (listed && recordingScore(listed.url, word, lang) >= RECORDING_MATCH) return { recording: listed, unreachable: false };
-  let unreachable = false;
+  let unreachable = details?.unheard === true;
   if (enricher.lingua) {
     try {
       const found = await enricher.lingua(word, lang, { lemma: details?.lemma, guessSingular: !!details && !details.pos });
-      if (found) return { recording: found, unreachable };
+      if (found) return { recording: found, unreachable: false };
     } catch {
       unreachable = true;
     }
   }
   return { recording: listed, unreachable };
 }
+
+/** Cards checked with these rules were already offered a better translation, if there was one. */
+const OFFERED_VERSION = 3;
 
 /** A single word worth a recording lookup ("chien (animal)" → "chien"); "" for phrases. */
 function singleWord(text: string): string {
@@ -137,16 +140,18 @@ export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher:
 
 /**
  * The translation the dictionary gives first today, when a card has another one: rester had "quedar", the first word of
- * the page, and "quedarse" is what it means. "" when the card is right, or about another word (ca: ça).
+ * the page, and "quedarse" is what it means. "" when the card is right, or about another word (ca: ça). With `settled`
+ * also when it has another meaning of the word: its owner was asked before, and kept it.
  */
-async function betterAnswer(text: string, answer: string, mode: Mode, kaikki: Enricher["kaikki"]): Promise<string> {
+async function betterAnswer(text: string, answer: string, mode: Mode, kaikki: Enricher["kaikki"], settled: boolean): Promise<string> {
   const { target } = MODE_LANGS[mode];
   const found = await kaikki.lookup?.(text, mode);
   if (found?.unsure) throw new Error("some checks could not be made");
   const first = stripLeadingArticle(found?.meanings[0]?.term ?? "", target).word;
   if (!found || !first || found.word.toLowerCase() !== text.toLowerCase()) return "";
   const known = acceptedAnswers(answer, target).map((said) => foldForSearch(target === "en" ? bareEnglish(said) : said)); // to wash: wash
-  return known.includes(foldForSearch(first)) ? "" : first;
+  const right = (settled ? found.meanings.map(({ term }) => term) : [first]).some((term) => known.includes(foldForSearch(term)));
+  return right ? "" : first;
 }
 
 /**
@@ -250,6 +255,8 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       }
       if (details.plural) patch.plural = details.plural;
       if (details.femForm) patch.femForm = details.femForm;
+      // Older cards have the dictionary's mark of the h in their pronunciation.
+      if (card.ipa?.includes("((h ")) patch.ipa = normalizeIpa(card.ipa.slice(1, -1));
       // A card that already has its recording is not looked up again when only its words are verified.
       const wrongAudio = verify && saysAnother(card.audioUrl, frWord, "fr");
       if (wrongAudio) Object.assign(patch, { audioUrl: "", audioCredit: "" });
@@ -320,7 +327,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
     else {
       const [text, answer] = frenchKey === "text" ? [frText, otherText] : [otherText, frText];
       try {
-        patch.better = await betterAnswer(text, answer, deck.mode, enricher.kaikki);
+        patch.better = await betterAnswer(text, answer, deck.mode, enricher.kaikki, card.verifiedVersion >= OFFERED_VERSION && !card.better);
       } catch {
         later = true;
       }
@@ -398,7 +405,7 @@ export async function enrichCard(card: Card, deck: Deck, repo: DeckRepo, enriche
   const verifying = patch.verifiedVersion !== undefined;
   // A sentence the app had chosen for another meaning is replaced, or goes.
   const sentence = card.exampleFr && patch.exampleFr !== undefined ? (["exampleFr", "exampleEs"] as const) : [];
-  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...clear, ...sentence, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
+  await repo.applyEnrichment(card.id, patch, ["audioCheckedAt", ...(patch.ipa ? (["ipa"] as const) : []), ...clear, ...sentence, ...(verifying ? (["sourceGender", "targetGender", "pos"] as const) : [])]);
   return patch;
 }
 

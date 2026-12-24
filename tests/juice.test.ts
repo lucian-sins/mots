@@ -45,7 +45,7 @@ describe("reduced motion decision", () => {
 
 describe("device effect settings", () => {
   it("defaults to everything on and full animations", () => {
-    expect(FX_DEFAULTS).toEqual({ sounds: true, ui: true, volume: 70, voice: true, haptics: true, motion: "full", articles: "show" });
+    expect(FX_DEFAULTS).toEqual({ sounds: true, ui: true, volume: 70, voice: true, haptics: true, motion: "full", articles: "practice" });
     expect(readFx(memoryStore())).toEqual(FX_DEFAULTS);
     expect(readFx(null)).toEqual(FX_DEFAULTS);
   });
@@ -60,6 +60,15 @@ describe("device effect settings", () => {
     expect(writeFx({ sounds: false }, store)).toEqual({ ...FX_DEFAULTS, sounds: false });
     expect(writeFx({ motion: "reduced", volume: 0 }, store)).toEqual({ ...FX_DEFAULTS, sounds: false, motion: "reduced", volume: 0 });
     expect(readFx(store)).toEqual({ ...FX_DEFAULTS, sounds: false, motion: "reduced", volume: 0 });
+  });
+  it("asks for articles unless that was turned off since it is the default", () => {
+    // Every change of another setting used to store the old default with it.
+    expect(parseFx('{"v":2,"articles":"show"}').articles).toBe("practice");
+    expect(parseFx('{"v":2,"articles":"hide"}').articles).toBe("hide");
+    const store = memoryStore();
+    writeFx({ articles: "show" }, store);
+    writeFx({ volume: 20 }, store);
+    expect(readFx(store)).toMatchObject({ articles: "show", volume: 20 });
   });
   it("survives a storage that throws", () => {
     const broken = {

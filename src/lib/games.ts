@@ -6,7 +6,7 @@
 
 import { sideArticle } from "./articles";
 import { isConjugable } from "./conjugate";
-import { foldForSearch } from "./fold";
+import { type Grammar, grammarTasks } from "./grammar";
 
 export const GAME_MODES = [
   "mix",
@@ -14,9 +14,11 @@ export const GAME_MODES = [
   "choice",
   "pairs",
   "gender",
+  "article",
   "dictation",
   "cloze",
   "morph",
+  "plural",
   "conjugation",
   "flip",
   "audio",
@@ -31,9 +33,11 @@ export type CardGame =
   | "write"
   | "write-rev"
   | "gender"
+  | "article"
   | "dictation"
   | "cloze"
   | "morph"
+  | "plural"
   | "conjugation"
   | "flip"
   | "audio";
@@ -47,9 +51,11 @@ export const RECOGNITION: ReadonlySet<string> = new Set(["choice", "pairs", "gen
 export const PRODUCTION: ReadonlySet<string> = new Set([
   "write",
   "write-rev",
+  "article",
   "dictation",
   "cloze",
   "morph",
+  "plural",
   "conjugation",
 ]);
 
@@ -62,24 +68,9 @@ export interface PlayableCard {
   pos: string;
   /** Article facts (articleFacts in articles.ts); absent = verified, no special facts. */
   af?: number;
-  femForm: string;
+  /** What our own word list knows about the word (commonGrammar); without it the games on grammar leave it out. */
+  grammar?: Grammar | null;
   exampleFr: string;
-}
-
-/**
- * Is `fem` a real feminine inflection of `masc` (chat → chatte, beau → belle, un → une)?
- * Wiktionary also stores lexical counterparts (père → mère, homme → femme, il → elle): different
- * words, not forms, and the game would teach the wrong idea. A real inflection keeps the start of the
- * word, so the rule is: after folding accents and case, both words share at least 2 leading letters
- * and at least half of the shorter word.
- */
-export function isFeminineInflection(masc: string, fem: string): boolean {
-  const a = foldForSearch(masc);
-  const b = foldForSearch(fem);
-  if (!a || !b || a === b || a.includes(" ") || b.includes(" ")) return false;
-  let shared = 0;
-  while (shared < a.length && shared < b.length && a[shared] === b[shared]) shared++;
-  return shared >= 2 && shared >= Math.ceil(Math.min(a.length, b.length) / 2);
 }
 
 /** Where a sentence says the word itself, or its plural (les huîtres); -1 when it is only a part of another word (souvent has an "en"). */
@@ -103,8 +94,10 @@ export function canPlay(game: CardGame, card: PlayableCard): boolean {
       return sideArticle({ word: card.french, lang: "fr", gender: card.frenchGender, pos: card.pos, af: card.af }).gender !== "" && !card.french.includes(" ");
     case "cloze":
       return findWord(card.exampleFr, card.french) !== -1;
+    case "article":
     case "morph":
-      return card.femForm !== "" && isFeminineInflection(card.french, card.femForm);
+    case "plural":
+      return grammarTasks(game, card).length > 0;
     case "conjugation":
       return card.pos === "verb" && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
     default:
@@ -129,9 +122,9 @@ export function pickGame(card: PlayableCard, seed = ""): CardGame {
   let ladder: CardGame[];
   if (card.isNew) ladder = ["discover"];
   else if (card.stability < 3) ladder = r < 0.5 ? options(["gender", "choice"]) : ["choice"];
-  else if (card.stability < 10) ladder = r < 0.5 ? ["write"] : options(["dictation", "write"]);
+  else if (card.stability < 10) ladder = r < 0.4 ? ["write"] : options(r < 0.7 ? ["article", "write"] : ["dictation", "write"]);
   else if (card.stability < 21) ladder = r < 0.5 ? options(["cloze", "write-rev"]) : ["write-rev"];
-  else ladder = options(r < 0.33 ? ["conjugation", "morph", "cloze"] : r < 0.66 ? ["morph", "cloze"] : ["write-rev"]);
+  else ladder = options(r < 0.25 ? ["conjugation", "morph", "plural", "cloze"] : r < 0.5 ? ["plural", "morph", "cloze"] : r < 0.7 ? ["morph", "cloze"] : ["write-rev"]);
   return ladder[0] ?? "write";
 }
 

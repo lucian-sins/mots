@@ -19,7 +19,7 @@ export interface FxSettings {
   /** Short vibrations, on phones that have them. */
   haptics: boolean;
   motion: MotionPref;
-  /** Articles in the games: shown (default), required for nouns, or hidden. */
+  /** Articles in the games: French nouns are asked with theirs (default), only shown with it, or without. */
   articles: GameArticles;
 }
 
@@ -31,10 +31,10 @@ export const FX_DEFAULTS: FxSettings = {
   voice: true,
   haptics: true,
   motion: "full",
-  articles: "show",
+  articles: "practice",
 };
-/** Written with the settings since the account's own sound switch was merged into them. */
-const FX_VERSION = 2;
+/** Written with the settings. 2: the account's own sound switch is merged into them. 3: "show" was chosen, and is not the old default. */
+const FX_VERSION = 3;
 /** Fired on window when the settings change, so open islands can follow. */
 export const FX_EVENT = "mots:fx-change";
 
@@ -62,7 +62,7 @@ export function parseFx(raw: string | null | undefined, account = accountSounds(
   const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
   try {
     const data = JSON.parse(raw ?? "null") as (Partial<FxSettings> & { v?: number }) | null;
-    const sounds = flag(data?.sounds, FX_DEFAULTS.sounds) && (data?.v === FX_VERSION || account);
+    const sounds = flag(data?.sounds, FX_DEFAULTS.sounds) && ((data?.v ?? 0) >= 2 || account);
     return {
       sounds,
       ui: flag(data?.ui, sounds),
@@ -70,7 +70,7 @@ export function parseFx(raw: string | null | undefined, account = accountSounds(
       voice: flag(data?.voice, FX_DEFAULTS.voice),
       haptics: flag(data?.haptics, FX_DEFAULTS.haptics),
       motion: data?.motion === "reduced" ? "reduced" : FX_DEFAULTS.motion,
-      articles: data?.articles === "practice" || data?.articles === "hide" ? data.articles : FX_DEFAULTS.articles,
+      articles: data?.articles === "hide" || (data?.articles === "show" && (data.v ?? 0) >= 3) ? data.articles : FX_DEFAULTS.articles,
     };
   } catch {
     return { ...FX_DEFAULTS };
@@ -104,7 +104,7 @@ export function adoptAccountSounds(store: Store | null = deviceStore()): void {
   if (accountSounds()) return;
   try {
     const kept = JSON.parse(store?.getItem(FX_KEY) ?? "null") as { v?: number } | null;
-    if (kept?.v !== FX_VERSION) writeFx({}, store);
+    if ((kept?.v ?? 0) < 2) writeFx({}, store);
   } catch {
     writeFx({}, store);
   }

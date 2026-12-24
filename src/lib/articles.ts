@@ -180,7 +180,7 @@ export type GameArticles = "show" | "practice" | "hide";
  * Bump when the verification rules change: cards whose `verifiedVersion` is lower are checked
  * again against the dictionary by the enrichment loop (no deck has to be recreated).
  */
-export const VERIFY_VERSION = 3;
+export const VERIFY_VERSION = 4;
 /**
  * Articles checked with these rules stay on the card while it waits for the check with the newest ones. Also the
  * version of a card whose words are checked, but which still lacks something (its sentence could not be searched).

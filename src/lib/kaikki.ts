@@ -32,6 +32,7 @@ import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
 import { nameMeant } from "../data/names";
+import { commonDetails, commonEntries, commonLookup } from "./common-words";
 import { sameLetters, withAccents, wordRank } from "./word-rank";
 
 export const BASE_URL = "https://kaikki.org";
@@ -437,7 +438,8 @@ const INTIMATE: Record<Lang, RegExp> = {
 
 /** `\bɔ̃.ʒuʁ\` or `/ˈola/` -> `[bɔ̃.ʒuʁ]` / `[ˈola]`. */
 export function normalizeIpa(raw: string): string {
-  let ipa = raw.trim();
+  // The French edition writes which h it is in front: ^((h muet))\a.bi.te\
+  let ipa = raw.replace(/\^?\(\(h (?:muet|aspiré)\)\)/g, "").trim();
   if (ipa.length >= 2 && "\\/[".includes(ipa[0]) && "\\/]".includes(ipa[ipa.length - 1])) {
     ipa = ipa.slice(1, -1).trim();
   }
@@ -964,6 +966,18 @@ export interface WordDetails extends WordInfo {
   femForm: string;
   audioUrl: string;
   lemma: string;
+  /** The pages with the recordings did not load. */
+  unheard?: boolean;
+}
+
+/** The recording that says the word most surely; "" when the pages have none. */
+function bestRecording(records: readonly SlimRecord[], term: string, lang: Lang): string {
+  let best = { url: "", score: -1 };
+  for (const url of records.flatMap((record) => record.audio ?? [])) {
+    const score = recordingScore(url, term, lang);
+    if (score > best.score) best = { url, score };
+  }
+  return best.url;
 }
 
 export interface LookupResult {
@@ -1045,6 +1059,8 @@ export class Kaikki {
   constructor(
     private readonly client: Client = getDb(),
     fetcher: Fetcher = createHttpFetcher(),
+    /** Common words are answered by our own list, and the dictionaries only asked for all others. */
+    private readonly ownList = false,
   ) {
     this.schema = ensureSchema(client);
     this.fetcher = limitFetcher(fetcher, MAX_CONCURRENT_FETCHES);
@@ -1561,6 +1577,9 @@ export class Kaikki {
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word, for its `meaning` when it is known. */
   async wordInfo(term: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordInfo> {
+    const own = this.ownDetails(term, lang, hint, other, meaning);
+    // The list only has the pronunciation of the French word.
+    if (own) return { gender: own.gender, af: own.af, ipa: own.ipa ? normalizeIpa(own.ipa) : await this.tried(this.chosenEntries(term, lang, hint, other, "").then(({ ipa }) => ipa), "") };
     let kind: string = hint;
     // The Spanish word is a noun when the French one is: el placer with le plaisir, and segunda with deuxième is none.
     if (!hint && lang === "es" && other === "fr" && meaning) kind = (await this.chosenEntries(mainWord(meaning, "fr"), "fr", "", lang, mainWord(term, lang))).pos;
@@ -1579,19 +1598,15 @@ export class Kaikki {
    */
   async details(rawTerm: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordDetails> {
     const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
-    const { records, lemmas, pos, facts, ipa } = await this.chosenEntries(term, lang, hint, other, mainWord(meaning, other));
-    const out: WordDetails = { gender: facts?.gender ?? "", ipa, pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
-    if (facts) Object.assign(out, { epicene: facts.epicene, pluralOnly: facts.pluralOnly, hAspire: facts.hAspire });
-    let audioScore = -1;
-    for (const record of records) {
-      for (const url of record.audio ?? []) {
-        const score = recordingScore(url, term, lang);
-        if (score > audioScore) {
-          audioScore = score;
-          out.audioUrl = url;
-        }
-      }
+    const own = this.ownDetails(term, lang, hint, other, meaning);
+    if (own) {
+      // Only its recording is on their pages, and the word is right without it.
+      const pages = await this.tried<SlimRecord[] | null>(Promise.all([this.entries(lang, lang, term), this.entries(other, lang, term)]).then((found) => found.flat()), null);
+      return { ...own, ipa: normalizeIpa(own.ipa), audioUrl: bestRecording(pages ?? [], term, lang), lemma: "", ...(pages ? {} : { unheard: true }) };
     }
+    const { records, lemmas, pos, facts, ipa } = await this.chosenEntries(term, lang, hint, other, mainWord(meaning, other));
+    const out: WordDetails = { gender: facts?.gender ?? "", ipa, pos, plural: "", femForm: "", audioUrl: bestRecording(records, term, lang), lemma: "" };
+    if (facts) Object.assign(out, { epicene: facts.epicene, pluralOnly: facts.pluralOnly, hAspire: facts.hAspire });
     for (const record of lemmas) {
       if (record.pos !== pos) continue;
       for (const sense of record.senses) {
@@ -1604,6 +1619,11 @@ export class Kaikki {
       if (lang !== "en") out.femForm ||= formOf("feminine", term, record.forms);
     }
     return out;
+  }
+
+  /** The grammar our own list has for this word with this meaning. */
+  private ownDetails(term: string, lang: Lang, hint: PosHint, other: Lang, meaning: string) {
+    return this.ownList ? commonDetails(term, lang, hint, other, mainWord(meaning, other)) : undefined;
   }
 
   /** All forms of one word, itself first: comer → como, comiendo…; quedarse → quedo, as in "me quedo". */
@@ -1626,6 +1646,7 @@ export class Kaikki {
    * (conmigo: avec moi, tonight: ce soir).
    */
   async isFrenchSide(french: string, word: string, other: Lang): Promise<boolean> {
+    if (this.ownList && commonEntries(french).length > 0) return true;
     if (firstTranslation(french, "fr", other) || (await this.hasHeadword(french, "fr", other))) return true;
     // Se préparer has no page of its own.
     const verb = withoutPronoun(french, "fr");
@@ -1795,8 +1816,36 @@ export class Kaikki {
    * meanings as typed gets its accented form looked up (one candidate with meanings) or offered
    * as `suggestions` (several); a word that already has meanings never triggers the extra search.
    * A conjugated form (suis) has no translation of its own: its verbs are the suggestions.
+   * Common words come from our own list, and with `more` what the dictionaries add to it. When these are out of reach
+   * the list also answers what it is less sure of.
    */
-  async lookup(typed: string, mode: Mode): Promise<LookupResult> {
+  async lookup(typed: string, mode: Mode, more = false): Promise<LookupResult> {
+    const own = this.ownAnswer(typed, mode);
+    if (!own) {
+      const guess = this.ownAnswer(typed, mode, true);
+      const found = await (guess ? this.tried<LookupResult | null>(this.lookupCached(typed, mode), null) : this.lookupCached(typed, mode));
+      if (!found) return { ...guess!, unsure: true };
+      return found.meanings.length > 0 || found.suggestions?.length ? found : (guess ?? found);
+    }
+    const further = more ? await this.tried<LookupResult | null>(this.lookupCached(own.word, mode), null) : null;
+    if (further?.word !== own.word) return own;
+    const known = new Set(own.meanings.map(({ term }) => termKey(term)));
+    return { ...own, meanings: [...own.meanings, ...further.meanings.filter(({ term }) => !known.has(termKey(term)))] };
+  }
+
+  /** What our own list answers. Turkey is a country and no bird: a name is only in it with its capital. */
+  private ownAnswer(typed: string, mode: Mode, loose = false): LookupResult | null {
+    if (!this.ownList) return null;
+    const { source: src } = MODE_LANGS[mode];
+    const name = nameMeant(typed, src);
+    const found = commonLookup(name || typed, mode, loose);
+    if (!found || (name && found.word === found.word.toLowerCase())) return null;
+    const { word, gender, af, ipa } = found;
+    const meanings = found.meanings.map((meaning) => ({ ...meaning, source: `${src}.mots translation`, verified: true }));
+    return { word, source: { gender, af, ipa: normalizeIpa(ipa) }, meanings, ...(word === typed ? {} : { correctedFrom: typed }) };
+  }
+
+  private async lookupCached(typed: string, mode: Mode): Promise<LookupResult> {
     // The whole result is cached by (direction, typed word) and identical lookups that are still
     // running share one run, so repeating a lookup costs one read instead of dozens of requests.
     const key = `lookup2:${mode}:${typed}`;
@@ -1968,6 +2017,6 @@ export class Kaikki {
 let singleton: Kaikki | null = null;
 
 export function getKaikki(): Kaikki {
-  singleton ??= new Kaikki();
+  singleton ??= new Kaikki(undefined, undefined, true);
   return singleton;
 }

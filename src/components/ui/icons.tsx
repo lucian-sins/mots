@@ -3,7 +3,7 @@
 export type IconName = "close" | "edit" | "add" | "plus" | "bell" | "check" | "more" | "trash" | "archive" | "move" | "copy" | "download" | "reset" | "refresh" | "pin" | "share" | "search" | "volume"
   | "calendar" | "info" | "warning" | "bulb" | "lock" | "dice" | "star" | "star-fill" | "trophy" | "medal" | "flame" | "snow" | "heart" | "heart-fill" | "decks" | "megaphone" | "person-add"
   | "play" | "pause" | "arrow-left" | "arrow-right" | "chevron" | "almost" | "triangle" | "diamond" | "circle" | "square"
-  | "mix" | "write" | "choice" | "pairs" | "gender" | "dictation" | "cloze" | "morph" | "conjugation" | "flip" | "audio" | "survival" | "volume-device" | "volume-off";
+  | "mix" | "write" | "choice" | "pairs" | "gender" | "article" | "dictation" | "cloze" | "morph" | "plural" | "conjugation" | "flip" | "audio" | "survival" | "volume-device" | "volume-off";
 
 export const ICON_PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
@@ -63,9 +63,11 @@ export const ICON_PATHS: Record<IconName, string> = {
   choice: "M5 7h.01M5 12h.01M5 17h.01M9 7h10M9 12h10M9 17h10",
   pairs: "M4 4h7v7H4zM13 13h7v7h-7zM15 5h5v5M9 19H4v-5",
   gender: "M10 6.2a4.3 4.3 0 1 0 0 8.6 4.3 4.3 0 0 0 0-8.6zM10 14.8v5.7M7.2 17.8h5.6M13.1 7.4 18.6 3.6M14.6 3.5h4.2v4.2",
+  article: "M4.5 7v10h4M12.5 7l-1 3M14 17h6",
   dictation: "M7 9a5 5 0 0 1 10 0c0 3-3 3.5-3 6.5a2.5 2.5 0 0 1-5 0M10 9a2 2 0 0 1 4 0",
   cloze: "M4 7h16M4 12h3M17 12h3M9.5 13.5h5M4 17.5h10",
   morph: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4",
+  plural: "M3.5 12h6M6.5 9v6M19 9.4c-.6-1-1.6-1.4-2.9-1.4-1.7 0-2.9.8-2.9 2s1 1.7 2.9 2 3.1.8 3.1 2.1-1.3 2.1-3.1 2.1c-1.5 0-2.6-.5-3.2-1.6",
   conjugation: "M5 12a7 7 0 0 1 12-5M19 4v4h-4M19 12a7 7 0 0 1-12 5M5 20v-4h4",
   flip: "M5 7h11v13H5zM9 4h10v13",
   audio: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H4zM17 15h3v5h-3z",

@@ -129,7 +129,7 @@ describe("typing with the article setting", () => {
 });
 
 describe("gender game", () => {
-  const base = { id: "c", isNew: false, stability: 0, frenchGender: "m" as const, french: "parler", pos: "verb", femForm: "", exampleFr: "" };
+  const base = { id: "c", isNew: false, stability: 0, frenchGender: "m" as const, french: "parler", pos: "verb", exampleFr: "" };
   it("only plays verified nouns", () => {
     expect(canPlay("gender", base)).toBe(false);
     expect(canPlay("gender", { ...base, pos: "adj" })).toBe(false);
@@ -144,10 +144,10 @@ describe("gender game", () => {
 });
 
 describe("fx settings", () => {
-  it("articles default to show and ignore junk", () => {
-    expect(parseFx(null).articles).toBe("show");
+  it("articles are asked for by default, whatever junk is stored", () => {
+    expect(parseFx(null).articles).toBe("practice");
     expect(parseFx('{"articles":"practice"}').articles).toBe("practice");
     expect(parseFx('{"articles":"hide"}').articles).toBe("hide");
-    expect(parseFx('{"articles":"x"}').articles).toBe("show");
+    expect(parseFx('{"articles":"x"}').articles).toBe("practice");
   });
 });

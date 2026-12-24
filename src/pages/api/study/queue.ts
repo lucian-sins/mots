@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json } from "../../../lib/api";
 import { getChallenges } from "../../../lib/challenges";
+import { commonGrammar } from "../../../lib/common-words";
 import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
 import { toPlayable as playable } from "../../../lib/study-modes";
@@ -15,7 +16,9 @@ export const prerender = false;
 /** Games that only make sense for some cards → practice pool filtered for them. */
 const FILTERED: Partial<Record<GameMode, CardGame>> = {
   gender: "gender",
+  article: "article",
   morph: "morph",
+  plural: "plural",
   conjugation: "conjugation",
   cloze: "cloze",
 };
@@ -66,7 +69,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       size,
       filter: (card) => {
         const d = decksById.get(card.deckId);
-        return d ? canPlay(game, playable(card, d.mode)) : false;
+        return d ? canPlay(game, playable(card, d.mode, commonGrammar)) : false;
       },
     });
   } else {
@@ -95,6 +98,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         af: articleFacts(row),
         plural: row.plural,
         femForm: row.femForm,
+        grammar: commonGrammar(row, c.mode),
         exampleFr: row.exampleFr,
         exampleEs: row.exampleEs,
         ipa: row.ipa || c.ipa,

@@ -65,6 +65,9 @@ export function normalizeAnswer(text: string): string {
   return text
     .normalize("NFC")
     .toLowerCase()
+    // Most keyboards have no œ: soeur is right.
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
     .replace(/[’`´]/g, "'")
     .replace(/[.,;:!?¡¿"«»()]/g, "")
     .replace(/\s+/g, " ")

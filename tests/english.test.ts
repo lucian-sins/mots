@@ -13,6 +13,7 @@ import { buildSsml, isTtsLang, voiceFor } from "../src/lib/tts";
 import { buildEnrichment, sides } from "../src/lib/enrich";
 import { parseEntries } from "../src/lib/quickadd";
 import { matchesCard } from "../src/lib/card-search";
+import { commonGrammar } from "../src/lib/common-words";
 import { toPlayable } from "../src/lib/study-modes";
 import type { Card } from "../src/lib/decks";
 
@@ -365,9 +366,9 @@ describe("enrichment and games on French–English decks", () => {
   });
 
   it("takes the French side for the French-only games", () => {
-    const fren = toPlayable(card({ text: "chien", answer: "dog", sourceGender: "m" }), "fren");
-    expect(fren).toMatchObject({ french: "chien", frenchGender: "m" });
-    const enfr = toPlayable(card({ text: "dog", answer: "chien", targetGender: "m" }), "enfr");
-    expect(enfr).toMatchObject({ french: "chien", frenchGender: "m" });
+    const fren = toPlayable(card({ text: "chien", answer: "dog", sourceGender: "m" }), "fren", commonGrammar);
+    expect(fren).toMatchObject({ french: "chien", frenchGender: "m", grammar: { partners: ["chienne"], plural: "chiens" } });
+    const enfr = toPlayable(card({ text: "dog", answer: "chien", targetGender: "m" }), "enfr", commonGrammar);
+    expect(enfr).toMatchObject({ french: "chien", frenchGender: "m", grammar: { partners: ["chienne"], plural: "chiens" } });
   });
 });

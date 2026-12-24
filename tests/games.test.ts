@@ -7,21 +7,33 @@ import { StudyService } from "../src/lib/study";
 import { addDaysToKey } from "../src/lib/time";
 import { gradeFor, levelFor, streakWithFreezes, xpFor } from "../src/lib/xp";
 
-const base = { id: "c1", isNew: false, stability: 0, frenchGender: "m" as const, french: "chat", pos: "noun", femForm: "chatte", exampleFr: "Le chat dort.", };
+const grammar = { word: "chat", noun: true, gender: "m" as const, partners: ["chatte"], plural: "chats", otherPartners: [], otherPlurals: [] };
+const base = { id: "c1", isNew: false, stability: 0, frenchGender: "m" as const, french: "chat", pos: "noun", grammar, exampleFr: "Le chat dort." };
 
 describe("mastery ladder", () => {
   it("picks games by how well the card is known", () => {
     expect(pickGame({ ...base, isNew: true })).toBe("discover");
     expect(["choice", "gender"]).toContain(pickGame({ ...base, stability: 1 }));
-    expect(["write", "dictation"]).toContain(pickGame({ ...base, stability: 5 }));
+    expect(["write", "article", "dictation"]).toContain(pickGame({ ...base, stability: 5 }));
     expect(["cloze", "write-rev"]).toContain(pickGame({ ...base, stability: 15 }));
-    expect(["morph", "cloze", "write-rev", "conjugation"]).toContain(pickGame({ ...base, stability: 40 }));
+    expect(["morph", "plural", "cloze", "write-rev", "conjugation"]).toContain(pickGame({ ...base, stability: 40 }));
+  });
+
+  it("mixes the games on grammar in, for the words that have them", () => {
+    const picked = (card: Parameters<typeof pickGame>[0]) => new Set(Array.from({ length: 200 }, (_, i) => pickGame(card, String(i))));
+    expect(picked({ ...base, stability: 5 })).toEqual(new Set(["write", "article", "dictation"]));
+    expect(picked({ ...base, stability: 40 })).toEqual(new Set(["morph", "plural", "write-rev"]));
+    expect(picked({ ...base, stability: 40, grammar: null })).toEqual(new Set(["cloze", "write-rev"]));
+    expect(picked({ ...base, stability: 5, french: "dans", pos: "prep", frenchGender: "", grammar: null })).toEqual(new Set(["write", "dictation"]));
   });
 
   it("only offers games the card supports", () => {
     expect(canPlay("gender", { ...base, frenchGender: "" })).toBe(false);
     expect(canPlay("cloze", { ...base, exampleFr: "Il pleut." })).toBe(false);
-    expect(canPlay("morph", { ...base, femForm: "" })).toBe(false);
+    expect(canPlay("morph", { ...base, grammar: { ...grammar, partners: [] } })).toBe(false);
+    expect(canPlay("morph", { ...base, grammar: null })).toBe(false);
+    expect(canPlay("plural", { ...base, grammar: { ...grammar, plural: "" } })).toBe(false);
+    expect(canPlay("article", { ...base, af: 0 })).toBe(false);
     expect(canPlay("conjugation", { ...base, french: "parler", pos: "verb" })).toBe(true);
     expect(canPlay("conjugation", { ...base, french: "livre", pos: "" })).toBe(false);
     expect(canPlay("conjugation", { ...base, french: "parler", pos: "noun" })).toBe(false);

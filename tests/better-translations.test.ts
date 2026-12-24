@@ -54,7 +54,7 @@ async function oldDeck(cards: NewCard[], mode: Mode = "fres") {
   const client = createClient({ url: ":memory:" });
   const repo = new DeckRepo(client);
   const deck = await repo.createDeck(OWNER, { name: "Top 100", mode, articleMode: "definite" });
-  const { ids } = await repo.addCards(OWNER, deck.id, cards.map((card) => ({ verifiedVersion: VERIFY_VERSION - 1, ...card })));
+  const { ids } = await repo.addCards(OWNER, deck.id, cards.map((card) => ({ verifiedVersion: SHOWN_VERSION, ...card })));
   await client.execute("UPDATE cards SET enriched_at = '2026-12-01T00:00:00.000Z'");
   state.repo = repo;
   const card = async (index: number) => (await repo.getCard(OWNER, ids[index]!))!;
@@ -93,7 +93,7 @@ describe("the recordings of a card from before", () => {
 });
 
 describe("a better translation", () => {
-  const offer = async (text: string, answer: string, patch: Partial<Enricher> = {}, verifiedVersion = VERIFY_VERSION - 1, mode: Mode = "fres") => {
+  const offer = async (text: string, answer: string, patch: Partial<Enricher> = {}, verifiedVersion = SHOWN_VERSION, mode: Mode = "fres") => {
     const { card, deck } = await oldDeck([{ text, answer, verifiedVersion }], mode);
     const { better, verifiedVersion: version } = await buildEnrichment(await card(0), deck, enricher(patch));
     return [better, version];
@@ -112,6 +112,14 @@ describe("a better translation", () => {
     expect(await offer("livre", "el libro")).toEqual(["", VERIFY_VERSION]);
     expect(await offer("plupart", "mayoría")).toEqual(["", VERIFY_VERSION]);
     expect(await offer("laver", "to wash", {}, undefined, "fren")).toEqual(["", VERIFY_VERSION]);
+  });
+
+  it("is not offered again to those who kept theirs, unless it is no meaning of the word", async () => {
+    const both = { lookup: async () => ({ word: "argent", source: { gender: "" as const, ipa: "" }, meanings: ["dinero", "plata"].map((term) => ({ term, source: "", context: "", verified: true })) }) };
+    const kaikki = { ...enricher().kaikki, ...both };
+    expect(await offer("argent", "plata", { kaikki })).toEqual(["dinero", VERIFY_VERSION]);
+    expect(await offer("argent", "plata", { kaikki }, 3)).toEqual(["", VERIFY_VERSION]);
+    expect(await offer("argent", "caber", { kaikki }, 3)).toEqual(["dinero", VERIFY_VERSION]);
   });
 
   it("is never one of another word, nor offered for a new card", async () => {

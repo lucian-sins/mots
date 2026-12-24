@@ -152,7 +152,7 @@ export default function FxPrefs({ labels: t }: { labels: Dict["settings"] }) {
         name={t.fxArticles}
         hint={articleHints[fx.articles]}
         value={fx.articles}
-        options={[["show", t.fxArticlesShow], ["practice", t.fxArticlesPractice], ["hide", t.fxArticlesHide]]}
+        options={[["practice", t.fxArticlesPractice], ["show", t.fxArticlesShow], ["hide", t.fxArticlesHide]]}
         onChange={(value) => {
           save({ articles: value });
           cue("select");

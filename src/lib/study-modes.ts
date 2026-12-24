@@ -1,23 +1,27 @@
 /**
  * Which study modes a set of cards can feed. Modes that only suit some cards
- * (gender, cloze, morph, conjugation) are counted per deck on the server; the
+ * (gender, article, cloze, morph, plural, conjugation) are counted per deck on the server; the
  * mode sheet adds the counts of the selected decks and disables a tile with a
  * reason when the total is 0.
  */
 
 import { type CardGame, type GameMode, type PlayableCard, canPlay } from "./games";
+import type { Grammar } from "./grammar";
 import { type Mode, frenchIsSource } from "./lang";
 import { articleFacts } from "./articles";
 import type { Card, Deck } from "./decks";
 
-export const FILTERED_MODES = ["gender", "cloze", "morph", "conjugation"] as const;
+export const FILTERED_MODES = ["gender", "article", "cloze", "morph", "plural", "conjugation"] as const;
 export type FilteredMode = (typeof FILTERED_MODES)[number];
 export type Eligible = Record<FilteredMode, number>;
 
-export const EMPTY_ELIGIBLE: Eligible = { gender: 0, cloze: 0, morph: 0, conjugation: 0 };
+export const EMPTY_ELIGIBLE: Eligible = { gender: 0, article: 0, cloze: 0, morph: 0, plural: 0, conjugation: 0 };
+
+/** Reads our own word list, which only the server has (commonGrammar in common-words.ts). */
+export type GrammarOf = (card: Card, mode: Mode) => Grammar | null;
 
 /** A deck card as the games see it (French side depends on the deck direction). */
-export function toPlayable(card: Card, mode: Mode): PlayableCard {
+export function toPlayable(card: Card, mode: Mode, grammarOf: GrammarOf): PlayableCard {
   const frenchIsText = frenchIsSource(mode);
   return {
     id: card.id,
@@ -27,16 +31,16 @@ export function toPlayable(card: Card, mode: Mode): PlayableCard {
     french: frenchIsText ? card.text : card.answer,
     pos: card.pos,
     af: articleFacts(card),
-    femForm: card.femForm,
+    grammar: grammarOf(card, mode),
     exampleFr: card.exampleFr,
   };
 }
 
 /** How many cards of a deck each filtered mode can play. */
-export function eligibleCounts(cards: readonly Card[], deck: Pick<Deck, "mode">): Eligible {
+export function eligibleCounts(cards: readonly Card[], deck: Pick<Deck, "mode">, grammarOf: GrammarOf): Eligible {
   const counts = { ...EMPTY_ELIGIBLE };
   for (const card of cards) {
-    const playable = toPlayable(card, deck.mode);
+    const playable = toPlayable(card, deck.mode, grammarOf);
     for (const mode of FILTERED_MODES) if (canPlay(mode as CardGame, playable)) counts[mode]++;
   }
   return counts;

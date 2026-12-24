@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DeckRepo } from "../src/lib/decks";
 import { StudyService } from "../src/lib/study";
 import { EXPIRE_DAYS, MAX_UNFINISHED, StudySessionStore, cleanSessionInput, type StudySessionInput } from "../src/lib/study-sessions";
+import { commonGrammar } from "../src/lib/common-words";
 import { eligibleCounts, modeUnavailable, sumEligible } from "../src/lib/study-modes";
 
 const USER = "u@example.com";
@@ -141,14 +142,14 @@ describe("mode tile eligibility", () => {
       { text: "gato", answer: "chat", targetGender: "m", pos: "noun", verifiedVersion: VERIFY_VERSION, exampleFr: "Le chat dort.", femForm: "chatte" },
       { text: "hablar", answer: "parler", pos: "verb" },
     ]);
-    const a = eligibleCounts(await repo.listCards(USER, plain.id), plain);
-    const b = eligibleCounts(await repo.listCards(USER, rich.id), rich);
+    const a = eligibleCounts(await repo.listCards(USER, plain.id), plain, commonGrammar);
+    const b = eligibleCounts(await repo.listCards(USER, rich.id), rich, commonGrammar);
     expect(modeUnavailable("gender", a)).toBe("gender");
     expect(modeUnavailable("conjugation", a)).toBe("conjugation");
+    for (const mode of ["article", "morph", "plural"] as const) expect([modeUnavailable(mode, a), modeUnavailable(mode, b)]).toEqual([mode, null]);
     expect(modeUnavailable("write", a)).toBeNull();
     expect(modeUnavailable("gender", b)).toBeNull();
     expect(modeUnavailable("cloze", b)).toBeNull();
-    expect(modeUnavailable("morph", b)).toBeNull();
     expect(modeUnavailable("conjugation", b)).toBeNull();
     // all decks: one eligible card anywhere is enough
     expect(modeUnavailable("gender", sumEligible([a, b]))).toBeNull();

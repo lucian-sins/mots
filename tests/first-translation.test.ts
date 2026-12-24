@@ -276,7 +276,7 @@ describe("looking a word up", () => {
     expect(await found("ouai", "fres")).toEqual(["ouais", "sí"]);
     expect(await found("recieve")).toEqual(["receive", "recevoir"]);
     expect(await found("to recieve")).toEqual(["to receive", "recevoir"]);
-    expect(await found("wich")).toEqual(["which", "lequel"]);
+    expect(await found("wich")).toEqual(["which", "lequel", "quel"]);
     expect(await found("per say")).toEqual(["per se", "intrinsèquement"]);
     // Forms of a verb and names are frequent words, and not the rare one they are said to be as well.
     expect(await found("is")).toEqual(["is", ["be"]]);
