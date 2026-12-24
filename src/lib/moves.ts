@@ -1,6 +1,6 @@
 /**
- * The moves of the games: a deck that is shuffled, a card that is drawn, turned over, put aside
- * or tucked back into the pile, and the small reactions (pop, shake, burst, confetti).
+ * The moves of the games: a deck that is shuffled, a card that is drawn, turned over, put aside,
+ * fetched back or tucked into the pile, and the small reactions (pop, shake, burst, confetti).
  *
  * Every move takes `at`, the moment it starts on the clock the sounds use too (performance.now()),
  * and its steps come from timeline.ts: a card that lands and its tap cannot drift apart. Only
@@ -13,6 +13,7 @@
 
 import { motionMode, particleVectors } from "./motion";
 import {
+  BACK_LAND_MS,
   DEAL_LAND_MS,
   DEAL_MS,
   FLIP_LAND_MS,
@@ -69,9 +70,8 @@ export function fadeIn(el: Element | null | undefined, at = performance.now()): 
 // Pictures of cards
 // ---------------------------------------------------------------------------
 
-/** A copy of an element, on `layer`, exactly where the element is now. */
-export function picture(el: HTMLElement, layer: HTMLElement): HTMLElement {
-  // Somebody fast: whatever was still moving is taken where it was going.
+/** Somebody fast: whatever was still moving is taken where it was going. */
+export function settle(el: Element): void {
   for (const animation of el.getAnimations?.() ?? []) {
     try {
       animation.finish();
@@ -79,6 +79,11 @@ export function picture(el: HTMLElement, layer: HTMLElement): HTMLElement {
       // endless: it has no end to go to
     }
   }
+}
+
+/** A copy of an element, on `layer`, exactly where the element is now. */
+export function picture(el: HTMLElement, layer: HTMLElement): HTMLElement {
+  settle(el);
   const box = el.getBoundingClientRect();
   const origin = layer.getBoundingClientRect();
   const copy = el.cloneNode(true) as HTMLElement;
@@ -100,6 +105,14 @@ export function picture(el: HTMLElement, layer: HTMLElement): HTMLElement {
 export function dropAway(copy: HTMLElement, at: number): void {
   if (calm()) return copy.remove();
   removeAfter(copy, move(copy, [{ ms: 0, opacity: 1 }, { ms: 110, opacity: 0 }], at, { fill: "both", easing: "ease-out" }));
+}
+
+/** The buttons under a card that is back in view come up from the edge, as `dock-in` (global.css) does for a new one. */
+export function raise(dock: Element | null, at: number): void {
+  if (!dock || calm()) return;
+  dock.querySelectorAll(":scope > :not(.grid), :scope > .grid > *").forEach((button, i) => {
+    move(button, [{ ms: 0, opacity: 0, transform: "translateY(14px)", easing: SOFT }, { ms: 170 }], at + 20 + i * 18);
+  });
 }
 
 /** Move the edges of the pile that lies under a card. */
@@ -149,14 +162,29 @@ export function turnOver(old: HTMLElement | null, card: HTMLElement, at: number)
   );
 }
 
-/** The next card of the pile comes up into the place of `old`. */
-export function comeUp(old: HTMLElement | null, card: HTMLElement, at: number): void {
+// Where a card is on its way. A finger holds it anywhere in between, and the moves go on from there.
+
+/** How far a card goes to be off the table, on the left of the place it lies in. */
+export const offTable = (place: { right: number; width: number }): number => Math.round(Math.min(place.right + 30, place.width * 1.12));
+
+/** Going to the left: 0 = in its place, 1 = off the table (`far`). */
+export const asidePose = (gone: number, far: number): string =>
+  `translate(${(-far * gone).toFixed(1)}px, ${(16 * gone).toFixed(1)}px) rotate(${(-7 * gone).toFixed(2)}deg) scale(1)`;
+
+/** In the middle of a wide page a card must not appear or vanish at once: it is clear on the inner half of its way. */
+export const asideClear = (gone: number): number => Math.min(1, Math.max(0, (1 - gone) / 0.45));
+
+/** Under a card that comes or goes: 0 = in its place, 1 = the first of the pile (just where global.css draws its edge). */
+export const belowPose = (deep: number): string => `translateY(${(6 * deep).toFixed(2)}px) scaleX(${(1 - 0.033 * deep).toFixed(4)})`;
+
+/** The next card of the pile comes up into the place of `old`, or from where a finger had uncovered it (`pose`). */
+export function comeUp(old: HTMLElement | null, card: HTMLElement, at: number, pose = "translateY(12px) scale(0.95)"): void {
   if (calm()) return fadeIn(card, at);
   fitPile(old, card, at);
   move(
     card,
     [
-      { ms: 0, transform: "translateY(12px) scale(0.95)", easing: "cubic-bezier(0.3, 0.6, 0.4, 1)" },
+      { ms: 0, transform: pose, easing: "cubic-bezier(0.3, 0.6, 0.4, 1)" },
       { ms: DEAL_LAND_MS, transform: "translateY(-2px) scale(1.004)", easing: "ease-in-out" },
       { ms: DEAL_MS, transform: "translateY(0) scale(1)" },
     ],
@@ -164,19 +192,21 @@ export function comeUp(old: HTMLElement | null, card: HTMLElement, at: number): 
   );
 }
 
-/** A finished card is pushed off the table. */
-export function putAside(old: HTMLElement, at: number): void {
+/** A finished card is pushed off the table, from where a finger had brought it (`gone`) and as clear as it was there. */
+export function putAside(old: HTMLElement, at: number, gone = 0, clear = 1): void {
   if (calm()) return old.remove();
-  const box = old.getBoundingClientRect();
-  const far = Math.round(Math.min(box.right + 30, box.width * 1.12));
+  const far = offTable(old.getBoundingClientRect());
+  const ms = Math.max(90, SLIDE_MS * (1 - gone));
+  // Out of a hand it is already moving.
+  const easing = gone > 0 ? "cubic-bezier(0.3, 0.45, 0.7, 0.8)" : "cubic-bezier(0.4, 0, 0.75, 0.6)";
   removeAfter(
     old,
     move(
       old,
       [
-        { ms: 0, transform: "translate(0, 0) rotate(0)", opacity: 1, easing: "cubic-bezier(0.4, 0, 0.75, 0.6)" },
-        { ms: SLIDE_MS * 0.55, opacity: 1 },
-        { ms: SLIDE_MS, transform: `translate(${-far}px, 16px) rotate(-7deg)`, opacity: 0 },
+        { ms: 0, transform: asidePose(gone, far), opacity: clear, easing },
+        ...(clear === 1 ? [{ ms: ms * 0.55, opacity: 1 }] : []),
+        { ms, transform: asidePose(1, far), opacity: 0 },
       ],
       at,
       { fill: "both" },
@@ -184,10 +214,51 @@ export function putAside(old: HTMLElement, at: number): void {
   );
 }
 
+/** When an earlier card with `gone` of its way to go lies on the pile again, from the start of its move. */
+export const backLands = (gone: number): number => Math.round(BACK_LAND_MS * (0.4 + 0.6 * gone));
+
+/** An earlier card comes back from the side and is laid on the pile. `clear`: how well it can be seen where it starts. */
+export function comeBack(card: HTMLElement, at: number, gone: number, far: number, clear: number): void {
+  if (calm()) return fadeIn(card, at);
+  const lands = backLands(gone);
+  move(
+    card,
+    [
+      { ms: 0, transform: asidePose(gone, far), opacity: clear, easing: "cubic-bezier(0.25, 0.7, 0.35, 1)" },
+      { ms: lands * 0.45, opacity: 1 },
+      { ms: lands, transform: asidePose(0, far), easing: "ease-out" },
+      { ms: lands + 45, transform: "translate(0px, 1px) rotate(0deg) scale(0.996)", easing: "ease-in-out" },
+      { ms: lands + 110, transform: asidePose(0, far) },
+    ],
+    at,
+  );
+  // The card it covers is the top of the pile from now on.
+  movePile(card, [{ ms: 0, opacity: 0 }, { ms: 60, opacity: 1 }], at + lands - 40);
+}
+
+/** `place`, a picture of a card and its pile, stays under a card that comes back (or was never pushed far enough). */
+export function goUnder(place: HTMLElement, at: number, deep: number, ms: number): void {
+  if (calm()) return place.remove();
+  move(place.querySelector(".game-card"), [{ ms: 0, transform: belowPose(deep), easing: "ease-out" }, { ms, transform: belowPose(1) }], at, { fill: "both" });
+  // It is there until the new top of the pile is; then only a taller card would still be seen.
+  removeAfter(place, move(place, [{ ms: 0, opacity: 1 }, { ms: ms + 25, opacity: 1 }, { ms: ms + 80, opacity: 0 }], at, { fill: "both" }));
+}
+
+export const SPRING_MS = 300;
+
+/** Let go too early: from where the finger had it (`pose`) back into its place. `lifted`: it had shown the next card. */
+export function springBack(card: HTMLElement, at: number, pose: string, lifted: boolean): void {
+  if (!pose) return;
+  move(card, [{ ms: 0, transform: pose, easing: "cubic-bezier(0.34, 1.4, 0.64, 1)" }, { ms: calm() ? 90 : SPRING_MS, transform: "none" }], at);
+  if (lifted) movePile(card, [{ ms: 0, opacity: 0 }, { ms: 60, opacity: 1 }], at + SPRING_MS / 2);
+}
+
 /** A missed card goes back into the pile, under the next one: it will come again. */
-export function tuckUnder(old: HTMLElement, under: HTMLElement, at: number): void {
+export function tuckUnder(old: HTMLElement, under: HTMLElement, at: number, gone = 0): void {
   if (calm()) return old.remove();
-  const out = "translate(36%, -6px) rotate(5deg) scale(1)";
+  // Pushed by a finger it is on the left already, and goes under from there.
+  const side = gone > 0 ? -1 : 1;
+  const out = `translate(${36 * side}%, -6px) rotate(${5 * side}deg) scale(1)`;
   const outMs = 150;
   const below = old.cloneNode(true) as HTMLElement;
   // Not to be seen before the card is beside the pile: only its own move shows it.
@@ -198,7 +269,7 @@ export function tuckUnder(old: HTMLElement, under: HTMLElement, at: number): voi
     move(
       old,
       [
-        { ms: 0, transform: "translate(0, 0) rotate(0) scale(1)", easing: "cubic-bezier(0.3, 0.3, 0.5, 1)" },
+        { ms: 0, transform: asidePose(gone, offTable(old.getBoundingClientRect())), easing: "cubic-bezier(0.3, 0.3, 0.5, 1)" },
         { ms: outMs, transform: out },
       ],
       at,

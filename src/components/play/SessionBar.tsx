@@ -101,12 +101,29 @@ export function SessionBar({ exitHref, exitLabel, progress, xp, xpTemplate, badg
   );
 }
 
-/** "[tile] DECK · 3 de 10" under the bar. */
-export function SessionEyebrow({ tile, text }: { tile?: DeckTileDeck; text: string }) {
+interface EyebrowProps {
+  tile?: DeckTileDeck;
+  title: string;
+  /** "3 de 10": always readable, whatever the length of the title. */
+  place?: string;
+  /** There is an earlier card to look at. */
+  back?: () => void;
+  backLabel: string;
+}
+
+/** "‹ [tile] DECK · 3 de 10" under the bar. */
+export function SessionEyebrow({ tile, title, place, back, backLabel }: EyebrowProps) {
   return (
     <p class="session-eyebrow">
+      {back && (
+        // Silent: the card that comes back is heard. It leaves the keyboard to the field that is being written in.
+        <button type="button" class="session-back" aria-label={backLabel} title={backLabel} data-sound="" onMouseDown={(e) => e.preventDefault()} onClick={back}>
+          <Icon name="arrow-left" size={20} />
+        </button>
+      )}
       {tile && <DeckTile deck={tile} size={24} />}
-      <span class="session-eyebrow-text">{text}</span>
+      <span class="session-eyebrow-text">{title}</span>
+      {place && <span class="session-eyebrow-place">· {place}</span>}
     </p>
   );
 }

@@ -63,6 +63,13 @@ a mastery ladder per card (discover → recognise → recall → produce → use
 interleaves decks, and every answer feeds the same FSRS schedule. Practice on
 cards that are not due is logged (XP, stats) but does not move the schedule.
 
+The solved cards of a session can be looked at again (`play/look-back.tsx`): push the
+card to the right, press the arrow beside "3 of 20", or use the ← → keys; to the left
+they lead back, up to the card in play and no further. Nothing done there is an
+answer, and the clock of the card in play stands still. The earlier card of a word
+that is being asked again stays hidden, or it would give the answer away. In *le ou
+la ?* pushing the card is the answer: there the arrow goes back.
+
 Each round is saved (`rounds`) with XP, accuracy, combo and new words. The
 stats page shows level, streak with freezes (one per 7 days, bridges a missed
 day), daily goal, mastery (new / learning / memorised = stability ≥ 21 days), a
@@ -385,6 +392,8 @@ src/
     kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
     translations.ts    the other translations offered in the card editor
     card-search.ts     search in a deck (contains / starts with)
+    swipe.ts           when a card pushed with a finger counts as pushed
+    look-back.ts       which solved cards can be seen again; the clock that waits meanwhile
     tsv.ts             TSV import/export parser
     api.ts             JSON/form request helpers for API routes
     password.ts        Argon2id hashing + policy

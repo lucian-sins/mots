@@ -17,6 +17,7 @@ import { applyMotionAttr, readFx } from "../../lib/motion";
 import { CARD_SPARKS, SPARK_COLORS, burst, confetti, dealTile, fadeIn, move, pop, shake } from "../../lib/moves";
 import { beat, buzz, cue, sfx } from "../../lib/sfx";
 import { play, prepare, stopSpeaking } from "../../lib/speech";
+import { type Push, type Side, follow, letGo, pushedTo, take } from "../../lib/swipe";
 import {
   DEAL_LAND_MS,
   FANFARE_CHORD_MS,
@@ -38,6 +39,7 @@ import type { DeckTileDeck } from "../DeckTile";
 import { Icon } from "../ui/icons";
 import { tilt, useCountUp } from "./fx";
 import AudioButtonBase from "../AudioButton";
+import { type PastCard, useLookBack } from "./look-back";
 import { SessionBar, SessionEyebrow } from "./SessionBar";
 import { CardTable, Deck, Table, useAfterRender, useLater } from "./table";
 
@@ -119,6 +121,9 @@ interface Answer {
 }
 
 type OnPick = (verdict: Verdict, el: Element | null) => void;
+
+/** The clock of the answers, which stands still while earlier cards are looked at. */
+type Clock = () => number;
 
 interface Props {
   deckId?: string;
@@ -220,9 +225,13 @@ function blankOut(sentence: string, word: string): string {
   return `${sentence.slice(0, index)}______${sentence.slice(index + word.length)}`;
 }
 
+const today = () => new Date().toISOString().slice(0, 10);
+/** The day the round was dealt: an earlier card shows what it asked, also when it is looked at after midnight. */
+let dealtOn = today();
+
 function conjugationTask(card: QueueCard) {
   const verb = frenchSide(card).word.toLowerCase();
-  const r = seeded(card.id + new Date().toISOString().slice(0, 10));
+  const r = seeded(card.id + dealtOn);
   const person = Math.floor(r * 6) as Person;
   const tense: Tense = r > 0.5 ? "passe" : "present";
   const form = conjugate(verb, tense, person) ?? verb;
@@ -232,7 +241,7 @@ function conjugationTask(card: QueueCard) {
 /** What a game on grammar asks about this card today: un acteur, or une actrice. */
 function grammarTask({ card, game }: Item): GrammarTask {
   const tasks = grammarTasks(game as GrammarGame, playable(card));
-  return tasks[Math.floor(seeded(`${card.id}:${new Date().toISOString().slice(0, 10)}`) * tasks.length)]!;
+  return tasks[Math.floor(seeded(`${card.id}:${dealtOn}`) * tasks.length)]!;
 }
 
 /** Prompt and accepted answers of a typing game. */
@@ -348,11 +357,11 @@ function GenderWord({ c, word, lang, gender, labels }: { c: QueueCard; word: str
 // Games
 // ---------------------------------------------------------------------------
 
-function TypingGame({ item, t, ready, onAnswer }: { item: Item; t: Labels; ready: number; onAnswer: (a: Answer) => void }) {
+function TypingGame({ item, t, now, ready, onAnswer }: { item: Item; t: Labels; now: Clock; ready: number; onAnswer: (a: Answer) => void }) {
   const task = typingTask(item, t)! as ReturnType<typeof typingTask> & { noArticle?: boolean; grammar?: GrammarTask };
   const [typed, setTyped] = useState("");
   const [saying, setSaying] = useState(false);
-  const started = useRef(Date.now());
+  const started = useRef(now());
   const input = useRef<HTMLInputElement>(null);
   /** Dictation: the word, at once for a tap, or at `at` when the card brings it. */
   const say = (at?: number) =>
@@ -361,7 +370,7 @@ function TypingGame({ item, t, ready, onAnswer }: { item: Item; t: Labels; ready
     );
   useEffect(() => {
     setTyped("");
-    started.current = Date.now();
+    started.current = now();
     input.current?.focus({ preventScroll: true });
     if (item.game === "dictation") say(ready + 90);
   }, [item]);
@@ -370,7 +379,7 @@ function TypingGame({ item, t, ready, onAnswer }: { item: Item; t: Labels; ready
     event?.preventDefault();
     if (task.grammar && !giveUp) {
       const { article, ...graded } = gradeGrammar(typed, task.grammar, task.require);
-      onAnswer({ ...graded, articleHere: article, typed, durationMs: Date.now() - started.current });
+      onAnswer({ ...graded, articleHere: article, typed, durationMs: now() - started.current });
       return;
     }
     const verdict: Verdict = giveUp
@@ -379,7 +388,7 @@ function TypingGame({ item, t, ready, onAnswer }: { item: Item; t: Labels; ready
     const articleMissing =
       !giveUp && task.require && verdict === "almost" && !hasArticle(typed, task.answerLang);
     const noArticle = !giveUp && !!task.noArticle && verdict === "almost" && hasArticle(typed, task.answerLang);
-    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: Date.now() - started.current, articleMissing, noArticle });
+    onAnswer({ verdict, typed: giveUp ? "" : typed, durationMs: now() - started.current, articleMissing, noArticle });
   }
 
   return (
@@ -435,9 +444,9 @@ function TypingGame({ item, t, ready, onAnswer }: { item: Item; t: Labels; ready
   );
 }
 
-function ChoiceGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAnswer: (a: Answer) => void; onPick: OnPick }) {
+function ChoiceGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels; now: Clock; onAnswer: (a: Answer) => void; onPick: OnPick }) {
   const c = item.card;
-  const started = useRef(Date.now());
+  const started = useRef(now());
   const grid = useRef<HTMLDivElement>(null);
   const later = useLater();
   const [picked, setPicked] = useState<string | null>(null);
@@ -446,7 +455,7 @@ function ChoiceGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
     [c.id],
   );
   useEffect(() => {
-    started.current = Date.now();
+    started.current = now();
     setPicked(null);
   }, [item]);
 
@@ -463,7 +472,7 @@ function ChoiceGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
     if (picked) return;
     setPicked(option);
     const verdict: Verdict = option === c.answer ? "correct" : "wrong";
-    const durationMs = Date.now() - started.current;
+    const durationMs = now() - started.current;
     onPick(verdict, grid.current?.children[options.indexOf(option)] ?? null);
     later(verdict === "wrong" ? PICK_WRONG_MS : PICK_MS, () => onAnswer({ verdict, typed: option, durationMs, sounded: true }));
   }
@@ -597,25 +606,21 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
   );
 }
 
-/** Let go beyond this many pixels, the card is an answer; so is a shorter flick (pixels, pixels per millisecond). */
-const SWIPE_PX = 80;
-const FLICK_PX = 24;
-const FLICK_SPEED = 0.45;
-const aimOf = (x: number): "" | "m" | "f" => (x < -SWIPE_PX ? "m" : x > SWIPE_PX ? "f" : "");
+/** The card is sent to the left for "le", to the right for "la". */
+const genderAt = (side: Side) => (side < 0 ? "m" : side > 0 ? "f" : "");
 
-function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAnswer: (a: Answer) => void; onPick: OnPick }) {
+function GenderGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels; now: Clock; onAnswer: (a: Answer) => void; onPick: OnPick }) {
   const fr = frenchSide(item.card);
-  const started = useRef(Date.now());
+  const started = useRef(now());
   const [drag, setDrag] = useState(0);
   const [held, setHeld] = useState(false);
   const [result, setResult] = useState<"" | "m" | "f">("");
-  /** The finger on the card: where it took it, where it is, and how fast it goes. */
-  const finger = useRef<{ from: number; x: number; at: number; speed: number } | null>(null);
+  const finger = useRef<Push | null>(null);
   const swipe = useRef<HTMLDivElement>(null);
   const buttons = useRef<HTMLDivElement>(null);
   const later = useLater();
   useEffect(() => {
-    started.current = Date.now();
+    started.current = now();
     setResult("");
     setDrag(0);
   }, [item]);
@@ -624,7 +629,7 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
     if (result) return;
     setResult(gender);
     const verdict: Verdict = gender === fr.gender ? "correct" : "wrong";
-    const durationMs = Date.now() - started.current;
+    const durationMs = now() - started.current;
     if (verdict === "correct") {
       // The card flies off to the side it was sent to.
       sfx.slide();
@@ -640,29 +645,21 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
   }
 
   function dragTo(event: PointerEvent) {
-    const f = finger.current;
-    if (!f) return;
-    const ms = event.timeStamp - f.at;
-    if (ms > 0) f.speed = ((event.clientX - f.x) / ms) * 0.7 + f.speed * 0.3;
-    const before = aimOf(f.x - f.from);
-    f.x = event.clientX;
-    f.at = event.timeStamp;
-    const x = f.x - f.from;
+    const push = finger.current;
+    if (!push) return;
     // From here on it counts: felt, and seen on the button.
-    if (aimOf(x) && aimOf(x) !== before) buzz("light");
-    setDrag(x);
+    if (follow(push, event.clientX, event.timeStamp)) buzz("light");
+    setDrag(push.x - push.from);
   }
 
   /** The finger is lifted: far enough (or fast enough) is an answer, otherwise the card springs back. */
-  function letGo(event?: PointerEvent) {
-    const f = finger.current;
-    if (!f) return;
+  function lift(event?: PointerEvent) {
+    const push = finger.current;
+    if (!push) return;
     finger.current = null;
     setHeld(false);
-    const x = f.x - f.from;
-    const flicked = !!event && event.timeStamp - f.at < 60 && Math.abs(x) > FLICK_PX && Math.abs(f.speed) > FLICK_SPEED && f.speed * x > 0;
-    const side = aimOf(x) || (flicked ? (x < 0 ? "m" : "f") : "");
-    if (event && side) choose(side);
+    const side = event ? genderAt(letGo(push, event.timeStamp)) : "";
+    if (side) choose(side);
     else setDrag(0);
   }
 
@@ -676,7 +673,7 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
   });
 
   const flies = result === fr.gender ? result : "";
-  const near = result ? "" : aimOf(drag);
+  const near = result ? "" : genderAt(pushedTo(drag));
   const tint = flies || (drag < -20 ? "m" : drag > 20 ? "f" : "");
   const side = (gender: "m" | "f") =>
     `gender-btn g-${gender} ${near === gender ? "is-near" : ""} ${result && gender === fr.gender ? (flies ? "is-right" : "is-right is-answer") : ""}`;
@@ -690,13 +687,13 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
         style={{ transform: flies ? undefined : `translateX(${drag}px) rotate(${drag / 18}deg)` }}
         onPointerDown={(e) => {
           if (result || !e.isPrimary) return;
-          finger.current = { from: e.clientX, x: e.clientX, at: e.timeStamp, speed: 0 };
+          finger.current = take(e.clientX, e.timeStamp);
           setHeld(true);
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
         onPointerMove={dragTo}
-        onPointerUp={(e) => letGo(e)}
-        onPointerCancel={() => letGo()}
+        onPointerUp={(e) => lift(e)}
+        onPointerCancel={() => lift()}
       >
         <p class="game-eyebrow">{t.genderTitle}</p>
         <p class="game-prompt" lang="fr">
@@ -727,12 +724,14 @@ function GenderGame({ item, t, onAnswer, onPick }: { item: Item; t: Labels; onAn
 function PairsBoard({
   cards,
   t,
+  now,
   ready,
   onCard,
   onDone,
 }: {
   cards: QueueCard[];
   t: Labels;
+  now: Clock;
   /** When the board lies on the table: the tiles are dealt onto it from then on. */
   ready: number;
   onCard: (card: QueueCard, a: Answer) => void;
@@ -744,7 +743,7 @@ function PairsBoard({
   const [matched, setMatched] = useState<string[]>([]);
   const [wrong, setWrong] = useState<string | null>(null);
   const misses = useRef(new Set<string>());
-  const started = useRef(Date.now());
+  const started = useRef(now());
   const board = useRef<HTMLDivElement>(null);
   const later = useLater();
   const byId = new Map(cards.map((c) => [c.id, c]));
@@ -773,7 +772,7 @@ function PairsBoard({
       onCard(card, {
         verdict: misses.current.has(id) ? "almost" : "correct",
         typed: card.answer,
-        durationMs: Date.now() - started.current,
+        durationMs: now() - started.current,
         at,
       });
       setSelected(null);
@@ -844,20 +843,63 @@ function PairsBoard({
   );
 }
 
+/** A finished board: its pairs side by side, each with its sound. */
+function PairsFace({ cards, t }: { cards: QueueCard[]; t: Labels }) {
+  return (
+    <div class="game-card">
+      <p class="game-eyebrow">{t.pairsDone}</p>
+      <ul class="pair-list">
+        {cards.map((c) => {
+          const fr = frenchSide(c);
+          return (
+            <li key={c.id}>
+              <AudioButton card={c} text={spoken(c, fr.word, "fr", fr.gender)} />
+              <span lang="fr">
+                <GenderWord c={c} word={fr.word} lang="fr" gender={fr.gender} labels={t.gender} />
+              </span>
+              <span lang={otherSide(c).lang}>{fr.other}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Headphones mode
 // ---------------------------------------------------------------------------
 
-function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: string; table: Table; t: Labels; onCard: (c: QueueCard, a: Answer) => void }) {
+interface AudioLoopProps {
+  card: QueueCard;
+  place: string;
+  table: Table;
+  t: Labels;
+  /** An earlier card is looked at: this one waits. */
+  away: boolean;
+  onCard: (c: QueueCard, a: Answer) => void;
+}
+
+function AudioLoop({ card, place, table, t, away, onCard }: AudioLoopProps) {
   const [running, setRunning] = useState(false);
   /** The card whose answer is showing: never the next one, not even for a moment. */
   const [shown, setShown] = useState("");
   /** The next word waits for the chime of the last answer. */
   const free = useRef(0);
+  /** The card that was left with its answer showing: it still is when its player comes back. */
+  const left = useRef("");
   const after = useAfterRender();
 
   useEffect(() => {
-    if (!running) return;
+    if (away && running && shown === card.id) left.current = card.id;
+  }, [away]);
+
+  useEffect(() => {
+    if (!running || away) return;
+    if (left.current === card.id) {
+      left.current = "";
+      return;
+    }
     let cancelled = false;
     (async () => {
       setShown("");
@@ -876,9 +918,11 @@ function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: 
     return () => {
       cancelled = true;
     };
-  }, [running, card.id]);
+  }, [running, away, card.id]);
 
   function grade(knew: boolean) {
+    // (The keys of the headphones are heard here also when an earlier card is in view.)
+    if (away) return;
     const at = beat();
     free.current = at + 480;
     onCard(card, { verdict: knew ? "correct" : "wrong", typed: "", durationMs: 0, at });
@@ -933,23 +977,19 @@ function AudioLoop({ card, place, table, t, onCard }: { card: QueueCard; place: 
 // Feedback after an answer
 // ---------------------------------------------------------------------------
 
-function Feedback({
-  item,
-  answer,
-  t,
-  xp,
-  combo,
-  onNext,
-  onOverride,
-}: {
+interface AnswerFaceProps {
   item: Item;
   answer: Answer;
   t: Labels;
-  xp: number;
-  combo: number;
-  onNext: () => void;
-  onOverride: () => void;
-}) {
+  /** The word is being said. */
+  saying: boolean;
+  verdictLine?: preact.RefObject<HTMLParagraphElement | null>;
+  /** What this answer has just earned (only as it is given). */
+  children?: preact.ComponentChildren;
+}
+
+/** The solved side of a card: how it went, the right answer, and what helps to remember it. */
+function AnswerFace({ item, answer, t, saying, verdictLine, children }: AnswerFaceProps) {
   const c = item.card;
   const fr = frenchSide(c);
   const other = otherSide(c);
@@ -977,51 +1017,15 @@ function Feedback({
       ? genderHint(hinted)
       : null;
   const word = feedbackWord(item, t);
-  const place = useRef<HTMLDivElement>(null);
-  const verdictLine = useRef<HTMLParagraphElement>(null);
-  const nextButton = useRef<HTMLButtonElement>(null);
-  const [saying, setSaying] = useState(false);
-  const turnedAt = answer.turnedAt ?? 0;
-
-  // The verdict shows as the card comes round. (A picked option has had its own reaction.)
-  useLayoutEffect(() => {
-    const seen = turnedAt + VERDICT_MS;
-    if (ok) {
-      pop(verdictLine.current, seen, 1.18);
-      if (!answer.sounded) sparkle(place.current, seen, CARD_SPARKS);
-    } else if (answer.verdict === "wrong" && !answer.sounded) shake(place.current, seen);
-    nextButton.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    if (readFx().voice) {
-      const at = Math.max((answer.at ?? 0) + WORD_AFTER_MS, turnedAt + FLIP_LAND_MS + 70);
-      void play(word.src, word.text, "fr", "word", { at, auto: true, onStart: () => setSaying(true) }).finally(() => setSaying(false));
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Enter" || event.code === "Space") {
-        event.preventDefault();
-        onNext();
-      }
-    }
-    const timer = setTimeout(() => window.addEventListener("keydown", onKey), 150);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [item]);
-
   return (
-    <div class="game-stage">
-    <div class="card-place" ref={place}>
     <div class={`game-card feedback ${ok ? "is-ok" : answer.verdict === "wrong" ? "is-wrong" : "is-almost"}`}>
-      {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
-      {combo >= 3 && ok && <span class="combo-badge"><Icon name="flame" size={16} /> {fmt(t.combo, { n: combo })}</span>}
+      {children}
       <p class="verdict" ref={verdictLine}>
         {answer.verdict !== "wrong" && <Icon name={ok ? "check" : answer.verdict === "gender" ? "gender" : "almost"} size={20} />}
         <span>
-          {ok
-            ? t.correct
+          {item.game === "audio"
+            ? ok ? t.audioKnew : t.audioDidnt
+            : ok ? t.correct
             : answer.verdict === "almost"
               ? answer.noArticle ? t.noArticleWord : answer.articleMissing ? t.articleMissing : answer.articleHere ? fmt(t.articleHere, { article: answer.articleHere }) : t.almost
               : answer.verdict === "gender" ? t.genderWrong : t.wrong}
@@ -1064,6 +1068,69 @@ function Feedback({
         </p>
       )}
     </div>
+  );
+}
+
+function Feedback({
+  item,
+  answer,
+  t,
+  xp,
+  combo,
+  onNext,
+  onOverride,
+}: {
+  item: Item;
+  answer: Answer;
+  t: Labels;
+  xp: number;
+  combo: number;
+  onNext: () => void;
+  onOverride: () => void;
+}) {
+  const ok = answer.verdict === "correct";
+  const place = useRef<HTMLDivElement>(null);
+  const verdictLine = useRef<HTMLParagraphElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  const [saying, setSaying] = useState(false);
+  const turnedAt = answer.turnedAt ?? 0;
+
+  // The verdict shows as the card comes round. (A picked option has had its own reaction.)
+  useLayoutEffect(() => {
+    const seen = turnedAt + VERDICT_MS;
+    if (ok) {
+      pop(verdictLine.current, seen, 1.18);
+      if (!answer.sounded) sparkle(place.current, seen, CARD_SPARKS);
+    } else if (answer.verdict === "wrong" && !answer.sounded) shake(place.current, seen);
+    nextButton.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (readFx().voice) {
+      const word = feedbackWord(item, t);
+      const at = Math.max((answer.at ?? 0) + WORD_AFTER_MS, turnedAt + FLIP_LAND_MS + 70);
+      void play(word.src, word.text, "fr", "word", { at, auto: true, onStart: () => setSaying(true) }).finally(() => setSaying(false));
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Enter" || event.code === "Space") {
+        event.preventDefault();
+        onNext();
+      }
+    }
+    const timer = setTimeout(() => window.addEventListener("keydown", onKey), 150);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [item]);
+
+  return (
+    <div class="game-stage">
+    <div class="card-place" ref={place}>
+      <AnswerFace item={item} answer={answer} t={t} saying={saying} verdictLine={verdictLine}>
+        {xp > 0 && <span class="xp-float">{fmt(t.xpEarned, { xp })}</span>}
+        {combo >= 3 && ok && <span class="combo-badge"><Icon name="flame" size={16} /> {fmt(t.combo, { n: combo })}</span>}
+      </AnswerFace>
     </div>
     <div class="session-controls">
       {!ok && answer.typed && item.game !== "choice" && item.game !== "gender" && item.game !== "article" && (
@@ -1273,6 +1340,10 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
   const [mistakes, setMistakes] = useState<QueueCard[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [saving, setSaving] = useState(true);
+  /** What has been solved in this round, to look back at. */
+  const [solved, setSolved] = useState<PastCard[]>([]);
+  /** Pairs found on the board in play. */
+  const found = useRef(0);
   const [practice, setPractice] = useState(false);
   const [shuffling, setShuffling] = useState(false);
   const table = useState(() => new Table())[0];
@@ -1363,9 +1434,10 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
     if (result.kind === "cards") {
       const { cards } = result;
       if (!resume) allIds.current = cards.map((c) => c.id);
-      const seed = new Date().toISOString().slice(0, 10);
-      setItems(cards.map((card) => ({ card, game: gameFor(mode, playable(card), seed), retry: false })));
+      dealtOn = today();
+      setItems(cards.map((card) => ({ card, game: gameFor(mode, playable(card), dealtOn), retry: false })));
       setIndex(0);
+      setSolved([]);
       roundId.current = resume?.id ?? newRoundId();
       startedAt.current = resume?.startedAt ?? new Date().toISOString();
       setPhase("playing");
@@ -1375,6 +1447,14 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
   }
 
   const item = items[index];
+  /** Its number in the session, as the line above the card says it. */
+  const cardNumber = base + index + 1;
+
+  /** An answered card can be looked at again from now on. */
+  function keep(of: Item, a: Answer) {
+    const face = (saying: boolean) => <AnswerFace item={of} answer={a} t={t} saying={saying} />;
+    setSolved((all) => [...all, { n: cardNumber, ids: [of.card.id], face, word: feedbackWord(of, t) }]);
+  }
 
   function submit(card: QueueCard, game: string, a: Answer, combo: number) {
     const sending = postAnswer(card, game, a, combo);
@@ -1485,6 +1565,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
     const final: Answer = override ? { ...answer, verdict: "correct", override: true } : answer;
     const combo = record(item.card, item.game, final);
     void submit(item.card, item.game, final, combo);
+    keep(item, final);
     const failed = final.verdict === "wrong";
     const again = failed && !item.retry && mode !== "survival" && mode !== "audio";
     let queue = items;
@@ -1545,6 +1626,17 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
 
   // ---- render --------------------------------------------------------------
 
+  const look = useLookBack({
+    table,
+    solved,
+    asked: answer ? "" : (item?.card.id ?? ""),
+    closed: phase !== "playing",
+    // An option has been picked, or the last pair found: the next thing is on its way.
+    busy: (picked !== null && answer === null) || (mode === "pairs" && found.current >= Math.min(5, items.length - index)),
+    onward: answer ? () => next(false) : undefined,
+    labels: { previous: shell.previousCard, next: shell.nextCard },
+  });
+
   const back = exitHref;
   // The counter and XP move at the moment of the answer, not when "next" is pressed.
   const verdict = answer?.verdict ?? picked?.verdict;
@@ -1557,7 +1649,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
   const total = base + (items.length || (resume ? resume.cardIds.length - base : cardIds ? cardIds.split(",").length : challengeId ? 0 : size));
   const message = phase === "error" || phase === "empty";
   const progress = phase === "summary" ? 100 : Math.round(((base + index) / Math.max(1, total)) * 100);
-  const position = phase === "summary" || total === 0 ? "" : ` · ${fmt(shell.cardOf, { i: Math.min(base + index + 1, total), n: total })}`;
+  const position = total === 0 ? "" : fmt(shell.cardOf, { i: Math.min(look.n || cardNumber, total), n: total });
 
   let stage: preact.ComponentChildren = null;
   if (phase === "opening") {
@@ -1630,8 +1722,10 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         key={start}
         cards={items.slice(start, start + 5).map((i) => i.card)}
         t={t}
+        now={look.now}
         ready={ready.current}
         onCard={(card, a) => {
+          found.current += 1;
           const combo = record(card, "pairs", a);
           void submit(card, "pairs", a, combo);
           sfx.snap(a.at);
@@ -1640,6 +1734,9 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         }}
         onDone={() => {
           const at = performance.now();
+          const cards = items.slice(start, start + 5).map((i) => i.card);
+          found.current = 0;
+          setSolved((all) => [...all, { n: cardNumber, ids: cards.map((c) => c.id), face: () => <PairsFace cards={cards} t={t} /> }]);
           after(table.next(at));
           ready.current = at + DEAL_LAND_MS;
           if (start + 5 >= items.length) end(at);
@@ -1654,10 +1751,12 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         place={`${index + 1}/${items.length}`}
         table={table}
         t={t}
+        away={look.away}
         onCard={(card, a) => {
           const at = performance.now();
           const combo = record(card, "audio", a);
           void submit(card, "audio", a, combo);
+          keep(item, a);
           verdictSound(a.verdict, combo, a.at);
           after(table.next(at));
           if (index + 1 >= items.length) end(at);
@@ -1693,11 +1792,11 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         }}
       />
     ) : item.game === "choice" ? (
-      <ChoiceGame key={`${item.card.id}-${index}-choice`} item={item} t={t} onAnswer={onAnswer} onPick={pick} />
+      <ChoiceGame key={`${item.card.id}-${index}-choice`} item={item} t={t} now={look.now} onAnswer={onAnswer} onPick={pick} />
     ) : item.game === "gender" ? (
-      <GenderGame key={`${item.card.id}-${index}`} item={item} t={t} onAnswer={onAnswer} onPick={pick} />
+      <GenderGame key={`${item.card.id}-${index}`} item={item} t={t} now={look.now} onAnswer={onAnswer} onPick={pick} />
     ) : (
-      <TypingGame key={`${item.card.id}-${index}`} item={item} t={t} ready={ready.current} onAnswer={onAnswer} />
+      <TypingGame key={`${item.card.id}-${index}`} item={item} t={t} now={look.now} ready={ready.current} onAnswer={onAnswer} />
     );
   }
 
@@ -1716,8 +1815,10 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         comboAt={answer?.at ?? picked?.at}
         comboTemplate={t.combo}
       />
-      {!message && phase !== "summary" && <SessionEyebrow tile={tile} text={`${title}${position}`} />}
-      <CardTable table={table} pile={phase !== "playing" ? 0 : mode === "pairs" ? Math.ceil((left - 4) / 5) : left}>
+      {!message && phase !== "summary" && (
+        <SessionEyebrow tile={tile} title={title} place={position} back={look.open ? look.back : undefined} backLabel={shell.lookBack} />
+      )}
+      <CardTable table={table} pile={phase !== "playing" ? 0 : mode === "pairs" ? Math.ceil((left - 4) / 5) : left} look={look}>
         {stage}
       </CardTable>
     </div>

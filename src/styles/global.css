@@ -1238,6 +1238,38 @@ body {
   margin-right: 0.375rem;
   vertical-align: calc((1cap - 20px) / 2);
 }
+/* An earlier card of the classic session: how it was graded. */
+.past-grade {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+  color: var(--color-sage-deep);
+}
+.past-grade.is-again {
+  color: var(--color-terracotta-deep);
+}
+.past-grade.is-hard {
+  color: var(--color-gold-deep);
+}
+/* A finished board of pairs: the sound, the French word and what it means, one pair to a line. */
+.pair-list {
+  width: 100%;
+  max-width: 30rem;
+  margin-top: 0.75rem;
+  text-align: left;
+}
+.pair-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.375rem;
+}
+.pair-list > li + li {
+  border-top: 1px solid var(--color-line);
+}
+.pair-list > li > :last-child {
+  color: var(--color-ink-soft);
+}
 /* Words with a small sign in front, in the middle of a line. */
 .with-sign {
   display: inline-flex;
@@ -4282,6 +4314,8 @@ body {
   justify-content: center;
   gap: 0.5rem;
   margin: 0.25rem 0 0.875rem;
+  /* Room for the arrow, whether it is there or not. */
+  padding-inline: 2.25rem;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-ink-soft);
@@ -4290,6 +4324,27 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.session-eyebrow-place {
+  flex: none;
+  margin-left: -0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+/* It hangs in front of the line, which stays in the middle when the arrow appears. */
+.session-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -0.75rem 0 -0.75rem calc(-44px - 0.5rem);
+  border-radius: 999px;
+  color: var(--color-ink);
+}
+@media (hover: hover) {
+  .session-back:hover {
+    background: rgb(30 27 22 / 0.06);
+  }
 }
 .game-stage {
   display: flex;
@@ -5898,10 +5953,42 @@ summary.text-2xl {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  /* Up and down moves the page; to the sides a finger moves the cards (play/look-back.tsx). */
+  touch-action: pan-y pinch-zoom;
 }
-.card-table > .game-stage {
+/* It reaches the edges of the screen: a thumb begins there. */
+.card-table::before {
+  content: "";
+  position: absolute;
+  inset: 0 -1.25rem;
+}
+/* The card in play, and over it the earlier cards while they are looked at. */
+.card-layer {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.card-layer.is-past {
+  position: absolute;
+  inset: 0 0 auto;
+  min-height: 100%;
+}
+.card-layer[data-at="after"] {
+  z-index: 2;
+}
+.card-layer[data-at="here"] {
+  z-index: 3;
+}
+.card-layer[data-at="before"] {
+  z-index: 4;
+}
+/* A card that is only coming into view has its buttons when it is there. */
+.card-layer[data-at=""],
+.card-layer:is([data-at="before"], [data-at="after"]) > .game-stage > .session-controls {
+  visibility: hidden;
 }
 /* Pictures of cards on their way out: above the card in play, or under it. */
 .card-ghosts {
@@ -5910,7 +5997,7 @@ summary.text-2xl {
   pointer-events: none;
 }
 .card-ghosts.is-over {
-  z-index: 2;
+  z-index: 5;
 }
 .card-ghosts,
 .card-ghosts * {
@@ -5943,11 +6030,13 @@ summary.text-2xl {
   background: #fffdf8;
   box-shadow: 0 1px 2px rgb(30 27 22 / 0.06);
 }
-:is([data-pile="1"], [data-pile="2"]) > .game-stage > .card-place::before {
+:is([data-pile="1"], [data-pile="2"]) > .game-stage > .card-place::before,
+.card-ghosts:is([data-pile="1"], [data-pile="2"]) > .card-place::before {
   display: block;
   transform: translateY(6px) scaleX(0.967);
 }
-[data-pile="2"] > .game-stage > .card-place::after {
+[data-pile="2"] > .game-stage > .card-place::after,
+.card-ghosts[data-pile="2"] > .card-place::after {
   z-index: -2;
   display: block;
   transform: translateY(12px) scaleX(0.934);
@@ -5963,6 +6052,10 @@ summary.text-2xl {
     opacity: 0;
     transform: translateY(14px);
   }
+}
+/* The way back and the way on are the same buttons on every earlier card: they do not come up again. */
+.card-layer.is-past > .game-stage > .session-controls > * {
+  animation: none;
 }
 /* Another one was picked: "it was me". */
 .game-stage > .session-controls > .grid > .is-answer {

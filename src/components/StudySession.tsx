@@ -12,6 +12,7 @@ import { FANFARE_CHORD_MS, FLIP_LAND_MS, PAIR_LAND_MS, SUMMARY_CHORD_MS, SUMMARY
 import { ArticleWord } from "./ArticleWord";
 import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
+import { type PastCard, useLookBack } from "./play/look-back";
 import { SessionBar, SessionEyebrow } from "./play/SessionBar";
 import { CardTable, Deck, Table, useAfterRender } from "./play/table";
 import type { DeckTileDeck } from "./DeckTile";
@@ -106,6 +107,66 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
 /** The side in French: the only one that is ever said aloud, whichever way the deck goes. */
 const frenchSide = (card: StudyCard): "text" | "answer" => (card.sourceLang === "fr" ? "text" : "answer");
 
+/** The front and the back of a card, as they are read. */
+function CardWord({ card, side, t }: { card: StudyCard; side: "text" | "answer"; t: Props["labels"] }) {
+  const shown = sideOf(card, side);
+  return <ArticleWord word={shown.word} lang={shown.lang} gender={shown.gender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />;
+}
+
+function Listen({ card, saying, t }: { card: StudyCard; saying: boolean; t: Props["labels"] }) {
+  const french = said(card, frenchSide(card));
+  return (
+    <AudioButton
+      base="btn-ghost btn-sm"
+      class="mt-5 inline-flex items-center gap-2"
+      src={card.audioUrl ?? ""}
+      text={french}
+      lang="fr"
+      word={french}
+      size={18}
+      active={saying}
+    >
+      {t.listen}
+    </AudioButton>
+  );
+}
+
+interface BackProps {
+  card: StudyCard;
+  t: Props["labels"];
+  saying: boolean;
+  typed: string;
+  verdict: "correct" | "wrong" | null;
+  /** How it was graded (an earlier card). */
+  grade?: GradeKey;
+}
+
+/** The solved side of a card: in play, before it is graded, and later when it is looked at again. */
+function CardBack({ card, t, saying, typed, verdict, grade }: BackProps) {
+  return (
+    <div class="game-card">
+      {grade && <p class={`past-grade is-${grade}`}>{t.grades[grade]}</p>}
+      <p class="game-eyebrow">
+        <CardWord card={card} side="text" t={t} />
+        {card.ipa && frenchSide(card) === "text" && <span class="ml-2 font-ipa">{card.ipa}</span>}
+      </p>
+      <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">
+        <CardWord card={card} side="answer" t={t} />
+      </p>
+      {card.ipa && frenchSide(card) === "answer" && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
+      {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
+        <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
+      )}
+      <Listen card={card} saying={saying} t={t} />
+      {card.typingMode && verdict && (
+        <p aria-live="polite" class={`mt-3 text-sm font-medium ${verdict === "correct" ? "text-sage-deep" : "text-terracotta-deep"}`}>
+          {verdict === "correct" ? t.correct : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   deckId?: string;
   title?: string;
@@ -133,6 +194,8 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [shuffling, setShuffling] = useState(false);
   const [saying, setSaying] = useState(false);
+  /** The graded cards, to look back at. */
+  const [solved, setSolved] = useState<PastCard[]>([]);
   const startedAt = useRef(0);
   const cardShownAt = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -165,7 +228,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
         setQueue(result.cards);
         setIndex(0);
         startedAt.current = Date.now();
-        cardShownAt.current = Date.now();
+        cardShownAt.current = look.now();
       }
       setPhase(result.kind === "cards" ? "study" : result.kind);
     })();
@@ -196,6 +259,13 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   }
 
   const card = phase === "study" ? queue[index] : undefined;
+  const look = useLookBack({
+    table,
+    solved,
+    asked: revealed ? "" : (card?.id ?? ""),
+    closed: !card,
+    labels: { previous: shell.previousCard, next: shell.nextCard },
+  });
 
   /** The card whose word was already heard. */
   const heard = useRef("");
@@ -235,7 +305,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
         else sfx.wrong(seen);
         buzz(right ? "right" : "wrong", seen);
         react = () => {
-          const place = table.root?.querySelector(".card-place");
+          const { place } = table;
           if (right) burst(place, SPARK_COLORS, { at: seen, count: CARD_SPARKS });
           else shake(place, seen);
         };
@@ -253,8 +323,10 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   function grade(kind: GradeKey) {
     if (!card || !revealed) return;
     const at = performance.now();
-    save(card.id, RATING[kind], Date.now() - cardShownAt.current);
+    save(card.id, RATING[kind], look.now() - cardShownAt.current);
     setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
+    const face = (saying: boolean) => <CardBack card={card} t={t} saying={saying} typed={typed} verdict={typeVerdict} grade={kind} />;
+    setSolved((all) => [...all, { n: index + 1, ids: [card.id], face, word: { src: card.audioUrl ?? "", text: said(card, frenchSide(card)) } }]);
     // Not known yet: back into the pile, to be asked again before the session ends (as in Anki).
     const back = comesBackIn(card.intervals[kind]);
     const rest = queue.slice(index + 1);
@@ -271,7 +343,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       setQueue([...queue.slice(0, index + 1), ...nextFirst(rest, Date.now())]);
       playing.current = index + 1;
       setIndex(index + 1);
-      cardShownAt.current = Date.now();
+      cardShownAt.current = look.now();
     }
   }
 
@@ -373,27 +445,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   } else if (phase === "summary") {
     stage = <SessionSummary at={endedAt.current} counts={counts} seconds={elapsedSeconds} title={title} exitHref={exitHref} t={t} shell={shell} />;
   } else if (card) {
-    const front = (
-      <ArticleWord word={card.text} lang={card.sourceLang} gender={card.sourceGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
-    );
-    const answer = (
-      <ArticleWord word={card.answer} lang={card.targetLang} gender={card.targetGender} pos={card.pos} af={card.af} mode={card.articleMode} labels={t.gender} />
-    );
-    const french = said(card, frenchSide(card));
-    const listen = (
-      <AudioButton
-        base="btn-ghost btn-sm"
-        class="mt-5 inline-flex items-center gap-2"
-        src={card.audioUrl ?? ""}
-        text={french}
-        lang="fr"
-        word={french}
-        size={18}
-        active={saying}
-      >
-        {t.listen}
-      </AudioButton>
-    );
+    const listen = <Listen card={card} saying={saying} t={t} />;
     stage = (
       <div key={`${card.id}-${revealed}`} class="game-stage">
         <div class="card-place">
@@ -407,7 +459,9 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               <p class="game-eyebrow">
                 {card.isNew ? t.newCard : t.review} · {card.deckName}
               </p>
-              <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">{front}</p>
+              <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
+                <CardWord card={card} side="text" t={t} />
+              </p>
               {frenchSide(card) === "text" && listen}
               {card.typingMode && (
                 <form
@@ -436,30 +490,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               <p class="key-hint absolute bottom-5 text-xs text-ink-soft">{t.revealHint}</p>
             </div>
           ) : (
-            <div class="game-card">
-              <p class="game-eyebrow">
-                {front}
-                {card.ipa && frenchSide(card) === "text" && <span class="ml-2 font-ipa">{card.ipa}</span>}
-              </p>
-              <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">{answer}</p>
-              {card.ipa && frenchSide(card) === "answer" && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
-              {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
-                <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
-              )}
-              {listen}
-              {card.typingMode && typeVerdict && (
-                <p
-                  aria-live="polite"
-                  class={`mt-3 text-sm font-medium ${
-                    typeVerdict === "correct" ? "text-sage-deep" : "text-terracotta-deep"
-                  }`}
-                >
-                  {typeVerdict === "correct"
-                    ? t.correct
-                    : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
-                </p>
-              )}
-            </div>
+            <CardBack card={card} t={t} saying={saying} typed={typed} verdict={typeVerdict} />
           )}
         </div>
         <div class="session-controls">
@@ -494,9 +525,15 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
         xpTemplate={shell.xp}
       />
       {(phase === "opening" || phase === "study") && (
-        <SessionEyebrow tile={tile} text={card ? `${title} · ${fmt(shell.cardOf, { i: index + 1, n: queue.length })}` : title} />
+        <SessionEyebrow
+          tile={tile}
+          title={title}
+          place={card && fmt(shell.cardOf, { i: look.n || index + 1, n: queue.length })}
+          back={look.open ? look.back : undefined}
+          backLabel={shell.lookBack}
+        />
       )}
-      <CardTable table={table} pile={card ? queue.length - index - 1 : 0}>
+      <CardTable table={table} pile={card ? queue.length - index - 1 : 0} look={look}>
         {stage}
       </CardTable>
       {actionError && (
