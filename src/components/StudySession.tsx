@@ -222,7 +222,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       if (live) await table.shuffle(loading, () => live, setShuffling);
       const result = await loading;
       if (!live) return;
-      after(table.draw(performance.now()));
+      after(table.draw(table.begin()));
       if (result.kind === "error") setError(result.message);
       if (result.kind === "cards") {
         setQueue(result.cards);
@@ -290,7 +290,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
 
   function reveal() {
     if (!card || revealed) return;
-    const at = performance.now();
+    const at = table.begin();
     const turned = table.turn(at);
     let react: () => void = () => undefined;
     setRevealed(true);
@@ -322,7 +322,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
 
   function grade(kind: GradeKey) {
     if (!card || !revealed) return;
-    const at = performance.now();
+    const at = table.begin();
     save(card.id, RATING[kind], look.now() - cardShownAt.current);
     setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
     const face = (saying: boolean) => <CardBack card={card} t={t} saying={saying} typed={typed} verdict={typeVerdict} grade={kind} />;

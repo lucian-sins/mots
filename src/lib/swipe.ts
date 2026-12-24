@@ -37,10 +37,14 @@ export function follow(push: Push, x: number, at: number): boolean {
   return side !== 0 && side !== before;
 }
 
+/** How fast the finger goes as it is lifted (pixels per millisecond, less than 0 to the left): not at all once it has rested. */
+export const speedAt = (push: Push, at: number): number => (at - push.at < FLICK_MS ? push.speed : 0);
+
 /** The finger is lifted: far enough (or fast enough) the card goes to that side, otherwise it springs back (0). */
 export function letGo(push: Push, at: number): Side {
   const x = push.x - push.from;
-  const flicked = at - push.at < FLICK_MS && Math.abs(x) > FLICK_PX && Math.abs(push.speed) > FLICK_SPEED && push.speed * x > 0;
+  const speed = speedAt(push, at);
+  const flicked = Math.abs(x) > FLICK_PX && Math.abs(speed) > FLICK_SPEED && speed * x > 0;
   return pushedTo(x) || (flicked ? (x < 0 ? -1 : 1) : 0);
 }
 

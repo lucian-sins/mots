@@ -529,7 +529,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
   /** The card is turned over: the word is said when it lies flat. */
   function reveal() {
     if (shown) return;
-    const at = performance.now();
+    const at = table.begin();
     const turned = table.turn(at);
     if (guessed) verdictSound("correct", 0, at + VERDICT_MS);
     after(() => {
@@ -910,7 +910,7 @@ function AudioLoop({ card, place, table, t, away, onCard }: AudioLoopProps) {
       await new Promise((r) => setTimeout(r, 3500));
       if (cancelled) return;
       // The card is turned over to its translation, and the French is said once more.
-      const at = performance.now();
+      const at = table.begin();
       after(table.turn(at));
       setShown(card.id);
       await say(at + FLIP_LAND_MS + 70);
@@ -1426,7 +1426,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
 
   /** The first card comes off the deck: the question, a message, or the summary of a finished session. */
   function open(result: Loaded) {
-    const at = performance.now();
+    const at = table.begin();
     after(table.draw(at));
     ready.current = at + FLIP_LAND_MS;
     if (result.kind === "over") return end(at);
@@ -1540,7 +1540,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
   /** The card is turned over to its answer. A typed answer is heard as its verdict comes into view. */
   function onAnswer(a: Answer) {
     if (!item) return;
-    const turnedAt = performance.now();
+    const turnedAt = table.begin();
     after(table.turn(turnedAt));
     const at = a.sounded && picked ? picked.at : turnedAt + VERDICT_MS;
     if (!a.sounded) verdictSound(a.verdict, comboAfter(a.verdict), at);
@@ -1561,7 +1561,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
 
   function next(override = false) {
     if (!item || !answer) return;
-    const at = performance.now();
+    const at = table.begin();
     const final: Answer = override ? { ...answer, verdict: "correct", override: true } : answer;
     const combo = record(item.card, item.game, final);
     void submit(item.card, item.game, final, combo);
@@ -1733,7 +1733,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
           buzz("right", a.at);
         }}
         onDone={() => {
-          const at = performance.now();
+          const at = table.begin();
           const cards = items.slice(start, start + 5).map((i) => i.card);
           found.current = 0;
           setSolved((all) => [...all, { n: cardNumber, ids: cards.map((c) => c.id), face: () => <PairsFace cards={cards} t={t} /> }]);
@@ -1753,7 +1753,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         t={t}
         away={look.away}
         onCard={(card, a) => {
-          const at = performance.now();
+          const at = table.begin();
           const combo = record(card, "audio", a);
           void submit(card, "audio", a, combo);
           keep(item, a);
@@ -1784,7 +1784,7 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         table={table}
         onDone={() => {
           // After meeting a new word, check it right away with the choice game.
-          const at = performance.now();
+          const at = table.begin();
           after(table.turn(at));
           const updated = items.slice();
           updated[index] = { ...item, game: "choice" };

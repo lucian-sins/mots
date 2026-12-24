@@ -4,6 +4,8 @@
  * Pushed to the right (or with the arrow) the card before comes back onto the table; pushed to the
  * left it goes away again, up to the card in play and no further. That one only waits underneath:
  * what was typed in it stays, its clock stands still, and nothing done here is an answer.
+ *
+ * While a finger pushes, only the table (table.tsx) has work to do: this component is not rendered again.
  */
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
@@ -11,7 +13,7 @@ import { earlierCards, stopwatch } from "../../lib/look-back";
 import { motionMode, readFx } from "../../lib/motion";
 import { buzz } from "../../lib/sfx";
 import { play, stopSpeaking } from "../../lib/speech";
-import { type Push, type Side, follow, heading, letGo, take } from "../../lib/swipe";
+import { type Push, type Side, follow, heading, letGo, speedAt, take } from "../../lib/swipe";
 import { type Table, useAfterRender } from "./table";
 
 export interface PastCard {
@@ -49,6 +51,8 @@ const QUIET_MS = 600;
 const TURN_MS = 400;
 /** The strip at the edge of an iPhone where a push would leave the page. */
 const EDGE_PX = 24;
+/** Every move is over by then: the cards beside the one in view are made while nobody waits for a picture. */
+const CALM_MS = 450;
 
 interface Held {
   id: number;
@@ -68,8 +72,8 @@ export type LookBack = ReturnType<typeof useLookBack>;
 export function useLookBack({ table, solved, asked, closed, busy = false, onward, labels }: Session) {
   /** How many cards back: 0 = the card in play. */
   const [view, setView] = useState(0);
-  /** The neighbour a finger is bringing into view: 1 = the card before, -1 = the one after. */
-  const [coming, setComing] = useState<Side>(0);
+  /** The earlier cards that are on the page, by their numbers: a push finds its neighbour there. */
+  const [made, setMade] = useState<readonly number[]>([]);
   const [saying, setSaying] = useState(false);
   const clock = useState(() => stopwatch())[0];
   const after = useAfterRender();
@@ -79,10 +83,21 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
   const turnedAt = useRef(0);
   const earlier = earlierCards(solved, asked);
   const shut = closed || busy;
+  /** The number of the card that lies `back` cards before the one in play. */
+  const number = (back: number): number | undefined => earlier[earlier.length - back]?.n;
 
   useLayoutEffect(() => {
     turnedAt.current = performance.now();
   }, [asked]);
+
+  useEffect(() => {
+    const beside = closed ? [] : [view + 1, view, view - 1].map(number).filter((n) => n !== undefined);
+    let timer = setTimeout(function make() {
+      if (finger.current) timer = setTimeout(make, CALM_MS);
+      else setMade((now) => (now.join() === beside.join() ? now : beside));
+    }, CALM_MS);
+    return () => clearTimeout(timer);
+  }, [view, earlier.length, asked, closed]);
 
   function say(card: PastCard, at: number) {
     if (!card.word || !readFx().voice) return stopSpeaking();
@@ -92,7 +107,7 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
   /** Look at the card that lies `to` cards before the one in play; `held`: a finger has brought it here. */
   function look(to: number, held?: Held) {
     if (shut || to === view || to < 0 || to > earlier.length) return;
-    const at = performance.now();
+    const at = table.begin("look");
     const { arrive, lands } = to > view ? table.back(at) : table.on(at, to === 0);
     if (view === 0) {
       clock.stop();
@@ -104,7 +119,6 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
       // A finger needs no button to go on: none is marked for it.
       if (to > 0 && !held) table.enter(!!pressed);
     });
-    setComing(0);
     setView(to);
     if (to > 0) return say(earlier[earlier.length - to], lands + 70);
     stopSpeaking();
@@ -127,12 +141,12 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
     } catch {
       // it was lifted in the meantime
     }
-    if (!beside || motionMode() === "reduced") return;
+    if (!beside || motionMode() === "reduced" || table.uncover(held.way)) return;
+    // Quicker than we were: it is made now.
     after(() => {
-      table.hold(held.x);
-      table.uncover();
+      if (finger.current === held && table.uncover(held.way)) table.hold(held.x);
     });
-    setComing(held.way);
+    setMade((now) => [...now, ...[number(view + held.way)].filter((n) => n !== undefined)]);
   }
 
   function lift(event: PointerEvent, done: boolean) {
@@ -141,15 +155,13 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
     finger.current = null;
     if (!held.way) return;
     liftedAt.current = event.timeStamp;
+    table.speed = Math.max(0, speedAt(held.push, event.timeStamp) * held.way);
     if (done && held.open && !shut && letGo(held.push, event.timeStamp) === held.way) {
       if (held.way < 0 && view === 0) onward?.();
       else look(view + held.way, held);
       return;
     }
-    const settle = table.rest(performance.now());
-    if (!coming) return settle();
-    after(settle);
-    setComing(0);
+    table.rest(performance.now());
   }
 
   const hand = {
@@ -245,7 +257,7 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
   const seen = view > 0 ? earlier[earlier.length - view] : undefined;
   return {
     view,
-    coming,
+    made,
     earlier,
     saying,
     labels,

@@ -5962,7 +5962,7 @@ summary.text-2xl {
   position: absolute;
   inset: 0 -1.25rem;
 }
-/* The card in play, and over it the earlier cards while they are looked at. */
+/* The card in play, and over it the earlier cards that are looked at or wait beside the one in view. */
 .card-layer {
   position: relative;
   z-index: 1;
@@ -5976,19 +5976,37 @@ summary.text-2xl {
   inset: 0 0 auto;
   min-height: 100%;
 }
-.card-layer[data-at="after"] {
+.card-layer[data-moves="under"] {
   z-index: 2;
 }
 .card-layer[data-at="here"] {
   z-index: 3;
 }
-.card-layer[data-at="before"] {
+.card-layer[data-moves="over"] {
   z-index: 4;
 }
-/* A card that is only coming into view has its buttons when it is there. */
-.card-layer[data-at=""],
-.card-layer:is([data-at="before"], [data-at="after"]) > .game-stage > .session-controls {
+/* Out of sight until a finger or a move brings it; and only the card in view has its buttons. */
+.card-layer[data-at=""]:not([data-moves]),
+.card-layer:is([data-moves="over"], [data-moves="under"]) > .game-stage > .session-controls {
   visibility: hidden;
+}
+/* A tall card that waits does not make the page longer. */
+.card-layer.is-past[data-at=""]:not([data-moves]) {
+  max-height: 100%;
+  overflow: clip;
+}
+/*
+ * A card that follows a finger is drawn once and then only moved. Without this a phone draws it again,
+ * with all its text, for every step of the finger. On touch screens it is ready before the finger comes.
+ */
+.card-layer[data-moves] > .game-stage > .card-place > .game-card {
+  will-change: transform;
+}
+@media (pointer: coarse) {
+  .card-place > .game-card,
+  .swipe-card {
+    will-change: transform;
+  }
 }
 /* Pictures of cards on their way out: above the card in play, or under it. */
 .card-ghosts {
@@ -6030,16 +6048,19 @@ summary.text-2xl {
   background: #fffdf8;
   box-shadow: 0 1px 2px rgb(30 27 22 / 0.06);
 }
-:is([data-pile="1"], [data-pile="2"]) > .game-stage > .card-place::before,
-.card-ghosts:is([data-pile="1"], [data-pile="2"]) > .card-place::before {
+:is([data-pile="1"], [data-pile="2"]) > .game-stage > .card-place::before {
   display: block;
   transform: translateY(6px) scaleX(0.967);
 }
-[data-pile="2"] > .game-stage > .card-place::after,
-.card-ghosts[data-pile="2"] > .card-place::after {
+[data-pile="2"] > .game-stage > .card-place::after {
   z-index: -2;
   display: block;
   transform: translateY(12px) scaleX(0.934);
+}
+/* None is under a card that comes from the side; and while two cards lie there, it is the lower one's. */
+.card-layer:is([data-moves="over"], [data-moves="bare"]) > .game-stage > .card-place::before,
+.card-layer:is([data-moves="over"], [data-moves="bare"]) > .game-stage > .card-place::after {
+  display: none;
 }
 
 /* The buttons come up from the edge where the thumb is. */

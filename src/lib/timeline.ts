@@ -37,8 +37,8 @@ export const FLIP_MS = 310;
 export const VERDICT_MS = 170;
 /** A finished card slides away. */
 export const SLIDE_MS = 200;
-/** An earlier card comes back from the side and touches the pile. */
-export const BACK_LAND_MS = 240;
+/** An earlier card comes back from the side and touches the pile; sooner when a finger has brought it a part of the way. */
+export const BACK_LAND_MS = 300;
 
 // ---- An answer ----
 

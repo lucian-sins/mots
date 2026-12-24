@@ -143,7 +143,8 @@ on again. `CRON_SECRET` is optional: with it, only Vercel can call `/cron/daily`
 
 - **One clock for picture and sound.** The moves of the games (`src/lib/moves.ts`)
   and the sounds (`src/lib/sfx.ts`, drawn in code by `sound-synth.ts`, no audio
-  files) read their times from `timeline.ts` and take the same start moment.
+  files) read their times from `timeline.ts` and take the same start moment: the one
+  when the first picture of the move can be there (`Table.begin()`).
   `audio-engine.ts` owns the only sound output: it never schedules a sound while
   the browser still blocks it, and takes off the measured delay of the speaker.
 - **Recorded words** (`word-clip.ts`) are fetched ahead, trimmed to the voice and

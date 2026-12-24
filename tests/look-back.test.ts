@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LookBack } from "../src/components/play/look-back";
 import { SessionEyebrow } from "../src/components/play/SessionBar";
 import { CardTable, Table } from "../src/components/play/table";
 import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
 import { earlierCards, stopwatch } from "../src/lib/look-back";
-import { asideClear, asidePose, backLands, belowPose, offTable } from "../src/lib/moves";
-import { SWIPE_PX, follow, heading, lean, letGo, pushedTo, take } from "../src/lib/swipe";
+import { asideClear, asidePose, belowPose, carryOn, offTable } from "../src/lib/moves";
+import { SWIPE_PX, follow, heading, lean, letGo, pushedTo, speedAt, take } from "../src/lib/swipe";
 import { BACK_LAND_MS } from "../src/lib/timeline";
 
 /** A finger that goes through `path` ([x, ms]) from 0 at time 0. */
@@ -35,6 +35,12 @@ describe("a card that is pushed with a finger", () => {
     expect(letGo(pushed([-10, 8], [-20, 16]).push, 20)).toBe(0);
     // Out to the right and quickly back: it is let go on its way home.
     expect(letGo(pushed([60, 60], [30, 76]).push, 80)).toBe(0);
+  });
+
+  it("is let go at the speed the finger had, or at none once it has rested", () => {
+    const { push } = pushed([-30, 20], [-60, 40], [-90, 60]);
+    expect(speedAt(push, 64)).toBeCloseTo(-1.5, 1);
+    expect(speedAt(push, 160)).toBe(0);
   });
 
   it("is felt once, when it starts to count", () => {
@@ -117,19 +123,72 @@ describe("an earlier card on its way", () => {
     expect(/\.card-table::before \{[^}]*inset: 0 -([\d.]+rem);/.exec(css)?.[1]).toBe(margin);
   });
 
-  it("lands sooner the further the finger has brought it", () => {
-    expect(backLands(1)).toBe(BACK_LAND_MS);
-    expect(backLands(0.5)).toBeLessThan(BACK_LAND_MS);
-    expect(backLands(0)).toBeGreaterThan(60);
+  it("goes on at the speed of the finger that let it go", () => {
+    /** Pixels per millisecond at the very start of a way of `px`. */
+    const starts = (px: number, { ms, easing }: { ms: number; easing: string }) => {
+      const [x, y] = easing.replace("cubic-bezier(", "").split(",").map(Number);
+      return ((y / x) * px) / ms;
+    };
+    for (const stays of [true, false]) {
+      for (const speed of [0.6, 1, 1.5]) expect(starts(200, carryOn(200, speed, BACK_LAND_MS, stays)), `${speed} ${stays}`).toBeCloseTo(speed, 1);
+    }
+  });
+
+  it("neither crawls after a slow finger nor flies off after a fast one", () => {
+    expect(carryOn(200, 0, BACK_LAND_MS, true).ms).toBe(BACK_LAND_MS);
+    expect(carryOn(200, 0.2, BACK_LAND_MS, true).ms).toBe(BACK_LAND_MS);
+    expect(carryOn(200, 30, BACK_LAND_MS, true).ms).toBe(BACK_LAND_MS / 2);
+    // Even with nothing left of its way.
+    for (const speed of [0, 2]) expect(carryOn(0, speed, 150, true).easing).toMatch(/^cubic-bezier\(0\.3, \d\.\d{3}, 0\.35, 1\)$/);
+    expect(carryOn(0, 2, 150, true).ms).toBe(75);
+  });
+
+  it("has a layer of its own on a touch screen, so that a phone need not draw it again for every step", () => {
+    const css = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
+    const touch = /@media \(pointer: coarse\) \{\s*\.card-place > \.game-card,\s*\.swipe-card \{([^}]*)\}/.exec(css)?.[1];
+    expect(touch).toContain("will-change: transform");
+  });
+});
+
+describe("the moment a move starts", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("is when its first picture can be there: later on a slow device, never by much", () => {
+    let time = 1_000;
+    let shown = () => {};
+    vi.stubGlobal("performance", { now: () => time });
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => ((shown = run), 0));
+    const table = new Table();
+    /** How long a move waits, on a page that needs `ms` for its next picture. */
+    const waits = (ms: number, what?: "card" | "look") => {
+      const wait = table.begin(what) - time;
+      time += ms;
+      shown();
+      return wait;
+    };
+    expect(waits(8)).toBe(0);
+    expect(waits(8)).toBe(0);
+    expect(waits(60)).toBe(0);
+    expect(waits(60)).toBeGreaterThan(20);
+    for (let i = 0; i < 8; i++) waits(60);
+    expect(waits(60)).toBeCloseTo(48, 0);
+    // A new card is more work than one that is there already: each has its own measure.
+    expect(waits(8, "look")).toBe(0);
+    for (let i = 0; i < 8; i++) waits(200);
+    expect(waits(200)).toBeLessThanOrEqual(70);
+    // The page was in the background: that says nothing about the device.
+    for (let i = 0; i < 12; i++) waits(8);
+    waits(20_000);
+    expect(waits(8)).toBeLessThan(1);
   });
 });
 
 describe("the table", () => {
   const earlier = [1, 2, 3].map((n) => ({ n, ids: [`c${n}`], face: () => h("div", { class: "game-card" }, `solved ${n}`) }));
-  const look = (view: number, coming: -1 | 0 | 1 = 0) => ({ view, coming, earlier, saying: false, labels: { previous: "Anterior", next: "Siguiente" }, hand: {}, back() {}, on() {} }) as unknown as LookBack;
+  const look = (view: number, made: readonly number[]) => ({ view, made, earlier, saying: false, labels: { previous: "Anterior", next: "Siguiente" }, hand: {}, back() {}, on() {} }) as unknown as LookBack;
   /** The layers from first to last: [where it is, its pile, what it says, whether it can be used]. */
-  const layers = (view: number, coming?: -1 | 0 | 1, pile = 5) =>
-    [...renderToString(h(CardTable, { table: new Table(), pile, look: look(view, coming) }, h("form", {}, "in play"))).matchAll(/<div class="card-layer([^>]*)>(.*?)(?=<div class="card-(?:layer|ghosts))/gs)].map(([, attributes, html]) => ({
+  const layers = (view: number, made: readonly number[] = [], pile = 5) =>
+    [...renderToString(h(CardTable, { table: new Table(), pile, look: look(view, made) }, h("form", {}, "in play"))).matchAll(/<div class="card-layer([^>]*)>(.*?)(?=<div class="card-(?:layer|ghosts))/gs)].map(([, attributes, html]) => ({
       at: /data-at="([^"]*)"/.exec(attributes)?.[1] ?? "",
       pile: Number(/data-pile="(\d)"/.exec(attributes)?.[1]),
       says: /in play|solved \d/.exec(html)?.[0],
@@ -150,16 +209,19 @@ describe("the table", () => {
     expect(layers(3).at(-1)).toMatchObject({ at: "here", says: "solved 1", off: true });
   });
 
-  it("a finger brings the card before from the side, or uncovers the one after", () => {
-    expect(layers(0, 1).map(({ at, says }) => [at, says])).toEqual([["here", "in play"], ["before", "solved 3"]]);
-    expect(layers(2, 1).map(({ at, says }) => [at, says])).toEqual([["", "in play"], ["before", "solved 1"], ["here", "solved 2"]]);
-    expect(layers(2, -1).map(({ at, says, pile }) => [at, says, pile])).toEqual([["", "in play", 2], ["here", "solved 2", 0], ["after", "solved 3", 2]]);
-    expect(layers(1, -1).map(({ at, says, usable }) => [at, says, usable])).toEqual([["after", "in play", false], ["here", "solved 3", true]]);
+  it("the cards beside the one in view are made ahead, and wait where nobody sees or reaches them", () => {
+    const placed = (view: number, made: readonly number[]) => layers(view, made).map(({ at, says, usable }) => [at, says, usable]);
+    expect(placed(0, [3])).toEqual([["here", "in play", true], ["", "solved 3", false]]);
+    expect(placed(2, [1, 2, 3])).toEqual([["", "in play", false], ["", "solved 1", false], ["here", "solved 2", true], ["", "solved 3", false]]);
+    // The one in view is there even before anything was made ahead.
+    expect(placed(2, [3])).toEqual([["", "in play", false], ["here", "solved 2", true], ["", "solved 3", false]]);
+    const css = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.card-layer\[data-at=""\]:not\(\[data-moves\]\),[^{]*\{\s*visibility: hidden;/);
   });
 
   it("the pile under an earlier card is one card higher: the card in play lies on it", () => {
-    expect(layers(1, 0, 0).map(({ pile }) => pile)).toEqual([0, 1]);
-    expect(layers(2, 0, 0).at(-1)?.pile).toBe(2);
+    expect(layers(1, [], 0).map(({ pile }) => pile)).toEqual([0, 1]);
+    expect(layers(2, [], 0).at(-1)?.pile).toBe(2);
   });
 });
 

@@ -6,9 +6,11 @@
  * function it returns moves the card that takes its place, and runs once that one is rendered
  * (`useAfterRender`). Both start at `at`, the moment the sounds of the move are planned from.
  *
- * The card in play has a layer of its own. Earlier cards that are looked at (look-back.tsx) come on
- * layers over it; `data-at` says which one is in view ("here") and which one a finger is bringing
- * into view: the one "before" it, from the side, or the one "after" it, from underneath.
+ * The card in play has a layer of its own, and so have the earlier cards (look-back.tsx): the one that
+ * is looked at, and its neighbours, which are made ahead and wait out of sight. `data-back` says how
+ * many cards back a layer is, `data-at` which one is in view. `data-moves` belongs to the table: a
+ * neighbour that a finger or a move brings "over" the card in view, or lets lie "under" it. The layers
+ * themselves move, so nothing is made, drawn or measured again while a finger waits for them.
  */
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
@@ -18,16 +20,20 @@ import {
   SPRING_MS,
   asideClear,
   asidePose,
-  backLands,
   belowPose,
+  carryOn,
   comeBack,
   comeUp,
   drawCard,
   dropAway,
+  dropDock,
   fadeIn,
+  fadeUnder,
+  goAside,
   goUnder,
   offTable,
   picture,
+  pictures,
   putAside,
   raise,
   riffle,
@@ -38,43 +44,70 @@ import {
   turnOver,
 } from "../../lib/moves";
 import { beat, sfx } from "../../lib/sfx";
-import { lean } from "../../lib/swipe";
-import { DEAL_LAND_MS, SHUFFLE_CARDS } from "../../lib/timeline";
+import { type Side, lean } from "../../lib/swipe";
+import { BACK_LAND_MS, DEAL_LAND_MS, SHUFFLE_CARDS } from "../../lib/timeline";
 import { Icon } from "../ui/icons";
 import type { LookBack } from "./look-back";
 
 /** The cards are late: the deck rests this long and is shuffled once more. */
 const REST_MS = 450;
+/** The first picture of a move is there within this time; a page that needs longer is given the rest, up to a point. */
+const PICTURE_MS = 12;
+const MAX_LATE_MS = 70;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 type Arrival = () => void;
-type At = "here" | "before" | "after";
 
 const placeOf = (layer: Element | null) => layer?.querySelector<HTMLElement>(":scope > .game-stage > .card-place") ?? null;
 const cardOf = (layer: Element | null) => placeOf(layer)?.querySelector<HTMLElement>(":scope > .game-card") ?? null;
 const dockOf = (layer: Element | null) => layer?.querySelector<HTMLElement>(":scope > .game-stage > .session-controls") ?? null;
+const heightOf = (layer: Element | null) => placeOf(layer)?.offsetHeight ?? 0;
+
+/** How late this page usually is with the first picture: of a new card, and of one that only comes back into view. */
+const late = { card: 0, look: 0 };
 
 export class Table {
   root: HTMLElement | null = null;
   private hurry: () => void = () => undefined;
   private rustle: Playing | null = null;
-  /** How far a finger has pushed the card in view, and how far is off the table. */
+  /** What a finger has taken: the card in view, and the neighbour that it brings from the side ("over") or uncovers. */
+  private hand: { card: HTMLElement; other: HTMLElement | null; over: boolean } | null = null;
+  /** How far it has pushed, and how far is off the table. */
   private pushed = 0;
   private far = 1;
+  /** How fast it lets go, the way it was pushing: pixels per millisecond. */
+  speed = 0;
   /** On a phone cards come in over the edge of the screen; on a wide page they fade in. */
   private wide = false;
   /** The card in play may be pushed on to the next one. */
   private leaves = false;
+  /** Ends the move of a neighbour that is still seen. */
+  private flight: (() => void) | null = null;
   private focused: HTMLElement | null = null;
+
+  /**
+   * The moment a move starts. The page needs a while for its first picture, and a card that had set
+   * out at once would by then have to jump: the move begins when it can be seen, and its sounds with it.
+   */
+  begin(what: keyof typeof late = "card"): number {
+    const asked = performance.now();
+    requestAnimationFrame(() => {
+      const took = performance.now() - asked - PICTURE_MS;
+      // (A page in the background shows nothing for a long time. That is not the device.)
+      if (took < 4 * MAX_LATE_MS) late[what] = Math.max(0, Math.min(MAX_LATE_MS, (late[what] + took) / 2));
+    });
+    return asked + late[what];
+  }
 
   private layer(name: "under" | "over"): HTMLElement | null {
     return this.root?.querySelector<HTMLElement>(`:scope > .card-ghosts.is-${name}`) ?? null;
   }
 
-  private layerAt(at: At): HTMLElement | null {
-    return this.root?.querySelector<HTMLElement>(`:scope > .card-layer[data-at="${at}"]`) ?? null;
+  /** The layer of the card in view. */
+  private get here(): HTMLElement | null {
+    return this.root?.querySelector<HTMLElement>(':scope > .card-layer[data-at="here"]') ?? null;
   }
 
   /** The layer of the card in play. */
@@ -84,32 +117,36 @@ export class Table {
 
   /** The place of the card in view, with the pile under it. */
   get place(): HTMLElement | null {
-    return placeOf(this.layerAt("here"));
+    return placeOf(this.here);
   }
 
   private get card(): HTMLElement | null {
-    return cardOf(this.layerAt("here"));
+    return cardOf(this.here);
   }
 
+  /** Whatever was still leaving is gone. */
   private sweep(): void {
-    this.layer("over")?.replaceChildren();
-    this.layer("under")?.replaceChildren();
+    for (const pictures of [this.layer("over"), this.layer("under")]) if (pictures?.firstChild) pictures.replaceChildren();
+    this.flight?.();
   }
 
-  /** A picture of the card in view; its buttons fade away with it, unless the next card has the same ones. */
-  private lift(at: number, dock = true): HTMLElement | null {
+  /** A picture of the card in view; its buttons fade away with it. */
+  private lift(at: number): HTMLElement | null {
     const over = this.layer("over");
     const card = this.card;
     if (!over || !card || motionMode() === "reduced") return null;
     this.sweep();
-    const buttons = dock && dockOf(this.layerAt("here"));
-    if (buttons) dropAway(picture(buttons, over), at);
-    return picture(card, over);
+    const dock = dockOf(this.here);
+    if (!dock) return picture(card, over);
+    const [buttons, old] = pictures([dock, card], over);
+    dropAway(buttons, at);
+    return old;
   }
 
-  private arrive(run: (card: HTMLElement) => void): Arrival {
+  private arrive(run: (card: HTMLElement, here: HTMLElement) => void): Arrival {
     return () => {
-      if (this.card) run(this.card);
+      const { here, card } = this;
+      if (here && card) run(card, here);
     };
   }
 
@@ -123,19 +160,19 @@ export class Table {
 
   /** The card in play is put aside (or goes back under the pile, `again`) and the next one comes up. */
   next(at: number, again = false): Arrival {
-    const gone = this.release();
+    const { off, speed } = this.release();
     const old = this.lift(at);
     const under = this.layer("under");
     sfx.slide(at);
     sfx.deal(at + DEAL_LAND_MS);
     if (old) {
-      if (again && under) tuckUnder(old, under, at, gone);
-      else putAside(old, at, gone);
+      if (again && under) tuckUnder(old, under, at, off);
+      else putAside(old, at, { gone: off, speed });
     }
     return this.arrive((card) => {
       comeUp(old, card, at);
       // A finger had uncovered the blank top of the pile: the question appears on it.
-      if (gone > 0) fadeIn(card, at);
+      if (off > 0) fadeIn(card, at);
     });
   }
 
@@ -145,9 +182,30 @@ export class Table {
   grab(leaves: boolean): void {
     this.sweep();
     this.release();
-    this.leaves = leaves;
-    if (this.card) settle(this.card);
+    const { here, card } = this;
+    if (!here || !card) return;
+    settle(card);
     this.measure();
+    this.leaves = leaves && motionMode() === "full";
+    this.hand = { card, other: null, over: false };
+    here.dataset.moves = "held";
+  }
+
+  /** The card before the one in view (1) or the one after it (-1) is seen from now on. False: it is not on the page yet. */
+  uncover(way: Side): boolean {
+    const { here, hand } = this;
+    const layer = this.root?.querySelector<HTMLElement>(`:scope > .card-layer[data-back="${Number(here?.dataset.back) + way}"]`) ?? null;
+    const other = cardOf(layer);
+    if (!here || !hand || !layer || !other) return false;
+    const over = way > 0;
+    // One that lies underneath would stand out at once if it had another height: it fades in.
+    const fades = !over && Math.abs(heightOf(layer) - heightOf(here)) > 4;
+    this.hand = { ...hand, other, over };
+    layer.dataset.moves = over ? "over" : "under";
+    // The pile is under that one now.
+    if (!over) here.dataset.moves = "bare";
+    if (fades) fadeIn(placeOf(layer));
+    return true;
   }
 
   private measure(): void {
@@ -169,99 +227,118 @@ export class Table {
 
   /** The finger is `x` pixels from where it took the card. */
   hold(x: number): void {
+    if (!this.hand) return;
+    const { card, other, over } = this.hand;
     this.pushed = x;
-    const card = this.card;
-    const before = cardOf(this.layerAt("before"));
-    const after = cardOf(this.layerAt("after"));
-    if (!card) return;
-    if (before) {
+    if (other && over) {
       const gone = 1 - this.way(x);
-      before.style.transform = asidePose(gone, this.far);
-      before.style.opacity = String(this.clear(gone));
+      other.style.transform = asidePose(gone, this.far);
+      if (this.wide) other.style.opacity = String(this.clear(gone));
       card.style.transform = belowPose(1 - gone);
-    } else if (after || (this.leaves && x < 0 && motionMode() === "full")) {
+    } else if (other || (this.leaves && x < 0)) {
       const gone = this.way(x);
       card.style.transform = asidePose(gone, this.far);
-      if (after) after.style.transform = belowPose(1 - gone);
+      if (other) other.style.transform = belowPose(1 - gone);
     } else {
       card.style.transform = `translate(${lean(x).toFixed(1)}px, 0px) rotate(${(lean(x) / 24).toFixed(2)}deg) scale(1)`;
     }
   }
 
-  /** The card after the one in view can be seen from now on. Of another height it would stand out at once: it fades in. */
-  uncover(): void {
-    const next = placeOf(this.layerAt("after"));
-    if (next && Math.abs(next.offsetHeight - (this.place?.offsetHeight ?? 0)) > 4) fadeIn(next);
+  /** Every layer is where the page has it. */
+  private still(): void {
+    for (const layer of this.root?.querySelectorAll<HTMLElement>(":scope > .card-layer[data-moves]") ?? []) delete layer.dataset.moves;
   }
 
-  /** The finger is off the cards. Returns how far to the left it had brought the one in view, from 0 to 1. */
-  private release(): number {
-    const x = this.pushed;
+  /** The finger is off the cards. Returns how far it had come, from 0 to 1: with the card before (`back`) or with the one in view (`off`), and how fast it was. */
+  private release(): { back: number; off: number; speed: number } {
+    const { hand, pushed, speed } = this;
+    this.hand = null;
     this.pushed = 0;
-    for (const layer of this.root?.querySelectorAll(":scope > .card-layer") ?? []) {
-      const card = cardOf(layer);
+    this.speed = 0;
+    if (!hand) return { back: 0, off: 0, speed: 0 };
+    for (const card of [hand.card, hand.other]) {
       card?.style.removeProperty("transform");
       card?.style.removeProperty("opacity");
     }
-    return this.leaves || this.layerAt("after") ? this.way(Math.min(0, x)) : 0;
+    this.still();
+    const way = this.way(pushed);
+    return { back: hand.over ? way : 0, off: pushed < 0 && (hand.other || this.leaves) ? way : 0, speed };
+  }
+
+  /** `layer` is seen until its `moves` are over, though it is not the one in view. */
+  private fly(layer: HTMLElement, where: "over" | "under", moves: (Animation | null)[]): void {
+    layer.dataset.moves = where;
+    const end = () => {
+      if (this.flight !== end) return;
+      this.flight = null;
+      this.still();
+      for (const move of moves) move?.cancel();
+    };
+    this.flight = end;
+    Promise.all(moves.map((move) => move?.finished)).then(end, end);
   }
 
   /** The card before comes back onto the pile. Returns its arrival, and when it lies there. */
   back(at: number): { arrive: Arrival; lands: number } {
-    const gone = 1 - (this.layerAt("before") ? this.way(this.pushed) : 0);
-    this.release();
-    this.measure();
+    if (!this.hand) this.measure();
+    const { back, speed } = this.release();
     this.sweep();
-    const from = this.layerAt("here");
-    const [over, under, place, dock] = [this.layer("over"), this.layer("under"), placeOf(from), dockOf(from)];
-    const inPlay = from === this.live;
-    const lands = backLands(gone);
+    const from = motionMode() === "full" ? this.here : null;
+    const inPlay = this.here === this.live;
+    const gone = 1 - back;
+    const px = this.far * gone;
+    const calm = BACK_LAND_MS * (0.5 + 0.5 * gone);
+    const glide = carryOn(px, back > 0 ? speed : (2 * px) / calm, calm, true);
     sfx.slide(at);
-    sfx.deal(at + lands);
-    if (over && under && place && motionMode() === "full") {
-      if (inPlay && dock) dropAway(picture(dock, over), at);
-      const card = cardOf(from);
-      if (card) settle(card);
-      under.dataset.pile = from?.dataset.pile;
-      goUnder(picture(place, under), at, 1 - gone, lands);
-    }
-    const arrive = this.arrive((card) => {
-      comeBack(card, at, gone, this.far, this.clear(gone));
-      if (inPlay) raise(dockOf(this.layerAt("here")), at);
+    sfx.deal(at + glide.ms);
+    const moves = from ? [goUnder(cardOf(from), at, back, glide.ms), inPlay ? dropDock(dockOf(from), at) : null] : [];
+    if (from) this.fly(from, "under", moves);
+    const arrive = this.arrive((card, here) => {
+      if (from) {
+        if (heightOf(from) > heightOf(here) + 4) moves.push(fadeUnder(placeOf(from), at, glide.ms));
+        // The card it covers is the top of its pile, but still has its own.
+        here.dataset.moves = "bare";
+      }
+      comeBack(card, at, this.far, { gone, clear: this.clear(gone) }, glide);
+      if (inPlay) raise(dockOf(here), at);
     });
-    return { arrive, lands: at + lands };
+    return { arrive, lands: at + glide.ms };
   }
 
   /** The earlier card in view goes to its side again, and the one after it (`inPlay`: the card in play) comes up. */
   on(at: number, inPlay: boolean): { arrive: Arrival; lands: number } {
-    const gone = this.release();
-    const old = this.lift(at, inPlay);
+    if (!this.hand) this.measure();
+    const { off, speed } = this.release();
+    this.sweep();
+    const from = this.here;
+    const old = cardOf(from);
     sfx.slide(at);
     sfx.deal(at + DEAL_LAND_MS);
-    if (old) putAside(old, at, gone);
-    const arrive = this.arrive((card) => {
-      if (gone > 0) comeUp(null, card, at, belowPose(1 - gone));
+    if (from && old && motionMode() === "full") {
+      this.fly(from, "over", [goAside(old, at, this.far, { gone: off, speed }), inPlay ? dropDock(dockOf(from), at) : null]);
+    }
+    const arrive = this.arrive((card, here) => {
+      if (off > 0) comeUp(null, card, at, belowPose(1 - off));
       else comeUp(old, card, at);
-      if (inPlay) raise(dockOf(this.layerAt("here")), at);
+      if (inPlay) raise(dockOf(here), at);
     });
     return { arrive, lands: at + DEAL_LAND_MS };
   }
 
   /** Let go too early: everything goes back to where it was. */
-  rest(at: number): Arrival {
-    const before = cardOf(this.layerAt("before"));
-    const after = this.layerAt("after");
-    const pose = this.card?.style.transform ?? "";
-    const way = this.way(this.pushed);
-    this.release();
+  rest(at: number): void {
+    const { here, hand } = this;
+    if (!here || !hand) return;
+    const { card, other, over } = hand;
+    const pose = card.style.transform;
+    const { back, off } = this.release();
     this.sweep();
-    const [over, under, place] = [this.layer("over"), this.layer("under"), placeOf(after)];
-    if (over && before) putAside(picture(before, over), at, 1 - way, this.clear(1 - way));
-    if (under && place) {
-      under.dataset.pile = after?.dataset.pile;
-      goUnder(picture(place, under), at, 1 - way, SPRING_MS);
-    }
-    return this.arrive((card) => springBack(card, at, pose, !!after));
+    springBack(card, at, pose);
+    const layer = other?.closest<HTMLElement>(".card-layer");
+    if (!other || !layer) return;
+    if (over) return this.fly(layer, "over", [goAside(other, at, this.far, { gone: 1 - back, clear: this.clear(1 - back) })]);
+    this.fly(layer, "under", [goUnder(other, at, 1 - off, SPRING_MS)]);
+    here.dataset.moves = "bare";
   }
 
   /** The card in play waits for its player. What had the keyboard in it (`active`, a field that was being written in) gives it up. */
@@ -285,7 +362,7 @@ export class Table {
 
   /** The buttons of the earlier card in view have the keyboard: the one that was just pressed, or the way on. */
   enter(back: boolean): void {
-    const [previous, next] = dockOf(this.layerAt("here"))?.querySelectorAll("button") ?? [];
+    const [previous, next] = dockOf(this.here)?.querySelectorAll("button") ?? [];
     (back && previous && !previous.disabled ? previous : next)?.focus({ preventScroll: true });
   }
 
@@ -372,22 +449,20 @@ interface TableProps {
 const edges = (cards: number) => Math.max(0, Math.min(2, cards));
 
 export function CardTable({ table, pile = 0, look, children }: TableProps) {
-  const { view, coming, earlier } = look;
-  /** Where the card that lies `back` cards before the one in play is now. */
-  const at = (back: number): At | "" => (back === view ? "here" : coming && back === view + coming ? (coming > 0 ? "before" : "after") : "");
-  /** The pile under it. A card that comes from the side has none yet, nor one that lets the next card be seen. */
-  const under = (back: number) => (at(back) === "before" || (at(back) === "here" && coming < 0 && view > 0) ? 0 : edges(pile + back));
-  const shown = [view + 1, view, view - 1].filter((back) => back > 0 && at(back) !== "");
+  const { view, made, earlier } = look;
+  /** Where the card is that lies `back` cards before the one in play. */
+  const layer = (back: number) => ({ "data-back": back, "data-at": back === view ? "here" : "", "data-pile": edges(pile + back), inert: back !== view });
   return (
     <div class="card-table" ref={(el) => void (table.root = el)} {...look.hand}>
       <div class="card-ghosts is-under" aria-hidden="true" />
-      <div key="in-play" class="card-layer" data-at={at(0)} data-pile={under(0)} inert={view > 0}>
+      <div key="in-play" class="card-layer" {...layer(0)}>
         {children}
       </div>
-      {shown.map((back) => {
-        const card = earlier[earlier.length - back];
+      {earlier.map((card, i) => {
+        const back = earlier.length - i;
+        if (back !== view && !made.includes(card.n)) return null;
         return (
-          <div key={card.n} class="card-layer is-past" data-at={at(back)} data-pile={under(back)} inert={back !== view}>
+          <div key={card.n} class="card-layer is-past" {...layer(back)}>
             <div class="game-stage">
               <div class="card-place">{card.face(look.saying && back === view)}</div>
               <div class="session-controls session-controls-row">
