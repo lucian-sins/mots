@@ -25,10 +25,14 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
-import { AF_EPICENE, AF_H_ASPIRE, AF_PLURAL_ONLY, AF_VERIFIED } from "./articles";
+import { firstTranslation, listedAs, readBackwards } from "../data/first-translations";
+import { isOddForm, isRarelyNoun, meantAsNoun, singularsOf, usualGender } from "../data/nouns";
+import { AF_EPICENE, AF_H_ASPIRE, AF_OTHER_EPICENE, AF_OTHER_PLURAL, AF_PLURAL_ONLY, AF_VERIFIED, isSingleWord, keepsItsArticle, mainWord, stripLeadingArticle } from "./articles";
 import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+import { nameMeant } from "../data/names";
+import { sameLetters, withAccents, wordRank } from "./word-rank";
 
 export const BASE_URL = "https://kaikki.org";
 
@@ -47,7 +51,8 @@ const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt", en: 
 
 const HIT_TTL = 30 * 24 * 60 * 60;
 const MISS_TTL = 7 * 24 * 60 * 60;
-const MAX_SPLIT_WORDS = 4;
+/** Longer than this (in words), a piece of a gloss explains the word instead of translating it. */
+const MAX_TERM_WORDS = 4;
 const MAX_OPTIONS = 20;
 const ADJECTIVE_POS = new Set(["adj", "adjective", "participle"]);
 
@@ -246,7 +251,10 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
 // Glosses and IPA
 // ---------------------------------------------------------------------------
 
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
 function lowerFirst(text: string): string {
+  if (text.length === 1) return text.toLowerCase(); // "O." is the word o
   if (text.length > 1) {
     const first = text[0];
     const second = text[1];
@@ -321,24 +329,111 @@ export function recordingScore(url: string, word: string, lang: Lang): number {
 
 /** An English answer without its infinitive "to" or leading article: "to understand" → "understand". */
 export function bareEnglish(term: string): string {
-  return term.replace(/^(?:to|the|an|a)\s+(?=\S)/i, "");
+  return keepsItsArticle(term, "en") ? term : term.replace(/^(?:to|the|an|a)\s+(?=\S)/i, "");
+}
+
+/** The meaning a gloss links to: "Naranja₁", "mes₁₋₃". */
+const FOOTNOTE = /[\u2070-\u209c\u00b9\u00b2\u00b3]+/g;
+/** Where a gloss stops translating: "Peuple. Note d'usage…", "le: pronombre personal", "Porc → voir cerdo", "tais-toi! informal". */
+const REMARK = /(?<=\p{L}{2})\s?[.:]\s+(?=\S)|\s+:\s+|\s*→|\s*[,;]\s*(?=(?:véase|voir|see)\s)|(?<=!)\s+(?=(?:in)?formal\b)/iu;
+/** "huile d’ olive": nobody writes it with a space. */
+const ELISION = /(?<!\p{L})((?:[cdjlmnst]|qu|jusqu)['’])\s+(?=\p{L})/giu;
+/** "take away or out": the second word alone is no answer. */
+const PARTICLE = /^(?:out|off|up|down|in|on|away|over|back|around|along|through|about|by|to|from|for|with|of|at|into|onto)$/i;
+/** Two words joined by "or" that are one answer. */
+const SET_PAIR =
+  /^(?:más o menos|tarde o temprano|cara o cruz|todo o nada|uno u otro|de una? (?:manera|forma|modo) u otr[ao]|plus ou moins|tôt ou tard|pile ou face|tout ou rien|l['’]un ou l['’]autre|d['’]une (?:manière|façon) ou d['’]une autre|more or less|give or take|sooner or later|all or nothing|(?:in )?one way or another)$/i;
+/** A piece that explains, however short: "action de pleurer", "qui a tort", "relatif à l'Angleterre", "color verde oscuro". */
+const EXPLAINS =
+  /^(?:(?:action|fait|acci[oó]n|hecho) (?:de |d['’])(?!gr[aâ]c)|(?:qui|que|quien|who|which) (?!ce |que |quoi |one)\S|(?:personne|chose|persona|cosa|celui|celle|quelqu['’]un|quelque chose|algo|alguien|person|someone|something) (?:qui |que |qu['’]|who |that |which )|(?:relati[fv][aeo]?|perteneciente|pertaining|relating) (?:à |au |aux |a |al |to )|(?:de )?(?:couleur|color) (?!blind)\S)/iu;
+
+/** "people, mainly young, who engage in …; rabble": the first words belong to the explanation. */
+const TELLS = /^[^,]+,[^,]+,(?:[^,]+,)* (?:who|which|that|qui|que|quien|dont) /i;
+
+/**
+ * The answers in a gloss, in its order: "Tempestad o tormenta₂" has two, "Frère, homme qui a le même père" only
+ * frère. A gloss without a short answer ("persona que trabaja en un hospital") comes back whole, as an explanation.
+ */
+export function readGloss(gloss: string): { terms: string[]; explains: boolean } {
+  const text = bareTerm(gloss)
+    .replace(FOOTNOTE, "")
+    .replace(/(?<=\p{L})[·•]\p{L}+/gu, "") // professeur·e
+    .replace(ELISION, "$1")
+    .replace(/^[\s.,:;]+/, "")
+    .split(REMARK)[0]!
+    .replace(/[\s.,:;…]+$/u, "");
+  if (!text) return { terms: [], explains: false };
+  const terms: string[] = [];
+  const translates = text.split(/\s*;\s*/).filter((part) => !TELLS.test(part)).join("; ");
+  for (const piece of translates.split(/\s*[,;]\s*|\s+\/\s+|(?<=[!?])\s+/)) {
+    const term = piece.split("/")[0]!.replace(/^[\s¡¿]+|[\s!?]+$/g, ""); // cousin/cousine, ¡Aquí está!, allez !
+    const two = SET_PAIR.test(term) ? null : /^(.+?)\s+(?:o|u|ou|or)\s+(.+)$/i.exec(term);
+    if (two && wordCount(two[1]!) <= 3 && wordCount(two[2]!) <= 3) {
+      terms.push(two[1]!);
+      if (wordCount(two[1]!) === 1 || !PARTICLE.test(two[2]!)) terms.push(two[2]!);
+    } else if (term) terms.push(term);
+  }
+  const end = terms.findIndex((term) => wordCount(term) > MAX_TERM_WORDS || EXPLAINS.test(term));
+  const short = end < 0 ? terms : terms.slice(0, end);
+  return short.length > 0 ? { terms: short, explains: false } : { terms: [text], explains: true };
 }
 
 /** Turn a gloss into one or more typeable answers. */
 export function cleanGloss(gloss: string): string[] {
-  let text = bareTerm(gloss);
-  text = text.replace(/[ .:;…]+$/u, "");
-  if (!text) return [];
-  const parts = text
-    .split(/\s*[,;]\s*/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const candidates =
-    parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= MAX_SPLIT_WORDS)
-      ? parts
-      : [text];
-  return candidates.map(lowerFirst);
+  return readGloss(gloss).terms.map(lowerFirst);
 }
+
+/** Something a person would write as an answer: no "for ~", "-er", "con ella etc". */
+export const ANSWER = /^(?!.*\betc\b)[\p{L}\p{M}¿¡][\p{L}\p{M}\s'’.¿?¡!-]*$/u;
+
+const ABOUT_A_WORD = [
+  // "pluriel de eye", "participio pasado de faire", "prétérit de catch", "sigle de computer-aided translation"
+  /^(?:abr[ée]viation|abreviatura|sigl[ea]|acronyme|acr[oó]nimo|ap[oó]cope|contraction|contracci[oó]n|diminuti[fv]o?|comparati[fv]o?|superlati[fv]o?|pluriel|plural|f[ée]minin|femenino|masculino?|graphie|graf[ií]a|variante?|synonyme|sin[oó]nimo|participe|participio|pr[ée]t[ée]rito?|g[ée]rondif|gerundio)(?: \p{L}+)? (?:(?:de|du|del) |d['’])/iu,
+  // "forme pronominale de llamar", "forme de grande devant un nom singulier", "forme du passé du verbe to turn", but not "forma de pago"
+  /^form[ea] (?:(?:pronominale?|r[ée]fl\p{L}+|f[ée]min\p{L}+|femenin[ao]|mascul\p{L}+|plur\p{L}+|verbale?|abr\p{L}+|contract\p{L}+|emphatique|enf[áa]tica) (?:(?:de|du|del) |d['’])|(?:de|du|del) (?:pass[ée]|pasado|pr[ée]sente?|pr[ée]t[ée]rito?|\p{L}+ (?:devant|delante|avant|antes)) )/iu,
+  // "alternative spelling of clé", "archaic, formal spelling of roi", "variant of tô"
+  /^(?:[\p{L}\d-]+,? ){0,3}(?:(?:mis)?spelling|form|plural|participle|abbreviation|acronym|initialism|clipping|contraction|ellipsis|synonym|diminutive|variant) of /iu,
+  // "only used in parce que", "expressing skepticism", "signifying indifference"
+  /^(?:only |chiefly |mainly |often )?used (?:other than|to|in|as|with|when|before|after|for|by) \S|^(?:express|indicat|signify|denot)ing \S|^(?:expresses|indicates|signifies|denotes) \S/i,
+  // "short for mille nautique", "female equivalent of saint", "forms the partitive article", "introduces a contradiction"
+  /^(?:short for|(?:fe)?male equivalent of|(?:mascul|femin)ine of|forms the|introduces|substitutes for|occasionally) \S/i,
+  // "utilisé pour confirmer sa présence", "indique qu'une situation…", "mot servant à…", "usado para…", "se dice de…"
+  /^(?:(?:utilis|employ)[ée]e?s? (?:pour|dans|avec|comme|devant|apr[èe]s|avant)|s['’](?:utilise|emploie)|se dit|exprime|indique|(?:mot|terme|expression) (?:servant|utilis\p{L}+|employ\p{L}+|g[ée]n[ée]rique)|(?:onomatop[ée]e|interjection) (?:de|qui|pour|servant|exprim\p{L}+)|expression de (?:surprise|joie|col[èe]re|douleur|doute)) /iu,
+  /^(?:(?:us|utiliz|emple)ad[oa]s? (?:para|en|como|con|por|ante|antes|despu[ée]s)|se (?:usa|utiliza|emplea|dice)|[úu]sase|d[íi]cese|expresa|indica|(?:palabra|t[ée]rmino|expresi[óo]n) (?:que|usad[oa]|utilizad[oa])|(?:onomatopeya|interjecci[óo]n) (?:de|que|para)) /iu,
+  // "huitième lettre de l'alphabet", "nom de la lettre o", "deuxième personne du pluriel", "tercera persona singular de être"
+  /^(?:primera|segunda|tercera|premi[èe]re|deuxi[èe]me|troisi[èe]me|first|second|third)[ -]person(?:ne|a)?(?!\p{L})/iu,
+  /^(?:\p{L}[\p{L}-]* )?(?:lettre|letra|personne|persona) (?:de l['’]|du |del )(?:alphabet|alfabeto|singulier|singular|pluriel|plural)|^nom(?:bre)? de la (?:lettre|letra) /iu,
+];
+
+/** What the dictionaries say of a word that is only another spelling of one: "Misspelling of receive", "US standard spelling of jewellery". */
+const [MISSPELLED, SPELLED_TOO, ONCE_SPELLED] = [
+  "^misspelling of|^orthographe erronée de|^variante orthographique considérée fautive de",
+  "\\b(?:standard|alternative) (?:spelling|form) of|^variante (?:orthographique )?de|^autre orthographe possible pour|^grafía alternativa de",
+  "\\b(?:archaic|obsolete|dated|post-1990) spelling of|^ancienne orthographe de",
+];
+/** The word or short expression after it, whole: "Misspelling of per se.", "Variante de franc, au sens de…". */
+const saidOf = (...ways: string[]) => new RegExp(`(?:${ways.join("|")}) (?:to )?(\\p{L}[\\p{L}\\p{M}'’-]*(?: [\\p{L}\\p{M}'’-]+){0,2})(?=\\s*(?:[.,;:(]|$))`, "iu");
+/** Right as well: realise, jewelry, yogurt. */
+const SPELLING_OF = saidOf(SPELLED_TOO);
+/** To be corrected. In French everything but the usual spelling is: its dictionary calls mistakes like cauchemard and dilemne variants. */
+const WRONG_FOR: Record<Lang, RegExp> = { fr: saidOf(MISSPELLED, SPELLED_TOO, ONCE_SPELLED), es: saidOf(MISSPELLED), en: saidOf(MISSPELLED) };
+
+/** Does this say what a word is a form or a spelling of, or how it is used, instead of translating it? */
+export const isAboutAWord = (term: string) => ABOUT_A_WORD.some((pattern) => pattern.test(term));
+
+/** The dictionaries give insults and swear words as slang meanings of harmless words (tante, baguette, bike, balls)… */
+const COARSE: Record<Lang, RegExp> = {
+  fr: /^(?:put(?:ain|e|es)|merde|con(?:ne|nard|nasse)?s?|salope|encul(?:é|ée|er)|bites?|couilles?|chatte|culs?|foutre|baiser|niquer|pédé|gouine|bordel|garce|chier|pisser)$/i,
+  es: /^(?:put[oa]s?|mierda|coño|culos?|marica|mari(?:cón|cones)|bollera|verga|polla|picha|follar|joder|chingar|culear|cagar|carajo|cojones|cabr(?:ón|ona|ones)|pendej[oa]|huevón|gilipollas|zorra)$/i,
+  en: /^(?:(?:mother)?fuck(?:s|ed|er|ing|head)?|(?:bull)?shit(?:s|ty|head)?|crap|cunt|pussy|twat|dick(?:head)?|cocks?|prick|tits?|ass|arse|(?:ass|arse)hole|bitch|whore|slut|fag(?:got)?|nigger|bugger|wank(?:er)?|piss)$/i,
+};
+
+/** …and intimate ones, which are fine as the word itself: cat, abricot, lait, neige. */
+const INTIMATE: Record<Lang, RegExp> = {
+  fr: /(?<!\p{L})(?:vulve|vagin|pénis|sperme|clitoris|testicules?|sexe|sex toys?|préservatifs?|cocaïne|cannabis)(?!\p{L})/iu,
+  es: /(?<!\p{L})(?:vulva|vagina|pene|semen|esperma|clítoris|testículos?|sexo|prostitutas?|condón|cocaína|marihuana|porro)(?!\p{L})/iu,
+  en: /(?<!\p{L})(?:vulva|vagina|penis|semen|sperm|clitoris|testicles?|genitals?|boobs?|sex|prostitutes?|condoms?|cocaine|marijuana|cannabis)(?!\p{L})/iu,
+};
 
 /** `\bɔ̃.ʒuʁ\` or `/ˈola/` -> `[bɔ̃.ʒuʁ]` / `[ˈola]`. */
 export function normalizeIpa(raw: string): string {
@@ -353,13 +448,10 @@ function normalizeKey(text: string): string {
   return text.normalize("NFC").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
 }
 
-function isFeminineFormGloss(sense: SlimSense): boolean {
-  const gloss = (sense.glosses[sense.glosses.length - 1] ?? "").toLowerCase();
-  return (
-    sense.formOf.length > 0 &&
-    (gloss.includes("féminin") || gloss.includes("femenino") || gloss.includes("feminine")) &&
-    !gloss.includes("plur")
-  );
+/** "Féminin singulier de petit", or with `plural` "Féminin pluriel de petit". */
+function isFeminineFormGloss(sense: SlimSense, plural: boolean): boolean {
+  const gloss = glossOf(sense).toLowerCase();
+  return /f[ée]minin|femenino|feminine/.test(gloss) && gloss.includes("plur") === plural;
 }
 
 /** What the card itself says about the word: a noun (the user gave a gender) or a verb (Spanish infinitive). */
@@ -392,6 +484,8 @@ export function posHint(userGender: Gender, otherSide: string, otherLang: Lang =
  * part of speech the word really has (parler: noun "le parler" and verb; hint "verb" → verb).
  */
 const CLOSED_CLASS = new Set(["pron", "prep", "conj", "det", "article", "particle"]);
+/** The kinds one spelling often has two of: a noun and an adjective, a noun and a form of a verb. */
+const OPEN_CLASS = new Set(["noun", "adj", "verb", "participle", "name", "phrase"]);
 
 export function pickPos(records: { pos: string }[], hint: PosHint = ""): string {
   const all = records.map((r) => r.pos).filter(Boolean);
@@ -460,14 +554,228 @@ export interface Meaning {
   verified: boolean;
 }
 
-const MAX_VERIFIED = 8;
 const ARTICLE = /^(?:el|la|los|las|un|una|le|les|l'|l’|des|du|de la|une|the|an|a|to)\s+|^l['’]/i;
 
-/** Comparison key for the back-translation check: no notes, case, accents or leading article. */
+/** Comparison key for the back-translation check: no notes, case, accents or leading article, and one apostrophe. */
 function verifyKey(text: string): string {
   const base = bareTerm(text).normalize("NFC").toLowerCase().replace(ARTICLE, "");
-  return base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return base.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/’/g, "'").trim();
 }
+
+/** As the reform of 1990 has it: traîner may be written trainer today. It left dû, mûr, sûr and jeûne alone, and soul is also the music. */
+const reformed = (word: string) => (/^(?:dû|mûre?s?|sûre?s?|jeûnes?|soûls?)$/.test(word) ? word : word.replace(/î/g, "i").replace(/û/g, "u"));
+
+/** The spelling in most books, of the two that are right: connaitre → connaître, Etat → État. */
+function asInBooks(text: string): string {
+  return text.replace(/\p{L}+/gu, (word) => {
+    const lower = word.toLowerCase();
+    const [traditional, onCapital] = [(one: string) => one !== lower && reformed(one) === lower, (one: string) => word !== lower && word.length > 2 && one.slice(1) === word.slice(1)];
+    const other = withAccents(word, "fr").find((one) => traditional(one) || onCapital(one));
+    return !other ? word : word === lower ? other : capital(other);
+  });
+}
+
+/** Two ways to write the same letters, of which only the other one is right: mémoria (memoria), "de aqui en adelante". Not frappe and frappé. */
+function isSlipOf(term: string, other: string, lang: Lang): boolean {
+  const letters = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u0302\u0308]/g, "");
+  if (termKey(term) === termKey(other) || letters(term) !== letters(other)) return false;
+  if (isSingleWord(term)) return rankOf(term, lang) > FAR_MORE_FREQUENT * Math.max(100, rankOf(other, lang));
+  const rare = (text: string) => text.split(" ").reduce((sum, word) => sum + Math.log(rankOf(word, lang)), 0);
+  return rare(term) > rare(other);
+}
+
+/**
+ * Is what a dictionary says this word? A forgotten accent does not matter (ecole), unless it makes another word: frappe
+ * is not frappé.
+ */
+function isWord(said: string, word: string, lang: Lang): boolean {
+  const key = verifyKey(word);
+  if (key === "" || verifyKey(said) !== key) return false;
+  const [plain, own] = [said, word].map((text) => termKey(bareTerm(text).replace(ARTICLE, ""))) as [string, string];
+  return plain === own || plain === reformed(own) || wordRank(plain, lang) === 0;
+}
+
+const glossOf = (sense: SlimSense) => sense.glosses[sense.glosses.length - 1] ?? "";
+
+/** A sense that only says which word this is a form of. Some entries mark a translation that way too ("glasses: Lunettes."). */
+function onlyForm(sense: SlimSense): boolean {
+  if (sense.formOf.length === 0) return false;
+  const gloss = verifyKey(glossOf(sense).replace(/[\s.]+$/, ""));
+  return !sense.formOf.some((word) => verifyKey(word) === gloss);
+}
+
+const PLURAL_OF = /^(?:(?:masculin )?pluriels? d|forma del (?:masculino )?plural d|plural of )/i;
+/** "Forma del femenino singular de panadero", "Féminin pluriel de vecino". */
+const FEMININE_OF = /^(?:f[ée]minin (?:singulier |pluriel )?d|forma del femenino (?:singular |plural )?d)/i;
+
+/** How a verb is written in the dictionary; in English like any word. */
+const INFINITIVE: Record<Lang, RegExp> = { fr: /(?:[eiï]r|re)$/i, es: /[aeií]r(?:se)?$/i, en: /./ };
+/** "Hacer, con el enclítico lo", "Participio irregular de ver", "Féminin pluriel de joli": not every form has its link. */
+const BASE_IN_A_GLOSS =
+  /^(\p{L}+), con (?:el|los) encl[íi]ticos? |^(?:participio|gerundio)(?: irregular)? de(?: verbo)? (\p{L}+)|^(?:f[ée]minin|(?:forma del )?femenino) (?:pluriel|plural) (?:de |d['’])(\p{L}+)/iu;
+/** Spanish pronouns written after the verb: hacerlo, decirte, dármelo. */
+const WITH_PRONOUNS = /^(\p{L}*[aeiáéí]r)(?:[mts]e|n?os|l[aeo]s?){1,2}$/iu;
+
+/** Aujourdhui, quelquun, daccord, sil vous plaît. */
+const LOST_APOSTROPHE = /^(aujourd|quelqu|jusqu|presqu|d|s)(?=[aeiouyhàâéèêëîïôûœ])/i;
+
+/** The verb without its pronoun: se laver → laver, s'habiller → habiller, lavarse → lavar. "" for any other word. */
+function withoutPronoun(word: string, lang: Lang): string {
+  const verb = (lang === "fr" ? /^s(?:e\s+|['’]\s*)([\p{L}-]+)$/iu : /^(\p{L}*[aeiáéí]r)se$/iu).exec(word)?.[1] ?? "";
+  return lang !== "en" && INFINITIVE[lang].test(verb) ? verb : "";
+}
+
+/** The word a sense says this one is a form of. "" when it has a meaning of its own. */
+function baseOf(sense: SlimSense): string {
+  if (sense.formOf.length > 0) return onlyForm(sense) ? sense.formOf[0]!.split(",")[0]!.trim() : "";
+  const named = BASE_IN_A_GLOSS.exec(glossOf(sense));
+  return (named?.[1] ?? named?.[2] ?? named?.[3] ?? "").toLowerCase();
+}
+
+/** Where the dictionary gives a translation: in which entry of the word, for which of its meanings, how far along. */
+interface Place {
+  entry: number;
+  meaning: number;
+  position: number;
+  /** It explains the word: taken only when nothing translates it. */
+  explains: boolean;
+}
+
+interface Mention {
+  term: string;
+  place: Place;
+  /** The gloss or the note that says which meaning this is. */
+  context: string;
+  pos: string;
+}
+
+/** What the French edition writes for a meaning nobody has described: "Définition manquante ou à compléter." */
+const UNWRITTEN = /^d[ée]finition manquante/i;
+
+/** What the dictionaries say of Robert or Martin, and no translation: "Prénom masculin ou féminin", "a male given name, from Latin". */
+const KIND_OF_NAME =
+  /^(?:pr[ée]nom|nom de famille|patronyme|nombre|apellido|(?:\p{L}+ )*(?:surname|given name|patronymic)|(?:(?:fe)?male|f[ée]minine?|masculine?) ?(?:equivalent|$)|equivalent|from|originating|usually|variant|diminutive|cognate|transliteration)(?!\p{L})/iu;
+
+/** The translations in the glosses of a foreign word, in `lang`, the language of the edition. Those of a name keep their capital. */
+function glossMentions(records: SlimRecord[], lang: Lang, isName = false): Mention[] {
+  const out: Mention[] = [];
+  let entry = 0;
+  for (const { pos, senses } of records) {
+    const own = senses.filter((sense) => !onlyForm(sense));
+    for (const [meaning, sense] of own.entries()) {
+      if (UNWRITTEN.test(glossOf(sense)) || isAboutAWord(bareTerm(glossOf(sense)))) continue;
+      const { terms, explains } = readGloss(glossOf(sense));
+      for (const [position, raw] of terms.entries()) {
+        if (pos === "name" && KIND_OF_NAME.test(raw)) continue;
+        // Every gloss starts with a capital, except in the English edition; only names keep it.
+        const term = lang === "en" ? bareEnglish(raw) : pos === "name" || isName ? raw : lowerFirst(raw);
+        if (term && !isAboutAWord(term) && (explains || ANSWER.test(term))) out.push({ term, place: { entry, meaning, position, explains }, context: glossOf(sense), pos });
+      }
+    }
+    if (own.length > 0) entry++;
+  }
+  return out;
+}
+
+/** Translations nobody has given a meaning yet. */
+const UNSORTED = /à trier|à classer|à vérifier|to be checked|ordenar/i;
+
+/** The translations into `lang` that an entry of the word in its own language lists. */
+function tableMentions(records: SlimRecord[], lang: Lang): Mention[] {
+  const out: Mention[] = [];
+  let entry = 0;
+  for (const { pos, senses, translations } of records) {
+    const glosses = new Map(senses.map((sense) => [sense.senseIndex, glossOf(sense)]));
+    const meanings = new Map<string, { index: number; size: number }>();
+    for (const { langCode, word, sense, senseIndex } of translations) {
+      if (langCode !== lang) continue;
+      const id = senseIndex ?? sense;
+      let meaning = meanings.get(id);
+      if (!meaning) {
+        const number = /\d+/.exec(senseIndex ?? "")?.[0] ?? /^\s*(\d+)/.exec(sense)?.[1];
+        meaning = { index: UNSORTED.test(sense) ? 9 : number ? Math.max(0, Number(number) - 1) : meanings.size, size: 0 };
+        meanings.set(id, meaning);
+      }
+      const position = meaning.size++;
+      const context = sense || (senseIndex !== null ? (glosses.get(senseIndex) ?? "") : "");
+      const { terms, explains } = readGloss(word.replace(/ [mf](?= or )/g, ""));
+      for (const raw of terms) {
+        const term = lang === "en" ? bareEnglish(raw) : raw;
+        if (ANSWER.test(term) && !isAboutAWord(term)) out.push({ term, place: { entry, meaning: meaning.index, position, explains }, context, pos });
+      }
+    }
+    if (senses.some((sense) => !onlyForm(sense))) entry++;
+  }
+  return out;
+}
+
+/** 1 for the first word a dictionary gives, less the further down it stands, 0 if it does not give it. */
+function nearness(places: readonly Place[]): number {
+  if (places.length === 0) return 0;
+  return 1 / (1 + Math.min(...places.map((p) => p.entry + 0.5 * p.meaning + 0.2 * p.position + (p.explains ? 5 : 0))));
+}
+
+/** The frequency lists have no expressions and not every word. */
+const RANK_OF_AN_EXPRESSION = 3_000;
+const RANK_OF_AN_UNKNOWN_WORD = 60_000;
+
+const rankOf = (term: string, lang: Lang) => wordRank(term, lang) || (wordCount(term) > 1 ? RANK_OF_AN_EXPRESSION : RANK_OF_AN_UNKNOWN_WORD);
+
+/** What a translation loses for being rare or long: nothing for the hundred most frequent words. */
+function rarity(term: string, lang: Lang, relief = 0): number {
+  return Math.max(0, Math.log10(rankOf(term, lang) / 100) - relief) + 0.3 * (wordCount(term) - 1);
+}
+
+/** Rare words have rare translations, which lose less for it: a gem is a joyau, and not a chose. */
+const reliefFor = (word: string, lang: Lang) => 2.5 * Math.max(0, Math.log10(rankOf(word, lang) / 1_500));
+
+interface Ranked {
+  meaning: Meaning;
+  score: number;
+  /** In a table of translations, or checked by hand: not only words of a gloss ("Livre, mesure de masse"). */
+  listed: boolean;
+  /** No translation, only a gloss that explains the word: "piece of wood from which an instrument is made". */
+  explains?: boolean;
+  /** Neither dictionary gives it: only its English words say so. */
+  guessed?: boolean;
+}
+
+const byScore = (a: Ranked, b: Ranked) => b.score - a.score;
+
+/** Translations whose own entries are asked whether they lead back to the word: two requests each. */
+const MAX_CONFIRMED = 6;
+/** Below this a word's own translations are rare or doubtful ones: "huesos: cendres". */
+const DOUBTFUL = 0;
+const likely = (option: Ranked) => option.score > DOUBTFUL;
+/** More than any place in the dictionaries can give. */
+const CHECKED_BY_HAND = 9;
+const isListed = (word: string, src: Lang, tgt: Lang) => (firstTranslation(word, src, tgt) ?? readBackwards(word, src, tgt)) !== undefined;
+/** What a translation loses for being one of the word with a capital. */
+const WITH_A_CAPITAL = 1;
+/** Translations of petit that are looked up in their feminine for petite. */
+const MAX_FROM_A_BASE = 8;
+/** On the way through English: its words for joli (pretty, cute), and their translations that are checked. */
+const MAX_ENGLISH_WORDS = 4;
+const MAX_THROUGH_ENGLISH = 8;
+/** Ways to write an expression that are tried when it has no page as typed. */
+const MAX_SPELLINGS = 9;
+/** So many times more frequent, the word with its accents is the one that was meant: ano (anus) → año, mas (mais) → más. */
+const FAR_MORE_FREQUENT = 6;
+/** So many times rarer, a word is not what was meant: sale is a form of salir, and hardly of salar. */
+const FAR_RARER = 20;
+/** The names of people in films are among the most frequent words: Mary, Frank, Clark. */
+const RANK_OF_FREQUENT_NAMES = 5000;
+/** So many times rarer than a form of a verb, its translation is one of another word: came is no strip of lead (plomb). */
+const RARER_THAN_A_FORM = 8;
+
+/** Two spellings of one translation: coeur and cœur, Lundi and lundi. */
+const termKey = (term: string) => normalizeKey(term).replace(/’/g, "'").replace(/œ/g, "oe").replace(/æ/g, "ae");
+const capital = (word: string) => word.slice(0, 1).toUpperCase() + word.slice(1);
+/** The letters of a word, without accents, hyphens, spaces and apostrophes: week-end and weekend. */
+const lettersOf = (word: string) => foldForSearch(word).replace(/[\s'-]+/g, "");
+/** With its ligature; a name with its capital, and every other word without the one its gloss starts with. */
+const betterSpelling = (a: string, b: string, isName: boolean) =>
+  (/[œæ]/i.test(b) && !/[œæ]/i.test(a)) || (a !== b && (isName ? lowerFirst(b) === a : lowerFirst(a) === b)) ? b : a;
 
 /** A record that only says "form of X": no entry of the word itself. */
 const LETTER_NAME = /^(lettre (latine|grecque)|nom de la lettre|nombre de la letra|letra |the name of the .*letter)/i;
@@ -478,7 +786,44 @@ export function isLetterName(record: SlimRecord): boolean {
 }
 
 function isFormOnly(record: SlimRecord, term: string): boolean {
-  return record.senses.length > 0 && record.senses.every((sense) => sense.formOf.length > 0 && sense.formOf[0] !== term);
+  return record.senses.length > 0 && record.senses.every((sense) => onlyForm(sense) && sense.formOf[0] !== term);
+}
+
+/** Does the entry list this translation into `lang`? */
+const translatesAs = (record: SlimRecord, wanted: string, lang: Lang) => tableMentions([record], lang).some((mention) => isWord(mention.term, wanted, lang));
+
+/** Does the entry, written in `lang`, give this translation? */
+const glossedAs = (record: SlimRecord, wanted: string, lang: Lang) =>
+  record.senses.some((sense) => !onlyForm(sense) && cleanGloss(glossOf(sense)).some((term) => isWord(term, wanted, lang)));
+
+/** Some of the entries of a page. */
+type Only = (records: SlimRecord[]) => SlimRecord[];
+const VERBS: Only = (records) => records.filter((record) => record.pos === "verb");
+
+/** The entries that have this feminine: fine is the thin of fin, and not the end. Without forms, the adjectives. */
+function entriesWith(feminine: string, records: SlimRecord[]): SlimRecord[] {
+  const having = records.filter((record) => record.forms.some(({ form }) => form === feminine));
+  const adjectives = having.length > 0 ? having : records.filter((record) => ADJECTIVE_POS.has(record.pos));
+  return adjectives.length > 0 ? adjectives : records;
+}
+
+/** Records that are about the word itself: not only a form of another one, not the name of a letter. */
+const ofTheWord = (records: SlimRecord[], term: string) => records.filter((record) => !isFormOnly(record, term) && !isLetterName(record));
+
+/** The kinds of word in some records (noun, verb…), each once, in their order. */
+const kindsIn = (records: SlimRecord[]) => [...new Set(records.map((record) => record.pos).filter(Boolean))];
+
+function genderOf(record: SlimRecord): Gender | "both" {
+  const tags = new Set(record.tags);
+  if (tags.has("epicene") || tags.has("common-gender")) return "both";
+  const m = tags.has("masculine") || tags.has("masculine-feminine");
+  const f = tags.has("feminine") || tags.has("masculine-feminine");
+  if (!m || !f) return m ? "m" : f ? "f" : "";
+  // "primo, prima" is one entry: the word itself is the masculine one. "turista" is both.
+  const alone = record.forms.some(
+    ({ form, tags: of }) => of.includes("feminine") && !of.includes("masculine") && form !== record.word && !record.forms.some((other) => other.form === form && !other.tags.includes("feminine")),
+  );
+  return alone ? "m" : "both";
 }
 
 export interface NounFacts {
@@ -486,45 +831,103 @@ export interface NounFacts {
   epicene: boolean;
   pluralOnly: boolean;
   hAspire: boolean;
+  /** Set for a word that is nothing but the plural of this one (ojos → ojo), whose gender it has. */
+  pluralOf: string;
 }
 
+/** The gender the ending of a Spanish noun stands for, where it is a clear one: not in treinta or problema. */
+const endingGender = (noun: string): Gender => (/o$/.test(noun) ? "m" : /(?:[^mt]a|[cs]ión|dad)$/.test(noun) ? "f" : "");
+
 /**
- * Gender and article facts of a noun from its noun records. When the word has several nouns of
- * different genders (le tour / la tour, le livre / la livre) the one whose translations or glosses
- * match `meaning` wins; if none does, the gender stays empty rather than guessed.
+ * Gender and article facts of a noun, from its records in the dictionary of its own language and in the `other` one.
+ * When it is several nouns of different genders (le tour / la tour, la mañana / el mañana) the one with the `meaning`
+ * of the card wins; if none has it, the gender stays empty rather than guessed. Its own dictionary knows best: the
+ * other one is only asked for what that one leaves open.
  */
-export function nounFacts(records: SlimRecord[], meaning = ""): NounFacts {
-  const nouns = records.filter((record) => record.pos === "noun");
-  const genderOf = (record: SlimRecord): Gender | "both" => {
-    const tags = new Set(record.tags);
-    const m = tags.has("masculine") || tags.has("masculine-feminine");
-    const f = tags.has("feminine") || tags.has("masculine-feminine");
-    if (tags.has("epicene") || tags.has("common-gender") || (m && f)) return "both";
-    return m ? "m" : f ? "f" : "";
-  };
-  const genders = nouns.map(genderOf);
-  const epicene = genders.length > 0 && genders.every((g) => g === "both" || g === "");
-  const hAspire = nouns.some((record) => record.hAspire === true);
-  const pluralOnly = nouns.some(
-    (record) => record.tags.includes("plural-only") || (record.tags.includes("plural") && !record.tags.includes("singular") && !record.senses.some((s) => s.formOf.length > 0)),
-  );
-  const distinct = [...new Set(genders.filter((g): g is Gender => g === "m" || g === "f"))];
-  let gender: Gender = "";
-  if (epicene && genders.includes("both")) gender = "";
-  else if (distinct.length === 1) gender = distinct[0]!;
-  else if (distinct.length > 1) {
-    const wanted = verifyKey(meaning);
-    const matching = wanted
-      ? nouns.filter((record, i) => {
-          if (genders[i] !== "m" && genders[i] !== "f") return false;
-          if (record.translations.some((t) => verifyKey(t.word) === wanted)) return true;
-          return record.senses.some((sense) => sense.glosses.some((g) => cleanGloss(g).some((part) => verifyKey(part) === wanted)));
-        })
-      : [];
-    const matched = [...new Set(matching.map((record) => genderOf(record)))];
-    gender = matched.length === 1 && matched[0] !== "both" ? matched[0]! : "";
+export function nounFacts(term: string, lang: Lang, own: SlimRecord[], foreign: SlimRecord[], other: Lang, meaning = ""): NounFacts {
+  const nouns = (records: SlimRecord[]) => ofTheWord(records, term).filter((record) => record.pos === "noun");
+  const [here, there] = [nouns(own), nouns(foreign)];
+  const all = [...here, ...there];
+  const meaningAs = (said: string) => ({ listed: here.filter((record) => translatesAs(record, said, other)), glossed: there.filter((record) => glossedAs(record, said, other)) });
+  const some = ({ listed, glossed }: ReturnType<typeof meaningAs>) => listed.length + glossed.length > 0;
+  const asSaid = meaning ? meaningAs(meaning) : { listed: [], glossed: [] };
+  const inPlural = singularsOf(meaning).map(meaningAs).find(some);
+  const { listed, glossed } = some(asSaid) ? asSaid : (inPlural ?? asSaid);
+
+  const single = (records: SlimRecord[]) => [...new Set(records.map(genderOf).filter((g): g is "m" | "f" => g === "m" || g === "f"))];
+  const genders = single(here).length > 0 ? single(here) : single(there);
+  // Le bus, although some say la bus.
+  const usual = genders.length === 0 ? usualGender(term, lang) : "";
+  let gender: Gender = usual;
+  // The Spanish edition has a few wrong ones (estantería, inframundo): the other one notices, and the ending decides.
+  const disagree = lang === "es" && genders.length === 1 && single(there).length === 1 && single(there)[0] !== genders[0];
+  if (genders.length === 1) gender = (disagree && endingGender(term)) || genders[0]!;
+  else if (genders.length > 1) {
+    const [byTable, byGloss] = [single(listed), single(glossed)];
+    if (lang === "es" && byGloss.length === 1) gender = byGloss[0]!;
+    else if (byTable.length === 1) gender = byTable[0]!;
+    else if (byGloss.length > 0) gender = byGloss[0]!;
+    // Two nouns with one translation (l'orange, the fruit and the colour): the first is the usual one. The Spanish
+    // edition has one list for the whole page, which does not tell its nouns apart.
+    else if (byTable.length > 1 && lang !== "es") gender = byTable[0]!;
   }
-  return { gender, epicene: epicene && genders.includes("both"), pluralOnly, hAspire };
+
+  // Vecina and panadera have no entry of their own as a noun, only one as the feminine of vecino and panadero.
+  const forms = [...own, ...foreign].flatMap((record) => (record.pos === "noun" ? record.senses.filter(onlyForm) : []));
+  if (all.length === 0 && forms.some((sense) => FEMININE_OF.test(glossOf(sense)))) gender = "f";
+
+  // Said of the noun that is meant: "les frais" (the costs) and not "le frais" (the cool).
+  const meant = listed.length + glossed.length > 0 ? [...listed, ...glossed] : all;
+  const has = (record: SlimRecord, ...tags: string[]) => tags.some((tag) => record.tags.includes(tag));
+  const hasPlural = (record: SlimRecord) => record.forms.some((form) => form.tags.includes("plural") && form.form !== term);
+  const markedPlural = meant.some(
+    // The French edition marks perra as a plural, and the Spanish one has its plural, perras.
+    (record) => has(record, "plural-only") || (has(record, "plural") && !has(record, "singular", "invariable") && (here.includes(record) || !here.some(hasPlural))),
+  );
+  const isPlural = (sense: SlimSense) => onlyForm(sense) && PLURAL_OF.test(glossOf(sense));
+  const pluralForm = forms.find(isPlural);
+  // The Spanish edition does not mark them: "gafas" is the plural of gafa too, and has no plural of its own.
+  const unmarkedPlural = lang === "es" && !all.some((record) => has(record, "singular", "invariable") || hasPlural(record));
+  // With amigos, amis are friends, and not the language of that name. Devoirs has "homework" next to "plural of devoir".
+  const ofAnother =
+    pluralForm !== undefined && (all.length === 0 || meant.some(({ senses }) => senses.some(isPlural)) || (lang === "fr" && !some({ listed, glossed }) && /s$/.test(meaning)));
+  return {
+    gender,
+    epicene: genders.length === 0 && !usual && all.some((record) => genderOf(record) === "both"),
+    // Bras and fils are the same in the plural, which is what brazos and hijos tell.
+    pluralOnly: markedPlural || (lang === "fr" && /[sxz]$/.test(term) && inPlural !== undefined) || ofAnother || (pluralForm !== undefined && unmarkedPlural),
+    hAspire: all.some((record) => record.hAspire === true),
+    pluralOf: ofAnother ? (pluralForm.formOf[0] ?? "") : "",
+  };
+}
+
+/** Forms no card shows, even if a table has them: "y z’" for y. */
+const UNUSUAL_FORM = ["obsolete", "rare", "familiar"];
+
+/**
+ * The plural or the feminine of a word, from the table of its forms: the one that shares its gender or number (elle:
+ * elles, not ils; ceux: celles, not celle). "" for a word that is one already, and for what is no spelling: some tables
+ * have the phonetics between the forms.
+ */
+function formOf(wanted: "plural" | "feminine", term: string, forms: SlimRecord["forms"]): string {
+  const only = (tags: readonly string[], tag: string, other: string) => tags.includes(tag) && !tags.includes(other);
+  const isTerm = (form: string) => termKey(form) === termKey(term);
+  const own = forms.filter(({ form }) => isTerm(form)).flatMap(({ tags }) => tags);
+  // Elles is a plural next to elle. Sympa is none, though some people write "ils sont sympa".
+  const itself = (tag: string, other: string) => only(own, tag, other) && forms.some(({ form, tags }) => !isTerm(form) && only(tags, other, tag));
+  const [plural, feminine] = [itself("plural", "singular"), itself("feminine", "masculine")];
+  if (wanted === "plural" ? plural : feminine) return "";
+  const found = forms.find(
+    ({ form, tags }) =>
+      !isTerm(form) &&
+      /^[\p{L}\p{M}'’ -]+$/u.test(form) &&
+      /\s/.test(form) === /\s/.test(term) &&
+      !UNUSUAL_FORM.some((tag) => tags.includes(tag)) &&
+      only(tags, "plural", "singular") === (wanted === "plural" || plural) &&
+      only(tags, "feminine", "masculine") === (wanted === "feminine" || feminine) &&
+      !isOddForm(form),
+  );
+  return found?.form ?? "";
 }
 
 export interface WordInfo {
@@ -535,6 +938,17 @@ export interface WordInfo {
    * article facts for a preview before the card exists (see articleFacts). Absent = show no article.
    */
   af?: number;
+}
+
+/** The records of a word, and the one kind of word it is on a card. */
+interface ChosenEntries {
+  records: SlimRecord[];
+  /** Those about the word itself. */
+  lemmas: SlimRecord[];
+  pos: string;
+  /** Only for nouns. */
+  facts: NounFacts | null;
+  ipa: string;
 }
 
 /** Everything the card enrichment needs about one word. */
@@ -561,6 +975,8 @@ export interface LookupResult {
   correctedFrom?: string;
   /** Several accented forms of the typed word (pate → pâte, pâté); the UI asks which one. */
   suggestions?: string[];
+  /** Some of the checks could not be made (a page did not load), so another meaning may be the first one. */
+  unsure?: boolean;
 }
 
 const SUGGEST_TTL = 30 * 24 * 60 * 60;
@@ -597,9 +1013,10 @@ export function parseWiktionaryTitles(body: string): string[] {
 /** Most external requests one Kaikki instance has in flight at once (a lookup can fan out to dozens). */
 export const MAX_CONCURRENT_FETCHES = 6;
 
-/** Results of whole lookups: short enough that a degraded answer (an upstream hiccup) does not stick. */
+/** Results of whole lookups; one that is `unsure` (an upstream hiccup) is soon asked again. */
 const LOOKUP_TTL = 24 * 60 * 60;
 const LOOKUP_MISS_TTL = 60 * 60;
+const LOOKUP_UNSURE_TTL = 5 * 60;
 
 /** Wrap a fetcher so at most `limit` calls run at once; the rest wait their turn. */
 export function limitFetcher(fetcher: Fetcher, limit: number): Fetcher {
@@ -622,6 +1039,8 @@ export class Kaikki {
   private readonly fetcher: Fetcher;
   private readonly inFlight = new Map<string, Promise<LookupResult>>();
   private readonly fetching = new Map<string, Promise<SlimRecord[]>>();
+  /** How many checks could not be made so far. */
+  private unmade = 0;
 
   constructor(
     private readonly client: Client = getDb(),
@@ -688,257 +1107,481 @@ export class Kaikki {
     });
   }
 
+  /** Slim records for `word` with either apostrophe: the French edition has s’habiller, and keyboards write s'habiller. */
+  private async entriesTyped(editionLang: Lang, entryLang: Lang, word: string): Promise<SlimRecord[]> {
+    const records = await this.entriesExact(editionLang, entryLang, word);
+    const other = word.includes("'") ? word.replaceAll("'", "’") : word.replaceAll("’", "'");
+    return records.length > 0 || other === word ? records : this.entriesExact(editionLang, entryLang, other);
+  }
+
   /** Slim records for `word` (tries a lower-cased form if not found). */
   async entries(editionLang: Lang, entryLang: Lang, word: string): Promise<SlimRecord[]> {
-    const records = await this.entriesExact(editionLang, entryLang, word);
+    const records = await this.entriesTyped(editionLang, entryLang, word);
     if (records.length === 0 && word !== word.toLowerCase()) {
-      return this.entriesExact(editionLang, entryLang, word.toLowerCase());
+      return this.entriesTyped(editionLang, entryLang, word.toLowerCase());
     }
     return records;
   }
 
-  // -- meanings ----------------------------------------------------------
-  private async rawMeanings(word: string, mode: Mode): Promise<Meaning[]> {
-    const { source: src, target: tgt } = MODE_LANGS[mode];
-    const options: Meaning[] = [];
-    // (verified is filled in by meanings())
-
-    // (a) Glosses of the source-language entry in the target-language edition.
-    for (const record of await this.entries(tgt, src, word)) {
-      for (const sense of record.senses) {
-        const gloss = sense.glosses[sense.glosses.length - 1] ?? "";
-        if (isFeminineFormGloss(sense)) continue;
-        for (const raw of cleanGloss(gloss)) {
-          const term = tgt === "en" ? bareEnglish(raw) : raw;
-          if (!term) continue;
-          options.push({
-            term,
-            source: `${EDITION_LABEL[tgt]} ${record.pos}`.trim(),
-            context: gloss,
-            verified: false,
-          });
-        }
-      }
+  /** The result of a check, or `otherwise` when a page of it does not load: the word has its answer all the same. */
+  private async tried<T>(check: Promise<T>, otherwise: T): Promise<T> {
+    try {
+      return await check;
+    } catch {
+      this.unmade++;
+      return otherwise;
     }
-
-    // (b) Target-language translations listed in the source-language edition.
-    for (const record of await this.entries(src, src, word)) {
-      const senseText = new Map<string, string>();
-      for (const sense of record.senses) {
-        if (sense.senseIndex !== null) {
-          senseText.set(sense.senseIndex, sense.glosses[sense.glosses.length - 1] ?? "");
-        }
-      }
-      for (const translation of record.translations) {
-        if (translation.langCode !== tgt) continue;
-        const context =
-          translation.sense ||
-          (translation.senseIndex !== null ? senseText.get(translation.senseIndex) ?? "" : "");
-        options.push({
-          term: tgt === "en" ? bareEnglish(bareTerm(translation.word)) : bareTerm(translation.word),
-          source: `${EDITION_LABEL[src]} translation`,
-          context,
-          verified: false,
-        });
-      }
-    }
-    return options;
   }
 
-  private async feminineBases(word: string, src: Lang, tgt: Lang): Promise<string[]> {
-    const bases: string[] = [];
+  // -- meanings ----------------------------------------------------------
+  /**
+   * What the dictionaries give for this very word, the likeliest first. Both put the everyday meaning first almost
+   * always, so a translation counts by its place: in the glosses of the target edition, in the translation table of
+   * the word's own entry, and in its own entries, which should lead back to the word. Rare words lose against usual ones.
+   * With `only` some of the entries count: the verbs, or those with this feminine for a word that is looked up through
+   * its masculine.
+   */
+  private async ranked(word: string, src: Lang, tgt: Lang, relief = reliefFor(word, src), only?: Only): Promise<Ranked[]> {
+    const [allForeign, allOwn] = await Promise.all([this.entries(tgt, src, word), this.entries(src, src, word)]);
+    const [foreign, own] = only ? [only(allForeign), only(allOwn)] : [allForeign, allOwn];
+    const found = new Map<string, { meaning: Meaning; glosses: Place[]; table: Place[] }>();
+    // Unlike English, French and Spanish write nothing but names with a capital.
+    const isName = src !== "en" && word !== word.toLowerCase();
+    const collect = (mentions: Mention[], from: "glosses" | "table") => {
+      for (const { term, place, context, pos } of mentions) {
+        const known = found.get(termKey(term));
+        if (known) {
+          known[from].push(place);
+          known.meaning.term = betterSpelling(known.meaning.term, term, isName);
+          continue;
+        }
+        const source = from === "table" ? `${EDITION_LABEL[src]} translation` : `${EDITION_LABEL[tgt]} ${pos}`.trim();
+        found.set(termKey(term), { meaning: { term, source, context, verified: false }, glosses: [], table: [], [from]: [place] });
+      }
+    };
+    collect(glossMentions(foreign, tgt, isName), "glosses");
+    collect(tableMentions(own, tgt), "table");
+
+    const near = new Map([...found.values()].map(({ meaning, glosses, table }) => [meaning, nearness(glosses) + nearness(table)]));
+    const ranked = [...found.values()]
+      .map(({ meaning, glosses, table }): Ranked => ({
+        meaning,
+        score: near.get(meaning)! - rarity(meaning.term, tgt, relief),
+        listed: table.some((place) => !place.explains),
+        explains: table.length === 0 && glosses.every((place) => place.explains),
+      }))
+      .sort(byScore);
+    await Promise.all(ranked.map(async ({ meaning }) => (meaning.term = await this.tried(this.spelled(meaning.term, tgt), meaning.term))));
+    // The one both dictionaries give first is asked however rare it is.
+    const nearest = [...ranked].sort((a, b) => near.get(b.meaning)! - near.get(a.meaning)!).slice(0, 1);
+    await Promise.all(
+      [...new Set([...ranked.slice(0, MAX_CONFIRMED), ...nearest])].map(async (option) => {
+        const back = await this.leadsBack(word, option.meaning.term, src, tgt);
+        option.meaning.verified = back.table.length + back.glosses.length > 0;
+        option.score += 0.75 * (nearness(back.table) + nearness(back.glosses));
+      }),
+    );
+    if (!ranked.some(likely)) {
+      const known = new Set(ranked.map((option) => termKey(option.meaning.term)));
+      const english = this.throughEnglish(word, src, tgt, relief);
+      const more = (ranked.length > 0 ? await this.tried(english, []) : await english).filter((option) => !known.has(termKey(option.meaning.term)));
+      // What is only guessed never comes before what a dictionary says.
+      ranked.push(...(ranked.length > 0 ? more.filter((option) => !option.guessed) : more));
+    }
+    const asVerb = only === VERBS ? firstTranslation(`to ${word}`, src, tgt) : undefined;
+    const usual = asVerb ?? firstTranslation(word, src, tgt) ?? (ranked.some(likely) ? undefined : readBackwards(word, src, tgt));
+    const known = usual ? ranked.find((option) => termKey(option.meaning.term) === termKey(usual)) : undefined;
+    if (!usual) return ranked.sort(byScore);
+    // Plat is a dish, and plate is not. Love is amour, and "to love" is aimer.
+    const elsewhere = () => [...glossMentions(allForeign, tgt), ...tableMentions(allOwn, tgt)].some((mention) => termKey(mention.term) === termKey(usual));
+    if (only && !asVerb && !known && elsewhere()) return ranked.sort(byScore);
+    const meaning = { source: `${tgt}.mots`, context: "", ...known?.meaning, term: usual, verified: true };
+    return [{ meaning, score: CHECKED_BY_HAND, listed: true }, ...ranked.filter((option) => option !== known).sort(byScore)];
+  }
+
+  /** A translation somebody wrote without its accents: idolo is no word, and ídolo is. */
+  private async spelled(term: string, lang: Lang): Promise<string> {
+    const [accented] = isSingleWord(term) && wordRank(term, lang) === 0 ? withAccents(term, lang) : [];
+    if (accented && !(await this.hasEntries(term, lang, lang))) return accented;
+    return lang === "fr" ? asInBooks(term) : term;
+  }
+
+  /**
+   * For a word neither dictionary translates (joli, recién): the translations of its English words, and of those only
+   * the ones whose own entries lead back to the word (pretty: bonito → joli, but not bastante) or to the same English
+   * word: seriamente and sérieusement are both seriously.
+   */
+  private async throughEnglish(word: string, src: Lang, tgt: Lang, relief: number): Promise<Ranked[]> {
+    if (src === "en" || tgt === "en") return [];
+    const english = new Map<string, Mention>();
+    const glosses = glossMentions(await this.entries("en", src, word), "en");
+    for (const mention of glosses.length > 0 ? glosses : tableMentions(await this.entries(src, src, word), "en")) {
+      if (!mention.place.explains && !english.has(mention.term)) english.set(mention.term, mention);
+    }
+    const found = new Map<string, { term: string; context: string; near: number; pos: string }>();
+    await Promise.all(
+      [...english.values()].slice(0, MAX_ENGLISH_WORDS).map(async ({ term: context, place, pos }) => {
+        const [own, foreign] = await Promise.all([this.entries("en", "en", context), this.entries(tgt, "en", context)]);
+        for (const mention of [...tableMentions(own, tgt), ...glossMentions(foreign, tgt)]) {
+          const near = nearness([place]) * nearness([mention.place]);
+          const known = found.get(termKey(mention.term));
+          if (!mention.place.explains && near > (known?.near ?? 0)) found.set(termKey(mention.term), { term: mention.term, context, near, pos });
+        }
+      }),
+    );
+    const checked = await Promise.all(
+      [...found.values()].sort((a, b) => b.near - a.near).slice(0, MAX_THROUGH_ENGLISH).map(async ({ term, context, near, pos }): Promise<Ranked> => {
+        const back = await this.leadsBack(word, term, src, tgt);
+        const direct = nearness(back.table) + nearness(back.glosses);
+        const again = direct > 0 ? [] : glossMentions(await this.entries("en", tgt, term), "en").filter((mention) => mention.pos === pos && termKey(mention.term) === termKey(context));
+        const agreed = direct + nearness(again.map((mention) => mention.place));
+        // A translation is about as frequent as the word: pongo is a form of poner, not the orang-utan.
+        const rarer = Math.max(0, rarity(term, tgt) - rarity(word, src));
+        return { meaning: { term, source: `${EDITION_LABEL.en} translation`, context, verified: agreed > 0 }, score: near + 0.75 * agreed - rarity(term, tgt, relief) - rarer, listed: false, guessed: direct === 0 };
+      }),
+    );
+    return checked.filter((option) => option.meaning.verified && likely(option));
+  }
+
+  /** The adjectives this word is the feminine of (petite → petit), or with `plural` the feminine plural (bonnes → bon). */
+  private async feminineBases(word: string, src: Lang, tgt: Lang, plural = false): Promise<string[]> {
+    const bases = new Set<string>();
     for (const edition of [src, tgt] as Lang[]) {
       for (const record of await this.entries(edition, src, word)) {
         if (!ADJECTIVE_POS.has(record.pos)) continue;
+        for (const sense of record.senses) if (isFeminineFormGloss(sense, plural)) bases.add(baseOf(sense));
+      }
+    }
+    return [...bases].filter((base) => base && base !== word);
+  }
+
+  /** Pequeño → pequeña (or pequeñas), avocat → avocate; "" for a noun that has no feminine: chica is no garçon. */
+  private async feminine(term: string, lang: Lang, plural = false): Promise<string> {
+    if (lang === "en") return term;
+    const records = await this.entries(lang, lang, term);
+    for (const record of records) {
+      if (!ADJECTIVE_POS.has(record.pos) && record.pos !== "noun") continue;
+      // Célibataire is both, whatever the célibatrice in its table. (The Spanish edition marks every such pair as both.)
+      const both = lang === "fr" && record.tags.includes("masculine") && record.tags.includes("feminine");
+      if (both && !plural) return term;
+      const forms = record.forms.filter(({ tags }) => tags.includes("plural") === plural && !tags.includes("obsolete") && !tags.includes("rare"));
+      // Grande has one plural for both.
+      const form = (both ? undefined : forms.find(({ tags }) => tags.includes("feminine"))) ?? (plural && record.pos !== "noun" ? forms.find(({ tags }) => !tags.includes(both ? "feminine" : "masculine")) : undefined);
+      if (form) return form.form;
+    }
+    return records.length > 0 && records.every((record) => record.pos === "noun") ? "" : term;
+  }
+
+  /**
+   * The nouns and adjectives this word is the plural of: yeux → œil, zapatos → zapato. None for been, a form of be
+   * before it is one of bee, nor for étais: a form of être, and hardly ever of étai.
+   */
+  private async singulars(word: string, src: Lang, tgt: Lang): Promise<string[]> {
+    const bases = new Set<string>();
+    const editions = await Promise.all([this.entries(src, src, word), this.entries(tgt, src, word)]);
+    const kinds = editions.map((records) => records.find((record) => record.senses.some(onlyForm))?.pos).filter(Boolean);
+    if (kinds.length > 0 && kinds.every((kind) => kind === "verb")) return [];
+    for (const edition of [src, tgt] as Lang[]) {
+      for (const record of await this.entries(edition, src, word)) {
         for (const sense of record.senses) {
-          if (!isFeminineFormGloss(sense)) continue;
-          for (const base of sense.formOf) {
-            if (base !== word && !bases.includes(base)) bases.push(base);
-          }
+          const base = sense.formOf[0];
+          if (base && base !== word && record.pos !== "verb" && onlyForm(sense) && PLURAL_OF.test(glossOf(sense))) bases.add(base);
         }
       }
     }
-    return bases;
+    const verbs = (await this.infinitives(word, src, tgt)).map((verb) => rankOf(verb, src));
+    return [...bases].filter((base) => rankOf(base, src) <= FAR_RARER * Math.max(100, Math.min(...verbs)));
   }
 
-  private async feminine(term: string, lang: Lang): Promise<string> {
-    for (const record of await this.entries(lang, lang, term)) {
-      if (!ADJECTIVE_POS.has(record.pos)) continue;
-      for (const form of record.forms) {
-        const tags = new Set(form.tags);
-        if (
-          tags.has("feminine") &&
-          !tags.has("plural") &&
-          !tags.has("obsolete") &&
-          !tags.has("rare")
-        ) {
-          return form.form;
-        }
+  /**
+   * The words this one is said to be another spelling of, the most frequent first, and the kinds of word it is as such:
+   * programme → program, a noun and a verb. Not a far rarer one (cherche is also cerce), and none for a frequent name:
+   * Mary was once a mari.
+   */
+  private async spellingsOf(word: string, src: Lang, tgt: Lang, pattern: RegExp): Promise<{ others: string[]; several: boolean; kinds: Set<string> }> {
+    const kinds = new Set<string>();
+    const others = new Set<string>();
+    for (const { pos, senses } of (await Promise.all([this.entries(src, src, word), this.entries(tgt, src, word)])).flat()) {
+      for (const sense of senses) {
+        const other = pattern.exec(glossOf(sense))?.slice(1).find(Boolean);
+        if (!other || other === word) continue;
+        others.add(other);
+        kinds.add(pos);
       }
     }
-    return term;
+    const near = [...others].filter((other) => rankOf(other, src) <= FAR_RARER * Math.max(100, rankOf(word, src)));
+    const isName = async () => rankOf(word, src) <= RANK_OF_FREQUENT_NAMES && (await this.entriesExact(src, src, capital(word))).some((record) => record.pos === "name");
+    return { others: near.length > 0 && !(await isName()) ? near.sort((a, b) => rankOf(a, src) - rankOf(b, src)) : [], several: others.size > 1, kinds };
   }
 
-  /** Candidate translations of `word` for `mode` (deduplicated, max 20). */
-  async meanings(word: string, mode: Mode): Promise<Meaning[]> {
-    const { source: src, target: tgt } = MODE_LANGS[mode];
-    const options = await this.rawMeanings(word, mode);
+  /** Realise, jewelry and yogurt are as right as realize, jewellery and yogur: they have those translations where they have none (`own`). */
+  private async orOfOtherSpelling(own: Ranked[], word: string, src: Lang, tgt: Lang, only: Only = (records) => records): Promise<Ranked[]> {
+    if (src === "fr" || own.some((option) => option.score !== CHECKED_BY_HAND)) return own;
+    // Is, also written for us and i's, is another word.
+    const { others: [usual], several, kinds } = await this.spellingsOf(word, src, tgt, SPELLING_OF);
+    if (!usual || several) return own;
+    const alike: Only = (records) => only(records).filter((record) => kinds.has(record.pos));
+    return this.offered([...own, ...(await this.through(word, usual, src, tgt, async (term) => term, "spelling", 0, alike))], src, tgt);
+  }
 
-    const feminineCache = new Map<string, string>();
-    const toFeminine = async (term: string): Promise<string> => {
-      const key = normalizeKey(term);
-      let converted = feminineCache.get(key);
-      if (converted === undefined) {
-        converted = await this.feminine(term, tgt);
-        feminineCache.set(key, converted);
-      }
-      return converted;
-    };
-
-    for (const base of await this.feminineBases(word, src, tgt)) {
-      for (const option of await this.rawMeanings(base, mode)) {
-        options.push({
-          term: await toFeminine(option.term),
-          source: `${option.source} (fem. of ${base})`,
-          context: option.context,
-          verified: false,
-        });
-      }
-    }
-
-    const unique = new Map<string, { meaning: Meaning; origins: Set<string>; count: number }>();
-    for (const option of options) {
-      const key = normalizeKey(option.term);
-      if (!key) continue;
-      const origin = option.source.includes("translation") ? "b" : "a";
-      const known = unique.get(key);
-      if (known) {
-        known.origins.add(origin);
-        known.count++;
-      } else {
-        unique.set(key, {
-          meaning: { ...option, verified: false },
-          origins: new Set([origin]),
-          count: 1,
-        });
-      }
-    }
-
-    const entriesList = [...unique.values()];
-    await Promise.all(
-      entriesList.slice(0, MAX_VERIFIED).map(async (entry) => {
-        entry.meaning.verified = await this.backTranslates(word, entry.meaning.term, src, tgt);
-      }),
+  /** The translations of the word this one is a form of, in the same form: petite → petit → pequeño → pequeña. */
+  private async through(word: string, base: string, src: Lang, tgt: Lang, inForm: (term: string) => Promise<string>, label: string, lost = 0, only?: Only): Promise<Ranked[]> {
+    if (!only && label !== "plural") only = (records) => entriesWith(word, records);
+    const options = (await this.ranked(base, src, tgt, reliefFor(word, src), only)).slice(0, MAX_FROM_A_BASE);
+    return Promise.all(
+      options.map(async ({ meaning, score, guessed, explains }) => ({ score: score - lost, listed: false, guessed, explains, meaning: { ...meaning, term: await inForm(meaning.term), source: `${meaning.source} (${label} of ${base})` } })),
     );
-
-    return entriesList
-      .map((entry, index) => ({ entry, index }))
-      .sort(
-        (x, y) =>
-          Number(y.entry.meaning.verified) - Number(x.entry.meaning.verified) ||
-          y.entry.origins.size - x.entry.origins.size ||
-          y.entry.count - x.entry.count ||
-          x.index - y.index,
-      )
-      .map(({ entry }) => entry.meaning)
-      .slice(0, MAX_OPTIONS);
   }
 
-  /** Does `candidate` (in tgt) lead back to `word` (in src)? Any failure counts as "no". */
-  private async backTranslates(word: string, candidate: string, src: Lang, tgt: Lang): Promise<boolean> {
-    const wanted = verifyKey(word);
-    if (!wanted) return false;
-    try {
-      const [own, glossed] = await Promise.all([
-        this.entries(tgt, tgt, candidate),
-        this.entries(src, tgt, candidate),
-      ]);
-      for (const record of own) {
-        for (const t of record.translations) {
-          if (t.langCode === src && verifyKey(t.word) === wanted) return true;
-        }
-      }
-      for (const record of glossed) {
-        for (const sense of record.senses) {
-          const gloss = sense.glosses[sense.glosses.length - 1] ?? "";
-          if (verifyKey(gloss) === wanted) return true;
-          if (cleanGloss(gloss).some((part) => verifyKey(part) === wanted)) return true;
-        }
-      }
-    } catch {
-      // network or cache failure: unverified, not an error
+  /** The verb with its pronoun, when there is such a verb: lavar → lavarse, habiller → s’habiller. English has none. */
+  private async pronominal(term: string, lang: Lang, other: Lang): Promise<string> {
+    if (lang === "en" || withoutPronoun(term, lang)) return term;
+    if (!isSingleWord(term) || !INFINITIVE[lang].test(term)) return "";
+    const elided = /^[aeiouyhœ]/.test(foldForSearch(term)) ? [`s’${term}`] : [];
+    for (const verb of lang === "es" ? [`${term}se`] : [...elided, `se ${term}`]) {
+      if (wordRank(verb, lang) > 0 || (await this.hasEntries(verb, lang, other))) return verb;
     }
-    return false;
-  }
-
-  // -- gender and IPA ----------------------------------------------------
-  private genderFromRecord(record: SlimRecord): Gender {
-    const tags = new Set(record.tags);
-    if (tags.has("masculine")) return "m";
-    if (tags.has("feminine")) return "f";
     return "";
   }
 
-  /** Records of the word (native edition first) and the one part of speech chosen for them. */
-  private async chosenEntries(term: string, lang: Lang, hint: PosHint, other: Lang = lang === "fr" ? "es" : "fr") {
-    const records: SlimRecord[] = [];
-    for (const edition of [lang, other] as Lang[]) records.push(...(await this.entries(edition, lang, term)));
-    // A noun entry that only says "plural of dan" is not the word itself (dans is a preposition).
-    const lemmas = records.filter((record) => !(record.pos === "noun" && isFormOnly(record, term)) && !isLetterName(record));
-    const formOnly = lemmas.length === 0 && records.length > 0;
-    return { records, lemmas, pos: formOnly ? "form" : pickPos(lemmas, hint) };
+  /** What a verb is with its pronoun, when the dictionaries only say that it is one: se laver → laver → lavar → lavarse. */
+  private async withItsPronoun(word: string, src: Lang, tgt: Lang): Promise<Ranked[]> {
+    const verb = withoutPronoun(word, src);
+    if (!verb) return [];
+    const options = (await this.ranked(verb, src, tgt)).slice(0, MAX_FROM_A_BASE);
+    const verbs = await Promise.all(
+      options.map(async ({ meaning, score, explains }) => ({ score, listed: false, explains, meaning: { ...meaning, term: await this.pronominal(meaning.term, tgt, src), source: `${meaning.source} (pronoun of ${verb})` } })),
+    );
+    return verbs.filter((option) => option.meaning.term !== "");
   }
 
-  /** Gender (only when the chosen part of speech is a noun) and IPA of a single word. */
-  async wordInfo(term: string, lang: Lang, hint: PosHint = "", other?: Lang): Promise<WordInfo> {
-    const { lemmas, pos } = await this.chosenEntries(term, lang, hint, other);
-    return this.infoFrom(lemmas, pos, lang);
+  /** Peoples and languages have a capital in English, and are often typed without it: english. */
+  private async withCapital(word: string, tgt: Lang): Promise<Ranked[]> {
+    const name = capital(word);
+    const records = name === word ? [] : await this.entriesExact("en", "en", name);
+    if (!records.some((record) => record.pos === "adj")) return [];
+    return (await this.ranked(name, "en", tgt)).map((option) => ({ ...option, score: option.score - WITH_A_CAPITAL }));
   }
 
-  /** English has no grammatical gender: it is never read from a record. */
-  private infoFrom(records: SlimRecord[], pos: string, lang: Lang): WordInfo {
-    let gender: Gender = "";
-    let ipa = "";
-    for (const record of records) {
-      if (!gender && lang !== "en" && pos === "noun" && record.pos === "noun") gender = this.genderFromRecord(record);
-      if (!ipa) {
-        for (const value of record.ipa) {
-          const normalized = normalizeIpa(value);
-          if (normalized) {
-            ipa = normalized;
-            break;
-          }
-        }
+  /** Candidate translations of `word` for `mode`, the likeliest first (deduplicated, max 20). */
+  async meanings(word: string, mode: Mode): Promise<Meaning[]> {
+    return (await this.options(word, mode)).map((option) => option.meaning);
+  }
+
+  private async options(word: string, mode: Mode): Promise<Ranked[]> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    // Aime is a form of aimer, and hardly ever the old measure of that name.
+    if (firstTranslation(word, src, tgt) === "") return [];
+    const options = await this.ranked(word, src, tgt);
+    const own = options.length > 0;
+    const known = (option: Ranked) => likely(option) && !option.guessed;
+    // Behind the answer that was checked by hand there should be others to choose from.
+    const listed = (option: Ranked) => known(option) && option.score !== CHECKED_BY_HAND;
+    // A page that does not load is a failure only for a word that has no good answer without it.
+    const add = async (more: Promise<Ranked[]>) => options.push(...(options.some(known) ? await this.tried(more, []) : await more));
+    for (const base of await this.feminineBases(word, src, tgt)) {
+      // Roma is the city, and hardly ever the feminine of romo.
+      if (rankOf(base, src) > FAR_RARER * Math.max(100, rankOf(word, src))) continue;
+      // A word with meanings of its own is hardly the feminine of a rarer one: malaise is not malais.
+      const lost = own ? 2 * Math.max(0, Math.log10(rankOf(base, src) / rankOf(word, src))) : 0;
+      await add(this.through(word, base, src, tgt, (term) => this.feminine(term, tgt), "fem.", lost));
+    }
+    if (src === "en") await add(this.withCapital(word, tgt));
+    if (!options.some(listed)) await add(this.withItsPronoun(word, src, tgt));
+    // Gafas is a word of its own; zapatos, and huesos with only a rare meaning, have those of their singular.
+    if (!options.some(listed)) {
+      for (const base of await this.singulars(word, src, tgt)) {
+        const plural = async (term: string) => {
+          // In English only nouns have one: petits is small, and portes is doors.
+          if (tgt === "en" && (await this.details(base, src, "", tgt, term)).pos !== "noun") return term;
+          return (await this.details(term, tgt, "noun", src, base)).plural || (/[sxz]$/i.test(term) ? term : "");
+        };
+        await add(this.through(word, base, src, tgt, plural, "plural"));
+      }
+      for (const base of await this.feminineBases(word, src, tgt, true)) {
+        await add(this.through(word, base, src, tgt, (term) => this.feminine(term, tgt, true), "fem. plural"));
       }
     }
+    const offered = await this.offered(options.some(listed) ? options.filter((option) => !option.guessed) : options, src, tgt);
+    return this.orOfOtherSpelling(offered, word, src, tgt);
+  }
+
+  /** What an English verb is that was written with its "to", which tells it from the noun: "to water" is arroser, not eau. */
+  private async asVerb(verb: string, src: Lang, tgt: Lang): Promise<Ranked[]> {
+    const options = await this.offered(await this.ranked(verb, src, tgt, reliefFor(verb, src), VERBS), src, tgt);
+    return this.orOfOtherSpelling(options, verb, src, tgt, VERBS);
+  }
+
+  /** What a person can choose from: each translation once and spelled right, the likeliest first. */
+  private async offered(said: Ranked[], src: Lang, tgt: Lang): Promise<Ranked[]> {
+    const unique = new Map<string, Ranked>();
+    for (const { meaning, score } of said) {
+      const right = score === CHECKED_BY_HAND ? undefined : said.find((other) => isSlipOf(meaning.term, other.meaning.term, tgt));
+      if (right) meaning.term = right.meaning.term;
+    }
+    for (const option of said.sort(byScore)) {
+      const key = termKey(option.meaning.term);
+      if (key && !unique.has(key)) unique.set(key, option);
+    }
+    // Nobody chooses an explanation when there is a translation.
+    const translates = [...unique.values()].filter((option) => !option.explains);
+    const all = translates.length > 0 ? translates : [...unique.values()];
+    // Merde may have them all: a word like that first means that this one is of the same kind.
+    const kind = ({ meaning }: Ranked) => (COARSE[tgt].test(meaning.term) ? 2 : INTIMATE[tgt].test(meaning.term) ? 1 : 0);
+    const list = all.filter((option) => kind(option) <= kind(all[0]!)).slice(0, MAX_OPTIONS);
+    // What the French side of a card cannot be (see isFrenchSide) is no answer: "mesure de masse", "personne qui aide".
+    const fits = await Promise.all(list.map(({ meaning, listed }) => tgt !== "fr" || listed || isSingleWord(meaning.term) || this.tried(this.hasEntries(meaning.term, "fr", src), false)));
+    return list.filter((_, index) => fits[index]);
+  }
+
+  /** Where the entries of `candidate` (in tgt) lead back to `word` (in src). Any failure counts as "nowhere". */
+  private async leadsBack(word: string, candidate: string, src: Lang, tgt: Lang): Promise<{ table: Place[]; glosses: Place[] }> {
+    const back = (mentions: Mention[]) => mentions.filter((mention) => isWord(mention.term, word, src)).map((mention) => mention.place);
+    const [own, foreign] = await this.tried(Promise.all([this.entries(tgt, tgt, candidate), this.entries(src, tgt, candidate)]), [[], []]);
+    return { table: back(tableMentions(own, src)), glosses: back(glossMentions(foreign, src)) };
+  }
+
+  // -- gender and IPA ----------------------------------------------------
+  /**
+   * The kind of word a card is about. One spelling is often several words (dîner: to dine, and the dinner; merci:
+   * thanks, and mercy) and the `meaning` tells which, in the entries of both words. "" when they do not say.
+   */
+  private async kindWith(meaning: string, term: string, lang: Lang, other: Lang, hint: PosHint, own: SlimRecord[], foreign: SlimRecord[]): Promise<string> {
+    const [its, itsForeign] = await Promise.all([this.entries(other, other, meaning), this.entries(lang, other, meaning)]);
+    const { best, sure } = this.kindListed(meaning, term, lang, other, hint, own, foreign, its, itsForeign);
+    const rarely = lang === "fr" && hint !== "noun" && isRarelyNoun(term);
+    if (sure && !(rarely && best === "noun")) return best;
+    // Belle is a noun too, but with "beautiful" it is the adjective beau; nuits with "nights" is the noun nuit.
+    const base = (records: SlimRecord[], word: string) => records.filter((record) => record.pos !== "verb").flatMap((record) => record.senses.map(baseOf)).find((found) => found && found !== word);
+    const itsBase = base([...its, ...itsForeign], meaning) ?? meaning;
+    for (const record of hint === "noun" ? [] : [...own, ...foreign]) {
+      const adjective = ADJECTIVE_POS.has(record.pos);
+      const mine = adjective || record.pos === "noun" ? base([record], term) : undefined;
+      if (!mine) continue;
+      const entries = await Promise.all([this.entries(lang, lang, mine), this.entries(other, lang, mine), this.entries(other, other, itsBase), this.entries(lang, other, itsBase)]);
+      const kind = this.kindListed(itsBase, mine, lang, other, "", ...entries).best;
+      if (kind && adjective === (kind !== "noun")) return kind;
+    }
+    // Cours is the same in the plural: with "lessons" it is the noun, as it is with "lesson".
+    if (hint !== "noun" && itsBase !== meaning) {
+      const kind = this.kindListed(itsBase, term, lang, other, "", own, foreign, ...(await Promise.all([this.entries(other, other, itsBase), this.entries(lang, other, itsBase)]))).best;
+      if (kind) return kind;
+    }
+    const [here, there] = [kindsIn([...own, ...foreign]), kindsIn([...its, ...itsForeign])];
+    // Soi and "self" are both listed as nouns, but they are pronouns.
+    if (best) return (rarely && here.find((kind) => CLOSED_CLASS.has(kind) && there.includes(kind))) || best;
+    // A translation the dictionaries do not list (ami: cuate): the kind both words can be.
+    if (hint === "noun" || there.length === 0) return "";
+    if (hint === "verb" && here.includes("verb") && there.includes("verb")) return "verb";
+    // Une with "one" is the number, and vu with "seen" the form of voir: what the other word is first of all.
+    const first = there[0]!;
+    if (!OPEN_CLASS.has(first) || (first === "verb" && other === "en")) return first;
+    const both = here.filter((kind) => there.includes(kind));
+    const shared = rarely && both.length > 1 ? both.filter((kind) => kind !== "noun") : both;
+    return shared.sort((a, b) => here.indexOf(a) + there.indexOf(a) - here.indexOf(b) - there.indexOf(b))[0] ?? "";
+  }
+
+  /** The kind under which the entries of either word give the other one; `sure` when it needs no second look. */
+  private kindListed(meaning: string, term: string, lang: Lang, other: Lang, hint: PosHint, own: SlimRecord[], foreign: SlimRecord[], its: SlimRecord[], itsForeign: SlimRecord[]): { best: string; sure: boolean } {
+    const kinds = kindsIn(ofTheWord([...own, ...foreign], term));
+    const votes = new Map<string, number>();
+    const vote = (records: SlimRecord[]) => {
+      const having = kindsIn(records);
+      for (const [index, kind] of having.entries()) votes.set(kind, (votes.get(kind) ?? 0) + 1 / (index + 1));
+      return having;
+    };
+    const mine = [
+      ...vote(ofTheWord(own, term).filter((record) => translatesAs(record, meaning, other))),
+      ...vote(ofTheWord(foreign, term).filter((record) => glossedAs(record, meaning, other))),
+    ];
+    vote(ofTheWord(its, meaning).filter((record) => translatesAs(record, term, lang)));
+    vote(ofTheWord(itsForeign, meaning).filter((record) => glossedAs(record, term, lang)));
+    // Peu is a noun too (le peu), but not with "few", which is none.
+    const there = kindsIn([...its, ...itsForeign]);
+    if (hint !== "noun" && there.length > 0 && !there.includes("noun")) votes.delete("noun");
+    let best = "";
+    for (const kind of kinds) if ((votes.get(kind) ?? 0) > (votes.get(best) ?? 0)) best = kind;
+    if (best && hint === "verb" && kinds.includes("verb") && votes.has("verb")) return { best: "verb", sure: true };
+    // "le voisin": the person who wrote the card said it is the noun.
+    if (best && hint === "noun" && mine.includes("noun") && best !== "intj" && !CLOSED_CLASS.has(best)) return { best: "noun", sure: true };
+    // Disparu is le disparu too, but much more often the adjective.
+    if (best === "noun" && hint !== "noun" && lang === "fr" && isRarelyNoun(term)) best = kinds.filter((kind) => kind !== "noun" && votes.has(kind)).sort((a, b) => votes.get(b)! - votes.get(a)!)[0] ?? best;
+    return { best, sure: best !== "" && (best !== "noun" || mine.includes("noun")) };
+  }
+
+  /** Records of the word (native edition first), and the one part of speech they are read as. */
+  private async chosenEntries(term: string, lang: Lang, hint: PosHint, other: Lang, meaning: string): Promise<ChosenEntries> {
+    const [own, foreign] = await Promise.all([this.entries(lang, lang, term), this.entries(other, lang, term)]);
+    const records = [...own, ...foreign];
+    // An entry that only says "plural of dan" is not the word itself (dans is a preposition), unless there is no other.
+    const words = ofTheWord(records, term);
+    // Cielos has an entry of its own only as an exclamation, but with cieux it is the plural of cielo.
+    const isPlural = hint === "noun" && lang !== "fr" && !kindsIn(words).includes("noun") && kindsIn(records).includes("noun");
+    const lemmas = words.length > 0 && !isPlural ? words : records.filter((record) => !isLetterName(record));
+    // Devoir with "deber" is the verb, unless somebody said it is the noun (le devoir).
+    hint ||= meaning ? (lang === "fr" ? posHint("", meaning, other) : posHint("", term, lang)) : "";
+    const byHand = lang === "fr" ? meantAsNoun(term, meaning) : meantAsNoun(meaning, term);
+    const known = byHand?.[lang === "fr" ? "fr" : "other"] || (await this.nominalGender(term, lang, hint, lemmas, meaning));
+    // La barra de pan, las patatas fritas: a Spanish expression has the gender and the number of its first noun.
+    const head = lang === "es" && hint === "noun" && !known && /\s/.test(term) ? (await this.chosenEntries(term.split(/\s/)[0]!, lang, hint, other, "")).facts : null;
+    const isNoun = head?.gender ? true : byHand ? lang === "es" || lemmas.length === 0 || kindsIn(lemmas).includes("noun") : known !== "";
+    const pos = isNoun ? "noun" : (meaning && lemmas.length > 0 ? await this.kindWith(meaning, term, lang, other, hint, own, foreign) : "") || pickPos(lemmas, hint);
+    let facts: NounFacts | null = null;
+    // English has no grammatical gender: it is never read from a record.
     if (pos === "noun" && lang !== "en") {
-      const facts = nounFacts(records);
-      gender = facts.gender;
-      if (gender || facts.epicene || facts.pluralOnly) {
-        const af = AF_VERIFIED | (facts.hAspire ? AF_H_ASPIRE : 0) | (facts.pluralOnly ? AF_PLURAL_ONLY : 0) | (facts.epicene ? AF_EPICENE : 0);
-        return { gender, ipa, af };
+      facts = nounFacts(term, lang, own, foreign, other, meaning);
+      // Las ayudas has the gender of ayuda, which is the aide of aides.
+      if (facts.pluralOf && facts.pluralOf !== term) {
+        const itself = records.filter((record) => record.pos === "noun").map(genderOf).find((gender): gender is "m" | "f" => gender === "m" || gender === "f");
+        const one = (await this.chosenEntries(facts.pluralOf, lang, "noun", other, meaning)).facts;
+        facts.gender = usualGender(term, lang) || one?.gender || (itself ?? "");
+        // Los/las estudiantes, as el/la estudiante.
+        facts.epicene = facts.gender === "" && one?.epicene === true;
+      }
+      if (head?.gender) Object.assign(facts, { gender: head.gender, epicene: false, pluralOnly: head.pluralOnly });
+      if (known) {
+        const gender = known.replace("p", "");
+        Object.assign(facts, { gender: gender === "mf" ? "" : gender || facts.gender, epicene: gender === "mf", pluralOnly: known.endsWith("p") });
       }
     }
-    return { gender, ipa };
+    const ipa = [...lemmas.filter((record) => record.pos === pos), ...lemmas].flatMap((record) => record.ipa.map(normalizeIpa)).find(Boolean) ?? "";
+    return { records, lemmas, pos, facts, ipa };
+  }
+
+  /**
+   * The dictionaries have asesino only as an adjective, but with le meurtrier it is a noun: el asesino. Its ending tells
+   * the gender when the French noun has the same one; "" for all other words.
+   */
+  private async nominalGender(term: string, lang: Lang, hint: PosHint, lemmas: SlimRecord[], french: string): Promise<Gender> {
+    const ending: Gender = /or?$/.test(term) ? "m" : term.endsWith("a") ? "f" : "";
+    if (lang !== "es" || hint !== "noun" || !french || !ending) return "";
+    if (kindsIn(lemmas).includes("noun") || !lemmas.some((record) => ADJECTIVE_POS.has(record.pos))) return "";
+    return (await this.chosenEntries(french, "fr", "noun", lang, term)).facts?.gender === ending ? ending : "";
+  }
+
+  /** Gender (only when the chosen part of speech is a noun) and IPA of a single word, for its `meaning` when it is known. */
+  async wordInfo(term: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordInfo> {
+    let kind: string = hint;
+    // The Spanish word is a noun when the French one is: el placer with le plaisir, and segunda with deuxième is none.
+    if (!hint && lang === "es" && other === "fr" && meaning) kind = (await this.chosenEntries(mainWord(meaning, "fr"), "fr", "", lang, mainWord(term, lang))).pos;
+    const { facts, ipa } = await this.chosenEntries(term, lang, kind === "noun" ? "noun" : hint, other, mainWord(meaning, other));
+    if (kind && kind !== "noun") return { gender: "", ipa };
+    if (!facts || !(facts.gender || facts.epicene || facts.pluralOnly)) return { gender: facts?.gender ?? "", ipa };
+    const [plural, both] = lang === "fr" ? [AF_PLURAL_ONLY, AF_EPICENE] : [AF_OTHER_PLURAL, AF_OTHER_EPICENE];
+    const af = AF_VERIFIED | (facts.hAspire ? AF_H_ASPIRE : 0) | (facts.pluralOnly ? plural : 0) | (facts.epicene ? both : 0);
+    return { gender: facts.gender, ipa, af };
   }
 
   /**
    * Gender, IPA, part of speech, plural, feminine form, lemma and a native
-   * recording for a single word. Gender, plural and feminine form come only
-   * from records of the one chosen part of speech.
+   * recording for a single word. The `meaning` on the card tells which word it is (le tour / la tour,
+   * dîner / le dîner); gender, plural and feminine form come only from records of that part of speech.
    */
-  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other?: Lang, meaning = ""): Promise<WordDetails> {
+  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordDetails> {
     const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
-    const { records, lemmas, pos } = await this.chosenEntries(term, lang, hint, other);
-    const out: WordDetails = { ...this.infoFrom(lemmas, pos, lang), pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
-    if (pos === "noun" && lang !== "en") {
-      // The gender of the meaning the card is about (le tour / la tour); none when the dictionary cannot tell.
-      const facts = nounFacts(lemmas, meaning);
-      out.gender = facts.gender;
-      out.epicene = facts.epicene;
-      out.pluralOnly = facts.pluralOnly;
-      out.hAspire = facts.hAspire;
-    }
+    const { records, lemmas, pos, facts, ipa } = await this.chosenEntries(term, lang, hint, other, mainWord(meaning, other));
+    const out: WordDetails = { gender: facts?.gender ?? "", ipa, pos, plural: "", femForm: "", audioUrl: "", lemma: "" };
+    if (facts) Object.assign(out, { epicene: facts.epicene, pluralOnly: facts.pluralOnly, hAspire: facts.hAspire });
     let audioScore = -1;
     for (const record of records) {
       for (const url of record.audio ?? []) {
@@ -948,20 +1591,28 @@ export class Kaikki {
           out.audioUrl = url;
         }
       }
+    }
+    for (const record of lemmas) {
       if (record.pos !== pos) continue;
       for (const sense of record.senses) {
         if (!out.lemma && sense.formOf.length > 0 && sense.formOf[0] !== term) out.lemma = sense.formOf[0];
       }
       // Verb tables tag conjugations as "plural" (nous comprenons): only nouns and adjectives have a plural form.
       if (pos === "verb") continue;
-      for (const form of record.forms) {
-        const tags = new Set(form.tags);
-        if (tags.has("obsolete") || tags.has("rare") || form.form === term) continue;
-        if (!out.plural && tags.has("plural") && !tags.has("feminine")) out.plural = form.form;
-        if (!out.femForm && lang !== "en" && tags.has("feminine") && !tags.has("plural")) out.femForm = form.form;
-      }
+      // French words in s, x or z stay as they are: autobi and fulus are jokes about autobus and fils.
+      if (!(lang === "fr" && /^[^\s-]+[sxz]$/.test(term))) out.plural ||= formOf("plural", term, record.forms);
+      if (lang !== "en") out.femForm ||= formOf("feminine", term, record.forms);
     }
     return out;
+  }
+
+  /** All forms of one word, itself first: comer → como, comiendo…; quedarse → quedo, as in "me quedo". */
+  async forms(term: string, lang: Lang): Promise<string[]> {
+    const word = bareTerm(term).toLowerCase();
+    const verb = lang === "es" ? word.replace(/(?<=[aeií]r)se$/, "") : word;
+    const records = await Promise.all([...new Set([word, verb])].flatMap((asked) => [this.entries(lang, lang, asked), this.entries("fr", lang, asked)]));
+    const forms = records.flat().flatMap((record) => record.forms.map(({ form }) => form.toLowerCase().split(/\s+/).pop()!));
+    return [...new Set([word, ...forms.filter((form) => form.length > 1)])];
   }
 
   /** Does the dictionary have an entry for this headword in its own language? (pomme de terre) */
@@ -969,9 +1620,28 @@ export class Kaikki {
     return this.hasEntries(bareTerm(word), lang, other ?? (lang === "fr" ? "es" : "fr"));
   }
 
+  /**
+   * Can several words be the French side of a card? A headword of the dictionary can (pomme de terre), a verb with its
+   * pronoun, what was checked by hand (il pleut), and what is listed as the translation of the `word` on the other side
+   * (conmigo: avec moi, tonight: ce soir).
+   */
+  async isFrenchSide(french: string, word: string, other: Lang): Promise<boolean> {
+    if (firstTranslation(french, "fr", other) || (await this.hasHeadword(french, "fr", other))) return true;
+    // Se préparer has no page of its own.
+    const verb = withoutPronoun(french, "fr");
+    if (verb && (await this.entries("fr", "fr", verb)).some((record) => record.pos === "verb")) return true;
+    const main = mainWord(word, other);
+    const asked = other === "en" ? bareEnglish(main) : main;
+    const wanted = termKey(french);
+    if (!asked || !wanted) return false;
+    if ([main, asked].some((said) => termKey(firstTranslation(said, other, "fr") ?? "") === wanted)) return true;
+    return tableMentions(await this.entries(other, other, asked), "fr").some(({ term, place }) => !place.explains && termKey(term) === wanted);
+  }
+
   /** Does the candidate lead back to the word in the dictionary (the back-translation check)? */
-  verifies(word: string, candidate: string, src: Lang, tgt: Lang): Promise<boolean> {
-    return this.backTranslates(word, candidate, src, tgt);
+  async verifies(word: string, candidate: string, src: Lang, tgt: Lang): Promise<boolean> {
+    const back = await this.leadsBack(word, candidate, src, tgt);
+    return back.table.length + back.glosses.length > 0;
   }
 
   async ipa(term: string, lang: Lang): Promise<string> {
@@ -986,18 +1656,85 @@ export class Kaikki {
     return false;
   }
 
-  /** The spelling this word is only a variant of, when it differs by accents/ligatures only (coeur → cœur). */
-  private async variantOf(word: string, src: Lang, tgt: Lang): Promise<string> {
-    const folded = foldForSearch(word);
+  /**
+   * The spelling this word is only a variant of, when it has the same letters (coeur → cœur, weekend → week-end). "" for a
+   * word with a meaning of its own: mur is also written for mûr, but it is the wall. (`loose`: whatever else it means.)
+   */
+  private async variantOf(word: string, src: Lang, tgt: Lang, loose = false): Promise<string> {
+    const folded = lettersOf(word);
+    let variant = "";
     for (const edition of [src, tgt] as Lang[]) {
       for (const record of await this.entries(edition, src, word)) {
         for (const sense of record.senses) {
-          const alt = (sense.altOf ?? []).find((w) => w !== word && foldForSearch(w) === folded);
-          if (alt) return alt;
+          // Faite is also written for faîte, but it is a form of faire; and murs, for mûrs, are the walls.
+          const base = loose || lettersOf(baseOf(sense)) === folded ? "" : baseOf(sense);
+          if (base) {
+            if (record.pos === "verb") return "";
+            // Coeurs: cœur + s. The accents of a form may differ from those of its word: calcetín, calcetines.
+            const spelled = (await this.variantOf(base, src, tgt)) || (/[œæ]/.test(base) ? base : "");
+            const proper = spelled + folded.slice(lettersOf(base).length);
+            if (!spelled || proper === word || lettersOf(proper) !== folded) return "";
+            variant ||= proper;
+          }
+          // "Grafía obsoleta de también": not every remark has its link.
+          const named = sense.altOf ?? (isAboutAWord(glossOf(sense)) ? (glossOf(sense).match(/[\p{L}\p{M}'’-]+/gu) ?? []) : []);
+          const alt = named.find((w) => w !== word && lettersOf(w) === folded && !/^-|-$/.test(w)); // no ending: -is
+          if (alt && alt.replace(/œ/g, "oe").replace(/æ/g, "ae") === word) return alt; // only a way of typing cœur
+          if (alt) variant ||= alt;
+          else if (!loose && !sense.altOf?.length && !onlyForm(sense) && !isAboutAWord(cleanGloss(glossOf(sense))[0] ?? "")) return "";
         }
       }
     }
-    return "";
+    return variant;
+  }
+
+  /**
+   * What was typed with other hyphens, spaces, apostrophes or accents than the dictionary has: grand mère → grand-mère,
+   * buenos dias → buenos días, daccord → d’accord.
+   */
+  private async spelledOut(word: string, src: Lang, tgt: Lang): Promise<string> {
+    const parts = word.split(/[\s-]+/).filter(Boolean);
+    if (parts.length > 5) return "";
+    let ways: string[][] = [[]];
+    for (const part of parts) {
+      const elided = src === "fr" ? part.replace(LOST_APOSTROPHE, "$1’") : part;
+      const spellings = [...new Set([part, ...sameLetters(part, src).slice(0, 2), part.replace(/oe/g, "œ"), elided])];
+      ways = ways.flatMap((way) => spellings.map((spelling) => [...way, spelling])).slice(0, MAX_SPELLINGS);
+    }
+    const joints = word.includes("-") ? ["-", " "] : [" ", "-"];
+    const others = [...new Set(ways.flatMap((way) => joints.map((joint) => way.join(joint))))].filter((spelling) => spelling !== word);
+    const known = await Promise.all(others.map(async (spelling) => ((await this.hasEntries(spelling, src, tgt)) ? spelling : "")));
+    const found = known.find(Boolean) ?? "";
+    return found && ((await this.variantOf(found, src, tgt, true)) || found);
+  }
+
+  /** The verbs this word is a conjugated form of: suis → être, suivre; hacerlo → hacer; ya → il y a. */
+  private async infinitives(word: string, src: Lang, tgt: Lang): Promise<string[]> {
+    const verbs: string[] = [];
+    for (const edition of [src, tgt] as Lang[]) {
+      for (const { pos, senses } of await this.entries(edition, src, word)) {
+        if (pos === "verb") verbs.push(...senses.map(baseOf).filter((verb) => INFINITIVE[src].test(verb) || /\s/.test(verb)));
+      }
+    }
+    if (src === "es") verbs.push(foldForSearch(WITH_PRONOUNS.exec(word)?.[1] ?? ""));
+    if (src === "fr") verbs.push(withoutPronoun(word, src));
+    const known = await Promise.all(
+      [...new Set(verbs)].filter(Boolean).map(async (verb) => {
+        // The French edition has the verb in its new spelling: connaitre, for connaître. Dolar is no verb, and no dólar.
+        const usual = withAccents(verb, src)[0];
+        return usual && (await this.tried(this.entries(src, src, usual), [])).some((record) => record.pos === "verb") ? usual : verb;
+      }),
+    );
+    return [...new Set(known)].filter((verb) => verb !== word).slice(0, MAX_SUGGESTIONS);
+  }
+
+  /** The words this one is a form of: its verbs, or for jolies the adjective joli. */
+  private async bases(word: string, src: Lang, tgt: Lang): Promise<string[]> {
+    const verbs = await this.infinitives(word, src, tgt);
+    if (verbs.length > 0) return verbs;
+    const editions = await Promise.all([this.entries(src, src, word), this.entries(tgt, src, word)]);
+    const others = editions.flat().filter((record) => record.pos !== "verb").flatMap((record) => record.senses.map(baseOf));
+    return [...new Set(others)].filter((base) => base && base !== word).slice(0, MAX_SUGGESTIONS);
   }
 
   /**
@@ -1020,6 +1757,7 @@ export class Kaikki {
         if (body !== null) titles.push(...parseWiktionaryTitles(body));
       }
     } catch {
+      this.unmade++;
       return []; // search unavailable: not cached, plain "not found"
     }
 
@@ -1043,10 +1781,11 @@ export class Kaikki {
     return result.filter((title) => title !== word.trim());
   }
 
-  private async lookupExact(word: string, mode: Mode): Promise<LookupResult> {
+  private async lookupExact(word: string, mode: Mode, options?: Ranked[]): Promise<LookupResult> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
-    const meanings = await this.meanings(word, mode);
-    const source = await this.wordInfo(word, src, "", tgt);
+    const meanings = (options ?? (await this.options(word, mode))).map((option) => option.meaning);
+    // The word as its first meaning has it: merci (gracias) is no noun, la tour (torre) is feminine.
+    const source = await this.tried(this.wordInfo(word, src, "", tgt, meanings[0]?.term), { gender: "", ipa: "" });
     return { word, source, meanings };
   }
 
@@ -1055,19 +1794,22 @@ export class Kaikki {
    * typographic variant (coeur → cœur) is looked up under its proper spelling. A word with no
    * meanings as typed gets its accented form looked up (one candidate with meanings) or offered
    * as `suggestions` (several); a word that already has meanings never triggers the extra search.
+   * A conjugated form (suis) has no translation of its own: its verbs are the suggestions.
    */
   async lookup(typed: string, mode: Mode): Promise<LookupResult> {
     // The whole result is cached by (direction, typed word) and identical lookups that are still
     // running share one run, so repeating a lookup costs one read instead of dozens of requests.
-    const key = `lookup1:${mode}:${typed}`;
+    const key = `lookup2:${mode}:${typed}`;
     const cached = await this.cacheGetJson<LookupResult>(key);
     if (cached) return cached;
     const running = this.inFlight.get(key);
     if (running) return running;
+    const unmade = this.unmade;
     const run = this.lookupUncached(typed, mode)
-      .then(async (result) => {
+      .then(async (answer) => {
+        const result = this.unmade > unmade ? { ...answer, unsure: true } : answer;
         const found = result.meanings.length > 0 || (result.suggestions?.length ?? 0) > 0;
-        await this.cacheSet(key, result, found ? LOOKUP_TTL : LOOKUP_MISS_TTL);
+        await this.cacheSet(key, result, result.unsure ? LOOKUP_UNSURE_TTL : found ? LOOKUP_TTL : LOOKUP_MISS_TTL);
         return result;
       })
       .finally(() => this.inFlight.delete(key));
@@ -1077,37 +1819,149 @@ export class Kaikki {
 
   private async lookupUncached(typed: string, mode: Mode): Promise<LookupResult> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
-    // "ÉCOLE" or "Ecole": when the capitalized form has no entry of its own, use the lowercase one.
-    let word = typed;
-    if (typed !== typed.toLowerCase()) {
-      let own = false;
-      for (const edition of [src, tgt] as Lang[]) {
-        if ((await this.entriesExact(edition, src, typed)).length > 0) own = true;
-      }
-      if (!own) word = typed.toLowerCase();
+    const listed = listedAs(typed, src, tgt);
+    if (listed && listed !== typed) return { ...(await this.lookup(listed, mode)), correctedFrom: typed };
+    const verb = src === "en" && !/^to \p{Lu}/u.test(typed) ? /^to\s+(\p{L}.*)$/iu.exec(typed)?.[1]?.toLowerCase() : undefined;
+    const translated = verb ? await this.asVerb(verb, src, tgt) : [];
+    if (translated.length > 0) {
+      const result = await this.lookupExact(`to ${verb}`, mode, translated);
+      return result.word === typed ? result : { ...result, correctedFrom: typed };
     }
-    const result = await this.lookupResolved(word, mode);
-    if (result.suggestions) return { ...result, word: typed };
-    return result.word !== typed ? { ...result, correctedFrom: typed } : result;
+    if (verb && isSingleWord(verb)) {
+      const { word } = await this.lookup(verb, mode); // to recieve
+      const right = word === verb ? null : await this.lookup(`to ${word}`, mode);
+      if (right && right.meanings.length > 0) return { ...right, correctedFrom: typed };
+    }
+    const small = typed.toLowerCase();
+    const bare = stripLeadingArticle(typed, src, true).word;
+    if (bare !== typed && !listed) {
+      // Un jour and La Havane are words with their article; "le chat" and "La France" are asked without it.
+      const kept = keepsItsArticle(typed, src);
+      for (const phrase of kept ? new Set([typed, small]) : []) {
+        const pages = await Promise.all([this.entriesTyped(src, src, phrase), this.entriesTyped(tgt, src, phrase)]);
+        const whole = pages.some((records) => records.length > 0) ? await this.lookupResolved(phrase, mode) : null;
+        if (whole && whole.meanings.length > 0) return phrase === typed ? whole : { ...whole, correctedFrom: typed };
+      }
+      const result = await this.lookup(bare, mode);
+      // Nothing either way: an expression stays as it was typed, for its translation to be written by hand.
+      return result.meanings.length > 0 || !kept ? { ...result, correctedFrom: typed } : { ...result, word: typed };
+    }
+    const name = nameMeant(typed, src);
+    let result: LookupResult | null = null;
+    // Phones write a capital at the start of a line: Chat is chat, and Pierre a stone. Not so TV.
+    if (!name && !listed && typed !== small && (typed.length === 1 || typed !== typed.toUpperCase()) && (wordRank(small, src) > 0 || firstTranslation(small, src, tgt) !== undefined)) {
+      result = await this.lookup(small, mode);
+    }
+    // Laura and Boston are the same in every language.
+    if (!result || result.meanings.length === 0 || result.meanings[0]!.term === typed) {
+      let word = name || typed;
+      if (!name && !listed && word !== small) {
+        // "ÉCOLE" or "Ecole": when the capitalized form has no entry of its own, use the lowercase one.
+        const own = await Promise.all([this.entriesTyped(src, src, word), this.entriesTyped(tgt, src, word)]);
+        if (own.every((records) => records.length === 0)) word = small;
+      }
+      const before = result;
+      result = await this.lookupResolved(word, mode);
+      if (!name && result.meanings.length === 0 && word !== small) {
+        const usual = before ?? (await this.lookupResolved(small, mode));
+        if (usual.meanings.length > 0 || usual.suggestions) result = usual;
+      }
+    }
+    if (result.meanings.length === 0) return { ...result, word: typed };
+    const { correctedFrom, ...found } = result;
+    return result.word !== typed ? { ...result, correctedFrom: typed } : found;
+  }
+
+  /** The name (a country, a city, a person) this word is when it is written with a capital: espagne → Espagne. */
+  private async nameLike(word: string, mode: Mode): Promise<LookupResult | null> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    const name = capital(word);
+    if (name === word) return null;
+    const own = (await this.entriesExact(src, src, name)).filter((record) => record.pos === "name");
+    // Cesse and Lis are surnames nobody translates.
+    const translated = tableMentions(own, tgt).length > 0 || (await this.entriesExact(tgt, src, name)).some((record) => record.pos === "name");
+    if (own.length === 0 || !translated) return null;
+    const options = await this.options(name, mode);
+    return options.some(likely) ? this.lookupExact(name, mode, options) : null;
+  }
+
+  /**
+   * Is the word a frequent form of a verb with nothing but rare translations of its own, or explanations? Came is the
+   * past of come, and hardly ever a strip of lead; but lost is also perdu.
+   */
+  private async isMereForm(word: string, options: Ranked[], bases: string[], mode: Mode): Promise<boolean> {
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    if (bases.length === 0 || firstTranslation(word, src, tgt) !== undefined) return false;
+    const usual = options[0]?.meaning.term;
+    if (!usual || wordCount(usual) > MAX_TERM_WORDS || options.every((option) => option.guessed)) return true;
+    const first = (await this.entries(src, src, word))[0];
+    return Boolean(first?.senses.every(baseOf)) && isSingleWord(usual) && rankOf(usual, tgt) >= RARER_THAN_A_FORM * rankOf(word, src);
   }
 
   private async lookupResolved(word: string, mode: Mode): Promise<LookupResult> {
     const { source: src, target: tgt } = MODE_LANGS[mode];
-    const variant = await this.variantOf(word, src, tgt);
-    if (variant) return { ...(await this.lookupExact(variant, mode)), correctedFrom: word };
+    const instead = (result: LookupResult): LookupResult => ({ ...result, correctedFrom: word });
 
-    const exact = await this.lookupExact(word, mode);
-    if (exact.meanings.length > 0) return exact;
-
-    const suggestions = await this.suggest(word, src, tgt);
-    if (suggestions.length === 0) return exact;
-    const results = await Promise.all(suggestions.map((title) => this.lookupExact(title, mode)));
-    const usable = results.filter((r) => r.meanings.length > 0);
-    if (usable.length === 1) return { ...usable[0], correctedFrom: word };
-    if (usable.length > 1) {
-      return { word, source: { gender: "", ipa: "" }, meanings: [], suggestions: usable.map((r) => r.word) };
+    // Ano and mas are words, but who types no accents means año and más. Papa is on the list of words checked by hand: it stays.
+    const checked = isListed(word, src, tgt);
+    const accented = withAccents(word, src);
+    const far = !checked && accented.length > 0 && foldForSearch(word) === word.toLowerCase() && wordRank(word, src) >= FAR_MORE_FREQUENT * rankOf(accented[0]!, src);
+    if (far) {
+      const usual = await this.lookupResolved(accented[0]!, mode);
+      if (usual.meanings.length > 0) return instead(usual);
     }
-    return exact;
+    const variant = checked ? "" : await this.variantOf(word, src, tgt);
+    const [intended] = checked || variant ? [] : (await this.spellingsOf(word, src, tgt, WRONG_FOR[src])).others; // recieve
+    const usually = async (spelling: string | undefined) => {
+      const found = spelling ? await this.lookupExact(spelling, mode) : null;
+      return found && found.meanings.length > 0 ? instead(found) : null;
+    };
+    // A word nobody writes is corrected at once, any other when it is nothing else.
+    const proper = await usually(variant || (wordRank(word, src) === 0 ? intended : ""));
+    if (proper) return proper;
+
+    const bases = await this.bases(word, src, tgt);
+    const own = await this.options(word, mode);
+    const options = (await this.isMereForm(word, own, bases, mode)) ? [] : own;
+    if (options.some(likely)) return this.lookupExact(word, mode, options);
+
+    // Without a usual translation it is another word that lost its accents (boite: boîte), a form (suis: être, suivre) or a name.
+    const near: LookupResult[] = [];
+    if (far || !options.some((option) => option.meaning.verified)) {
+      for (const other of accented.slice(0, 2)) {
+        // Rate and raté are both forms of rater.
+        const same = bases.length > 0 && (await this.bases(other, src, tgt)).some((base) => bases.includes(base));
+        if (!same) near.push(await this.lookupResolved(other, mode));
+      }
+    }
+    const right = near.filter((result) => result.meanings.length > 0);
+    const name = right.length > 0 ? null : await this.nameLike(word, mode);
+    // Japon is the country, and hardly ever the paper of that name.
+    if (name && own.length > 0) return instead(name);
+    if (options.length > 0 && right.length === 0 && !far) return this.lookupExact(word, mode, options);
+
+    const others = [...near.flatMap((result) => (result.meanings.length > 0 ? [result.word] : (result.suggestions ?? []))), ...bases];
+    const results = await Promise.all([...new Set(others)].map((other) => right.find((result) => result.word === other) ?? this.lookupExact(other, mode)));
+    const known = results.filter((result) => result.meanings.length > 0);
+    // Roma is the city, and hardly ever the feminine of romo.
+    if (name && known.every((result) => rankOf(result.word, src) > FAR_RARER * Math.max(100, rankOf(word, src)))) return instead(name);
+    const nearest = Math.max(100, Math.min(...known.map((result) => rankOf(result.word, src))));
+    const meant = known.filter((result) => rankOf(result.word, src) <= FAR_RARER * nearest);
+    if (meant.length === 1 && right.includes(meant[0]!)) return instead(meant[0]!);
+    const suggested = meant.map((result) => result.word);
+    // Vienne is a form of venir, and Vienna.
+    if (name && name.meanings[0]?.term !== name.word) suggested.push(name.word);
+    if (suggested.length > 0) return { word, source: { gender: "", ipa: "" }, meanings: [], suggestions: suggested };
+
+    const exact = await this.lookupExact(word, mode, options);
+    if (exact.meanings.length > 0) return exact;
+    const corrected = await usually(intended);
+    if (corrected) return corrected;
+    const spelling = (await this.variantOf(word, src, tgt, true)) || (await this.spelledOut(word, src, tgt));
+    const spellings = spelling ? [spelling] : await this.suggest(word, src, tgt);
+    const usable = (await Promise.all(spellings.map((title) => this.lookupExact(title, mode)))).filter((result) => result.meanings.length > 0);
+    if (usable.length === 1) return instead(usable[0]!);
+    return usable.length > 1 ? { ...exact, source: { gender: "", ipa: "" }, suggestions: usable.map((result) => result.word) } : exact;
   }
 }
 

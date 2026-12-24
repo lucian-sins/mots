@@ -52,6 +52,12 @@ describe("articles", () => {
     expect(hasAspiratedH("histoire")).toBe(false);
   });
 
+  it("does not elide before a y that sounds like a consonant, oui and onze", () => {
+    for (const word of ["yaourt", "yoga", "yacht", "yéti", "ouistiti", "oui", "onze", "onzième"]) expect(withArticle(word, "fr", "m", "definite")).toBe(`le ${word}`);
+    expect(withArticle("Yonne", "fr", "f", "definite")).toBe("la Yonne");
+    for (const word of ["ouïe", "ouest", "ouvrier", "oncle", "ypérite", "Yvette"]) expect(withArticle(word, "fr", "m", "definite")).toBe(`l'${word}`);
+  });
+
   it("uses el/un before feminine singular nouns with stressed initial a/ha", () => {
     for (const word of ["agua", "águila", "hacha", "alma", "arma", "área", "hambre", "aula", "ala", "hada"]) {
       expect(withArticle(word, "es", "f", "definite")).toBe(`el ${word}`);
@@ -66,6 +72,11 @@ describe("articles", () => {
     expect(withArticle("hache", "es", "f", "definite")).toBe("la hache");
     expect(withArticle("Ana", "es", "f", "definite")).toBe("la Ana");
     expect(withArticle("Ángela", "es", "f", "indefinite")).toBe("una Ángela");
+    // An expression goes by its first word, unless that is an adjective.
+    for (const words of ["agua mineral", "arma de fuego", "aula magna"]) expect(withArticle(words, "es", "f", "definite")).toBe(`el ${words}`);
+    expect(withArticle("aguas termales", "es", "f", "definite")).toBe("las aguas termales");
+    expect(withArticle("alta costura", "es", "f", "definite")).toBe("la alta costura");
+    expect(withArticle("amiga íntima", "es", "f", "definite")).toBe("la amiga íntima");
   });
 
   it("typing games accept the correct article form", () => {

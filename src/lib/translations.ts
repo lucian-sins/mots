@@ -4,7 +4,7 @@
  */
 
 import { AF_EPICENE, AF_PLURAL_ONLY, articleFacts, isSingleWord, mainWord, stripLeadingArticle } from "./articles";
-import { type Kaikki, type Meaning, bareEnglish, posHint } from "./kaikki";
+import { ANSWER, type Kaikki, type Meaning, isAboutAWord, posHint } from "./kaikki";
 import { type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
 
 export interface TranslationOption {
@@ -21,21 +21,16 @@ export interface TranslationOption {
 }
 
 type Candidate = Pick<TranslationOption, "term" | "context" | "contextLang">;
-type Dictionary = Pick<Kaikki, "lookup" | "entries" | "details" | "hasHeadword">;
+type Dictionary = Pick<Kaikki, "lookup" | "details" | "hasHeadword">;
 
 const MAX_LISTED = 20;
 /** Longer than this it explains the word instead of translating it. */
 const MAX_WORDS = 4;
 const MAX_CONTEXT = 140;
-/** "suis" is a form of two verbs (être, suivre), "faites" of three words. */
+/** "suis" is a form of two verbs (être, suivre). */
 const MAX_BASES = 3;
-/** Something a person would write as an answer: no footnote numbers, "for ~", "con ella etc". */
-const ANSWER = /^(?!.*\betc\b)[\p{L}\p{M}¿¡][\p{L}\p{M}\s'’.¿?¡!-]*$/u;
-/** "pluriel de eye", "forme pronominale de llamar", "participio pasado de faire": about the word, not a translation. */
-const GRAMMAR = /^(?:pluriel|plural|forme|forma|participe|participio|past participle|graf[ií]a|graphie|variante?)(?: \p{L}+)? (?:de|d['’]|of)(?!\p{L})/iu;
 /** Notes that do not say which meaning it is: "tous les sens", "voir « lighting »", the lists nobody has sorted yet. */
 const NO_CONTEXT = /^(?:tous les sens|expression|adjectif|voir|see|traductions? à (?:trier|classer|vérifier)|translations? to be checked)(?!\p{L})/iu;
-const PLURAL_OF = /^(?:(?:masculin )?pluriel d|forma del plural d|plural of )/i;
 
 /** How a verb is written with its pronoun (se laver, lavarse), and how to take it off. */
 const REFLEXIVE: Record<Lang, { pronoun: RegExp; spellings: (verb: string) => string[] }> = {
@@ -76,32 +71,23 @@ function contextOf(meaning: Meaning): string {
   return text.length > MAX_CONTEXT ? `${text.slice(0, MAX_CONTEXT).replace(/\s+\S*$/, "")}…` : text;
 }
 
-/**
- * The meanings that can be written on a card in the language `target`, the likeliest first. Explanations are
- * left out, and so are the glosses in `grammar`, which only say that the word is a form of another one.
- */
-export function candidates(meanings: readonly Meaning[], target: Lang, grammar: ReadonlySet<string> = new Set()): Candidate[] {
-  const found: Array<Candidate & { rank: number }> = [];
+/** The meanings that can be written on a card in the language `target`, in the order of the lookup: no explanations, no grammar. */
+export function candidates(meanings: readonly Meaning[], target: Lang): Candidate[] {
+  const found: Candidate[] = [];
   for (const meaning of meanings) {
-    if (grammar.has(meaning.context)) continue;
     for (const part of terms(meaning.term)) {
       // The dictionary writes "A." for "a": one letter alone is never a name.
       const term = stripLeadingArticle(part.length === 1 ? part.toLowerCase() : part, target).word;
-      if (!ANSWER.test(term) || GRAMMAR.test(term)) continue;
-      // Among those that lead back to the word, the shortest is the usual one ("en" before "por lo tocante a").
-      const rank = meaning.verified ? wordCount(term.replace(REFLEXIVE[target].pronoun, "")) : MAX_WORDS + 1;
-      found.push({ term, context: contextOf(meaning), contextLang: meaning.source.slice(0, 2) as Lang, rank });
+      if (ANSWER.test(term) && !isAboutAWord(term)) found.push({ term, context: contextOf(meaning), contextLang: meaning.source.slice(0, 2) as Lang });
     }
   }
-  return unique(found.sort((a, b) => a.rank - b.rank)).map(({ term, context, contextLang }) => ({ term, context, contextLang }));
+  return unique(found);
 }
 
-async function candidatesFor(kaikki: Dictionary, word: string, mode: Mode): Promise<{ word: string; list: Candidate[] }> {
-  const { source, target } = MODE_LANGS[mode];
+/** The list for a word, and the `verbs` it is a form of when it has none (or the words it may be a misspelling of). */
+async function candidatesFor(kaikki: Dictionary, word: string, mode: Mode): Promise<{ word: string; list: Candidate[]; verbs: string[] }> {
   const found = await kaikki.lookup(word, mode);
-  const glossed = await kaikki.entries(target, source, found.word);
-  const grammar = glossed.flatMap((entry) => entry.senses.filter((sense) => sense.formOf.length > 0).map((sense) => sense.glosses.at(-1) ?? ""));
-  return { word: found.word, list: candidates(found.meanings, target, new Set(grammar)) };
+  return { word: found.word, list: candidates(found.meanings, MODE_LANGS[mode].target), verbs: found.suggestions ?? [] };
 }
 
 /** A reflexive verb: the translations of the verb alone, with their pronoun if the dictionary has them so (lavar → lavarse). */
@@ -118,26 +104,6 @@ async function reflexives(kaikki: Dictionary, verb: string, mode: Mode, orPlain:
   );
 }
 
-/** A word that is only a form of others: their translations, in the plural if that is what it is (yeux → œil → ojo → ojos). */
-async function throughBases(kaikki: Dictionary, word: string, mode: Mode): Promise<Candidate[]> {
-  const { source, target } = MODE_LANGS[mode];
-  const bases = new Map<string, boolean>();
-  for (const edition of [source, target]) {
-    for (const { senses } of await kaikki.entries(edition, source, word)) {
-      for (const { formOf, glosses } of senses) {
-        const base = formOf[0];
-        if (base && base !== word && !bases.has(base)) bases.set(base, PLURAL_OF.test(glosses.at(-1) ?? ""));
-      }
-    }
-  }
-  const lists = [...bases].slice(0, MAX_BASES).map(async ([base, plural]) => {
-    const { list } = await candidatesFor(kaikki, base, mode);
-    if (!plural) return list;
-    return Promise.all(list.map(async (candidate) => ({ ...candidate, term: (await kaikki.details(candidate.term, target, "noun")).plural })));
-  });
-  return (await Promise.all(lists)).flat();
-}
-
 /** The same questions the check of a card asks (enrich.ts), so what the list shows is what the card gets. */
 async function withGenders(kaikki: Dictionary, word: string, candidate: Candidate, mode: Mode): Promise<TranslationOption> {
   const { source, target } = MODE_LANGS[mode];
@@ -150,7 +116,10 @@ async function withGenders(kaikki: Dictionary, word: string, candidate: Candidat
     if (french.pos !== "noun") return none;
     const spanish = second === "es" && isSingleWord(other) ? await kaikki.details(other, "es", "noun", "fr", fr) : null;
     const otherGender: Gender = spanish?.pos === "noun" ? spanish.gender : "";
-    if (!toFrench) return { ...none, pos: otherGender ? "noun" : "", gender: otherGender, wordGender: french.gender };
+    if (!toFrench) {
+      const af = articleFacts({ otherPlural: spanish?.pluralOnly, otherEpicene: spanish?.epicene });
+      return { ...none, pos: otherGender || spanish?.epicene ? "noun" : "", gender: otherGender, af, wordGender: french.gender };
+    }
     const af = articleFacts(french);
     return { ...none, pos: french.gender || af & (AF_EPICENE | AF_PLURAL_ONLY) ? "noun" : "", gender: french.gender, af, wordGender: otherGender };
   } catch {
@@ -160,16 +129,13 @@ async function withGenders(kaikki: Dictionary, word: string, candidate: Candidat
 
 /** The dictionary's translations of `text` (the word of a card) in the direction of `mode`, the likeliest first. */
 export async function translationOptions(kaikki: Dictionary, text: string, mode: Mode): Promise<TranslationOption[]> {
-  const { source, target } = MODE_LANGS[mode];
-  const main = mainWord(text, source);
-  const asked = source === "en" ? bareEnglish(main) : main; // "to wash" → "wash"
+  const { source } = MODE_LANGS[mode];
+  const asked = mainWord(text, source);
   if (!asked) return [];
-  const { word, list } = await candidatesFor(kaikki, asked, mode);
+  const { word, list, verbs } = await candidatesFor(kaikki, asked, mode);
   const verb = asked.replace(REFLEXIVE[source].pronoun, "");
   // Reflexive verbs have few translations of their own, not always good ones: those of the verb follow.
   if (verb !== asked && verb) list.push(...(await reflexives(kaikki, verb, mode, list.length === 0)));
-  else if (list.length === 0) list.push(...(await throughBases(kaikki, asked, mode)));
-  // The French side of a card is one headword (see screenHeadwords): "mesure de masse" could not be saved.
-  const fits = await Promise.all(unique(list).map(async (item) => target !== "fr" || isSingleWord(item.term) || (await kaikki.hasHeadword(item.term, "fr", source))));
-  return Promise.all(unique(list).filter((_, i) => fits[i]).map((candidate) => withGenders(kaikki, word, candidate, mode)));
+  else for (const other of verbs.slice(0, MAX_BASES)) list.push(...(await candidatesFor(kaikki, other, mode)).list);
+  return Promise.all(unique(list).map((candidate) => withGenders(kaikki, word, candidate, mode)));
 }

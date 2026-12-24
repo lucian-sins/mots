@@ -15,8 +15,12 @@ interface Props {
   cardPlurals: Dict["plurals"]["cards"];
 }
 
-/** The article of a looked-up word: only when its own dictionary entry verified a noun with a gender. */
+/**
+ * The article of a looked-up word: only when its own dictionary entry verified a noun with a gender, and only next
+ * to the meaning it was verified with (le livre: libro, but la livre: libra).
+ */
 function previewArticle(row: Row, lang: Lang) {
+  if (row.translation !== row.options[0]) return { article: "", gender: "" as Gender };
   const shown = sideArticle({ word: row.word, lang, gender: row.vGender ?? "", pos: row.af ? "noun" : "", af: row.af ?? 0 });
   return { article: shown.article, gender: shown.gender };
 }
@@ -26,6 +30,7 @@ type Status = "loading" | "ok" | "none" | "error";
 interface Row {
   id: number;
   word: string;
+  /** Read from the article the person typed ("la livre"), never from the dictionary: it says which noun is meant. */
   gender: Gender;
   /** The dictionary's own verdict on the word (lookup): gender and article facts. Previews show an article only with it. */
   vGender?: Gender;
@@ -104,7 +109,6 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                 word: data.word?.trim() || r.word,
                 suggestions: data.suggestions ?? [],
                 options,
-                gender: r.gender || gender,
                 vGender: gender,
                 af: data.source.af,
                 translation: r.translation || options[0] || "",
@@ -224,8 +228,9 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
           onInput={(event) => setText((event.currentTarget as HTMLTextAreaElement).value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          placeholder={fmt(t.placeholder, { lang: langNames[typed].toLowerCase() })}
-          aria-label={fmt(t.placeholder, { lang: langNames[typed].toLowerCase() })}
+          placeholder={fmt(t.placeholder, { lang: langNames[typed] })}
+          aria-label={fmt(t.placeholder, { lang: langNames[typed] })}
+          autoCapitalize="off"
           maxLength={8000}
         />
         <button class="btn-primary" type="submit" disabled={!text.trim()}>
@@ -261,8 +266,9 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
                   <input
                     class="input input-sm"
                     value={row.translation}
-                    placeholder={row.status === "loading" ? t.searching : fmt(t.typeTranslation, { lang: langNames[other].toLowerCase() })}
+                    placeholder={row.status === "loading" ? t.searching : fmt(t.typeTranslation, { lang: langNames[other] })}
                     aria-label={fmt(t.translationOf, { word: row.word })}
+                    autoCapitalize="off"
                     onInput={(event) => update(row.id, { translation: (event.currentTarget as HTMLInputElement).value })}
                   />
                   {row.suggestions && row.suggestions.length > 0 && !row.translation && (

@@ -50,28 +50,36 @@ export function parseLinguaLibreName(title: string): LinguaLibreFile | null {
   return { qid: m[1], iso: m[2].toLowerCase(), speaker: m[3], word: m[4], ext: m[5].toLowerCase() };
 }
 
-function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[’`]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function tidy(text: string): string {
   return text.normalize("NFC").replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
 }
 
-/** 3: the same word, 2: same but for case, 1: same but for accents; 0: another word. */
-export function wordMatch(fileWord: string, word: string): 0 | 1 | 2 | 3 {
+/** 2: the same word, 1: same but for case; 0: another word, also when only the accents differ (marche is not marché). */
+export function wordMatch(fileWord: string, word: string): 0 | 1 | 2 {
   const a = tidy(fileWord);
   const b = tidy(word);
   if (!a || !b) return 0;
-  if (a === b) return 3;
-  if (a.toLowerCase() === b.toLowerCase()) return 2;
-  return fold(a) === fold(b) ? 1 : 0;
+  if (a === b) return 2;
+  return a.toLowerCase() === b.toLowerCase() ? 1 : 0;
+}
+
+/** Is a form said exactly like its base word? In French the -s and -x of a plural are silent, and so is an -e after a vowel: gants, amie. */
+export function soundsLike(word: string, base: string, lang: Lang): boolean {
+  if (lang !== "fr" || /^(?:œuf|bœuf|os)$/i.test(base)) return false;
+  const endings = /[éiu]$/i.test(base) ? ["s", "x", "e", "es"] : ["s", "x"];
+  return endings.some((ending) => tidy(word).toLowerCase() === tidy(base).toLowerCase() + ending);
+}
+
+/** Does this recording say another word? être on sont, guante on guantes: cards had these when nothing else was found. */
+export function saysAnother(url: string, word: string, lang: Lang): boolean {
+  let name = url.split("/").pop() ?? "";
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // keep the raw name
+  }
+  const said = parseLinguaLibreName(name.replace(/(\.(?:wav|ogg|oga|mp3|flac|opus|webm))+$/i, "$1"))?.word;
+  return said !== undefined && wordMatch(said, word) === 0 && !soundsLike(word, said, lang);
 }
 
 export interface LinguaLibreHints {
@@ -90,7 +98,8 @@ export function wordVariants(word: string, lang: Lang, hints: LinguaLibreHints =
   const bare = tidy(word);
   add(bare);
   add(bare.toLowerCase());
-  const noElision = bare.replace(/^(?:l|d|j|m|t|s|n|c|qu|jusqu|lorsqu|puisqu)'(?=\S)/i, "");
+  // Only an article comes off: accord is not d'accord.
+  const noElision = bare.replace(/^l'(?=\S)/i, "");
   add(noElision);
   add(noElision.toLowerCase());
   const noArticle = noElision.replace(
@@ -102,25 +111,13 @@ export function wordVariants(word: string, lang: Lang, hints: LinguaLibreHints =
     "",
   );
   add(noArticle.toLowerCase());
-  add(hints.lemma);
-  // Plurals: a recording of the singular is better than none. "-aux" is safe to guess;
-  // a bare "-s"/"-x" only when the caller knows the word is no headword of its own
+  // The recording of the base word is only right where it sounds the same: gant for gants, but never être for sont.
+  // Without a base word the singular is guessed only when the caller knows the word is no headword of its own
   // (otherwise "mais" would become "mai").
-  const base = noArticle.toLowerCase();
-  if (lang === "fr" && /aux$/.test(base)) add(base.replace(/aux$/, "al"));
-  if (hints.guessSingular && base.length > 3) {
-    if (lang === "fr" && /[sx]$/.test(base)) add(base.slice(0, -1));
-    else if (lang === "en") {
-      if (/ies$/.test(base)) add(base.replace(/ies$/, "y"));
-      else if (/(ses|xes|zes|ches|shes)$/.test(base)) add(base.slice(0, -2));
-      else if (/s$/.test(base) && !/ss$/.test(base)) add(base.slice(0, -1));
-    } else if (lang === "es") {
-      if (/ces$/.test(base)) add(base.replace(/ces$/, "z"));
-      else if (/[aeiouáéíóú]s$/.test(base)) add(base.slice(0, -1));
-      else if (/es$/.test(base)) add(base.slice(0, -2));
-    }
-  }
-  return out.slice(0, 6);
+  const form = noArticle.toLowerCase();
+  const singular = hints.guessSingular && form.length > 3 && /[sx]$/.test(form) ? form.slice(0, -1) : "";
+  for (const base of [hints.lemma, singular]) if (base && soundsLike(form, base, lang)) add(base);
+  return out;
 }
 
 /** Retry window for words without a recording. */
@@ -144,8 +141,8 @@ interface Candidate {
 }
 
 /**
- * Pick the best file for `word`: an exact word match first (exact spelling, then case,
- * then accents), then the speaker with the most recordings (`speakerCounts`), then the name.
+ * Pick the best file for `word`: an exact word match first (exact spelling, then case),
+ * then the speaker with the most recordings (`speakerCounts`), then the name.
  */
 export function pickCandidate(
   files: { title: string; url: string; license?: string }[],
@@ -325,8 +322,8 @@ async function searchLinguaLibre(
   for (const variant of wordVariants(word, lang, hints)) {
     const key = `ll:${iso}:${variant.toLowerCase()}`;
     const cached = await get<Recording | { none: true }>(key).catch(() => null);
-    if (cached && "url" in cached) return cached;
-    if (cached) {
+    if (cached && "url" in cached && !saysAnother(cached.url, variant, lang)) return cached;
+    if (cached && "none" in cached) {
       answered++;
       continue;
     }

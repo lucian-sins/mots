@@ -13,13 +13,9 @@ const meaning = (term: string, patch: Partial<Meaning> = {}): Meaning => ({ term
 const terms = (list: { term: string }[]) => list.map((c) => c.term);
 
 describe("candidates", () => {
-  it("puts what leads back to the word first, the shortest of them before the others", () => {
+  it("keeps the order of the lookup, which knows best", () => {
     const list = candidates([meaning("hacia"), meaning("por lo tocante a", { verified: true }), meaning("en cuanto a", { verified: true }), meaning("en", { verified: true })], "es");
-    expect(terms(list)).toEqual(["en", "en cuanto a", "por lo tocante a", "hacia"]);
-  });
-
-  it("does not count the pronoun of a reflexive verb as a word", () => {
-    expect(terms(candidates([meaning("se lever", { verified: true }), meaning("sursauter", { verified: true })], "fr"))).toEqual(["se lever", "sursauter"]);
+    expect(terms(list)).toEqual(["hacia", "por lo tocante a", "en cuanto a", "en"]);
   });
 
   it("leaves explanations out, but keeps the translations a long one begins with", () => {
@@ -94,12 +90,12 @@ const shown = async (word: string, mode: Mode) =>
 
 describe("translationOptions", () => {
   it("gives each meaning with the genders of both words", async () => {
-    expect((await translationOptions(kaikki, "livre", "fres")).map((o) => [o.term, o.gender, o.wordGender])).toEqual([["libra", "f", "f"], ["libro", "m", "m"]]);
-    expect(await shown("livre", "fres")).toEqual(["la libra", "el libro"]);
+    expect((await translationOptions(kaikki, "livre", "fres")).map((o) => [o.term, o.gender, o.wordGender])).toEqual([["libro", "m", "m"], ["libra", "f", "f"]]);
+    expect(await shown("livre", "fres")).toEqual(["el libro", "la libra"]);
   });
 
   it("asks for the word a side is about", async () => {
-    expect(await shown("le livre (papier), le bouquin", "fres")).toEqual(["la libra", "el libro"]);
+    expect(await shown("le livre (papier), le bouquin", "fres")).toEqual(["el libro", "la libra"]);
     expect(await shown("to wash", "enfr")).toEqual(["laver"]);
     expect(await shown("  ", "fres")).toEqual([]);
   });
@@ -114,9 +110,10 @@ describe("translationOptions", () => {
   });
 
   it("finds those of a reflexive verb through the verb, with the pronoun where the dictionary has it", async () => {
-    expect(await shown("se laver", "fres")).toEqual(["lavarse", "limpiar"]);
-    // It has one of its own: only real reflexive verbs are added to it.
-    expect(await shown("se réveiller", "fres")).toEqual(["despedirse", "despertarse"]);
+    // Limpiar has no "limpiarse" here: without its pronoun it is another verb.
+    expect(await shown("se laver", "fres")).toEqual(["lavarse"]);
+    // Its page only says "despedirse", but it is on the list of words checked by hand.
+    expect(await shown("se réveiller", "fres")).toEqual(["despertarse", "despedirse"]);
   });
 
   it("has nothing for a word nobody knows", async () => {

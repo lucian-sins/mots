@@ -227,7 +227,7 @@ describe("accent-insensitive word lookup", () => {
 
   it("looks Spanish words up in the Spanish edition (nino → niño)", async () => {
     const map = new Map<string, string>();
-    map.set(entryUrl("fr", "es", "niño"), record("niño"));
+    map.set(entryUrl("fr", "es", "niño"), record("niño").replace("gloss of niño", "Enfant."));
     map.set(wiktionarySearchUrls("es", "nino")[1], JSON.stringify(["nino", ["Ninoska", "nina", "niño", "ninfa"]]));
     const kaikki = new Kaikki(createClient({ url: ":memory:" }), async (url) => map.get(url) ?? null);
     const result = await kaikki.lookup("nino", "esfr");

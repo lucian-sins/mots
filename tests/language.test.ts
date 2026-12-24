@@ -8,7 +8,7 @@ import { chatLanguage, contentWords, guessLanguage, tokenize } from "../src/lib/
 import { chatDeckMode } from "../src/components/GroupChat";
 import { genderHint } from "../src/lib/gender-hints";
 import { gradeAnswer, levenshtein } from "../src/lib/grading";
-import { containsWord, pickExample } from "../src/lib/tatoeba";
+import { candidatesIn, containsWord } from "../src/lib/tatoeba";
 
 describe("french text", () => {
   it("tokenizes and strips elided articles", () => {
@@ -141,19 +141,19 @@ describe("answer grading", () => {
 
 describe("tatoeba", () => {
   const sample = {
-    results: [
-      { id: 1, text: "Le chat dort.", translations: [[{ text: "El gato duerme.", lang: "spa" }], []] },
-      { id: 2, text: "Je n'aime pas les chats.", translations: [[{ text: "No me gustan los gatos.", lang: "spa" }]] },
-      { id: 3, text: "Le chat noir.", translations: [[{ text: "Black cat", lang: "eng" }]] },
+    data: [
+      { id: 1, text: "Le chat dort.", translations: [{ text: "El gato duerme.", lang: "spa", is_direct: true }] },
+      { id: 2, text: "Je n'aime pas les chats.", translations: [{ text: "No me gustan los gatos.", lang: "spa", is_direct: true }] },
+      { id: 3, text: "Le chat noir.", translations: [{ text: "Black cat.", lang: "eng", is_direct: true }] },
     ],
   };
-  it("matches whole words and picks a translated example", () => {
+  it("matches whole words and takes the translated sentences", () => {
     expect(containsWord("Le chat dort.", "chat")).toBe(true);
     expect(containsWord("Les chats dorment.", "chat")).toBe(false);
     expect(containsWord("L'école est fermée.", "école")).toBe(true);
-    expect(pickExample(sample, "chat")).toMatchObject({ fr: "Le chat dort.", es: "El gato duerme." });
-    expect(pickExample({ results: [] }, "chat")).toBeNull();
-    expect(pickExample(null, "chat")).toBeNull();
+    expect(candidatesIn(sample, "chat", "spa")).toEqual([{ id: 1, fr: "Le chat dort.", to: ["El gato duerme."] }]);
+    expect(candidatesIn({ data: [] }, "chat", "spa")).toEqual([]);
+    expect(candidatesIn(null, "chat", "spa")).toEqual([]);
   });
 });
 

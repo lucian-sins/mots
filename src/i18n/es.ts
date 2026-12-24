@@ -896,6 +896,14 @@ export const es = {
     deckUpdated: "Ajustes del mazo guardados.",
     cardUpdated: "Tarjeta actualizada.",
     cardDeleted: "Tarjeta eliminada.",
+    better: {
+      title: { one: "{n} palabra puede tener una traducción mejor", other: "{n} palabras pueden tener una traducción mejor" },
+      intro: "Mots elige ahora las traducciones con más cuidado. Marca las que quieras cambiar. Tu progreso se conserva.",
+      change: "Cambiar las marcadas",
+      keep: "Dejar las mías",
+      changed: "Traducciones cambiadas.",
+      kept: "Las traducciones se quedan como estaban.",
+    },
     manualTitle: "Añadir una tarjeta a mano",
     manualHint: "Para palabras que Wiktionary no tiene, o cuando ya sabes la traducción.",
     front: "Palabra ({lang})",
@@ -1086,6 +1094,8 @@ export const es = {
     data: "Datos",
     dataBody:
       "Wiktionary: contenido © colaboradores de Wiktionary, con licencia CC BY-SA 3.0/4.0, extraído por wiktextract y publicado en kaikki.org. De ahí vienen los significados, la IPA y el género. Si compartes mazos exportados, conserva la atribución CC BY-SA.",
+    sentencesBody:
+      "Frases de ejemplo: © colaboradores de Tatoeba (tatoeba.org), con licencia CC BY 2.0 FR y la puntuación adaptada. Frecuencia de las palabras: FrequencyWords, de Hermit Dave, a partir de los subtítulos de OpenSubtitles 2018, con licencia CC BY-SA 4.0.",
     recordingsBody:
       "Grabaciones: las pronunciaciones humanas de las fichas vienen de Wikimedia Commons (sobre todo de colaboradores de Lingua Libre y Wiktionary) y tienen licencia CC BY-SA. Cada ficha enlaza con la página del archivo, con el locutor y la licencia exacta.",
     algorithms: "Algoritmos",

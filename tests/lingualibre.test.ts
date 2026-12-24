@@ -8,7 +8,9 @@ import {
   parseLinguaLibreName,
   pickCandidate,
   safeUrl,
+  saysAnother,
   shouldRetryAudio,
+  soundsLike,
   wordMatch,
   wordVariants,
 } from "../src/lib/lingualibre";
@@ -24,18 +26,41 @@ describe("Lingua Libre file names", () => {
     expect(parseLinguaLibreName("Fr-chat.ogg")).toBeNull();
   });
 
-  it("matches the word exactly, then by case, then by accents", () => {
-    expect(wordMatch("été", "été")).toBe(3);
-    expect(wordMatch("Paris", "paris")).toBe(2);
-    expect(wordMatch("ete", "été")).toBe(1);
-    expect(wordMatch("l’eau", "l'eau")).toBe(3);
+  it("matches the word exactly, then by case, but never without its accents", () => {
+    expect(wordMatch("été", "été")).toBe(2);
+    expect(wordMatch("Paris", "paris")).toBe(1);
+    expect(wordMatch("l’eau", "l'eau")).toBe(2);
     expect(wordMatch("eau", "l'eau")).toBe(0);
     expect(wordMatch("chat noir", "chat")).toBe(0);
+    expect(wordMatch("marche", "marché")).toBe(0);
+    expect(wordMatch("côte", "côté")).toBe(0);
+    expect(wordMatch("papa", "papá")).toBe(0);
+  });
+
+  it("knows which forms sound like their base word", () => {
+    for (const [word, base] of [["gants", "gant"], ["cheveux", "cheveu"], ["amie", "ami"], ["fatiguées", "fatigué"]]) expect(soundsLike(word!, base!, "fr"), word).toBe(true);
+    for (const [word, base] of [["sont", "être"], ["petite", "petit"], ["chevaux", "cheval"], ["œufs", "œuf"], ["belle", "beau"]]) expect(soundsLike(word!, base!, "fr"), word).toBe(false);
+    // The -s is heard in Spanish and in English.
+    expect(soundsLike("guantes", "guante", "es")).toBe(false);
+    expect(soundsLike("cats", "cat", "en")).toBe(false);
+  });
+
+  it("notices the recording of another word", () => {
+    const says = (name: string, word: string, lang: "fr" | "es") => saysAnother(up(name).split("?")[0]!, word, lang);
+    expect(says("LL-Q1321 (spa)-Ana-guante.wav", "guantes", "es")).toBe(true);
+    expect(says("LL-Q150 (fra)-Ana-être.wav", "sont", "fr")).toBe(true);
+    expect(says("LL-Q150 (fra)-Ana-côte.wav", "côté", "fr")).toBe(true);
+    expect(says("LL-Q150 (fra)-Ana-gant.wav", "gants", "fr")).toBe(false);
+    expect(says("LL-Q150 (fra)-Ana-s’endormir.wav", "s'endormir", "fr")).toBe(false);
+    expect(saysAnother("https://upload.wikimedia.org/wikipedia/commons/transcoded/a/ab/LL-Q150_%28fra%29-Ana-chat.wav/LL-Q150_%28fra%29-Ana-chat.wav.mp3", "chat", "fr")).toBe(false);
+    // Other names do not say it for sure, and no recording says nothing.
+    expect(says("Fr-Paris--chat.ogg", "chats", "fr")).toBe(false);
+    expect(saysAnother("", "chat", "fr")).toBe(false);
   });
 
   it("prefers an exact word, then the speaker with most recordings, in the right language only", () => {
     const files = [
-      file("LL-Q150 (fra)-Anna-Eté.wav"),
+      file("LL-Q150 (fra)-Anna-Été.wav"),
       file("LL-Q150 (fra)-Zoe-été.wav"),
       file("LL-Q150 (fra)-Bob-été.wav"),
       file("LL-Q1321 (spa)-Luis-été.wav"),
@@ -43,8 +68,9 @@ describe("Lingua Libre file names", () => {
     ];
     const found = pickCandidate(files, "été", "fr", { Bob: 40, Zoe: 3 });
     expect(found?.credit).toBe("Bob · CC BY-SA 4.0");
-    // Without an exact file the case/accent match is used.
-    expect(pickCandidate([file("LL-Q150 (fra)-Anna-Eté.wav")], "été", "fr")?.credit).toContain("Anna");
+    // Without an exact file the one with a capital is used.
+    expect(pickCandidate([file("LL-Q150 (fra)-Anna-Été.wav")], "été", "fr")?.credit).toContain("Anna");
+    expect(pickCandidate([file("LL-Q150 (fra)-Anna-marche.wav")], "marché", "fr")).toBeNull();
     expect(pickCandidate([file("LL-Q1321 (spa)-Luis-casa.wav")], "casa", "fr")).toBeNull();
     expect(pickCandidate([file("LL-Q150 (fra)-Anna-chats.wav")], "chat", "fr")).toBeNull();
   });
@@ -60,19 +86,21 @@ describe("Lingua Libre file names", () => {
 });
 
 describe("spelling variants", () => {
-  it("tries the word (case does not matter to the search), without elision and article, then lemma and singular", () => {
+  it("tries the word (case does not matter to the search), without its article, then what sounds the same", () => {
     expect(wordVariants("L'eau", "fr")).toEqual(["L'eau", "eau"]);
     expect(wordVariants("Chien", "fr")).toEqual(["Chien"]);
-    expect(wordVariants("chevaux", "fr")).toEqual(["chevaux", "cheval"]);
-    expect(wordVariants("sont", "fr", { lemma: "être" })).toEqual(["sont", "être"]);
+    expect(wordVariants("chevaux", "fr", { lemma: "cheval" })).toEqual(["chevaux"]);
+    expect(wordVariants("sont", "fr", { lemma: "être" })).toEqual(["sont"]);
+    expect(wordVariants("gants", "fr", { lemma: "gant" })).toEqual(["gants", "gant"]);
+    expect(wordVariants("d'accord", "fr")).toEqual(["d'accord"]);
     expect(wordVariants("el agua", "es")).toEqual(["el agua", "agua"]);
   });
 
   it("guesses a singular only when the word is no headword (mais is not mai)", () => {
     expect(wordVariants("mais", "fr")).toEqual(["mais"]);
     expect(wordVariants("chats", "fr", { guessSingular: true })).toEqual(["chats", "chat"]);
-    expect(wordVariants("casas", "es", { guessSingular: true })).toEqual(["casas", "casa"]);
-    expect(wordVariants("lápices", "es", { guessSingular: true })).toEqual(["lápices", "lápiz"]);
+    expect(wordVariants("casas", "es", { guessSingular: true })).toEqual(["casas"]);
+    expect(wordVariants("lápices", "es", { lemma: "lápiz", guessSingular: true })).toEqual(["lápices"]);
   });
 });
 

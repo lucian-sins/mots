@@ -374,8 +374,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
     const clickedIsSource = current.lang === source;
     const sentence = guessLanguage(current.sentence) === "fr" && current.sentence.length <= 200 ? current.sentence : "";
     return clickedIsSource
-      ? { text: current.word, answer: meaning, sourceGender: current.gender, exampleFr: sentence }
-      : { text: meaning, answer: current.word, targetGender: current.gender, exampleFr: sentence };
+      ? { text: current.word, answer: meaning, exampleFr: sentence }
+      : { text: meaning, answer: current.word, exampleFr: sentence };
   }
 
   async function addWordTo(deck: DeckOption, meaning: string, current: Popover) {
@@ -553,7 +553,8 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
       ) : null}
 
       {popover && (() => {
-        const shown = popover.typo
+        // The article was looked up for the first meaning: next to another one it could be the wrong one.
+        const shown = popover.typo || popover.chosen !== (popover.meanings?.[0] ?? "")
           ? null
           : sideArticle({ word: popover.word, lang: popover.lang, gender: popover.gender === "m" || popover.gender === "f" ? popover.gender : "", pos: popover.af ? "noun" : "", af: popover.af ?? 0 });
         const article = shown?.article ?? "";

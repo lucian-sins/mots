@@ -15,6 +15,7 @@
 import type { Client, InStatement, Row } from "@libsql/client";
 import { VERIFY_VERSION, mainWord, stripLeadingArticle } from "./articles";
 import { normalizeEntry } from "./headword";
+import { foldForSearch } from "./fold";
 import { ensureSchema, getDb } from "./db";
 import type { BulkResult } from "./bulk";
 import { type DeckColorKey, isDeckColor, normalizeDeckIdentity } from "./deck-colors";
@@ -111,6 +112,13 @@ export interface Card {
   hAspire: boolean;
   pluralOnly: boolean;
   epicene: boolean;
+  /** The word on the other side is only used in the plural (las gafas), has one form for both genders (el/la turista). */
+  otherPlural: boolean;
+  otherEpicene: boolean;
+  /** When its word data was last completed or checked (ISO), "" while that is still to do. */
+  enrichedAt: string;
+  /** A better translation than `answer`, offered to those who may edit the deck; "" = none. */
+  better: string;
 }
 
 /** A card whose verification failed is tried again after this long. */
@@ -140,6 +148,8 @@ export interface NewCard {
   hAspire?: boolean;
   pluralOnly?: boolean;
   epicene?: boolean;
+  otherPlural?: boolean;
+  otherEpicene?: boolean;
 }
 
 export interface DeckPatch {
@@ -181,6 +191,9 @@ export interface CardPatch {
   hAspire?: boolean;
   pluralOnly?: boolean;
   epicene?: boolean;
+  otherPlural?: boolean;
+  otherEpicene?: boolean;
+  better?: string;
 }
 
 export interface Mnemonic {
@@ -188,6 +201,12 @@ export interface Mnemonic {
   displayName: string;
   avatar: string;
   mnemonic: string;
+}
+
+/** Does a sentence say this, whole words, with or without the accents? */
+function says(sentence: string, words: string): boolean {
+  const plain = (text: string) => ` ${foldForSearch(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  return plain(words).trim() !== "" && plain(sentence).includes(plain(words));
 }
 
 function toGender(value: unknown): Gender {
@@ -258,6 +277,10 @@ function toCard(row: Row): Card {
     hAspire: Number(row.h_aspire ?? 0) !== 0,
     pluralOnly: Number(row.plural_only ?? 0) !== 0,
     epicene: Number(row.epicene ?? 0) !== 0,
+    otherPlural: Number(row.other_plural ?? 0) !== 0,
+    otherEpicene: Number(row.other_epicene ?? 0) !== 0,
+    enrichedAt: String(row.enriched_at ?? ""),
+    better: String(row.better ?? ""),
   };
 }
 
@@ -283,7 +306,7 @@ const DECK_SELECT = `d.id, d.user_id, d.name, d.mode, d.article_mode, d.new_per_
 const CARD_SELECT = `c.id, c.deck_id, c.user_id, c.text, c.answer, c.source_gender,
   c.target_gender, c.ipa, c.created_at, c.updated_at, c.pos, c.lemma, c.family,
   c.fem_form, c.plural, c.audio_url, c.audio_url_es, c.audio_credit, c.audio_credit_es, c.audio_checked_at, c.example_fr, c.example_es, c.false_friend, c.note,
-  c.verified_version, c.h_aspire, c.plural_only, c.epicene,
+  c.verified_version, c.h_aspire, c.plural_only, c.epicene, c.other_plural, c.other_epicene, c.enriched_at, c.better,
   p.fsrs AS p_fsrs, p.due AS p_due`;
 
 const CARD_FIELDS: [keyof NewCard, string][] = [
@@ -312,7 +335,7 @@ const CARD_FIELDS: [keyof NewCard, string][] = [
 function flipStatements(userId: string, deckId: string, from: Mode, now: string): InStatement[] {
   return [
     {
-      sql: `UPDATE cards SET text = char(1) || answer, answer = text,
+      sql: `UPDATE cards SET text = char(1) || answer, answer = text, better = '',
                    source_gender = target_gender, target_gender = source_gender, updated_at = ?
             WHERE deck_id = ? AND EXISTS (SELECT 1 FROM decks d WHERE d.id = ? AND d.user_id = ? AND d.mode = ?)`,
       args: [now, deckId, deckId, userId, from],
@@ -835,8 +858,8 @@ export class DeckRepo {
               (id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
                pos, lemma, family, fem_form, plural, audio_url, audio_url_es, audio_credit, audio_credit_es,
                audio_checked_at, example_fr, example_es, false_friend, note, verified_version, h_aspire, plural_only, epicene,
-               created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               other_plural, other_epicene, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         ids[index],
         deckId,
@@ -864,6 +887,8 @@ export class DeckRepo {
         input.hAspire ? 1 : 0,
         input.pluralOnly ? 1 : 0,
         input.epicene ? 1 : 0,
+        input.otherPlural ? 1 : 0,
+        input.otherEpicene ? 1 : 0,
         now,
         now,
       ],
@@ -968,6 +993,14 @@ export class DeckRepo {
       updated.sourceGender = said("text", "sourceGender", source);
       updated.targetGender = said("answer", "targetGender", target);
       updated.verifiedVersion = 0;
+      updated.otherPlural = false;
+      updated.otherEpicene = false;
+      // "Une livre fait 500 grammes = Una libra…" is no example of el libro: the sentence goes with its meaning.
+      const untouched = updated.exampleFr === existing.exampleFr && updated.exampleEs === existing.exampleEs;
+      if (untouched && says(existing.exampleEs, main(existing)) && !says(existing.exampleEs, main(updated))) {
+        updated.exampleFr = "";
+        updated.exampleEs = "";
+      }
     }
     const sets = ["text = ?", "answer = ?", "source_gender = ?", "target_gender = ?", "ipa = ?"];
     const args: (string | number)[] = [
@@ -981,8 +1014,9 @@ export class DeckRepo {
       sets.push(`${column} = ?`);
       args.push(String(updated[key as keyof Card] ?? ""));
     }
-    if (frenchChanged || meaningChanged) sets.push("enriched_at = ''", "verified_version = 0");
+    if (frenchChanged || meaningChanged) sets.push("enriched_at = ''", "verified_version = 0", "better = ''");
     if (frenchChanged) sets.push("h_aspire = 0", "plural_only = 0", "epicene = 0");
+    if (meaningChanged) sets.push("other_plural = 0", "other_epicene = 0");
     sets.push("false_friend = ?", "updated_at = ?");
     args.push(updated.falseFriend ? 1 : 0, updated.updatedAt, cardId);
     try {
@@ -995,6 +1029,28 @@ export class DeckRepo {
       throw error;
     }
     return updated;
+  }
+
+  /**
+   * Gives the `chosen` cards of a deck the better translation they were offered; the offers of all its cards are over
+   * then. Requires owner or edit access. Returns how many cards changed.
+   */
+  async takeBetter(userId: string, deckId: string, chosen: ReadonlySet<string>): Promise<number> {
+    await this.schema;
+    const access = (await this.getDeck(userId, deckId))?.access;
+    if (access !== "owner" && access !== "edit") return 0;
+    const offers = await this.client.execute({ sql: "SELECT id, better FROM cards WHERE deck_id = ? AND better <> ''", args: [deckId] });
+    let changed = 0;
+    for (const row of offers.rows.filter((row) => chosen.has(String(row.id)))) {
+      try {
+        if (await this.updateCard(userId, String(row.id), { answer: String(row.better) })) changed++;
+      } catch (error) {
+        // The deck already has a card with that translation.
+        if (!(error instanceof DuplicateCardError)) throw error;
+      }
+    }
+    await this.client.execute({ sql: "UPDATE cards SET better = '' WHERE deck_id = ? AND better <> ''", args: [deckId] });
+    return changed;
   }
 
   /** Delete a card (and everyone's progress on it). Requires owner or edit access. */
@@ -1316,8 +1372,11 @@ export class DeckRepo {
     return { total: Number(row?.total ?? 0), withRecording: Number(row?.rec ?? 0), retryable: Number(row?.retry ?? 0) };
   }
 
-  /** Write automatically found word data; only empty fields are filled unless `overwrite`. */
-  async applyEnrichment(cardId: string, patch: CardPatch, overwrite: (keyof CardPatch)[] = []): Promise<void> {
+  /**
+   * Write automatically found word data; only empty fields are filled unless `overwrite`. An `unfinished` card is
+   * completed by the page of its deck, like a new one.
+   */
+  async applyEnrichment(cardId: string, patch: CardPatch, overwrite: (keyof CardPatch)[] = [], unfinished = false): Promise<void> {
     await this.schema;
     const current = await this.client.execute({
       sql: `SELECT ${CARD_SELECT} FROM cards c LEFT JOIN card_progress p ON 0 WHERE c.id = ?`,
@@ -1331,7 +1390,8 @@ export class DeckRepo {
     const fill = (key: keyof CardPatch, column: string, value: string | boolean | undefined) => {
       if (value === undefined) return;
       // An empty value only counts as "clear it" for a field the caller asked to overwrite.
-      if (value === "" && !(overwrite.includes(key) && (key === "sourceGender" || key === "targetGender" || key === "pos"))) return;
+      const clearable: (keyof CardPatch)[] = ["sourceGender", "targetGender", "pos", "exampleFr", "exampleEs"];
+      if (value === "" && !(overwrite.includes(key) && clearable.includes(key))) return;
       const existing = card[key as keyof Card];
       if (!overwrite.includes(key) && existing !== "" && existing !== false) return;
       sets.push(`${column} = ?`);
@@ -1343,7 +1403,8 @@ export class DeckRepo {
     for (const [key, column] of CARD_FIELDS) fill(key as keyof CardPatch, column, patch[key as keyof CardPatch] as string);
     if (patch.falseFriend) fill("falseFriend", "false_friend", true);
     // Dictionary-verified facts replace whatever was stored before.
-    for (const [key, column] of [["hAspire", "h_aspire"], ["pluralOnly", "plural_only"], ["epicene", "epicene"]] as const) {
+    const facts = [["hAspire", "h_aspire"], ["pluralOnly", "plural_only"], ["epicene", "epicene"], ["otherPlural", "other_plural"], ["otherEpicene", "other_epicene"]] as const;
+    for (const [key, column] of facts) {
       if (patch[key] !== undefined) {
         sets.push(`${column} = ?`);
         args.push(patch[key] ? 1 : 0);
@@ -1353,11 +1414,15 @@ export class DeckRepo {
       sets.push("verified_version = ?");
       args.push(patch.verifiedVersion);
     }
+    if (patch.better !== undefined) {
+      sets.push("better = ?");
+      args.push(patch.better);
+    }
     // Cleaned-up words (article stripped, concise answer). The unique index may refuse a duplicate: then it stays.
     const words = [patch.text !== undefined && patch.text !== card.text ? ["text", patch.text] : null, patch.answer !== undefined && patch.answer !== card.answer ? ["answer", patch.answer] : null];
     const setWords = words.filter((w): w is string[] => w !== null);
     sets.push("enriched_at = ?");
-    args.push(new Date().toISOString(), cardId);
+    args.push(unfinished ? "" : new Date().toISOString(), cardId);
     const update = (extra: string[][]) =>
       this.client.execute({
         sql: `UPDATE cards SET ${[...extra.map(([column]) => `${column} = ?`), ...sets].join(", ")} WHERE id = ?`,

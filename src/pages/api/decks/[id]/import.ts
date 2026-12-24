@@ -38,7 +38,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const screened = await screenHeadwords(
     parsed.rows.map((row) => normalizeEntry(row, deck.mode, { concise: true })),
     deck.mode,
-    (word) => getKaikki().hasHeadword(word, "fr", otherLang(deck.mode)),
+    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode)),
   );
   // The row number counts the rows that parsed (blank and bad lines are not rows).
   const phraseErrors = screened.refused.map((row, i) => ({

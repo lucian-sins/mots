@@ -59,6 +59,8 @@ const deckCounts = countsMap.get(deck.id) ?? { due: 0, fresh: 0 };
 // Editors complete new cards and verify old ones; viewers' pages only verify (see the enrich route).
 const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0, { verifyOnly: !canEdit })).remaining;
 const audioCoverage = await repo.audioCoverage(deck.id);
+/** Offered once all cards are checked, so the list is complete. */
+const better = canEdit && pendingEnrich === 0 ? cards.filter((c) => c.better !== "") : [];
 const canAskAi = canEdit && aiAvailable();
 const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
 const harvestLang = MODE_LANGS[deck.mode].source === "en" ? "en" : "fr";
@@ -289,8 +291,33 @@ const toolLabels = {
         "deck-updated": t.deck.deckUpdated,
         "card-updated": t.deck.cardUpdated,
         "card-deleted": t.deck.cardDeleted,
+        "translations-changed": t.deck.better.changed,
+        "translations-kept": t.deck.better.kept,
       }}
     />
+    {better.length > 0 && (
+      <details class="notice better-words more-options">
+        <summary>{plural(t.deck.better.title, better.length)}</summary>
+        <form method="post" action={`/api/decks/${deck.id}/better`} data-busy-label={t.deck.savingChanges}>
+          <p>{t.deck.better.intro}</p>
+          <ul>
+            {better.map((c) => (
+              <li>
+                <label>
+                  <input class="h-5 w-5 accent-[#c4553d]" type="checkbox" name="card" value={c.id} checked />
+                  <strong lang={MODE_LANGS[deck.mode].source}>{c.text}</strong>
+                  <span lang={MODE_LANGS[deck.mode].target}><s>{c.answer}</s> <span aria-hidden="true">→</span> <b>{c.better}</b></span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div class="better-words-actions">
+            <button type="submit" class="btn-primary btn-sm">{t.deck.better.change}</button>
+            <button type="submit" class="btn-ghost btn-sm" formaction={`/api/decks/${deck.id}/better?keep=1`}>{t.deck.better.keep}</button>
+          </div>
+        </form>
+      </details>
+    )}
     {
       offerTarget && offerLabels && (
         <div class="notice notice-ok ui-lang-offer animate-pop" data-ui-lang-offer={offerTarget} lang={offerTarget}>
@@ -407,7 +434,7 @@ const toolLabels = {
                     <div class="combo" data-combo={flipMode(deck.mode)} data-combo-of="answer">
                       <label class="font-medium" for="card-text">{fmt(t.deck.front, { lang: t.lang[sourceLang] })}</label>
                       <div class="combo-field">
-                        <input class="input" id="card-text" name="text" value={(card.id === editCardId ? editDraft?.text : undefined) ?? card.text} required maxlength="200" lang={sourceLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-text-options" autocomplete="off" />
+                        <input class="input" id="card-text" name="text" value={(card.id === editCardId ? editDraft?.text : undefined) ?? card.text} required maxlength="200" lang={sourceLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-text-options" autocomplete="off" autocapitalize="off" />
                         <button type="button" class="combo-open" data-combo-open tabindex="-1" aria-label={t.deck.translations.open} title={t.deck.translations.open}></button>
                       </div>
                       <div class="combo-list" data-combo-list hidden></div>
@@ -416,7 +443,7 @@ const toolLabels = {
                   <div class="combo" data-combo={deck.mode} data-combo-of={frenchIsSource ? undefined : "text"} data-combo-word={frenchIsSource ? card.text : undefined}>
                     <label class="font-medium" for="card-answer">{fmt(t.deck.answer, { lang: t.lang[targetLang] })}</label>
                     <div class="combo-field">
-                      <input class="input" id="card-answer" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" lang={targetLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-answer-options" autocomplete="off" />
+                      <input class="input" id="card-answer" name="answer" value={(card.id === editCardId ? editDraft?.answer : undefined) ?? card.answer} required maxlength="200" lang={targetLang} role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="card-answer-options" autocomplete="off" autocapitalize="off" />
                       <button type="button" class="combo-open" data-combo-open tabindex="-1" aria-label={t.deck.translations.open} title={t.deck.translations.open}></button>
                     </div>
                     <div class="combo-list" data-combo-list hidden></div>

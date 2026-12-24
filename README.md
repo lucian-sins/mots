@@ -71,9 +71,19 @@ year heatmap, accuracy per game, kinds of mistakes, hardest words and the
 
 New cards are completed in the background (`/api/decks/:id/enrich`):
 Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
-recording), then a short Tatoeba example, then — only for gaps and only if a
-key is configured — the AI. Wiktionary wins when sources disagree. Paste any
-French text on a deck page to turn unknown words into cards.
+recording), then a short Tatoeba sentence that says the translation on the card
+(everyday words have theirs in `src/data/examples-*.ts`, the others are
+searched), then — only for gaps and only if a key is configured — the AI.
+Wiktionary wins when sources disagree. Paste any French text on a deck page to
+turn unknown words into cards.
+
+The first translation of a word is meant to be the usual one: the French and the
+Spanish or English Wiktionary are weighed against each other and against how
+frequent each word is (`word-ranks.ts`), and what they get wrong is corrected by
+hand in `src/data/first-translations.ts` and `src/data/names.ts`. When these
+rules change (`VERIFY_VERSION`), the cards of a deck are checked again once it is
+opened. A better translation is offered on the deck page and never replaces the
+old one by itself (`/api/decks/:id/better`).
 
 Another translation is another meaning: when an edit changes it, the pair is
 checked against Wiktionary again before the page comes back (`verifyEdited`;

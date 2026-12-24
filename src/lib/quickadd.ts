@@ -3,6 +3,7 @@
  * "le chat = el gato". Pure functions so they run on the client and in tests.
  */
 
+import { keepsItsArticle } from "./articles";
 import type { Gender, Lang } from "./lang";
 
 export interface ParsedEntry {
@@ -43,6 +44,7 @@ const ARTICLES: Record<Lang, Array<[RegExp, Gender]>> = {
 /** Remove a leading article and report the gender it implies. */
 export function stripArticle(phrase: string, lang: Lang): { word: string; gender: Gender } {
   const clean = phrase.trim();
+  if (keepsItsArticle(clean, lang)) return { word: clean, gender: "" };
   for (const [pattern, gender] of ARTICLES[lang]) {
     const rest = clean.replace(pattern, "");
     // Keep a lone article ("la") as a word: it may be the note, not an article.

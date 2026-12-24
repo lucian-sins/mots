@@ -894,6 +894,14 @@ export const en: typeof es = {
     deckUpdated: "Deck settings saved.",
     cardUpdated: "Card updated.",
     cardDeleted: "Card deleted.",
+    better: {
+      title: { one: "{n} word could have a better translation", other: "{n} words could have a better translation" },
+      intro: "Mots now chooses translations more carefully. Tick the ones you want to change. Your progress is kept.",
+      change: "Change the ticked ones",
+      keep: "Keep mine",
+      changed: "Translations changed.",
+      kept: "The translations stay as they were.",
+    },
     manualTitle: "Add a card manually",
     manualHint: "For words Wiktionary does not have, or when you already know the translation.",
     front: "Word ({lang})",
@@ -1084,6 +1092,8 @@ export const en: typeof es = {
     data: "Data",
     dataBody:
       "Wiktionary: dictionary content © Wiktionary contributors, licensed CC BY-SA 3.0/4.0, extracted by wiktextract and published at kaikki.org. Word meanings, IPA and gender data come from there. If you share exported decks, keep the CC BY-SA attribution.",
+    sentencesBody:
+      "Example sentences: © Tatoeba contributors (tatoeba.org), licensed CC BY 2.0 FR, with the punctuation adapted. How frequent a word is: FrequencyWords by Hermit Dave, from the subtitles of OpenSubtitles 2018, licensed CC BY-SA 4.0.",
     recordingsBody:
       "Recordings: the human pronunciations on word cards come from Wikimedia Commons (mostly Lingua Libre and Wiktionary contributors) and are licensed CC BY-SA. Each card links to the file's page, with the speaker and the exact licence.",
     algorithms: "Algorithms",

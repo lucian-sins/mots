@@ -1,7 +1,7 @@
 import { createClient } from "@libsql/client";
 import { describe, expect, it } from "vitest";
 import { DeckRepo } from "../src/lib/decks";
-import { canPlay, gameFor, interleave, pickGame } from "../src/lib/games";
+import { canPlay, findWord, gameFor, interleave, pickGame } from "../src/lib/games";
 import { ProgressService } from "../src/lib/progress";
 import { StudyService } from "../src/lib/study";
 import { addDaysToKey } from "../src/lib/time";
@@ -27,6 +27,24 @@ describe("mastery ladder", () => {
     expect(canPlay("conjugation", { ...base, french: "parler", pos: "noun" })).toBe(false);
     expect(gameFor("gender", { ...base, frenchGender: "" })).toBe("write");
     expect(gameFor("pairs", base)).toBe("choice");
+  });
+
+  it("leaves a gap for the word itself, never inside another one", () => {
+    const gap = (sentence: string, word: string) => {
+      const at = findWord(sentence, word);
+      return at === -1 ? "" : `${sentence.slice(0, at)}_${sentence.slice(at + word.length)}`;
+    };
+    expect(gap("Je vais souvent en ville.", "en")).toBe("Je vais souvent _ ville.");
+    expect(gap("Aujourd'hui est mon jour de chance.", "jour")).toBe("Aujourd'hui est mon _ de chance.");
+    expect(gap("L’école est fermée.", "école")).toBe("L’_ est fermée.");
+    expect(gap("Pomme et poire.", "pomme")).toBe("_ et poire.");
+    // The plural will do, but only for the word: les is not le.
+    expect(gap("Aimes-tu les huîtres ?", "huître")).toBe("Aimes-tu les _s ?");
+    expect(gap("Les gâteaux et le gâteau.", "gâteau")).toBe("Les gâteaux et le _.");
+    expect(gap("Les enfants jouent.", "le")).toBe("");
+    expect(gap("Elle danse.", "dans")).toBe("");
+    expect(gap("Il pleut.", "")).toBe("");
+    expect(canPlay("cloze", { ...base, french: "en", exampleFr: "Il vient souvent." })).toBe(false);
   });
 
   it("interleaves decks", () => {

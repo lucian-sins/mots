@@ -82,13 +82,27 @@ export function isFeminineInflection(masc: string, fem: string): boolean {
   return shared >= 2 && shared >= Math.ceil(Math.min(a.length, b.length) / 2);
 }
 
+/** Where a sentence says the word itself, or its plural (les huîtres); -1 when it is only a part of another word (souvent has an "en"). */
+export function findWord(sentence: string, word: string): number {
+  const [text, wanted] = [sentence, word].map((one) => one.toLowerCase().replace(/’/g, "'")) as [string, string];
+  if (!wanted) return -1;
+  // Short words are never taken for their plural: les is not le.
+  const goesOn = [/^\p{L}/u, ...(wanted.length > 2 ? [/^(?!(?:e?s|x)(?!\p{L}))\p{L}/u] : [])];
+  for (const letters of goesOn) {
+    for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
+      if (!/\p{L}$/u.test(text.slice(0, at)) && !letters.test(text.slice(at + wanted.length))) return at;
+    }
+  }
+  return -1;
+}
+
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
   switch (game) {
     case "gender":
       // Le or la? Only for a verified noun that shows one single-gender article (not épicène, not plural-only).
       return sideArticle({ word: card.french, lang: "fr", gender: card.frenchGender, pos: card.pos, af: card.af }).gender !== "" && !card.french.includes(" ");
     case "cloze":
-      return card.exampleFr !== "" && card.exampleFr.toLowerCase().includes(card.french.toLowerCase());
+      return findWord(card.exampleFr, card.french) !== -1;
     case "morph":
       return card.femForm !== "" && isFeminineInflection(card.french, card.femForm);
     case "conjugation":

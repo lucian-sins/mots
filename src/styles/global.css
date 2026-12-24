@@ -501,6 +501,40 @@ body {
   justify-content: space-between;
   gap: 0.5rem 1rem;
 }
+/* Better translations for cards of the deck: word, what it says now → what it could say. */
+.better-words {
+  border: 1px solid rgb(95 122 97 / 0.3);
+  background: rgb(95 122 97 / 0.1);
+}
+.better-words > summary {
+  justify-content: space-between;
+  color: var(--color-sage-deep);
+}
+.better-words ul {
+  max-height: 24rem;
+  margin: 0.5rem 0 0.75rem;
+  overflow-y: auto;
+}
+.better-words li + li {
+  border-top: 1px solid rgb(95 122 97 / 0.2);
+}
+.better-words label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.better-words s {
+  color: var(--color-ink-soft);
+}
+.better-words-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
 .ui-lang-offer[hidden] {
   display: none;
 }

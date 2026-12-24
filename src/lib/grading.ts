@@ -7,9 +7,13 @@
  *   anything else → wrong (graded Again)
  */
 
+import { keepsItsArticle } from "./articles";
+import type { Lang } from "./lang";
+
 export type Verdict = "correct" | "almost" | "gender" | "wrong";
 
-const ARTICLES = /^(?:el|la|los|las|un|una|unos|unas|le|les|une|des|du|de la|l')\s*/;
+/** Followed by a space: the la of "laver" is no article. */
+const ARTICLES = /^(?:(?:el|la|los|las|un|una|unos|unas|le|les|une|des|du|de la)\s+|l'\s*)/;
 /** English articles only apply to English answers: Spanish "a" and French "a" are not articles. */
 const EN_ARTICLES = /^(?:the|an|a)\s+/;
 
@@ -75,6 +79,12 @@ function withoutArticle(text: string, lang?: string): string {
   return text.replace(articlesFor(lang), "");
 }
 
+/** An English verb is the same with its "to" and without: to wash, wash. Not so "to the left". */
+const withoutTo = (text: string, lang?: string) => (lang === "en" ? text.replace(/^to (?!(?:the|an?|my|your) )(?=\S)/, "") : text);
+
+/** Les deux (both) is not deux (two): the article of such an expression belongs to the answer. */
+const isExpression = (text: string, lang?: string) => (lang === "fr" || lang === "es" || lang === "en") && keepsItsArticle(text, lang satisfies Lang);
+
 export function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
   const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -105,15 +115,16 @@ function articleGender(article: string): "m" | "f" | "" {
  * With `requireArticle`, the right word without its article is only "almost".
  */
 export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string, noArticle = false): Verdict {
-  const t = normalizeAnswer(typed);
+  const normal = (text: string) => withoutTo(normalizeAnswer(text), lang);
+  const t = normal(typed);
   if (!t) return "wrong";
   // A word that takes no article (dans, avec, un verbe): the right word with a typed article is only "almost".
-  if (noArticle && articleOf(t, lang)) {
+  if (noArticle && articleOf(t, lang) && !accepted.some((answer) => isExpression(normal(answer), lang))) {
     const bare = gradeAnswer(withoutArticle(t, lang), accepted, false, lang);
     return bare === "correct" || bare === "almost" ? "almost" : "wrong";
   }
   // Any listed alternative is enough; the whole gloss typed out in full is fine too.
-  const options = [...new Set(accepted.flatMap((answer) => [...acceptedAnswers(answer, lang), answer]).map(normalizeAnswer).filter(Boolean))];
+  const options = [...new Set(accepted.flatMap((answer) => [...acceptedAnswers(answer, lang), answer]).map(normal).filter(Boolean))];
   const typedBare = withoutArticle(t, lang);
   const typedArticle = articleOf(t, lang);
 
@@ -124,6 +135,10 @@ export function gradeAnswer(typed: string, accepted: string[], requireArticle = 
   for (const option of options) {
     const bare = withoutArticle(option, lang);
     const article = articleOf(option, lang);
+    if (t !== option && typedBare === bare && isExpression(option, lang)) {
+      best = "almost";
+      continue;
+    }
     if (!article && typedArticle && withArticles.has(bare)) continue;
     if (t === option || (typedBare === bare && (!typedArticle || !article || typedArticle === article))) {
       if (requireArticle && article && !typedArticle) {

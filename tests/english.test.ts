@@ -8,7 +8,7 @@ import { wordVariants } from "../src/lib/lingualibre";
 import { guessLanguage } from "../src/lib/french";
 import { normaliseSpoken } from "../src/lib/spoken";
 import { pickVoice } from "../src/lib/speech";
-import { pickExample } from "../src/lib/tatoeba";
+import { candidatesIn } from "../src/lib/tatoeba";
 import { buildSsml, isTtsLang, voiceFor } from "../src/lib/tts";
 import { buildEnrichment, sides } from "../src/lib/enrich";
 import { parseEntries } from "../src/lib/quickadd";
@@ -238,23 +238,20 @@ describe("kaikki English sections", () => {
 
 describe("Tatoeba French–English", () => {
   const data = {
-    results: [
+    data: [
       {
         id: 1,
         text: "Le chat dort sur le canapé.",
-        translations: [[{ text: "El gato duerme en el sofá.", lang: "spa" }], [{ text: "The cat sleeps on the sofa.", lang: "eng" }]],
+        translations: [{ text: "El gato duerme en el sofá.", lang: "spa" }, { text: "The cat sleeps on the sofa.", lang: "eng" }],
       },
     ],
   };
 
   it("picks the translation of the requested language", () => {
-    expect(pickExample(data, "chat", "eng")).toMatchObject({
-      fr: "Le chat dort sur le canapé.",
-      es: "The cat sleeps on the sofa.",
-    });
-    expect(pickExample(data, "chat")).toMatchObject({ es: "El gato duerme en el sofá." });
-    const onlySpanish = { results: [{ id: 2, text: "Le chat dort.", translations: [[{ text: "El gato duerme.", lang: "spa" }]] }] };
-    expect(pickExample(onlySpanish, "chat", "eng")).toBeNull();
+    expect(candidatesIn(data, "chat", "eng")).toEqual([{ id: 1, fr: "Le chat dort sur le canapé.", to: ["The cat sleeps on the sofa."] }]);
+    expect(candidatesIn(data, "chat", "spa")[0]?.to).toEqual(["El gato duerme en el sofá."]);
+    const onlySpanish = { data: [{ id: 2, text: "Le chat dort.", translations: [{ text: "El gato duerme.", lang: "spa" }] }] };
+    expect(candidatesIn(onlySpanish, "chat", "eng")).toEqual([]);
   });
 });
 
@@ -290,8 +287,8 @@ describe("speech and TTS for English", () => {
 describe("English in other helpers", () => {
   it("builds Lingua Libre variants without English articles and plurals", () => {
     expect(wordVariants("the dog", "en")).toContain("dog");
-    expect(wordVariants("boxes", "en", { guessSingular: true })).toContain("box");
-    expect(wordVariants("flies", "en", { guessSingular: true })).toContain("fly");
+    // "Box" is no recording of "boxes".
+    expect(wordVariants("boxes", "en", { lemma: "box", guessSingular: true })).toEqual(["boxes"]);
   });
 
   it("guesses English text", () => {
@@ -355,7 +352,7 @@ describe("enrichment and games on French–English decks", () => {
             : { gender: "", ipa: "", pos: "noun", plural: "dogs", femForm: "", audioUrl: "", lemma: "" };
         },
       },
-      example: async (_word, _fetcher, other) => ({ fr: "Le chien dort.", es: `[${other}] The dog sleeps.`, source: "tatoeba" as const }),
+      example: async (_word, { other }) => ({ fr: "Le chien dort.", es: `[${other}] The dog sleeps.`, source: "tatoeba" as const }),
       ai: async () => null,
       lingua: async (word, lang) => ({ url: `https://upload.wikimedia.org/${lang}/${word}.mp3`, credit: "" }),
     });

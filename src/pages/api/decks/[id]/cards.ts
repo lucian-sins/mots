@@ -102,7 +102,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const screened = await screenHeadwords(
     items.map((item) => normalizeEntry(item, deck.mode, { concise: true })),
     deck.mode,
-    (word) => getKaikki().hasHeadword(word, "fr", otherLang(deck.mode)),
+    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode)),
   );
   items = screened.accepted;
   const refused = screened.refused.map((item) => frenchSide(item, deck.mode));
@@ -119,10 +119,10 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     await mapPool(items.slice(0, MAX_ENRICH_NOW), ENRICH_CONCURRENCY, async (item) => {
       try {
         if (!item.sourceGender) {
-          item.sourceGender = (await kaikki.wordInfo(item.text, source, "", target)).gender;
+          item.sourceGender = (await kaikki.wordInfo(item.text, source, "", target, item.answer)).gender;
         }
         if (!item.targetGender || !item.ipa) {
-          const info = await kaikki.wordInfo(item.answer, target, "", source);
+          const info = await kaikki.wordInfo(item.answer, target, "", source, item.text);
           if (!item.targetGender) item.targetGender = info.gender;
           if (!item.ipa) item.ipa = info.ipa;
         }

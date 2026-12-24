@@ -76,11 +76,11 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
           <form method="post" action={`/api/decks/${deckId}/cards`} class="mt-4 space-y-3">
             <label class="block text-sm font-medium">
               {d.front.replace("{lang}", sourceLabel)}
-              <input class="input mt-1.5" name="text" required maxLength={200} />
+              <input class="input mt-1.5" name="text" required maxLength={200} autoCapitalize="off" />
             </label>
             <label class="block text-sm font-medium">
               {d.answer.replace("{lang}", targetLabel)}
-              <input class="input mt-1.5" name="answer" required maxLength={200} />
+              <input class="input mt-1.5" name="answer" required maxLength={200} autoCapitalize="off" />
             </label>
             <div class="grid grid-cols-2 gap-3">
               {(["sourceGender", "targetGender"] as const).map((field) => {

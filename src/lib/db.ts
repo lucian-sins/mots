@@ -526,6 +526,11 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE cards ADD COLUMN h_aspire INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE cards ADD COLUMN plural_only INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE cards ADD COLUMN epicene INTEGER NOT NULL DEFAULT 0",
+  // The same two facts of the Spanish or English word: las gafas, el/la turista.
+  "ALTER TABLE cards ADD COLUMN other_plural INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN other_epicene INTEGER NOT NULL DEFAULT 0",
+  // A better translation than the one on the card ('' = none), which the owner of the deck may take over.
+  "ALTER TABLE cards ADD COLUMN better TEXT NOT NULL DEFAULT ''",
   // Mini readings the learner chose to keep ('' = not saved; only the latest unsaved ones are listed).
   "ALTER TABLE readings ADD COLUMN saved_at TEXT NOT NULL DEFAULT ''",
   // Mini readings from one deck: the deck, grammar focus, level and the deck words used (JSON [{word, form, cardId}]).

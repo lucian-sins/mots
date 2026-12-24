@@ -92,6 +92,13 @@ describe("the stored word is the bare word", () => {
 
   it("keeps fixed expressions that start with an article", () => {
     expect(normalizeEntry({ text: "un peu", answer: "un poco" }, "fres").text).toBe("un peu");
+    for (const [text, answer] of [["les deux", "los dos"], ["un jour", "un día"], ["le long de", "a lo largo de"], ["le mien", "el mío"], ["la semaine dernière", "la semana pasada"], ["La Havane", "La Habana"], ["la plupart des", "la mayoría de"]] as const) {
+      expect(normalizeEntry({ text, answer }, "fres")).toEqual({ text, answer });
+    }
+    for (const [text, bare] of [["les yeux", "yeux"], ["la plupart", "plupart"], ["l'eau", "eau"], ["une semaine", "semaine"], ["la fois", "fois"], ["la dernière", "dernière"]] as const) {
+      expect(normalizeEntry({ text, answer: "x" }, "fres").text).toBe(bare);
+    }
+    expect(normalizeEntry({ text: "the day before", answer: "la veille" }, "enfr").text).toBe("the day before");
   });
 });
 
@@ -107,6 +114,12 @@ describe("single words only", () => {
     const { accepted, refused } = await screenHeadwords(items, "fres", hasEntry);
     expect(accepted.map((i) => i.text)).toEqual(["aujourd'hui", "peut-être", "pomme de terre"]);
     expect(refused.map((i) => i.text)).toEqual(["je ne sais pas"]);
+  });
+  it("takes the article off what only looked like an expression or a name", async () => {
+    const items = [{ text: "Le Chat", answer: "El Gato" }, { text: "Un Pomme de terre", answer: "Una patata" }, { text: "Le Chat Dort", answer: "x" }];
+    const { accepted, refused } = await screenHeadwords(items, "fres", async (french) => /^pomme de terre$/i.test(french));
+    expect(accepted.map(({ text, answer }) => [text, answer])).toEqual([["Chat", "Gato"], ["Pomme de terre", "patata"]]);
+    expect(refused.map((item) => item.text)).toEqual(["Le Chat Dort"]);
   });
   it("refuses when the dictionary cannot be asked", async () => {
     const { refused } = await screenHeadwords([{ text: "tout à fait", answer: "del todo" }], "fres", async () => {

@@ -10,6 +10,9 @@ interface Props {
   endpoint?: "enrich" | "verify";
 }
 
+/** After "too many requests" (counted per minute) the next one waits this long. */
+const PAUSE_MS = 15_000;
+
 /** Completes pending cards in the background, a few per request, then refreshes. */
 export default function EnrichRunner({ deckId, pending, labels, endpoint = "enrich" }: Props) {
   const [remaining, setRemaining] = useState(pending);
@@ -24,6 +27,10 @@ export default function EnrichRunner({ deckId, pending, labels, endpoint = "enri
       while (!cancelled && left > 0 && failures < 3) {
         try {
           const response = await fetch(`/api/decks/${deckId}/${endpoint}`, { method: "POST" });
+          if (response.status === 429) {
+            await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+            continue;
+          }
           if (!response.ok) {
             failures++;
             continue;

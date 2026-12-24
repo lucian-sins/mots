@@ -2,8 +2,11 @@
 
 import { type ArticleMode, type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
 
-/** French: vowel or mute-h starts take l' — except words with an aspirated h. */
-const FRENCH_ELISION = /^[aeiouyàâäéèêëîïôöùûüÿœæh]/i;
+/**
+ * French: vowel or mute-h starts take l' — except words with an aspirated h, and those that start like a consonant:
+ * le yaourt, le oui, le ouistiti, le onze.
+ */
+const FRENCH_ELISION = /^(?!y[aeiouéèêâô]|oui(?:$|st)|onz|uhlan)[aeiouyàâäéèêëîïôöùûüÿœæh]/i;
 
 /**
  * Common French words whose initial h is "aspiré": no elision, no liaison
@@ -55,10 +58,17 @@ function syllableCount(word: string): number {
   return count;
 }
 
-/** Spanish uses el/un before feminine singular nouns with stressed initial a-/ha- (el agua, el hacha). */
+/** Adjectives with a stressed initial a-, which keep la/una in front of their noun: la alta costura. */
+const SPANISH_ADJECTIVES = new Set(["alta", "amplia", "ancha", "agria", "ágil", "árida", "áspera", "ávida", "árabe"]);
+
+/**
+ * Spanish uses el/un before feminine singular nouns with stressed initial a-/ha- (el agua, el hacha), and so do the
+ * expressions that start with one (el agua mineral, el arma de fuego).
+ */
 function spanishTakesEl(word: string): boolean {
-  const raw = word.trim();
+  const [raw = "", ...more] = word.trim().split(/\s+/);
   if (!raw || /^\p{Lu}/u.test(raw)) return false; // proper names keep la/una (la Ana)
+  if (more.length > 0 && SPANISH_ADJECTIVES.has(raw.toLowerCase())) return false;
   const lower = raw.toLowerCase();
   if (SPANISH_LETTER_NAMES.has(lower)) return false;
   const body = lower.startsWith("h") ? lower.slice(1) : lower;
@@ -95,7 +105,7 @@ export function articleFor(word: string, lang: Lang, gender: Gender, mode: Artic
   // Spanish: feminine nouns with stressed initial a/ha take el/un (el agua, un hacha).
   // (the plural keeps las/unas: el agua, but las aguas)
   if (gender === "f" && spanishTakesEl(word)) {
-    if (/s$/i.test(word.trim())) return mode === "definite" ? "las" : "unas";
+    if (/^\S+s(?:\s|$)/i.test(word.trim())) return mode === "definite" ? "las" : "unas";
     return mode === "definite" ? "el" : "un";
   }
   if (mode === "definite") return gender === "m" ? "el" : "la";
@@ -170,7 +180,12 @@ export type GameArticles = "show" | "practice" | "hide";
  * Bump when the verification rules change: cards whose `verifiedVersion` is lower are checked
  * again against the dictionary by the enrichment loop (no deck has to be recreated).
  */
-export const VERIFY_VERSION = 2;
+export const VERIFY_VERSION = 3;
+/**
+ * Articles checked with these rules stay on the card while it waits for the check with the newest ones. Also the
+ * version of a card whose words are checked, but which still lacks something (its sentence could not be searched).
+ */
+export const SHOWN_VERSION = 2;
 
 /** pos value for a free phrase kept from before decks were limited to single words: never gets an article. */
 export const PHRASE_POS = "phrase";
@@ -192,17 +207,46 @@ const STRIP_ARTICLES: Record<Lang, Array<[RegExp, Gender, boolean]>> = {
   en: [[/^(?:the|an|a)\s+/i, "", false]],
 };
 
-const FIXED_EXPRESSIONS = /^(?:un (?:petit )?peu|la plupart|le plus|le moins|le mieux|une fois|le lendemain|la veille)(?:\s|$)/i;
+/**
+ * Expressions that mean something else without their article (un peu: a little, peu: little) or nothing at all (le long
+ * de). For each language: fixed ones and those where no noun follows (les deux, le mien, un par un); the ones that end
+ * in "of" (un tas de); when something happens (la semaine dernière); names, with two capitals (La Havane, not "La casa").
+ */
+const FIXED_EXPRESSIONS: Record<Lang, RegExp[]> = {
+  fr: [
+    /^(?:un (?:petit )?peu|l[ea]s? (?:plus|moins|mieux)|une fois|des fois|un (?:beau )?jour|l['’]une?|les une?s|les deux|les autres|une? autre|l[ea]s? (?:(?:mien|tien|sien)(?:ne)?s?|[nv]ôtres?|leurs?)|le cas échéant|la plupart (?:du|de|des)|une? (?:à|de|par|sur))(?:\s|$)/i,
+    /^(?:(?:une?|l[ea]s?) |l['’]).*\S (?:de|du|des|d['’]|à|que)$/i,
+    /^(?:l[ea]s? |l['’]).*\S (?:derni(?:er|ère)|prochaine?|passée?|suivante?)s?$/i,
+    /^(?:l[ea] |l['’])(?:prochaine?|derni(?:er|ère)|premi(?:er|ère)|autre|même) (?:fois|jour|soir|nuit|matin|semaine|mois|année)$/i,
+    /^L[ea]s? \p{Lu}/u,
+  ],
+  es: [
+    /^(?:un (?:poco|poquito|día)|una vez|un[oa]s cuant[oa]s|(?:el|la|l[oa]s) (?:más|menos|cual(?:es)?|(?:mí|tuy|suy|nuestr|vuestr)[oa]s?)|l[oa]s (?:demás|dos)|la (?:mayoría|mayor parte) del?|un[oa]?s? (?:a|con|contra|de|en|por|tras|y))(?:\s|$)/i,
+    /^(?:un|una|el|la|los|las) .*\S (?:de|del|a|que)$/i,
+    /^(?:el|la|los|las) .*\S (?:pasad[oa]s?|próxim[oa]s?|siguientes?|que vienen?)$/i,
+    /^(?:el|la) (?:próxim[oa]|pasad[oa]|últim[oa]|primera|otr[oa]|mism[oa]) (?:vez|día|noche|semana|mes|año)$/i,
+    /^(?:El|La|Los|Las) \p{Lu}/u,
+  ],
+  en: [
+    /^(?:a (?:little|few|lot|bit|while|long time|(?:great|good) (?:deal|many)|priori|posteriori|cappella)|the (?:most|least|ones?))(?:\s|$)/i,
+    /^(?:a|an|the) .*\S of$/i,
+    /^the (?:day|night|week|month|year|morning|evening) (?:before|after)(?:\s|$)/i,
+    /^the (?:next|following|previous|same|other) (?:day|night|week|month|year|morning|evening|time)$/i,
+    /^The \p{Lu}/u,
+  ],
+};
+
+export const keepsItsArticle = (text: string, lang: Lang): boolean => FIXED_EXPRESSIONS[lang].some((pattern) => pattern.test(text));
 
 /**
  * Remove a leading article ("le chat" → "chat") and report what it said: the gender it implies and
  * whether it was plural. The article is only a hint to verify against the dictionary — never stored.
- * A lone article ("la") is kept: it may be the word itself.
+ * A lone article ("la") is kept: it may be the word itself. So is the one of an expression (les deux), unless `always`:
+ * for what only looks like one ("El Gato").
  */
-export function stripLeadingArticle(text: string, lang: Lang): { word: string; gender: Gender; plural: boolean; stripped: boolean } {
+export function stripLeadingArticle(text: string, lang: Lang, always = false): { word: string; gender: Gender; plural: boolean; stripped: boolean } {
   const clean = text.replace(/\s+/g, " ").trim();
-  // Fixed expressions that start with an article are headwords of their own (un peu, la plupart).
-  if (lang === "fr" && FIXED_EXPRESSIONS.test(clean)) return { word: clean, gender: "", plural: false, stripped: false };
+  if (!always && keepsItsArticle(clean, lang)) return { word: clean, gender: "", plural: false, stripped: false };
   for (const [pattern, gender, plural] of STRIP_ARTICLES[lang]) {
     const rest = clean.replace(pattern, "").trim();
     if (rest !== clean && rest) return { word: rest, gender, plural, stripped: true };
@@ -229,11 +273,16 @@ export const AF_H_ASPIRE = 1;
 export const AF_PLURAL_ONLY = 2;
 export const AF_EPICENE = 4;
 export const AF_VERIFIED = 8;
+/** The same two facts of the word on the other side (las vacaciones, el/la turista): the ones above are about the French one. */
+export const AF_OTHER_PLURAL = 16;
+export const AF_OTHER_EPICENE = 32;
 
 export interface ArticleFactsSource {
   hAspire?: boolean;
   pluralOnly?: boolean;
   epicene?: boolean;
+  otherPlural?: boolean;
+  otherEpicene?: boolean;
   /** Verification rules the card was last checked with (see VERIFY_VERSION). Missing counts as verified. */
   verifiedVersion?: number;
 }
@@ -243,7 +292,9 @@ export function articleFacts(card: ArticleFactsSource): number {
     (card.hAspire ? AF_H_ASPIRE : 0) |
     (card.pluralOnly ? AF_PLURAL_ONLY : 0) |
     (card.epicene ? AF_EPICENE : 0) |
-    ((card.verifiedVersion ?? VERIFY_VERSION) >= VERIFY_VERSION ? AF_VERIFIED : 0)
+    (card.otherPlural ? AF_OTHER_PLURAL : 0) |
+    (card.otherEpicene ? AF_OTHER_EPICENE : 0) |
+    ((card.verifiedVersion ?? VERIFY_VERSION) >= SHOWN_VERSION ? AF_VERIFIED : 0)
   );
 }
 
@@ -281,6 +332,13 @@ export interface SideInput {
   af?: number;
 }
 
+/** Nouns that are said without an article: months, minuit, madame, and in English every name (Monday, French, Christmas; not the T-shirt, the TV). */
+const WITHOUT_ARTICLE: Record<Lang, RegExp> = {
+  fr: /^(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|minuit|noël|madame|mademoiselle|monsieur)$/i,
+  es: /^(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)$/i,
+  en: /^\p{Lu}(?!-|\p{Lu}+$)/u,
+};
+
 const bareText = (text: string) => text.replace(/\s*[([{][^()[\]{}]*[)\]}]\s*/g, " ").replace(/\s+/g, " ").trim();
 
 function joinArticle(article: string, word: string): string {
@@ -294,8 +352,8 @@ function joinArticle(article: string, word: string): string {
  * dictionary entry gets one; if the gender is uncertain there is none (never a guess) and the
  * result is flagged `unverified`.
  *
- * French: pos, h aspiré, plural-only and épicène come from the dictionary. Spanish: el/la/los/las
- * including el agua. English: the/a/an only for verified nouns, and only when the mode asks.
+ * pos, h aspiré, plural and épicène come from the dictionary. Spanish: el/la/los/las including el agua.
+ * English: the/a/an only for verified nouns, and only when the mode asks.
  */
 export function sideArticle(input: SideInput, articleMode: ArticleMode = "definite"): DisplayedArticle {
   const { lang, gender, pos } = input;
@@ -312,28 +370,34 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
     return checked ? none(gender !== "" && lang !== "en") : none(false, true);
   }
   if (!checked) return none(false, true);
+  if (WITHOUT_ARTICLE[lang].test(word) || keepsItsArticle(word, lang)) return none();
 
+  const plural = (af & (lang === "fr" ? AF_PLURAL_ONLY : AF_OTHER_PLURAL)) !== 0;
+  const both = (af & (lang === "fr" ? AF_EPICENE : AF_OTHER_EPICENE)) !== 0;
+  const definite = articleMode === "definite";
   if (lang === "en") {
-    const article = articleFor(word, "en", "", articleMode);
+    const article = plural && !definite ? "" : articleFor(word, "en", "", articleMode); // glasses, not "a glasses"
     return { article, word, full: joinArticle(article, word), gender: "", unverified: false, pending: false };
   }
-  const plural = (af & AF_PLURAL_ONLY) !== 0 && lang === "fr";
-  const both = (af & AF_EPICENE) !== 0 && lang === "fr";
-  if (!plural && !both && gender === "") return none(true);
+  // French says "les" for every plural; Spanish needs the gender (los ojos, las gafas).
+  if (!both && gender === "" && !(plural && lang === "fr")) return none(true);
 
   let article: string;
   if (lang === "fr") {
-    if (plural) article = articleMode === "definite" ? "les" : "des";
+    if (plural) article = definite ? "les" : "des";
     else {
       const elide = FRENCH_ELISION.test(word) && !((af & AF_H_ASPIRE) !== 0 || hasAspiratedH(word));
-      if (both) article = articleMode === "definite" ? (elide ? "l'" : "le/la") : "un/une";
-      else if (articleMode === "definite" && elide) article = "l'";
+      if (both) article = definite ? (elide ? "l'" : "le/la") : "un/une";
+      else if (definite && elide) article = "l'";
       else article = articleFor(word, "fr", gender, articleMode).replace(/^l'$/, gender === "m" ? "le" : "la");
     }
+  } else if (plural) {
+    if (both) article = definite ? "los/las" : "unos/unas";
+    else article = gender === "m" ? (definite ? "los" : "unos") : definite ? "las" : "unas";
   } else {
-    article = articleFor(word, "es", gender, articleMode);
+    article = both ? (definite ? "el/la" : "un/una") : articleFor(word, "es", gender, articleMode);
   }
-  return { article, word, full: joinArticle(article, word), gender: both || plural ? "" : gender, unverified: false, pending: false };
+  return { article, word, full: joinArticle(article, word), gender: both || (plural && lang === "fr") ? "" : gender, unverified: false, pending: false };
 }
 
 /** The language, gender and raw text of one side of a card. */

@@ -82,7 +82,7 @@ function stripLeadingArticle(text: string, lang: Lang): string {
   return text.replace(
     lang === "en"
       ? /^(?:the|an|a)\s+/i
-      : /^(?:el|la|los|las|un|una|le|les|une|l'|des|du)\s*/i,
+      : /^(?:(?:el|la|los|las|un|una|le|les|une|des|du)\s+|l'\s*)/i,
     "",
   );
 }

@@ -3,7 +3,7 @@ import type { Dict } from "../../i18n";
 import { fmt } from "../../i18n";
 import { sideArticle, spokenSide } from "../../lib/articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../../lib/conjugate";
-import { type CardGame, type GameMode, RECOGNITION, gameFor, seeded } from "../../lib/games";
+import { type CardGame, type GameMode, RECOGNITION, findWord, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
 import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
 import { takesNoArticle, typedForms } from "../../lib/answer-check";
@@ -207,7 +207,7 @@ function playable(card: QueueCard) {
 }
 
 function blankOut(sentence: string, word: string): string {
-  const index = sentence.toLowerCase().indexOf(word.toLowerCase());
+  const index = findWord(sentence, word);
   if (index === -1) return sentence;
   return `${sentence.slice(0, index)}______${sentence.slice(index + word.length)}`;
 }

@@ -53,12 +53,13 @@ export function conciseAnswer(answer: string): { answer: string; gloss: string }
 /**
  * The card as it is stored: no leading article on either side (it only becomes a gender hint for
  * a side that has none), and a short answer on the non-French side (the longer gloss moves to the
- * note when that is empty). `frenchOnly` skips the concise-answer step (used for copies/edits).
+ * note when that is empty). `frenchOnly` skips the concise-answer step (used for copies/edits). `bare` takes off the
+ * article of what looks like an expression too.
  */
-export function normalizeEntry<T extends EntryInput>(input: T, mode: Mode, opts: { concise?: boolean } = {}): T {
+export function normalizeEntry<T extends EntryInput>(input: T, mode: Mode, opts: { concise?: boolean; bare?: boolean } = {}): T {
   const { source, target } = MODE_LANGS[mode];
-  const text = stripLeadingArticle(input.text, source);
-  const answer = stripLeadingArticle(input.answer, target);
+  const text = stripLeadingArticle(input.text, source, opts.bare);
+  const answer = stripLeadingArticle(input.answer, target, opts.bare);
   const out: T = { ...input, text: text.word, answer: answer.word };
   if (text.stripped && !input.sourceGender && source !== "en") out.sourceGender = text.gender;
   if (answer.stripped && !input.targetGender && target !== "en") out.targetGender = answer.gender;
@@ -80,31 +81,42 @@ export function frenchSide(input: EntryInput, mode: Mode): string {
   return MODE_LANGS[mode].source === "fr" ? input.text : input.answer;
 }
 
+/** The other side: the Spanish or English of the card. */
+const otherSide = (input: EntryInput, mode: Mode) => (MODE_LANGS[mode].source === "fr" ? input.answer : input.text);
+
 /**
  * Split entries into those that may be added and those refused as phrases. A French side that is
- * one word is fine; several words only count when `hasEntry` says the dictionary has that
- * headword (pomme de terre, tout à fait). If the dictionary cannot be asked the entry is refused.
+ * one word is fine; several words only count when `allowed` says that the dictionary has them as a
+ * headword (pomme de terre, tout à fait) or as the translation of the other side (avec moi: conmigo).
+ * What only looked like an expression with its article ("Le Chat = El Gato") is the word without it.
+ * If the dictionary cannot be asked the entry is refused.
  */
 export async function screenHeadwords<T extends EntryInput>(
   items: T[],
   mode: Mode,
-  hasEntry: (word: string) => Promise<boolean>,
+  allowed: (french: string, other: string) => Promise<boolean>,
 ): Promise<{ accepted: T[]; refused: T[]; refusedAt: number[] }> {
   const accepted: T[] = [];
   const refused: T[] = [];
   const refusedAt: number[] = [];
   const verdicts = new Map<string, Promise<boolean>>();
-  const ask = (word: string) => {
-    let verdict = verdicts.get(word);
+  const ask = (french: string, other: string) => {
+    const key = `${french}\n${other}`;
+    let verdict = verdicts.get(key);
     if (!verdict) {
-      verdict = hasEntry(word).catch(() => false);
-      verdicts.set(word, verdict);
+      verdict = allowed(french, other).catch(() => false);
+      verdicts.set(key, verdict);
     }
     return verdict;
   };
-  for (const [index, item] of items.entries()) {
+  const fits = async (item: T) => {
     const word = frenchSide(item, mode).replace(/\s+/g, " ").trim();
-    if (isSingleWord(word) || (await ask(word))) accepted.push(item);
+    return isSingleWord(word) || ask(word, otherSide(item, mode));
+  };
+  for (const [index, item] of items.entries()) {
+    const bare = normalizeEntry(item, mode, { bare: true });
+    if (await fits(item)) accepted.push(item);
+    else if (frenchSide(bare, mode) !== frenchSide(item, mode) && (await fits(bare))) accepted.push(bare);
     else {
       refused.push(item);
       refusedAt.push(index);

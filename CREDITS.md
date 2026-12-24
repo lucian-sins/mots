@@ -20,8 +20,14 @@ their authors. This list is also mirrored on the in-app About page.
   The list is bundled with the app: chat text is checked on our own server and never sent to a third party.
 
 - **Tatoeba** — example sentences © Tatoeba contributors, CC BY 2.0 FR,
-  from [tatoeba.org](https://tatoeba.org) (cached per word, each example links
-  back to its sentence).
+  from [tatoeba.org](https://tatoeba.org), with the punctuation adapted. A selection
+  comes with the app (`src/data/examples-es.ts`, `src/data/examples-en.ts`): each line
+  has the number of its sentence, and `https://tatoeba.org/sentences/show/<number>`
+  says who wrote it. For other words the app asks the Tatoeba API and caches the answer.
+- **FrequencyWords** — how often a word is used, by Hermit Dave
+  ([FrequencyWords](https://github.com/hermitdave/FrequencyWords), from the subtitles of
+  OpenSubtitles 2018), CC BY-SA 4.0. It tells the usual translation from the rare ones
+  (`src/data/word-ranks.ts`, made by `scripts/build-word-ranks.mjs`).
 - **Lingua Libre / Wikimedia Commons** — native pronunciations linked from
   Wiktionary entries (each file keeps its own free license on Commons).
 

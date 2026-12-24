@@ -12,6 +12,11 @@ import { POST } from "../src/pages/api/cards/[id]/update";
 const USER = "a@x.com";
 const state = vi.hoisted(() => ({ repo: null as unknown, kaikki: null as unknown }));
 vi.mock("../src/lib/decks", async (original) => ({ ...(await original<typeof import("../src/lib/decks")>()), getDeckRepo: () => state.repo }));
+// Sentences: the ones that come with the app, and no others.
+vi.mock("../src/lib/cache", async (original) => ({ ...(await original<typeof import("../src/lib/cache")>()), cacheGet: async () => null, cacheSet: async () => undefined }));
+vi.stubGlobal("fetch", async () => {
+  throw new Error("no network in tests");
+});
 vi.mock("../src/lib/kaikki", async (original) => ({ ...(await original<typeof import("../src/lib/kaikki")>()), getKaikki: () => state.kaikki }));
 
 const noun = (word: string, tags: string[], es: string[] = []) => ({ word, pos: "noun", tags, senses: [{ glosses: ["g"] }], translations: es.map((w) => ({ lang_code: "es", word: w })) });
@@ -145,6 +150,16 @@ describe("verifyEdited", () => {
     const edited = (await repo.updateCard(USER, id, { answer: "libro" }))!;
     await verifyEdited(repo, USER, edited, wordsOnly(slow), 20);
     expect(await pending()).toBe(1); // the page finishes it
+  });
+});
+
+describe("the sentence of an edited card", () => {
+  it("is one for the new meaning when the card comes back", async () => {
+    const { repo, id } = await deckWith([{ ...LIVRE, exampleEs: "Una libra de mantequilla." }]);
+    await verifyEdited(repo, USER, (await repo.updateCard(USER, id, { answer: "libro" }))!, wordsOnly(dictionary()));
+    const card = (await repo.getCard(USER, id))!;
+    expect(card.exampleEs).toMatch(/libros?(?!\p{L})/iu);
+    expect(card).toMatchObject({ verifiedVersion: VERIFY_VERSION });
   });
 });
 

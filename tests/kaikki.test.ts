@@ -17,9 +17,16 @@ const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/kaikki/", import.meta.url)
 
 const FIXTURES: Record<string, string> = {
   [entryUrl("fr", "es", "hasta luego")]: "fr_Espagnol_hasta_luego.jsonl",
+  [entryUrl("fr", "fr", "à plus tard")]: "fr_Francais_a_plus_tard.jsonl",
   [entryUrl("fr", "fr", "bonjour")]: "fr_Francais_bonjour.jsonl",
   [entryUrl("es", "fr", "bonjour")]: "es_Frances_bonjour.jsonl",
   [entryUrl("es", "es", "hola")]: "es_Espanol_hola.jsonl",
+  [entryUrl("es", "es", "buenos días")]: "es_Espanol_buenos_dias.jsonl",
+  [entryUrl("fr", "es", "buenos días")]: "fr_Espagnol_buenos_dias.jsonl",
+  [entryUrl("es", "es", "buenas tardes")]: "es_Espanol_buenas_tardes.jsonl",
+  [entryUrl("es", "es", "buenas noches")]: "es_Espanol_buenas_noches.jsonl",
+  [entryUrl("fr", "es", "buenas noches")]: "fr_Espagnol_buenas_noches.jsonl",
+  [entryUrl("es", "es", "buenas")]: "es_Espanol_buenas.jsonl",
   [entryUrl("fr", "fr", "fatigante")]: "fr_Francais_fatigante.jsonl",
   [entryUrl("fr", "fr", "fatigant")]: "fr_Francais_fatigant.jsonl",
   [entryUrl("es", "es", "cansado")]: "es_Espanol_cansado.jsonl",
@@ -289,14 +296,16 @@ describe("Kaikki verified translations first", () => {
     expect(meanings[0].term).not.toBe("caber");
   });
 
-  it("still returns meanings when the checks fail", async () => {
+  it("still returns the meanings when the checks fail, and says that it is not sure of them", async () => {
     const kaikki = new Kaikki(createClient({ url: ":memory:" }), async (url) => {
       if (url === URLS.comprendreFr) return null;
       if (url === URLS.frFr) return BODY[url];
       throw new Error("offline");
     });
-    const meanings = await kaikki.meanings("comprendre", "fres");
-    expect(meanings.map((m) => m.term)).toEqual(["caber", "incluir", "comprender", "entender"]);
-    expect(meanings.every((m) => !m.verified)).toBe(true);
+    const { meanings, unsure } = await kaikki.lookup("comprendre", "fres");
+    // The first one was checked by hand (src/data/first-translations.ts), the others go by their place and how usual they are.
+    expect(meanings.map((m) => m.term)).toEqual(["comprender", "entender", "incluir", "caber"]);
+    expect(meanings.map((m) => m.verified)).toEqual([true, false, false, false]);
+    expect(unsure).toBe(true);
   });
 });

@@ -5,7 +5,7 @@ import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
 import { toPlayable as playable } from "../../../lib/study-modes";
 import { type StudyCard, getStudy } from "../../../lib/study";
-import { AF_VERIFIED, articleFacts } from "../../../lib/articles";
+import { VERIFY_VERSION, articleFacts } from "../../../lib/articles";
 import { verifyCards } from "../../../lib/enrich";
 import { limitRoute } from "../../../lib/request-limit";
 import { userKey } from "../../../lib/user-key";
@@ -77,9 +77,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
     }
   }
 
-  // Cards not yet verified against the dictionary are checked now (a few, within a time budget), so
-  // the first session after an update already shows verified articles; the rest happens in the background.
-  const stale = cards.filter((c) => !(c.af & AF_VERIFIED)).slice(0, 8);
+  // Cards not yet verified with the newest rules are checked now (a few, within a time budget), so the
+  // first session after an update already shows the right articles; the rest happens in the background.
+  const stale = cards.filter((c) => c.verifiedVersion < VERIFY_VERSION).slice(0, 8);
   if (stale.length > 0) {
     const fresh = new Map((await verifyCards(repo, email, stale.map((c) => c.id))).map((c) => [c.id, c]));
     cards = cards.map((c) => {
@@ -95,6 +95,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
         af: articleFacts(row),
         plural: row.plural,
         femForm: row.femForm,
+        exampleFr: row.exampleFr,
+        exampleEs: row.exampleEs,
         ipa: row.ipa || c.ipa,
       };
     });

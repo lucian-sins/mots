@@ -73,6 +73,41 @@ describe("strictness", () => {
   });
 });
 
+describe("what only looks like an article", () => {
+  it("is the beginning of a word: laver, leur, largo", () => {
+    for (const [word, lang] of [["laver", "fr"], ["leur", "fr"], ["lent", "fr"], ["descendre", "fr"], ["unique", "fr"], ["leer", "es"], ["largo", "es"], ["lana", "es"], ["elegir", "es"], ["another", "en"], ["there", "en"]] as const) {
+      expect([word, gradeAnswer(word, [word], false, lang, true)]).toEqual([word, "correct"]);
+    }
+    expect(gradeAnswer("ver", ["laver"], false, "fr", true)).toBe("wrong");
+    expect(gradeAnswer("rgo", ["largo"], false, "es", true)).toBe("wrong");
+  });
+
+  it("belongs to an expression: les deux is not deux", () => {
+    expect(gradeAnswer("les deux", ["les deux"], false, "fr", true)).toBe("correct");
+    expect(gradeAnswer("deux", ["les deux"], false, "fr", true)).toBe("almost");
+    expect(gradeAnswer("un poco", ["un poco"], false, "es", true)).toBe("correct");
+    expect(gradeAnswer("poco", ["un poco"], false, "es", true)).toBe("almost");
+    expect(gradeAnswer("a little", ["a little"], false, "en", true)).toBe("correct");
+  });
+});
+
+describe("an English verb", () => {
+  it("is the same with its to and without", () => {
+    const frenDeck = { mode: "fren", articleMode: "definite" } as unknown as Deck;
+    for (const answer of ["wash", "to wash"]) {
+      const laver = card({ text: "laver", answer, pos: "verb" });
+      for (const typed of ["wash", "to wash", "To wash."]) expect([typed, gradeTyped(laver, frenDeck, "write", typed)]).toEqual([typed, "correct"]);
+      expect(gradeTyped(laver, frenDeck, "write", "to watch")).not.toBe("correct");
+    }
+  });
+
+  it("is no direction, and French and Spanish have no such to", () => {
+    expect(gradeAnswer("left", ["to the left"], false, "en")).not.toBe("correct");
+    expect(gradeAnswer("to", ["to"], false, "en")).toBe("correct");
+    expect(gradeAnswer("to laver", ["laver"], false, "fr")).not.toBe("correct");
+  });
+});
+
 describe("server and client agree", () => {
   const cases: [string, string, string, string][] = [
     // [answer, gender, pos, typed]

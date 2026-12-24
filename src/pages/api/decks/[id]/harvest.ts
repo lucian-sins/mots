@@ -43,11 +43,14 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const found = await mapPool(words, 3, async (word): Promise<NewCard | null> => {
     try {
       const mode = englishDeck ? deck.mode : otherLang(deck.mode) === "en" ? "fren" : "fres";
-      const [meaning] = await kaikki.meanings(word, mode);
+      let entry = await kaikki.lookup(word, mode);
+      // "mangeait" in a text is the verb manger, and that is what its card is about.
+      if (entry.meanings.length === 0 && entry.suggestions?.length === 1) entry = await kaikki.lookup(entry.suggestions[0]!, mode);
+      const meaning = entry.meanings[0];
       if (!meaning) return null;
       // French↔English harvests the deck's source language (English→French or French→English);
       // Spanish↔French keeps its French-text harvest in both directions.
-      return englishDeck || frenchIsSource ? { text: word, answer: meaning.term } : { text: meaning.term, answer: word };
+      return englishDeck || frenchIsSource ? { text: entry.word, answer: meaning.term } : { text: meaning.term, answer: entry.word };
     } catch {
       return null;
     }
@@ -60,7 +63,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const screened = await screenHeadwords(
     items.map((item) => normalizeEntry(item, deck.mode, { concise: true })),
     deck.mode,
-    (word) => kaikki.hasHeadword(word, "fr", otherLang(deck.mode)),
+    (french, other) => kaikki.isFrenchSide(french, other, otherLang(deck.mode)),
   );
   const result = await repo.addCards(email, deck.id, screened.accepted);
   if (result.added > 0) {

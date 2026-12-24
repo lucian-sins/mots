@@ -57,6 +57,8 @@ export interface StudyCard {
   pos: string;
   /** Article facts (articleFacts in articles.ts): verified, h aspiré, plural-only, épicène. */
   af: number;
+  /** The rules the card was last checked with (VERIFY_VERSION in articles.ts). */
+  verifiedVersion: number;
   plural: string;
   femForm: string;
   exampleFr: string;
@@ -394,6 +396,7 @@ export class StudyService {
         stability: Number((existing as { stability?: unknown } | null)?.stability ?? 0) || 0,
         pos: item.card.pos,
         af: articleFacts(item.card),
+        verifiedVersion: item.card.verifiedVersion,
         plural: item.card.plural,
         femForm: item.card.femForm,
         exampleFr: item.card.exampleFr,

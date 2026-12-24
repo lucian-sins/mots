@@ -79,9 +79,8 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
       const items = selected.map((meaning) => ({
         text: result.word,
         answer: meaning.term,
-        // Source info comes from the lookup that just ran; target gender/IPA
-        // are filled on the server (enrich=true).
-        sourceGender: result.source.gender,
+        // Genders and IPA are filled on the server (enrich=true), for each meaning its own.
+        sourceGender: "",
         targetGender: "",
         ipa: "",
       }));
@@ -124,6 +123,7 @@ export default function LookupPanel({ deckId, mode, sourceLabel, targetLabel, la
           required
           maxLength={120}
           aria-label={fmt(t.placeholder, { source: sourceLabel })}
+          autoCapitalize="off"
         />
         <button class="btn-primary" type="submit" disabled={busy !== null}>
           {busy === "lookup" ? t.looking : t.lookUp}
