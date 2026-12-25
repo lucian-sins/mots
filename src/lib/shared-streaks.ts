@@ -52,9 +52,7 @@ export interface SharedDays {
 /** `mine` and `theirs` are the days each of the two practised, `since` the first one that counts. */
 export function countShared(mine: ReadonlySet<string>, theirs: ReadonlySet<string>, since: string, today: string): SharedDays {
   const both = new Set([...mine].filter((day) => day >= since && day <= today && theirs.has(day)));
-  let days = streakWithFreezes(both, today, yesterday).streak;
-  // Yesterday was missed, but there is a forgiven day for it: the streak is still there for them to go on with today.
-  if (days === 0) days = Math.max(0, streakWithFreezes(new Set([...both, today]), today, yesterday).streak - 1);
+  const days = streakWithFreezes(both, today, yesterday).streak;
   let first = today;
   for (let day = today, left = days; left > 0; day = yesterday(day)) {
     if (!both.has(day)) continue;

@@ -57,6 +57,8 @@ export function levelFor(totalXp: number): { index: number; name: string; floor:
 /**
  * Streak with freezes: a single missed day is bridged when a freeze is
  * available. One freeze is earned per 7 consecutive days (max 2 saved).
+ * When yesterday was the missed one, it is bridged before they practise today:
+ * the number never drops and comes back.
  * `days` is the set of local days (YYYY-MM-DD) with at least one round/review,
  * `today` the current local day, `prev(day)` gives the previous day key.
  */
@@ -67,7 +69,11 @@ export function streakWithFreezes(
 ): { streak: number; freezesUsed: number; freezesLeft: number } {
   // Walk back from today (or yesterday) and collect the run, allowing bridged gaps.
   let cursor = days.has(today) ? today : prev(today);
-  if (!days.has(cursor)) return { streak: 0, freezesUsed: 0, freezesLeft: 0 };
+  const none = { streak: 0, freezesUsed: 0, freezesLeft: 0 };
+  // Yesterday was missed too: with a freeze to pay for it, today can still go on from the day before.
+  const held = !days.has(cursor);
+  if (held) cursor = prev(cursor);
+  if (!days.has(cursor)) return none;
   // First find the chronological run so freezes are earned before they are used.
   const run: string[] = [];
   const gaps: number[] = []; // indexes in `run` after which a single day was missing
@@ -104,5 +110,6 @@ export function streakWithFreezes(
     streak++;
     if (streak % 7 === 0) freezes = Math.min(2, freezes + 1);
   }
-  return { streak, freezesUsed: used, freezesLeft: freezes };
+  if (!held) return { streak, freezesUsed: used, freezesLeft: freezes };
+  return freezes > 0 ? { streak, freezesUsed: used + 1, freezesLeft: freezes - 1 } : none;
 }

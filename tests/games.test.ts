@@ -94,6 +94,34 @@ describe("xp and grades", () => {
     expect(streakWithFreezes(two, "2026-12-11", prev).streak).toBe(2);
     expect(streakWithFreezes(new Set(), "2026-12-11", prev).streak).toBe(0);
   });
+
+  it("does not drop to 0 the day after a missed one while a freeze can pay for it", () => {
+    const prev = (d: string) => addDaysToKey(d, -1);
+    const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDaysToKey(from, i));
+    const on25 = (...list: string[]) => streakWithFreezes(new Set(list), "2026-12-25", prev);
+    const ten = days("2026-12-14", 10); // to the 23rd: the 24th is missed, and the 25th has only begun
+    expect(on25(...ten)).toEqual({ streak: 10, freezesUsed: 1, freezesLeft: 0 });
+    expect(on25(...ten, "2026-12-25")).toEqual({ streak: 11, freezesUsed: 1, freezesLeft: 0 });
+    expect(on25(...days("2026-12-10", 14))).toEqual({ streak: 14, freezesUsed: 1, freezesLeft: 1 });
+    // Two missed days, too few days to have earned one, and the only one already spent on the 20th.
+    expect(streakWithFreezes(new Set(ten), "2026-12-26", prev).streak).toBe(0);
+    expect(on25(...days("2026-12-18", 6))).toEqual({ streak: 0, freezesUsed: 0, freezesLeft: 0 });
+    expect(on25(...days("2026-12-13", 7), ...days("2026-12-21", 3)).streak).toBe(0);
+  });
+
+  it("goes up by exactly one when they practise, whatever happened before", () => {
+    const prev = (d: string) => addDaysToKey(d, -1);
+    let seed = 7;
+    const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let i = 0; i < 400; i++) {
+      const often = 0.6 + 0.4 * chance();
+      const before = new Set(Array.from({ length: 45 }, (_, back) => addDaysToKey("2026-12-24", -back)).filter(() => chance() < often));
+      const seen = streakWithFreezes(before, "2026-12-25", prev);
+      const after = streakWithFreezes(new Set([...before, "2026-12-25"]), "2026-12-25", prev);
+      expect(after.streak, [...before].join(" ")).toBe(seen.streak + 1);
+      if (seen.streak > 0) expect(after.freezesUsed, [...before].join(" ")).toBe(seen.freezesUsed);
+    }
+  });
 });
 
 describe("rounds", () => {
