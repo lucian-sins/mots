@@ -67,6 +67,16 @@ type Rule = [RegExp, (m: RegExpMatchArray) => string];
 
 const ES_RULES: Rule[] = [
   [/^Not signed in\.$/, () => "No has iniciado sesión."],
+  // profiles and shared streaks
+  [/^That person is not in any of your classes or groups\.$/, () => "Esa persona no está en ninguna de tus clases o grupos."],
+  [/^You do not share a streak with that person\.$/, () => "No tienes una racha compartida con esa persona."],
+  [/^That person has already practised today\.$/, () => "Esa persona ya ha practicado hoy."],
+  [/^Practise first today\.$/, () => "Hoy practica tú primero."],
+  [/^You can have at most (\d+) shared streaks\.$/, (m) => `Puedes tener como máximo ${m[1]} rachas compartidas.`],
+  [/^That person already has (\d+) shared streaks\.$/, (m) => `Esa persona ya tiene ${m[1]} rachas compartidas.`],
+  [/^You have sent too many invitations today\.$/, () => "Hoy has enviado demasiadas invitaciones."],
+  [/^That invitation is no longer there\.$/, () => "Esa invitación ya no está."],
+  [/^Something went wrong\. Try again\.$/, () => "Algo ha fallado. Inténtalo de nuevo."],
   // admin: copies of the database
   [/^There is no storage for the copies\.$/, () => "No hay ningún almacén conectado para las copias."],
   [/^The copy could not be made\.$/, () => "No se ha podido hacer la copia. Inténtalo de nuevo más tarde."],

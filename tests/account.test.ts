@@ -116,6 +116,8 @@ describe("deleting an account", () => {
       await run("INSERT INTO signup_attempts (email, reason, created_at) VALUES (?, 'x', ?)", who, AT);
     }
     await run("INSERT INTO teacher_students (teacher_id, student_id, updated_at) VALUES (?, ?, ?)", BEN, ANA, AT);
+    // Shared streaks on both sides of the pair, and one between two others.
+    for (const [a, b] of [[ANA, BEN], [ANA, CLEO], [BEN, CLEO]] as const) await run("INSERT INTO shared_streaks (a_id, b_id, asked_by, asked_at, state, time_zone) VALUES (?, ?, ?, ?, 'on', 'UTC')", a, b, b, AT);
     // Another address that ends the same way must not be taken for this one.
     await run("INSERT INTO cache VALUES (?, '1', 9999999999)", `chat:x${ANA}:1`);
     // Progress still on the card row, from before card_progress existed.
@@ -135,9 +137,10 @@ describe("deleting an account", () => {
     expect((await groups.getGroup(BEN, shared))?.myRole).toBe("owner");
     expect(await count(client, "SELECT COUNT(*) AS n FROM allowed_emails WHERE email = 'nuevo@example.com' AND added_by = ?", BEN)).toBe(1);
     expect(await count(client, "SELECT COUNT(*) AS n FROM group_invites WHERE invited_by = ?", BEN)).toBe(1);
-    // Ben keeps everything (the private marker he had on Ana is gone).
-    expect(await traces(client, BEN)).toEqual(expect.arrayContaining(before.filter((place) => !place.startsWith("teacher_students"))));
+    // Ben keeps everything (the private marker they had on Ana and the streak they shared are gone).
+    expect(await traces(client, BEN)).toEqual(expect.arrayContaining(before.filter((place) => !/^(teacher_students|shared_streaks)\./.test(place))));
     expect(await count(client, "SELECT COUNT(*) AS n FROM card_progress WHERE user_id = ?", BEN)).toBe(1);
+    expect(await count(client, "SELECT COUNT(*) AS n FROM shared_streaks")).toBe(1);
   });
 
   it("hands on the shared decks other people study, and deletes the rest", async () => {
@@ -179,6 +182,8 @@ describe("downloading your data", () => {
       await client.execute({ sql: "INSERT INTO group_messages (id, group_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)", args: [id, club, who, body, AT] });
     }
     await client.execute({ sql: "INSERT INTO teacher_students (teacher_id, student_id, note, updated_at) VALUES (?, ?, 'nota secreta', ?)", args: [BEN, ANA, AT] });
+    await client.execute({ sql: "UPDATE users SET display_name = CASE email WHEN ? THEN ? ELSE 'Cleo' END WHERE email != ?", args: [BEN, BEN, ANA] });
+    for (const [a, b, since] of [[ANA, BEN, "2026-12-19"], [ANA, CLEO, ""], [BEN, CLEO, ""]] as const) await client.execute({ sql: "INSERT INTO shared_streaks (a_id, b_id, asked_by, asked_at, state, since, time_zone) VALUES (?, ?, ?, ?, 'no', ?, 'UTC')", args: [a, b, b, AT, since] });
 
     let text = "";
     for await (const part of exportAccount(client, ANA)) text += part;
@@ -189,6 +194,7 @@ describe("downloading your data", () => {
     expect(file.answers.length).toBe(2299);
     expect(file.messages).toEqual([{ group_name: "Club", body: "hola \"clase\"", created_at: AT }]);
     expect(file.groups).toMatchObject([{ name: "Club", role: "member" }]);
+    expect(file.shared_streaks).toEqual([{ with_nickname: "", asked_at: AT, since: "2026-12-19" }, { with_nickname: "Cleo", asked_at: AT, since: "" }]);
     expect(text).not.toMatch(/ben@example|privado de Ben|secreto|nota secreta|_row|argon2/);
   });
 });

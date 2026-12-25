@@ -1,0 +1,37 @@
+---
+/** "Esta semana" on somebody's profile: my XP and theirs, one bar over the other. */
+import Avatar from "./Avatar.astro";
+import { fmt, formatNumber, getDict } from "../i18n";
+
+interface Props {
+  me: { seed: string; src: string; xp: number };
+  they: { name: string; seed: string; src: string; xp: number };
+}
+
+const { me, they } = Astro.props;
+const { locale } = Astro.locals;
+const t = getDict(locale);
+const p = t.people;
+const rows = [
+  { ...me, name: p.you, color: "bg-terracotta" },
+  { ...they, color: "bg-sage" },
+];
+const most = Math.max(me.xp, they.xp, 1);
+const lead = me.xp - they.xp;
+const line = me.xp + they.xp === 0 ? p.quietWeek : lead === 0 ? p.level : fmt(lead > 0 ? p.ahead : p.behind, { n: formatNumber(Math.abs(lead), locale) });
+---
+
+<section class="panel">
+  <h2 class="font-display text-2xl">{p.week}</h2>
+  <ul class="person-versus">
+    {rows.map((row) => (
+      <li>
+        <Avatar name={row.name} seed={row.seed} src={row.src} size={28} />
+        <span class="truncate font-medium">{row.name}</span>
+        <span class="font-semibold tabular-nums">{fmt(t.ranking.xp, { xp: formatNumber(row.xp, locale) })}</span>
+        <span class="person-bar" aria-hidden="true"><span class={`bar-grow-x ${row.color}`} style={`width:${Math.round((100 * row.xp) / most)}%`}></span></span>
+      </li>
+    ))}
+  </ul>
+  <p class="mt-3 text-sm text-ink-soft">{line}</p>
+</section>

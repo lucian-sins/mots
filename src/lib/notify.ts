@@ -10,6 +10,7 @@ import { type Dict, type Locale, fmt, formatDate, getDict, plural } from "../i18
 import { bumpCounter } from "./cache";
 import { ensureSchema, getDb } from "./db";
 import type { GroupResult } from "./groups";
+import { nicknameOf } from "./people";
 import { getProgress, ProgressService } from "./progress";
 import { fullNameOf } from "./real-name";
 import { StudyService } from "./study";
@@ -36,10 +37,12 @@ export interface PushPrefs {
   /** Decks, tests, reminders and messages of my classes. */
   classes: boolean;
   live: boolean;
+  /** Shared streaks: invitations and nudges. */
+  people: boolean;
   daily: boolean;
   hour: number;
 }
-export const PUSH_DEFAULTS: PushPrefs = { classes: true, live: true, daily: true, hour: 19 };
+export const PUSH_DEFAULTS: PushPrefs = { classes: true, live: true, people: true, daily: true, hour: 19 };
 
 export interface Note {
   title: string;
@@ -98,23 +101,24 @@ export async function forgetDevice(userId: string, endpoint: unknown, client: Cl
 
 export async function getPushPrefs(userId: string, client: Client = getDb()): Promise<PushPrefs> {
   await ensureSchema(client);
-  const row = (await client.execute({ sql: "SELECT classes, live, daily, hour FROM push_prefs WHERE user_id = ?", args: [userId] })).rows[0];
-  return row ? { classes: Number(row.classes) === 1, live: Number(row.live) === 1, daily: Number(row.daily) === 1, hour: Number(row.hour) } : PUSH_DEFAULTS;
+  const row = (await client.execute({ sql: "SELECT classes, live, people, daily, hour FROM push_prefs WHERE user_id = ?", args: [userId] })).rows[0];
+  return row ? { classes: Number(row.classes) === 1, live: Number(row.live) === 1, people: Number(row.people) === 1, daily: Number(row.daily) === 1, hour: Number(row.hour) } : PUSH_DEFAULTS;
 }
 
 export async function savePushPrefs(userId: string, input: Record<string, unknown>, client: Client = getDb()): Promise<PushPrefs> {
   const before = await getPushPrefs(userId, client);
-  const flag = (key: "classes" | "live" | "daily") => (typeof input[key] === "boolean" ? (input[key] as boolean) : before[key]);
+  const flag = (key: "classes" | "live" | "people" | "daily") => (typeof input[key] === "boolean" ? (input[key] as boolean) : before[key]);
   const prefs: PushPrefs = {
     classes: flag("classes"),
     live: flag("live"),
+    people: flag("people"),
     daily: flag("daily"),
     hour: DAILY_HOURS.includes(input.hour as number) ? (input.hour as number) : before.hour,
   };
   await client.execute({
-    sql: `INSERT INTO push_prefs (user_id, classes, live, daily, hour) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT (user_id) DO UPDATE SET classes = excluded.classes, live = excluded.live, daily = excluded.daily, hour = excluded.hour`,
-    args: [userId, Number(prefs.classes), Number(prefs.live), Number(prefs.daily), prefs.hour],
+    sql: `INSERT INTO push_prefs (user_id, classes, live, people, daily, hour) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT (user_id) DO UPDATE SET classes = excluded.classes, live = excluded.live, people = excluded.people, daily = excluded.daily, hour = excluded.hour`,
+    args: [userId, Number(prefs.classes), Number(prefs.live), Number(prefs.people), Number(prefs.daily), prefs.hour],
   });
   return prefs;
 }
@@ -123,7 +127,7 @@ export async function savePushPrefs(userId: string, input: Record<string, unknow
 // Sending
 // ---------------------------------------------------------------------------
 
-type Kind = "classes" | "live" | "daily" | "any";
+type Kind = "classes" | "live" | "people" | "daily" | "any";
 interface Device extends PushTarget {
   userId: string;
   locale: Locale;
@@ -338,6 +342,40 @@ export async function notifyStudent(teacherId: string, key: unknown, text: unkno
   const note: Note = { title: `${teacher} · ${student[1].className}`, body: short(body), url: "/app", tag: `message-${crypto.randomUUID()}` };
   const reached = await deliver(client, devices, () => note, { ttl: 3 * DAY }, { ...deps, client });
   return reached.size > 0 ? { ok: true } : fail(502, "The notification could not be sent. Try again in a moment.");
+}
+
+/** What one person hears about another: only ever these fixed texts, with the nickname of whoever did it. */
+export type PersonEvent = { kind: "asked" } | { kind: "accepted" } | { kind: "nudge"; days: number };
+
+/** Something about a shared streak (shared-streaks.ts decides who may do what). True when it reached one of their devices. */
+export async function notifyPerson(from: string, to: string, event: PersonEvent, deps: NotifyDeps = {}): Promise<boolean> {
+  const client = deps.client ?? getDb();
+  try {
+    const devices = await devicesFor(client, [to], "people", deps.now ?? new Date());
+    if (devices.length === 0) return false;
+    const row = (await client.execute({ sql: "SELECT display_name FROM users WHERE email = ?", args: [from] })).rows[0];
+    const key = userKey(from);
+    const reached = await deliver(
+      client,
+      devices,
+      ({ locale }) => {
+        const dict = getDict(locale);
+        const t = dict.push;
+        const name = nicknameOf(row?.display_name) || dict.groups.someone;
+        if (event.kind === "asked") return { title: fmt(t.streakAsked, { name }), body: t.streakAskedBody, url: `/app/people/${key}`, tag: `streak-${key}` };
+        if (event.kind === "accepted") return { title: fmt(t.streakAccepted, { name }), body: t.streakAcceptedBody, url: `/app/people/${key}`, tag: `streak-${key}` };
+        const body = event.days > 0 ? fmt(t.nudgeBody, { days: plural(dict.plurals.days, event.days) }) : t.nudgeStart;
+        return { title: fmt(t.nudge, { name }), body, url: "/app", tag: `streak-${key}` };
+      },
+      // A nudge is about today; the others can wait for a phone that is off.
+      { ttl: event.kind === "nudge" ? 6 * 3600 : 3 * DAY },
+      { ...deps, client },
+    );
+    return reached.size > 0;
+  } catch {
+    console.warn("push: a notification between two people failed");
+    return false;
+  }
 }
 
 /** Can this student get a teacher's notification right now? */

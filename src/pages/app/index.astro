@@ -9,17 +9,23 @@ import ContinueList from "../../components/ContinueList";
 import StudySheetHost from "../../components/StudySheetHost.astro";
 import InstallApp from "../../components/InstallApp";
 import NotifyCard from "../../components/NotifyCard";
+import PeopleTold from "../../components/PeopleTold";
+import StreakAsks from "../../components/StreakAsks";
+import StreakStrip from "../../components/StreakStrip";
 import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
 import { getDeckRepo, mayAdd } from "../../lib/decks";
 import { getGroups, teachesClass } from "../../lib/groups";
+import { toTell } from "../../lib/people";
 import { getProfiles, needsRealName, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
+import { MAX_SHARED, sharedStreaks } from "../../lib/shared-streaks";
 import { loadContinueRows } from "../../lib/study-options";
 import { defaultDeckMode } from "../../lib/ui-language";
+import { userKey } from "../../lib/user-key";
 import { fmt, formatDate, getDict, plural } from "../../i18n";
 
 export const prerender = false;
@@ -42,7 +48,7 @@ const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, s
   ]),
 );
 // The home page needs today/streak only, and shows one saved session (compact list).
-const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, tasks, given] = await Promise.all([
+const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, tasks, given, streaks, tell] = await Promise.all([
   decksPromise,
   sharedPromise,
   getGroups().listGroups(email),
@@ -53,6 +59,8 @@ const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, t
   loadContinueRows(email, 1),
   classTasks(email),
   classDecksOf(email),
+  sharedStreaks(email),
+  toTell(email),
 ]);
 const archived = allOwn.filter((d) => d.archivedAt !== null);
 let totalDue = 0;
@@ -110,6 +118,7 @@ const wordDecks = classDecks
   .filter((d) => mayAdd(d.access))
   .sort((a, b) => b.sharedAt.localeCompare(a.sharedAt))
   .map(({ id, name: deckName, mode, classes }) => ({ id, name: deckName, mode, classes }));
+const streakLabels = { p: t.people, days: t.plurals.days, someone: t.groups.someone, close: t.ui.close };
 const newDeck = {
   defaultMode: defaultDeckMode(Astro.locals.locale),
   labels: t.deckUi,
@@ -136,6 +145,7 @@ const newDeck = {
           <span class="today-streak">{t.shell.streakStart}</span>
         )}
       </a>
+      {streaks.on.length > 0 && <StreakStrip client:load streaks={streaks.on} max={MAX_SHARED} labels={streakLabels} />}
     </div>
     {studyable && (hasWork ? (
       <a href="/app/study" class="cta-card" data-study-open data-deck="">
@@ -160,9 +170,11 @@ const newDeck = {
         <NavIcon name="chevron" class="cta-go" />
       </a>
     )}
+    {streaks.asked.length > 0 && <StreakAsks client:load asks={streaks.asked} labels={streakLabels} />}
   </div>
 
   <ClassTasks tasks={tasks.filter((task) => task.kind !== "deck" || !onTop.has(task.id))} locale={Astro.locals.locale} t={t} />
+  {tell && <PeopleTold client:load me={userKey(email)} open={tell.open} labels={t.people} closeLabel={t.ui.close} />}
   {classDeckRows.length > 0 && (
     <ClassDecks
       client:load
@@ -177,13 +189,15 @@ const newDeck = {
     />
   )}
   {showNameNotice && <RealNameNotice />}
-  {/* Only the browser knows whether these are offered, a moment after the page: scripts/pages.ts keeps their room. */}
-  <div class="late" data-late="offer">
-    <div>
-      <InstallApp client:load as="card" labels={t.install} closeLabel={t.ui.close} />
-      {progress.doneToday > 0 && <NotifyCard client:load labels={t.push} closeLabel={t.ui.close} />}
+  {/* Only the browser knows whether these are offered, a moment after the page: scripts/pages.ts keeps their room. One card at a time. */}
+  {!tell && (
+    <div class="late" data-late="offer">
+      <div>
+        <InstallApp client:load as="card" labels={t.install} closeLabel={t.ui.close} />
+        {progress.doneToday > 0 && <NotifyCard client:load labels={t.push} closeLabel={t.ui.close} />}
+      </div>
     </div>
-  </div>
+  )}
 
   <ContinueList client:load compact rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
   <StudySheetHost />

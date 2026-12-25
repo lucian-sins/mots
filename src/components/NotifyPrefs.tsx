@@ -77,6 +77,7 @@ export default function NotifyPrefs({ prefs: initial, hours, canCheck, labels }:
         <>
           <Toggle label={labels.prefClasses} checked={prefs.classes} onChange={(classes) => void save({ classes })} />
           <Toggle label={labels.prefLive} checked={prefs.live} onChange={(live) => void save({ live })} />
+          <Toggle label={labels.prefPeople} checked={prefs.people} onChange={(people) => void save({ people })} />
           <Toggle label={labels.prefDaily} checked={prefs.daily} onChange={(daily) => void save({ daily })} />
           {prefs.daily && (
             <label class="block text-sm font-medium">

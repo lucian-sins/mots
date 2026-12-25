@@ -405,8 +405,10 @@ function activityText(kind: string, name: string, detail: string): string {
               {ranking.filter((r) => r.xp > 0).map((r, i) => (
                 <li class="rank-row" style={`animation-delay:${i * 60}ms`}>
                   <span class="rank-pos" data-place={i < 3 ? i + 1 : undefined}>{i + 1}</span>
-                  <Avatar name={nameOf(r.displayName, r.userId)} seed={r.userId} src={r.avatar} size={28} />
-                  <span class="min-w-0 flex-1 truncate text-sm">{nameOf(r.displayName, r.userId)}</span>
+                  <a class="person-link" href={`/app/people/${userKey(r.userId)}?in=${group.id}`}>
+                    <Avatar name={nameOf(r.displayName, r.userId)} seed={r.userId} src={r.avatar} size={28} />
+                    <span class="truncate text-sm">{nameOf(r.displayName, r.userId)}</span>
+                  </a>
                   <span class="text-sm font-semibold tabular-nums">{fmt(t.ranking.xp, { xp: r.xp })}</span>
                 </li>
               ))}

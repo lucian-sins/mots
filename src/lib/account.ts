@@ -157,6 +157,7 @@ function erasePerson(email: string): InStatement[] {
     one("DELETE FROM teacher_emails WHERE teacher_id = ?"),
     one("DELETE FROM push_devices WHERE user_id = ?"),
     one("DELETE FROM push_prefs WHERE user_id = ?"),
+    { sql: "DELETE FROM shared_streaks WHERE a_id = ? OR b_id = ?", args: [email, email] },
 
     one("DELETE FROM review_logs WHERE user_id = ?"),
     one("DELETE FROM card_progress WHERE user_id = ?"),
@@ -231,6 +232,13 @@ const SECTIONS: readonly Section[] = [
     name: "groups",
     sql: `SELECT t.rowid AS _row, g.name, g.kind, t.role, t.joined_at
           FROM group_members t JOIN groups g ON g.id = t.group_id WHERE t.user_id = ?`,
+  },
+  {
+    // With whom, by nickname ("" when an old account has its email there), and since when ("" while there is no answer).
+    name: "shared_streaks",
+    sql: `SELECT t.rowid AS _row, CASE WHEN instr(o.display_name, '@') > 0 THEN '' ELSE COALESCE(o.display_name, '') END AS with_nickname, t.asked_at, t.since
+          FROM users me JOIN shared_streaks t ON me.email IN (t.a_id, t.b_id)
+          LEFT JOIN users o ON o.email = CASE WHEN t.a_id = me.email THEN t.b_id ELSE t.a_id END WHERE me.email = ?`,
   },
   {
     name: "messages",

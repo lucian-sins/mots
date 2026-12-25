@@ -17,6 +17,7 @@ import { GAME_MODES } from "../src/lib/games";
 describe("parent map", () => {
   it("maps depth-2 screens to their parent tab", () => {
     expect(parentOf("/app/decks/abc")).toEqual({ tab: "decks", href: "/app" });
+    expect(parentOf("/app/people/abc")).toEqual({ tab: "decks", href: "/app" });
     expect(parentOf("/app/groups/g1")).toEqual({ tab: "groups", href: "/app/groups" });
     expect(parentOf("/app/stats")).toEqual({ tab: "me", href: "/app/me" });
     expect(parentOf("/app/read")).toEqual({ tab: "me", href: "/app/me" });

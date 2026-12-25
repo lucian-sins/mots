@@ -513,6 +513,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
             ) : null;
           const member = members[m.userId];
           const own = m.userId === me;
+          // Only somebody who is still here has a profile to open.
+          const profile = member && !sel.active ? `/app/people/${m.userId}?in=${groupId}` : "";
+          const face = <Avatar id={m.userId} member={member} fallbackName={t.someone} />;
           if (m.kind === "word") {
             return (
               <div key={m.id} {...(rp ?? {})} class={`chat-system animate-pop ${rp?.class ?? ""}`}>
@@ -534,9 +537,9 @@ export default function GroupChat({ groupId, groupName, latestDeckMode, me, canM
           return (
             <div key={m.id} {...(rp ?? {})} class={`chat-msg ${own ? "is-own" : ""} animate-pop ${rp?.class ?? ""}`}>
               {check}
-              {!own && <Avatar id={m.userId} member={member} fallbackName={t.someone} />}
+              {!own && (profile ? <a class="chat-face" href={profile} aria-hidden="true" tabIndex={-1}>{face}</a> : face)}
               <div class="chat-bubble">
-                {!own && <p class="chat-author">{member?.name ?? t.someone}</p>}
+                {!own && (profile ? <a class="chat-author" href={profile}>{member!.name}</a> : <p class="chat-author">{member?.name ?? t.someone}</p>)}
                 <p class="whitespace-pre-wrap break-words">{renderBody(m, sel.active)}</p>
                 <p class="chat-time">{time(m.createdAt)}</p>
               </div>

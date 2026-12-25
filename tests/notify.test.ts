@@ -215,9 +215,9 @@ describe("devices and choices", () => {
 
   it("only take sensible choices", async () => {
     const s = await setup();
-    expect(await savePushPrefs(ANA, { live: false, hour: 3, daily: "no" }, s.client)).toEqual({ classes: true, live: false, daily: true, hour: 19 });
-    await savePushPrefs(ANA, { hour: 8 }, s.client);
-    expect(await getPushPrefs(ANA, s.client)).toEqual({ classes: true, live: false, daily: true, hour: 8 });
+    expect(await savePushPrefs(ANA, { live: false, hour: 3, daily: "no" }, s.client)).toEqual({ classes: true, live: false, people: true, daily: true, hour: 19 });
+    await savePushPrefs(ANA, { hour: 8, people: false }, s.client);
+    expect(await getPushPrefs(ANA, s.client)).toEqual({ classes: true, live: false, people: false, daily: true, hour: 8 });
   });
 });
 

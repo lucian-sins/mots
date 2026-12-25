@@ -48,6 +48,9 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
   (Space/Enter to reveal, 1–4 to grade), optional per-deck type-in answer mode
   and browser speech audio. Daily new/review limits per deck, session summary
   with confetti, and a stats page (streak, retention, 14-day activity, ratings).
+- **Profiles and shared streaks** — the people of a class or a group see each
+  other's scores, and two of them can keep a streak together
+  (see [Profiles and shared streaks](#profiles-and-shared-streaks)).
 - **Export** — download any deck as TSV (re-importable).
 - **Your data** — download everything as one JSON file, or delete the account
   (password asked again). Groups and decks other people use pass to someone else.
@@ -136,8 +139,8 @@ cached pages.
 
 Web Push, with no outside account (`src/lib/web-push.ts`, `src/lib/notify.ts`). Each
 person turns them on per device in their profile; on iPhone only the installed app
-can. Teachers' messages, new decks, tests, reminders and live games go out as
-notifications, and `/cron/daily` (called every hour from `vercel.json`) sends the
+can. Teachers' messages, new decks, tests, reminders, live games and what comes from
+a classmate (an invitation to a shared streak, a nudge) go out as notifications, and `/cron/daily` (called every hour from `vercel.json`) sends the
 study reminder at the hour each person chose. A device only gets them while the
 session that turned them on lasts. The app makes its own signing keys the first
 time (table `app_keys`): do not delete them, or everybody has to turn notifications
@@ -204,6 +207,30 @@ home page) and change or delete only their own. The rule is SQL in
 Profiles have a display name, a French level and an avatar (cropped to
 128×128 in the browser and stored as a small data URL). Roles in a group:
 owner, moderator (can invite and remove members) and member.
+
+## Profiles and shared streaks
+
+Whoever shares a class or a group can open each other's profile
+(`/app/people/<key>`) from the ranking, the list of people and the chat; for
+everybody else it does not exist. It shows the nickname, the avatar, the French
+level, the streak, the XP, the words learnt and this week next to one's own,
+never the email, the real name or the mistakes. "Mostrar mi puntuación" in the
+preferences hides the scores there and in the ranking. Everybody is told once
+what others can see. The rule is in `src/lib/people.ts`.
+
+A **shared streak** begins when one invites and the other accepts:
+
+- A day counts when both have practised. One clock counts for the two, that of
+  whoever invited, so they always see the same number.
+- Every seven days together forgive one missed day.
+- Five at most per person. An invitation, or a streak that has stopped, runs out
+  after 14 days; a "no" is not told to the other.
+- "Dar un toque" sends one notification a day at most, always the same words.
+- It ends when either of them wants, or when they no longer share a class or group.
+
+Nothing is counted in advance: the days come out of the answers already saved
+(`review_logs`), so the table `shared_streaks` holds only who, since when and the
+last nudges. The rules are in `src/lib/shared-streaks.ts`.
 
 ## Language and time zone
 
@@ -422,6 +449,8 @@ src/
     kaikki.ts          Wiktionary meanings, gender and IPA (kaikki.org)
     translations.ts    the other translations offered in the card editor
     card-search.ts     search in a deck (contains / starts with)
+    people.ts          who may see whom, and what they see
+    shared-streaks.ts  streaks of two: invitations, how days count, nudges
     swipe.ts           when a card pushed with a finger counts as pushed
     look-back.ts       which solved cards can be seen again; the clock that waits meanwhile
     tsv.ts             TSV import/export parser

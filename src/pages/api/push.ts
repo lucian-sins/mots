@@ -18,7 +18,7 @@ export const GET: APIRoute = async ({ locals }) => {
 /**
  * POST /api/push (JSON), always about the signed-in person:
  *   { op: "on", endpoint, p256dh, auth }   { op: "off", endpoint }
- *   { op: "prefs", classes?, live?, daily?, hour? } → { ok, prefs }   { op: "check" } sends one to try (admin only)
+ *   { op: "prefs", classes?, live?, people?, daily?, hour? } → { ok, prefs }   { op: "check" } sends one to try (admin only)
  */
 export const POST: APIRoute = async ({ request, locals }) => {
   const email = locals.user?.email;

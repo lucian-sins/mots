@@ -47,6 +47,16 @@ export interface Progress {
   rounds: number;
 }
 
+/** What others may see of somebody's progress (people.ts). */
+export interface Scores {
+  totalXp: number;
+  level: string;
+  streak: number;
+  /** Words they are learning or know already. */
+  words: number;
+  achievements: Progress["achievements"];
+}
+
 export interface RankingRow {
   userId: string;
   displayName: string;
@@ -56,6 +66,19 @@ export interface RankingRow {
 }
 
 export const ACHIEVEMENTS = ["first_round", "week_streak", "month_streak", "words_100", "words_500", "gender_50", "rounds_50", "level_3"] as const;
+
+function achievementsOf(p: { rounds: number; streak: number; words: number; genderOk: number; level: number }): Progress["achievements"] {
+  return [
+    { id: "first_round", done: p.rounds >= 1 },
+    { id: "week_streak", done: p.streak >= 7 },
+    { id: "month_streak", done: p.streak >= 30 },
+    { id: "words_100", done: p.words >= 100 },
+    { id: "words_500", done: p.words >= 500 },
+    { id: "gender_50", done: p.genderOk >= 50 },
+    { id: "rounds_50", done: p.rounds >= 50 },
+    { id: "level_3", done: p.level >= 2 },
+  ];
+}
 
 export class ProgressService {
   private readonly schema: Promise<void>;
@@ -170,6 +193,57 @@ export class ProgressService {
     return { doneToday: days.get(today) ?? 0, goal, streak: streakInfo.streak, freezesLeft: streakInfo.freezesLeft };
   }
 
+  /** The words of the decks they study: not started, on the way, known. */
+  private async mastery(userId: string): Promise<Progress["mastery"]> {
+    const result = await this.client.execute({
+      sql: `SELECT
+              SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,
+              SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
+              SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
+            FROM cards c
+            LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
+            WHERE c.deck_id IN (${STUDIED_DECKS_SQL})`,
+      args: Array.from({ length: 6 }, () => userId),
+    });
+    const row = result.rows[0];
+    return { fresh: Number(row?.fresh ?? 0), learning: Number(row?.learning ?? 0), memorized: Number(row?.memorized ?? 0) };
+  }
+
+  private rounds(userId: string): Promise<number> {
+    return this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]);
+  }
+
+  private gendersRight(userId: string): Promise<number> {
+    return this.scalar("SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND game_mode = 'gender' AND correct = 1", [userId]);
+  }
+
+  /** The figures of a profile, the same as on their own statistics page. */
+  async scores(userId: string, now: Date = new Date(), timeZone = "UTC"): Promise<Scores> {
+    await this.schema;
+    const [totalXp, { streak }, mastery, rounds, genderOk] = await Promise.all([
+      this.totalXp(userId),
+      this.streak(userId, now, timeZone),
+      this.mastery(userId),
+      this.rounds(userId),
+      this.gendersRight(userId),
+    ]);
+    const level = levelFor(totalXp);
+    const words = mastery.learning + mastery.memorized;
+    return { totalXp, level: level.name, streak, words, achievements: achievementsOf({ rounds, streak, words, genderOk, level: level.index }) };
+  }
+
+  /** XP of the last seven days, counted as in the ranking. */
+  async weekXp(userIds: string[], now: Date = new Date()): Promise<Map<string, number>> {
+    await this.schema;
+    const result = await this.client.execute({
+      sql: `SELECT user_id, SUM(xp) AS xp FROM review_logs WHERE user_id IN (${userIds.map(() => "?").join(", ")}) AND reviewed_at >= ? GROUP BY user_id`,
+      args: [...userIds, new Date(now.getTime() - 7 * DAY_MS).toISOString()],
+    });
+    const xp = new Map(userIds.map((user) => [user, 0]));
+    for (const row of result.rows) xp.set(String(row.user_id), Number(row.xp ?? 0));
+    return xp;
+  }
+
   /** `activity`: the result of `activityDays` when the caller already started that query. */
   async getProgress(
     userId: string,
@@ -183,16 +257,7 @@ export class ProgressService {
     const [totalXp, days, mastery, games, errors, hardest, forecastRows, rounds, genderOk, goal] = await Promise.all([
       this.totalXp(userId),
       activity ?? this.activityDays(userId, now, timeZone),
-      this.client.execute({
-        sql: `SELECT
-                SUM(CASE WHEN p.card_id IS NULL THEN 1 ELSE 0 END) AS fresh,
-                SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
-                SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
-              FROM cards c
-              LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
-              WHERE c.deck_id IN (${STUDIED_DECKS_SQL})`,
-        args: Array.from({ length: 6 }, () => userId),
-      }),
+      this.mastery(userId),
       this.client.execute({
         sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
               WHERE user_id = ? AND reviewed_at >= ? GROUP BY game_mode ORDER BY total DESC`,
@@ -217,14 +282,10 @@ export class ProgressService {
               WHERE p.user_id = ? AND p.due <= ? AND c.deck_id IN (${STUDIED_DECKS_SQL})`,
         args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString(), ...Array.from({ length: 5 }, () => userId)],
       }),
-      this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]),
-      this.scalar(
-        "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND game_mode = 'gender' AND correct = 1",
-        [userId],
-      ),
+      this.rounds(userId),
+      this.gendersRight(userId),
       this.dailyGoal(userId),
     ]);
-    const m = mastery.rows[0];
     const today = zonedDayKey(now, timeZone);
     const streakInfo = streakWithFreezes(new Set(days.keys()), today, (d) => addDaysToKey(d, -1));
     const heatmap: { day: string; count: number }[] = [];
@@ -244,19 +305,8 @@ export class ProgressService {
       return { day, count: forecastMap.get(day) ?? 0 };
     });
 
-    const memorized = Number(m?.memorized ?? 0);
-    const learned = memorized + Number(m?.learning ?? 0);
     const level = levelFor(totalXp);
-    const achievements = [
-      { id: "first_round", done: rounds >= 1 },
-      { id: "week_streak", done: streakInfo.streak >= 7 },
-      { id: "month_streak", done: streakInfo.streak >= 30 },
-      { id: "words_100", done: learned >= 100 },
-      { id: "words_500", done: learned >= 500 },
-      { id: "gender_50", done: genderOk >= 50 },
-      { id: "rounds_50", done: rounds >= 50 },
-      { id: "level_3", done: level.index >= 2 },
-    ];
+    const achievements = achievementsOf({ rounds, streak: streakInfo.streak, words: mastery.learning + mastery.memorized, genderOk, level: level.index });
 
     return {
       totalXp,
@@ -266,7 +316,7 @@ export class ProgressService {
       goal,
       doneToday: days.get(today) ?? 0,
       heatmap,
-      mastery: { fresh: Number(m?.fresh ?? 0), learning: Number(m?.learning ?? 0), memorized },
+      mastery,
       accuracyByGame: games.rows.map((row) => ({
         game: String(row.game_mode),
         total: Number(row.total ?? 0),

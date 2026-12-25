@@ -39,12 +39,12 @@ function trimSlash(pathname: string): string {
 
 /**
  * The parent of a depth-2 screen, or null for a root / unknown page.
- *  deck → Decks · group → Grupos · stats/read/profile/about → Tú ·
+ *  deck, somebody's profile → Decks · group → Grupos · stats/read/profile/about → Tú ·
  *  session → Estudiar (a challenge session → its group, when `groupId` is known).
  */
 export function parentOf(pathname: string, opts: { challengeGroupId?: string } = {}): Parent | null {
   const path = trimSlash(pathname);
-  if (/^\/app\/decks\/[^/]+$/.test(path)) return ROOT_PARENT("decks");
+  if (/^\/app\/(decks|people)\/[^/]+$/.test(path)) return ROOT_PARENT("decks");
   if (/^\/app\/groups\/[^/]+$/.test(path)) return ROOT_PARENT("groups");
   if (ME_CHILDREN.has(path)) return ROOT_PARENT("me");
   if (path === "/app/study/play") {

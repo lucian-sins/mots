@@ -126,9 +126,8 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
           const rp = selectable ? sel.rowProps(member(m.userId)) : null;
           const full = m.fullName.trim();
           const main = full || m.name;
-          return (
-            <li key={m.userId} {...(rp ?? {})} class={`member-row ${rp ? rp.class : sel.active ? "is-locked" : ""}`}>
-              {sel.active && selectable ? <SelectCheck selected={sel.isSelected(member(m.userId))} selecting label="" onToggle={() => {}} /> : null}
+          const face = (
+            <>
               <AvatarSvg config={avatarFor(m.avatar, m.userId)} size={36} title={m.name} class="avatar" />
               <span class="min-w-0 flex-1">
                 <span class="member-name-line text-sm font-medium">
@@ -146,6 +145,12 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
                   {m.level ? ` · ${m.level}` : ""}
                 </span>
               </span>
+            </>
+          );
+          return (
+            <li key={m.userId} {...(rp ?? {})} class={`member-row ${rp ? rp.class : sel.active ? "is-locked" : ""}`}>
+              {sel.active && selectable ? <SelectCheck selected={sel.isSelected(member(m.userId))} selecting label="" onToggle={() => {}} /> : null}
+              {sel.active ? face : <a class="person-link" href={`/app/people/${m.userId}?in=${groupId}`}>{face}</a>}
               {myRole === "owner" && m.userId !== me && m.role !== "owner" && !sel.active ? (
                 <details class="member-menu sel-hide">
                   <summary class="btn-round" aria-label={ui.more} title={ui.more}><Icon name="more" size={20} /></summary>

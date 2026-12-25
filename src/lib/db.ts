@@ -438,6 +438,21 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     hour INTEGER NOT NULL DEFAULT 19,
     daily_day TEXT NOT NULL DEFAULT ''
   )`,
+  // Two people who practise on the same days (lib/shared-streaks.ts): one row for each pair, a_id before b_id. The length is
+  // never stored. state: asked, no (declined, which whoever asked is not told), on, over; since: the first day that counts.
+  `CREATE TABLE IF NOT EXISTS shared_streaks (
+    a_id TEXT NOT NULL,
+    b_id TEXT NOT NULL,
+    asked_by TEXT NOT NULL,
+    asked_at TEXT NOT NULL,
+    state TEXT NOT NULL,
+    since TEXT NOT NULL DEFAULT '',
+    time_zone TEXT NOT NULL,
+    a_nudged TEXT NOT NULL DEFAULT '',
+    b_nudged TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (a_id, b_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_shared_streaks_b ON shared_streaks (b_id)`,
   // Keys the app makes for itself (lib/web-push.ts).
   `CREATE TABLE IF NOT EXISTS app_keys (
     name TEXT PRIMARY KEY,
@@ -572,6 +587,10 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE users ADD COLUMN class_emails INTEGER NOT NULL DEFAULT 1",
   // When somebody dropped a deck of their class ('' = they study it); without a row a class deck is studied (class-decks.ts).
   "ALTER TABLE user_decks ADD COLUMN stopped_at TEXT NOT NULL DEFAULT ''",
+  // When they were told what the people of their classes and groups can see of them ('' = not yet, see people.ts).
+  "ALTER TABLE users ADD COLUMN people_told_at TEXT NOT NULL DEFAULT ''",
+  // Notifications about shared streaks.
+  "ALTER TABLE push_prefs ADD COLUMN people INTEGER NOT NULL DEFAULT 1",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

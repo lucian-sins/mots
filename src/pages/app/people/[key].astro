@@ -1,0 +1,109 @@
+---
+/** Somebody's profile, as the people of their classes and groups see it (lib/people.ts); one's own too. */
+import AppShell from "../../../layouts/AppShell.astro";
+import Avatar from "../../../components/Avatar.astro";
+import NavIcon from "../../../components/NavIcon.astro";
+import PersonWeek from "../../../components/PersonWeek.astro";
+import StreakAsks from "../../../components/StreakAsks";
+import { StreakCard, StreakEnd, StreakStart } from "../../../components/StreakPanel";
+import { Icon } from "../../../components/ui/icons";
+import { getGroups } from "../../../lib/groups";
+import { parentOf } from "../../../lib/nav";
+import { faceOf, findPerson, told } from "../../../lib/people";
+import { getProfiles } from "../../../lib/profiles";
+import { getProgress } from "../../../lib/progress";
+import { streakWith } from "../../../lib/shared-streaks";
+import { fmt, formatNumber, getDict } from "../../../i18n";
+
+export const prerender = false;
+
+const locale = Astro.locals.locale;
+const t = getDict(locale);
+const p = t.people;
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const person = await findPerson(email, Astro.params.key ?? "");
+if (!person) return Astro.redirect("/app?error=That+person+is+not+in+any+of+your+classes+or+groups.");
+
+const mine = person.email === email;
+const name = person.name || t.groups.someone;
+const now = new Date();
+/** The class or group it was opened from. */
+const place = person.places.find((one) => one.id === Astro.url.searchParams.get("in"));
+const [scores, week, between, profile, iTeach] = await Promise.all([
+  person.open ? getProgress().scores(person.email, now, Astro.locals.timeZone) : null,
+  person.open && !mine ? getProgress().weekXp([email, person.email], now) : null,
+  mine ? null : streakWith(email, person.email, now),
+  getProfiles().get(email),
+  place?.kind === "class" && Astro.locals.user?.teacher ? getGroups().getGroup(email, place.id).then((group) => group?.iAmTeacher === true) : false,
+  mine ? told(email) : null,
+]);
+const back = place
+  ? { tab: place.kind === "group" ? ("groups" as const) : iTeach ? ("teach" as const) : ("classes" as const), href: `/app/groups/${place.id}` }
+  : parentOf(Astro.url.pathname)!;
+
+// A teacher who does not practise has no scores to show.
+const shown = scores && !(person.teacher && scores.totalXp === 0) ? scores : null;
+const medals = shown?.achievements.filter((one) => one.done) ?? [];
+const rivals = shown && week && {
+  me: { seed: email, src: profile.avatar, xp: week.get(email) ?? 0 },
+  they: { name, seed: person.email, src: person.face, xp: week.get(person.email) ?? 0 },
+};
+const streak = between?.state === "on" ? between.streak : null;
+const facts = [person.teacher ? t.groups.teacherBadge : "", shown?.level ?? "", person.teacher ? "" : person.level].filter(Boolean);
+const who = { key: person.key, name };
+const labels = { p, days: t.plurals.days, someone: t.groups.someone, close: t.ui.close };
+---
+
+<AppShell title={`${name} — Mots`} back={back}>
+  <section class="person-head animate-rise-delay-1">
+    <Avatar name={name} seed={person.email} src={person.face} size={104} />
+    <div class="min-w-0">
+      <h1>{name}</h1>
+      {facts.length > 0 && <p>{facts.join(" · ")}</p>}
+      {!mine && <p>{(place ?? person.places[0]!).name}</p>}
+    </div>
+  </section>
+
+  {mine && <p class="person-note">{person.open ? p.self : p.selfHidden} <a href="/app/profile#preferences">{p.change}</a></p>}
+  {!mine && (between?.state === "none" || between?.state === "sent") && (
+    <div class="person-act"><StreakStart client:load who={who} sent={between.state === "sent"} labels={labels} /></div>
+  )}
+  {between?.state === "asked" && (
+    <div class="person-act"><StreakAsks client:load asks={[{ key: person.key, name, face: person.face }]} labels={labels} /></div>
+  )}
+  {!mine && !person.open && <p class="person-note">{fmt(p.hidden, { name })}</p>}
+
+  {(streak || shown) && (
+    <div class="person-cols">
+      <div>
+        {streak && <StreakCard client:load who={who} streak={streak} myFace={faceOf(profile.avatar, email)} locale={locale} study={t.nav.study} labels={labels} />}
+        {shown && (
+          <dl class="person-trio">
+            <div><dt>{p.streak}</dt><dd><NavIcon name="flame" size={22} class={shown.streak > 0 ? "text-flame" : "is-cold"} />{shown.streak}</dd></div>
+            <div><dt>{p.xp}</dt><dd>{formatNumber(shown.totalXp, locale)}</dd></div>
+            <div><dt>{p.words}</dt><dd>{formatNumber(shown.words, locale)}</dd></div>
+          </dl>
+        )}
+        {rivals && !streak && <PersonWeek {...rivals} />}
+      </div>
+      <div>
+        {rivals && streak && <PersonWeek {...rivals} />}
+        {medals.length > 0 && (
+          <section class="panel">
+            <h2 class="font-display text-2xl">{t.statsPage.achievements}</h2>
+            <ul class="badge-list">
+              {medals.map((medal, i) => (
+                <li class="badge is-done" style={`animation-delay:${i * 50}ms`}>
+                  <span class="badge-icon"><Icon name="medal" size={22} /></span>
+                  {(t.statsPage.achievementNames as Record<string, string>)[medal.id]}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  )}
+  {streak && <div class="mt-4 mb-6"><StreakEnd client:load who={who} days={streak.days} ui={t.ui} labels={labels} /></div>}
+</AppShell>
