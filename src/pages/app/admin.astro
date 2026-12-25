@@ -4,16 +4,19 @@ import AdminAllowlist from "../../components/admin/AdminAllowlist";
 import AdminSignupAttempts from "../../components/admin/AdminSignupAttempts";
 import AdminSignupLinks from "../../components/admin/AdminSignupLinks";
 import AdminSettings from "../../components/admin/AdminSettings";
+import AdminStatus from "../../components/admin/AdminStatus";
 import AdminTeachers from "../../components/admin/AdminTeachers";
 import AdminUsers from "../../components/admin/AdminUsers";
 import { actorFor, canManage, listAdminGroups, listAllowlist, listUsers, LOG_LIMIT, recentLog } from "../../lib/admin";
 import { getAppSettings, getTtsUsage } from "../../lib/app-settings";
+import { copyStatus } from "../../lib/backup";
+import { alertsTo, openProblems } from "../../lib/problems";
 import { isTtsConfigured } from "../../lib/tts";
 import { mailConfigured } from "../../lib/mail";
 import { getDb } from "../../lib/db";
 import { listSignupAttempts } from "../../lib/signup-attempts";
 import { listSignupLinks } from "../../lib/signup-links";
-import { fmt, getDict } from "../../i18n";
+import { fmt, getDict, plural } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
@@ -32,12 +35,14 @@ const TABS = [
   { key: "signups", label: t.admin.tabSignups },
   { key: "users", label: t.admin.tabUsers },
   { key: "settings", label: t.admin.tabSettings },
+  { key: "status", label: t.admin.tabStatus },
   { key: "log", label: t.admin.tabLog },
 ] as const;
 const requested = Astro.url.searchParams.get("tab");
 const tab = TABS.find((entry) => entry.key === requested)?.key ?? "allow";
 
 const client = getDb();
+const problems = await openProblems(client);
 // The users tab needs both lists: they load together.
 const [adminGroups, adminUsers] =
   tab === "users" ? await Promise.all([listAdminGroups(client), listUsers(client)]) : [null, null];
@@ -76,7 +81,14 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
           class="segmented-item"
           aria-current={tab === entry.key ? "page" : undefined}
         >
-          {entry.label}
+          {entry.key === "status" && problems.length > 0 ? (
+            <span class="tab-alert">
+              {entry.label}{" "}
+              <span class="sr-only">({plural(t.admin.status.open, problems.length)})</span>
+            </span>
+          ) : (
+            entry.label
+          )}
         </a>
       ))
     }
@@ -159,6 +171,21 @@ function logWhat(row: { action: string; target: string; detail: string }): strin
         mailConfigured={mailConfigured()}
         locale={locale}
         labels={t.admin.settings}
+        networkError={t.common.networkError}
+      />
+    )
+  }
+  {
+    tab === "status" && (
+      <AdminStatus
+        client:load
+        copy={await copyStatus({ client })}
+        problems={problems}
+        alertsTo={alertsTo()}
+        locale={locale}
+        timeZone={Astro.locals.timeZone}
+        labels={t.admin.status}
+        what={t.problems.what}
         networkError={t.common.networkError}
       />
     )

@@ -27,6 +27,8 @@ declare global {
       locale: import("./i18n").Locale;
       /** IANA time zone of the browser (cookie), used for day boundaries. */
       timeZone: string;
+      /** The error a route caught itself and answered 5xx for (lib/problems.ts). */
+      failure?: unknown;
     }
   }
 }

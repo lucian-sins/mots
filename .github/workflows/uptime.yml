@@ -1,0 +1,50 @@
+# Somebody from outside looks at the app, so that a site that is down gets noticed: GitHub emails
+# whoever last changed the schedule below when a check fails. See docs/backups.md.
+name: Is Mots working?
+
+on:
+  schedule:
+    # Odd minutes: GitHub is busiest, and skips the most, on the hour.
+    - cron: "7,37 * * * *"
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+    inputs:
+      address:
+        description: What to open. A wrong address shows what the email of a failed check looks like.
+        default: https://mesmots.app/api/health
+
+permissions: {}
+
+env:
+  ADDRESS: ${{ inputs.address || 'https://mesmots.app/api/health' }}
+
+jobs:
+  site:
+    name: The app answers
+    if: github.event.schedule != '17 8 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open the app (three tries, a minute apart)
+        run: |
+          for try in 1 2 3; do
+            if curl --fail --silent --show-error --max-time 30 "$ADDRESS"; then exit 0; fi
+            if [ "$try" -lt 3 ]; then sleep 60; fi
+          done
+          echo "::error::Mots does not answer. Start with https://www.vercel-status.com and the project at https://vercel.com"
+          exit 1
+
+  copies:
+    name: The nightly copies are not late
+    if: github.event.schedule == '17 8 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ask the app about its last copy
+        run: |
+          answer=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 30 "$ADDRESS")
+          echo "$answer"
+          if grep -q '"copy":"late"' <<< "$answer"; then
+            echo "::error::There has been no good copy for more than two nights. See Admin → Status in the app."
+            exit 1
+          fi

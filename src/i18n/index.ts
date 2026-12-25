@@ -67,6 +67,9 @@ type Rule = [RegExp, (m: RegExpMatchArray) => string];
 
 const ES_RULES: Rule[] = [
   [/^Not signed in\.$/, () => "No has iniciado sesión."],
+  // admin: copies of the database
+  [/^There is no storage for the copies\.$/, () => "No hay ningún almacén conectado para las copias."],
+  [/^The copy could not be made\.$/, () => "No se ha podido hacer la copia. Inténtalo de nuevo más tarde."],
   [/^Invalid request origin\..*$/, () => "Origen de la petición no válido. Inténtalo de nuevo."],
   [/^Enter a word to look up\.$/, () => "Escribe una palabra para buscar."],
   [/^Unknown direction\.$/, () => "Dirección desconocida."],

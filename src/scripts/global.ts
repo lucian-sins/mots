@@ -6,6 +6,7 @@ import { startAudioButtons } from "./audio-buttons";
 import { installMotsGlobal, toast } from "../components/ui/toast";
 import "./press";
 import "./keyboard";
+import "./problems";
 
 // Remember the browser's time zone so streaks and "today" follow local days.
 try {

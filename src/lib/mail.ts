@@ -65,15 +65,18 @@ export async function sendMailBatch(
   }
 }
 
-/** Send one email. Resolves true when the provider accepted it; never throws, never logs content. */
-export async function sendMail(message: MailMessage, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+/**
+ * Send one email. Resolves true when the provider accepted it; never throws, never logs content.
+ * With an `idempotencyKey`, the same call made again within a day sends nothing more.
+ */
+export async function sendMail(message: MailMessage, fetchImpl: typeof fetch = fetch, idempotencyKey = ""): Promise<boolean> {
   const key = envValue("RESEND_API_KEY");
   const from = envValue("MAIL_FROM");
   if (!key || !from) return false;
   try {
     const response = await fetchImpl(RESEND_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify({
         from,
         to: [message.to],

@@ -12,6 +12,7 @@ import { profileStepRedirect } from "./lib/profile-gate";
 import { hashSessionToken, parseCookies } from "./lib/session";
 import { getStore } from "./lib/store";
 import { BodyTooLargeError } from "./lib/api";
+import { watched } from "./lib/problems";
 import { USER_KEY_HEADER, userKey } from "./lib/user-key";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, getDict, isLocale, translateMessage } from "./i18n";
 import { DEFAULT_TIME_ZONE, TZ_COOKIE, isValidTimeZone } from "./lib/time";
@@ -83,7 +84,8 @@ async function localizeApiError(
   }
 }
 
-export const onRequest = defineMiddleware(async (context, next) => {
+// `watched` only writes down what breaks (lib/problems.ts); every check and every answer stays as it is here.
+export const onRequest = defineMiddleware(watched(async (context, next) => {
   const url = new URL(context.request.url);
   const isApp = url.pathname.startsWith("/app");
   const isApi = url.pathname.startsWith("/api/") && !PUBLIC_API.has(url.pathname);
@@ -159,4 +161,4 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.headers.set("Content-Security-Policy", cspFor(hashes));
   }
   return response;
-});
+}));

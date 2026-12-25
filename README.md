@@ -21,7 +21,11 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
   that close the top layer first.
 - **Admin panel** (`/app/admin`, admins only) — access list, users (block, sign
   out everywhere, temporary password, roles), settings (open/closed sign-ups,
-  announcement banner, neural-voice switch and monthly cap) and an activity log.
+  announcement banner, neural-voice switch and monthly cap), the last backup and
+  what is broken, and an activity log.
+- **Backups and alerts** — a checked copy of the database every night, kept 30 days
+  at another company, and an email when something breaks
+  (see [Backups and alerts](#backups-and-alerts)).
 - **Neural voice** — optional server-side Azure voices for words and sentences,
   cached and capped per month; the browser voice is the fallback
   (see [Voz neural](#voz-neural-azure)).
@@ -138,6 +142,21 @@ study reminder at the hour each person chose. A device only gets them while the
 session that turned them on lasts. The app makes its own signing keys the first
 time (table `app_keys`): do not delete them, or everybody has to turn notifications
 on again. `CRON_SECRET` is optional: with it, only Vercel can call `/cron/daily`.
+
+## Backups and alerts
+
+What it does, how to go back to a copy and how to turn it on: [docs/backups.md](docs/backups.md).
+
+- **Copies** (`src/lib/backup.ts`): `/cron/daily` makes one a night, an ordinary SQLite file,
+  gzipped, in the private Blob store connected to the project. It counts once it has been
+  fetched back, opened and found to hold every row. The store deletes each after 30 days.
+  New tables are copied without anything to add. `scripts/restore-copy.mjs` puts a copy
+  into a new database.
+- **Alerts** (`src/lib/problems.ts`): the middleware writes down every error of a page or an
+  API call, and `src/scripts/problems.ts` those of the browser, one row per problem
+  (`app_problems`), without anything personal. The superuser gets one email per problem.
+  A route that catches its own error says which in `locals.failure`.
+- **From outside** (`.github/workflows/uptime.yml`): GitHub opens `/api/health` every half hour.
 
 ## Sound, movement and page changes
 
@@ -289,6 +308,8 @@ The web app has no admin endpoint.
        `GROQ_API_KEY`, marked *Sensitive*
      - optional: `AZURE_SPEECH_KEY` (*Sensitive*) and `AZURE_SPEECH_REGION`, see
        [Voz neural (Azure)](#voz-neural-azure)
+   - **Storage** (optional): a private Blob store for the nightly copies, see
+     [docs/backups.md](docs/backups.md#turning-the-backups-on). Vercel sets its variables itself.
 4. **Deploy**, then allow yourself against the production database:
 
    ```powershell
@@ -403,10 +424,14 @@ src/
     rate-limit.ts      15-minute login windows
     validate.ts        email validation
     csrf.ts            origin checks
+    backup.ts          the nightly copy of the database
+    problems.ts        what breaks: written down, and emailed to the owner
   scripts/             browser scripts of the shell (page changes, taps, audio buttons, the
                        card sheet and its list of translations, room for the on-screen keyboard)
 scripts/
   admin.mjs            access list + accounts (local file or Turso)
+  restore-copy.mjs     looks into a nightly copy, or puts it into a new database
+docs/backups.md        backups and alerts, and how to go back to a copy
 tests/                 vitest suite (no network, no accounts)
 ```
 

@@ -24,6 +24,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const result = await getKaikki().lookup(word, mode);
     return json(result);
   } catch (error) {
+    locals.failure = error;
     if (error instanceof KaikkiError) {
       // The upstream detail (status codes, hosts) stays in the server log, not in the response.
       console.error("lookup upstream failure", error.message);

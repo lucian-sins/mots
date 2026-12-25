@@ -37,6 +37,13 @@ const inApp = Boolean(Astro.locals.userKey);
     {/* The few full page loads left (signing in, forms that save) fade instead of blinking. Written here and
         not in global.css: a browser that has only just received the stylesheet decides before reading it. */}
     <style is:inline data-astro-transition-persist="fade-loads">@view-transition { navigation: auto; }</style>
+    {/* Kept until scripts/problems.ts has loaded: what breaks first is often what breaks most. */}
+    {inApp && (
+      <script is:inline data-astro-transition-persist="problems">
+        window.motsProblems = [];
+        for (const name of ["error", "unhandledrejection", "astro:hydration-error"]) window.addEventListener(name, (event) => window.motsProblems.push(event));
+      </script>
+    )}
     {inApp && <SoftPages />}
   </head>
   <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-no-voice-en={dict.speech.noVoiceEn} data-audio-recording={dict.audio.recording} data-audio-device={dict.audio.device} data-audio-none={dict.audio.none} data-uid={Astro.locals.userKey} data-sounds={soundsOff ? "off" : undefined}>

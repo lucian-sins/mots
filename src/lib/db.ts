@@ -444,6 +444,34 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     value TEXT NOT NULL,
     created_at TEXT NOT NULL
   )`,
+
+  // The copies made of this database (lib/backup.ts). id = the night (UTC day), or the moment for one made by hand.
+  // counts = JSON { table: rows }; ok 1 = fetched back from the storage, opened and complete.
+  `CREATE TABLE IF NOT EXISTS backups (
+    id TEXT PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL DEFAULT '',
+    tries INTEGER NOT NULL DEFAULT 1,
+    ok INTEGER NOT NULL DEFAULT 0,
+    file TEXT NOT NULL DEFAULT '',
+    bytes INTEGER NOT NULL DEFAULT 0,
+    counts TEXT NOT NULL DEFAULT '{}',
+    error TEXT NOT NULL DEFAULT ''
+  )`,
+  // What goes wrong in the app (lib/problems.ts): a row per problem, not per time it happens, and nothing personal.
+  `CREATE TABLE IF NOT EXISTS app_problems (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    place TEXT NOT NULL,
+    message TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    count INTEGER NOT NULL DEFAULT 1,
+    people INTEGER NOT NULL DEFAULT 0,
+    first_at TEXT NOT NULL,
+    last_at TEXT NOT NULL,
+    mailed_at TEXT NOT NULL DEFAULT '',
+    solved_at TEXT NOT NULL DEFAULT ''
+  )`,
 ];
 
 /** Additive migrations for databases created by earlier versions. */

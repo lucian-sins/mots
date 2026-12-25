@@ -5706,6 +5706,27 @@ astro-island + astro-island > .admin-pane,
 .admin-number {
   max-width: 14rem;
 }
+/* What the computer said, for whoever fixes it: quieter than the words for people. */
+.admin-problem-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+/* Something waits behind this tab: a dot beside its name, which stays where it is. */
+.tab-alert {
+  position: relative;
+}
+.tab-alert::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-terracotta-fill);
+}
 .admin-fresh {
   display: grid;
   gap: 0.6rem;
