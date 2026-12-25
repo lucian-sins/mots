@@ -1,8 +1,9 @@
 import type { APIRoute } from "astro";
 import { runDeckBulk } from "../../../lib/bulk";
-import { errorResponse, json, readBody } from "../../../lib/api";
+import { errorResponse, json, readBody, str } from "../../../lib/api";
 import { getDeckRepo } from "../../../lib/decks";
 import { getGroups } from "../../../lib/groups";
+import { notifyShared } from "../../../lib/notify";
 
 export const prerender = false;
 
@@ -21,5 +22,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const outcome = await runDeckBulk(getDeckRepo(), getGroups(), email, data);
   if (!outcome.ok) return errorResponse(outcome.error, outcome.status);
+  if (outcome.given?.length) await notifyShared(email, str(data.groupId), outcome.given);
   return json(outcome.result);
 };

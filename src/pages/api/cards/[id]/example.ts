@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { aiAvailable, enrichWithAi, underDailyLimit } from "../../../../lib/ai";
 import { errorResponse, json } from "../../../../lib/api";
-import { getDeckRepo } from "../../../../lib/decks";
+import { getDeckRepo, mayEditCard } from "../../../../lib/decks";
 import { sides } from "../../../../lib/enrich";
 import { limitRoute } from "../../../../lib/request-limit";
 
@@ -17,7 +17,7 @@ export const POST: APIRoute = async ({ locals, params }) => {
   const card = await repo.getCard(email, params.id ?? "");
   if (!card) return errorResponse("Card not found.", 404);
   const deck = await repo.getDeck(email, card.deckId);
-  if (!deck || deck.access === "view") return errorResponse("You can only view this deck.", 403);
+  if (!deck || !mayEditCard(deck.access, card.userId, email)) return errorResponse("You can only view this deck.", 403);
   if (!aiAvailable()) return errorResponse("AI is not configured.", 503);
   if (!(await underDailyLimit(email))) return errorResponse("Daily AI limit reached. Try again tomorrow.", 429);
   const side = sides(card, deck);

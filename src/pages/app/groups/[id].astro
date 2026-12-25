@@ -18,8 +18,8 @@ import { accuracyPercent, extraNickname, progressPercent, todayInTimeZone } from
 import { getChallenges } from "../../../lib/challenges";
 import { getProgress } from "../../../lib/progress";
 import { type Mode, MODE_LANGS, isMode, otherLang } from "../../../lib/lang";
-import { getDeckRepo } from "../../../lib/decks";
-import { getGroups } from "../../../lib/groups";
+import { getDeckRepo, mayAdd } from "../../../lib/decks";
+import { getGroups, teachesClass } from "../../../lib/groups";
 import { getTeacher, MAX_ANNOUNCEMENT_LENGTH } from "../../../lib/teacher";
 import { userKey } from "../../../lib/user-key";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
@@ -84,7 +84,7 @@ const myWords = chatWordsOf(studyDecks);
 const groupWords = chatWordsOf(groupWordDecks);
 const editableDecks = [
   ...myDecks.map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
-  ...sharedWithMe.filter((d) => d.access === "edit").map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
+  ...sharedWithMe.filter((d) => mayAdd(d.access)).map((d) => ({ id: d.id, name: d.name, mode: d.mode })),
 ];
 // Other people are identified to the browser by an opaque key and shown by nickname; never an email.
 const myKey = userKey(email);
@@ -369,10 +369,11 @@ function activityText(kind: string, name: string, detail: string): string {
               {t.sharing.permission}
               <select class="input mt-1.5" name="permission">
                 <option value="view">{t.sharing.view}</option>
-                <option value="edit">{t.sharing.edit}</option>
+                <option value="edit" selected={teachesClass(group)}>{t.sharing.edit}</option>
               </select>
             </label>
             <button class="btn-primary" type="submit">{t.sharing.share}</button>
+            {teachesClass(group) && <p class="text-sm text-ink-soft sm:col-span-3">{t.teach.classes.assignDeckIntro}</p>}
           </form>
         )}
 

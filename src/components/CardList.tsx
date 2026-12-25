@@ -44,6 +44,8 @@ export interface CardRow {
   af: number;
   /** The French word as read aloud (spokenSide). */
   say: string;
+  /** Whether the current user added it. */
+  mine: boolean;
 }
 
 export interface MoveTarget extends DeckTileDeck {
@@ -56,7 +58,9 @@ interface Props {
   mode: Mode;
   /** The articles this deck shows its nouns with. */
   articleMode: ArticleMode;
+  /** May change every card; with only `canAdd`, just the ones they added. */
   canEdit: boolean;
+  canAdd: boolean;
   /** Own decks with the same direction as this one, this deck excluded. */
   targets: MoveTarget[];
   labels: {
@@ -96,7 +100,7 @@ function downloadTsv(name: string, rows: CardRow[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CardList({ cards, deckName, mode, articleMode, canEdit, targets, labels }: Props) {
+export function CardList({ cards, deckName, mode, articleMode, canEdit, canAdd, targets, labels }: Props) {
   const { ui, cs, deckUi, plurals, audio } = labels;
   const other = otherLang(mode);
   const [rows, setRows] = useState(cards);
@@ -121,7 +125,9 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
   const [pick, setPick] = useState<"move" | "copy" | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
-  const allowed = allowedCardActions(canEdit);
+  const allowed = allowedCardActions(canEdit, canAdd);
+  /** Somebody else's word is chosen, which this person may not delete. */
+  const foreign = !canEdit && rows.some((row) => !row.mine && sel.isSelected(row.id));
 
   useEffect(() => {
     try {
@@ -270,7 +276,7 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
     move: make("move", cs.move, "move", () => setPick("move")),
     copy: make("copy", cs.copy, "copy", () => setPick("copy")),
     export: make("export", cs.export, "download", exportSelected),
-    delete: make("delete", cs.delete, "trash", deleteSelected, true),
+    delete: { ...make("delete", cs.delete, "trash", deleteSelected, true), ...(foreign ? { disabled: true, disabledReason: cs.onlyMine } : {}) },
     reset: make("reset", cs.reset, "reset", () => setConfirmReset(true)),
   };
   const barActions = allowed.filter((id) => id !== "reset").map((id) => defs[id]);
@@ -338,13 +344,13 @@ export function CardList({ cards, deckName, mode, articleMode, canEdit, targets,
           ) : null}
         </div>
       ) : null}
-      {sel.active && !canEdit ? <p class="card-select-note">{cs.viewerNote}</p> : null}
+      {sel.active && !canAdd ? <p class="card-select-note">{cs.viewerNote}</p> : null}
 
       {visible.length === 0 ? (
         <div class="empty-card">
           <p class="font-display text-2xl">{deckUi.emptyDeck}</p>
-          {canEdit && <p class="text-ink-soft">{deckUi.emptyDeckHint}</p>}
-          {canEdit && (
+          {canAdd && <p class="text-ink-soft">{deckUi.emptyDeckHint}</p>}
+          {canAdd && (
             <button type="button" class="btn-primary" data-open="add">
               {deckUi.addWords}
             </button>

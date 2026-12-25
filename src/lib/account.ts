@@ -3,11 +3,12 @@
  *
  * Deleting asks for the current password again (guesses share the sign-in limit). What other people
  * still use is not taken from them: a group passes to its next person, and a deck somebody else studies
- * (or added words to) passes to the owner of the group it is shared with. Everything else goes.
+ * (or added words to), or a class has, passes to the owner of the group it is shared with. Everything else goes.
  */
 
 import type { Client, InStatement, Row } from "@libsql/client";
 import { blockMessage } from "./auth-flows";
+import { RUNS_CLASS_SQL } from "./class-decks";
 import { ensureSchema } from "./db";
 import { GroupRepo } from "./groups";
 import { verifyPassword } from "./password";
@@ -63,8 +64,9 @@ export async function deleteAccount(client: Client, store: AuthStore, input: Del
       sql: `SELECT d.id, s.group_id, g.owner_id
             FROM decks d JOIN deck_shares s ON s.deck_id = d.id JOIN groups g ON g.id = s.group_id
             WHERE d.user_id = ?
-              AND (EXISTS (SELECT 1 FROM user_decks u WHERE u.deck_id = d.id AND u.user_id != d.user_id)
-                   OR EXISTS (SELECT 1 FROM cards c WHERE c.deck_id = d.id AND c.user_id != d.user_id))
+              AND (EXISTS (SELECT 1 FROM user_decks u WHERE u.deck_id = d.id AND u.user_id != d.user_id AND u.stopped_at = '')
+                   OR EXISTS (SELECT 1 FROM cards c WHERE c.deck_id = d.id AND c.user_id != d.user_id)
+                   OR (g.kind = 'class' AND ${RUNS_CLASS_SQL}))
             ORDER BY s.shared_at, s.group_id`,
       args: [email],
     })
@@ -96,7 +98,7 @@ function handOver(email: string, heirs: Map<string, string>, newOwner: Map<strin
       {
         // Somebody who was not studying it gets it archived: their classmates keep it, and no new words appear in their own reviews.
         sql: `UPDATE decks SET user_id = ?, pinned_at = NULL, updated_at = ?,
-                archived_at = CASE WHEN EXISTS (SELECT 1 FROM user_decks u WHERE u.deck_id = decks.id AND u.user_id = ?) THEN NULL ELSE ? END
+                archived_at = CASE WHEN EXISTS (SELECT 1 FROM user_decks u WHERE u.deck_id = decks.id AND u.user_id = ? AND u.stopped_at = '') THEN NULL ELSE ? END
               WHERE id = ? AND user_id = ?`,
         args: [owner, now, owner, now, deckId, email],
       },

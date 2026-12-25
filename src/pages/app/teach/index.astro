@@ -7,6 +7,7 @@ import { parseRosterFilters, rosterHref, CLASS_LEVELS } from "../../../component
 import { getClasses, type RosterRow } from "../../../lib/classes";
 import { getDeckRepo } from "../../../lib/decks";
 import { todayInTimeZone } from "../../../components/teacher-ui";
+import { wordDecksOfTeacher } from "../../../lib/class-decks";
 import { teacherOverview } from "../../../lib/teacher-overview";
 import { getGroups } from "../../../lib/groups";
 import { getClassTests } from "../../../lib/class-tests";
@@ -34,7 +35,11 @@ const requestedTab = Astro.url.searchParams.get("tab");
 const tab = requestedTab === "students" || requestedTab === "classes" || requestedTab === "tests" ? requestedTab : "overview";
 const start = Astro.url.searchParams.get("do");
 const overview = tab === "overview" ? await teacherOverview(email, todayInTimeZone(Astro.locals.timeZone)) : null;
-const [desk, tests] = await Promise.all([overview?.ok ? teacherDesk(email) : null, tab === "tests" ? getClassTests().list(email) : []]);
+const [desk, tests, wordDecks] = await Promise.all([
+  overview?.ok ? teacherDesk(email) : null,
+  tab === "tests" ? getClassTests().list(email) : [],
+  overview?.ok ? wordDecksOfTeacher(email) : [],
+]);
 // Decks with enough words for a test or a live game.
 const quizDecks =
   tab === "tests" || overview?.ok
@@ -139,7 +144,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
     </a>
   </nav>
 
-  {overview?.ok && desk && <TeacherOverview data={overview.value} desk={desk} decks={quizDecks} locale={locale} timeZone={Astro.locals.timeZone} t={t} />}
+  {overview?.ok && desk && <TeacherOverview data={overview.value} desk={desk} decks={quizDecks} wordDecks={wordDecks} locale={locale} timeZone={Astro.locals.timeZone} t={t} />}
 
   {
     tab === "tests" && (
@@ -181,6 +186,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
           decks={teacherDecks}
           start={start === "new" || start === "assign" ? start : undefined}
           labels={t.teach.classes}
+          sharing={t.sharing}
           tools={t.teach.tools}
           iconLabels={t.deckUi.iconSet}
           ui={t.ui}

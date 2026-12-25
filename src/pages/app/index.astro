@@ -1,6 +1,9 @@
 ---
 import AppShell from "../../layouts/AppShell.astro";
+import ClassDecks from "../../components/ClassDecks";
 import ClassTasks from "../../components/ClassTasks.astro";
+import { todayInTimeZone } from "../../components/teacher-ui";
+import { classDecksOf, orderClassDecks } from "../../lib/class-decks";
 import { classTasks } from "../../lib/class-tasks";
 import ContinueList from "../../components/ContinueList";
 import StudySheetHost from "../../components/StudySheetHost.astro";
@@ -10,14 +13,14 @@ import DeckList from "../../components/DeckList";
 import NavIcon from "../../components/NavIcon.astro";
 import Notice from "../../components/Notice.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
-import { getDeckRepo } from "../../lib/decks";
-import { getGroups } from "../../lib/groups";
+import { getDeckRepo, mayAdd } from "../../lib/decks";
+import { getGroups, teachesClass } from "../../lib/groups";
 import { getProfiles, needsRealName, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
 import { loadContinueRows } from "../../lib/study-options";
 import { defaultDeckMode } from "../../lib/ui-language";
-import { fmt, getDict, plural } from "../../i18n";
+import { fmt, formatDate, getDict, plural } from "../../i18n";
 
 export const prerender = false;
 
@@ -39,7 +42,7 @@ const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, s
   ]),
 );
 // The home page needs today/streak only, and shows one saved session (compact list).
-const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, tasks] = await Promise.all([
+const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, tasks, given] = await Promise.all([
   decksPromise,
   sharedPromise,
   getGroups().listGroups(email),
@@ -49,6 +52,7 @@ const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, t
   getProgress().getTodaySummary(email, new Date(), Astro.locals.timeZone),
   loadContinueRows(email, 1),
   classTasks(email),
+  classDecksOf(email),
 ]);
 const archived = allOwn.filter((d) => d.archivedAt !== null);
 let totalDue = 0;
@@ -82,6 +86,30 @@ const toRow = (d: (typeof decks)[number] | (typeof shared)[number]) => {
     fresh: c.fresh,
   };
 };
+
+// What their classes are learning goes on top; "Compartidos contigo" keeps the rest, with the class decks they dropped.
+const today = todayInTimeZone(Astro.locals.timeZone);
+const reminders = new Map(tasks.flatMap((task) => (task.kind === "deck" ? [[task.id, task.reminder] as const] : [])));
+const classDecks = orderClassDecks(
+  shared
+    .filter((d) => d.studying && given.has(d.id))
+    .map((d) => ({ ...toRow(d), ...given.get(d.id)!, access: d.access, reminder: reminders.get(d.id) ?? "" })),
+  today,
+);
+const onTop = new Set(classDecks.map((d) => d.id));
+const classDeckRows = classDecks.map(({ classes, dueAt, sharedAt, access, reminder, deckId, ...row }) => ({
+  ...row,
+  byline: [
+    classes.join(", "),
+    dueAt && dueAt >= today ? fmt(t.classWork.due, { date: formatDate(dueAt, Astro.locals.locale) }) : "",
+    reminder ? fmt(t.classWork.from, { name: reminder }) : "",
+  ].filter(Boolean),
+}));
+/** The lesson of today is most likely in the deck that was shared last. */
+const wordDecks = classDecks
+  .filter((d) => mayAdd(d.access))
+  .sort((a, b) => b.sharedAt.localeCompare(a.sharedAt))
+  .map(({ id, name: deckName, mode, classes }) => ({ id, name: deckName, mode, classes }));
 const newDeck = {
   defaultMode: defaultDeckMode(Astro.locals.locale),
   labels: t.deckUi,
@@ -134,7 +162,20 @@ const newDeck = {
     )}
   </div>
 
-  <ClassTasks tasks={tasks} locale={Astro.locals.locale} t={t} />
+  <ClassTasks tasks={tasks.filter((task) => task.kind !== "deck" || !onTop.has(task.id))} locale={Astro.locals.locale} t={t} />
+  {classDeckRows.length > 0 && (
+    <ClassDecks
+      client:load
+      decks={classDeckRows}
+      wordDecks={wordDecks}
+      labels={{
+        title: t.dashboard.classDecks,
+        all: t.dashboard.allClassDecks,
+        plurals: t.plurals,
+        add: { quickAdd: t.quickAdd, lang: t.lang, cards: t.plurals.cards, close: t.ui.close },
+      }}
+    />
+  )}
   {showNameNotice && <RealNameNotice />}
   {/* Only the browser knows whether these are offered, a moment after the page: scripts/pages.ts keeps their room. */}
   <div class="late" data-late="offer">
@@ -152,9 +193,9 @@ const newDeck = {
   <DeckList
     client:load
     decks={decks.map(toRow)}
-    shared={shared.map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName || t.groups.someone, groups: d.groups.map((g) => g.name).join(", ") }))}
+    shared={shared.filter((d) => !onTop.has(d.id)).map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName || t.groups.someone, groups: d.groups.map((g) => g.name).join(", ") }))}
     archived={archived.map(toRow)}
-    groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji }))}
+    groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, teaches: teachesClass(g) }))}
     newDeck={newDeck}
     labels={{
       ui: t.ui,
@@ -166,7 +207,7 @@ const newDeck = {
       yourDecks: t.dashboard.yourDecks,
       createDeck: t.dashboard.createDeck,
       askTeacher: t.shell.askTeacher,
-      hasGroups: groups.length > 0,
+      hasGroups: groups.length > 0 && given.size === 0,
     }}
   />
 </AppShell>

@@ -5,6 +5,7 @@
 
 import type { Client } from "@libsql/client";
 import { loadActivityDays } from "./activity";
+import { STUDYING_SQL } from "./class-decks";
 import { ensureSchema, getDb } from "./db";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 import { clampRoundCounters } from "./round-rules";
@@ -12,6 +13,12 @@ import { levelFor, streakWithFreezes } from "./xp";
 import type { RoundInput } from "./study";
 
 const DAY_MS = 86_400_000;
+
+/** SQL: the decks person `?` (five times) studies: their own, not archived, and those of others they can see and study. */
+const STUDIED_DECKS_SQL = `SELECT d.id FROM decks d
+  LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
+  WHERE (d.user_id = ? AND d.archived_at IS NULL)
+     OR (d.user_id <> ? AND ${STUDYING_SQL} AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?))`;
 
 export interface RoundResult {
   xp: number;
@@ -182,12 +189,9 @@ export class ProgressService {
                 SUM(CASE WHEN p.card_id IS NOT NULL AND COALESCE(json_extract(p.fsrs, '$.stability'), 0) < 21 THEN 1 ELSE 0 END) AS learning,
                 SUM(CASE WHEN COALESCE(json_extract(p.fsrs, '$.stability'), 0) >= 21 THEN 1 ELSE 0 END) AS memorized
               FROM cards c
-              JOIN decks d ON d.id = c.deck_id
-              LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
               LEFT JOIN card_progress p ON p.card_id = c.id AND p.user_id = ? AND p.direction = 'fwd'
-              WHERE (d.user_id = ? AND d.archived_at IS NULL)
-                 OR (d.user_id <> ? AND ud.deck_id IS NOT NULL AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?))`,
-        args: [userId, userId, userId, userId, userId],
+              WHERE c.deck_id IN (${STUDIED_DECKS_SQL})`,
+        args: Array.from({ length: 6 }, () => userId),
       }),
       this.client.execute({
         sql: `SELECT game_mode, COUNT(*) AS total, SUM(correct) AS ok FROM review_logs
@@ -210,12 +214,8 @@ export class ProgressService {
         // Only cards of decks the user still has (own, not archived, or shared with them and studied).
         sql: `SELECT p.due FROM card_progress p
               JOIN cards c ON c.id = p.card_id
-              JOIN decks d ON d.id = c.deck_id
-              LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
-              WHERE p.user_id = ? AND p.due <= ?
-                AND ((d.user_id = ? AND d.archived_at IS NULL)
-                  OR (d.user_id <> ? AND ud.deck_id IS NOT NULL AND EXISTS (SELECT 1 FROM deck_shares s JOIN group_members m ON m.group_id = s.group_id WHERE s.deck_id = d.id AND m.user_id = ?)))`,
-        args: [userId, userId, new Date(now.getTime() + 7 * DAY_MS).toISOString(), userId, userId, userId],
+              WHERE p.user_id = ? AND p.due <= ? AND c.deck_id IN (${STUDIED_DECKS_SQL})`,
+        args: [userId, new Date(now.getTime() + 7 * DAY_MS).toISOString(), ...Array.from({ length: 5 }, () => userId)],
       }),
       this.scalar("SELECT COUNT(*) AS n FROM rounds WHERE user_id = ?", [userId]),
       this.scalar(

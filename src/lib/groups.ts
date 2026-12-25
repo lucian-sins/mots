@@ -8,6 +8,7 @@
  */
 
 import type { Client, InStatement, Row } from "@libsql/client";
+import { STUDYING_SQL } from "./class-decks";
 import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { type CoverKey, isCoverKey } from "./deck-covers";
@@ -118,6 +119,9 @@ function isRole(value: unknown): value is GroupRole {
 export function isSharePermission(value: unknown): value is SharePermission {
   return value === "view" || value === "edit";
 }
+
+/** An active class this person teaches: what they share there goes into the practice of the students. */
+export const teachesClass = (group: Group): boolean => group.kind === "class" && group.iAmTeacher && group.archivedAt === "";
 
 function toGroup(row: Row): Group {
   const myRole: GroupRole = isRole(row.role) ? row.role : "member";
@@ -652,12 +656,17 @@ export class GroupRepo {
 
   // -- sharing ---------------------------------------------------------------
 
+  /**
+   * The one way a deck gets to a group, whichever button was pressed. A teacher who shares a deck with their class gives
+   * it to the students (`given`): it is highlighted, and in their practice from then on (class-decks.ts). The caller
+   * tells them (`notifyShared`). Anywhere else each member decides whether to study it.
+   */
   async shareDeck(
     userId: string,
     deckId: string,
     groupId: string,
     permission: SharePermission,
-  ): Promise<GroupResult> {
+  ): Promise<GroupResult<{ given: boolean }>> {
     await this.schema;
     const group = await this.getGroup(userId, groupId);
     if (!group) return fail(404, "Group not found.");
@@ -671,16 +680,17 @@ export class GroupRepo {
       sql: "SELECT 1 FROM deck_shares WHERE deck_id = ? AND group_id = ?",
       args: [deckId, groupId],
     });
+    const given = existing.rows.length === 0 && teachesClass(group);
     await this.client.execute({
-      sql: `INSERT INTO deck_shares (deck_id, group_id, permission, shared_by, shared_at)
-            VALUES (?, ?, ?, ?, ?)
+      sql: `INSERT INTO deck_shares (deck_id, group_id, permission, shared_by, shared_at, featured, featured_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (deck_id, group_id) DO UPDATE SET permission = excluded.permission`,
-      args: [deckId, groupId, permission, userId, now],
+      args: [deckId, groupId, permission, userId, now, given ? 1 : 0, given ? now : ""],
     });
     if (existing.rows.length === 0) {
       await this.addActivity(groupId, userId, "deck_shared", deckId, String(deck.rows[0].name));
     }
-    return { ok: true };
+    return { ok: true, value: { given } };
   }
 
   async unshareDeck(userId: string, deckId: string, groupId: string): Promise<GroupResult> {
@@ -701,10 +711,10 @@ export class GroupRepo {
   async listDeckShares(
     userId: string,
     deckId: string,
-  ): Promise<{ groupId: string; name: string; emoji: string; permission: SharePermission }[]> {
+  ): Promise<{ groupId: string; name: string; emoji: string; permission: SharePermission; note: string; dueAt: string }[]> {
     await this.schema;
     const result = await this.client.execute({
-      sql: `SELECT s.group_id, g.name, g.emoji, s.permission
+      sql: `SELECT s.group_id, g.name, g.emoji, s.permission, s.featured_note, s.due_at
             FROM deck_shares s
             JOIN groups g ON g.id = s.group_id
             JOIN decks d ON d.id = s.deck_id AND d.user_id = ?
@@ -717,6 +727,8 @@ export class GroupRepo {
       name: String(row.name),
       emoji: String(row.emoji ?? ""),
       permission: isSharePermission(row.permission) ? row.permission : "view",
+      note: String(row.featured_note ?? ""),
+      dueAt: String(row.due_at ?? ""),
     }));
   }
 
@@ -727,14 +739,14 @@ export class GroupRepo {
                    COALESCE(u.display_name, '') AS owner_name,
                    COALESCE(u.avatar, '') AS owner_avatar,
                    (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
-                   CASE WHEN d.user_id = ? OR ud.deck_id IS NOT NULL THEN 1 ELSE 0 END AS studying
+                   CASE WHEN d.user_id = ? THEN 1 ELSE ${STUDYING_SQL} END AS studying
             FROM deck_shares s
             JOIN decks d ON d.id = s.deck_id
             LEFT JOIN users u ON u.email = d.user_id
             LEFT JOIN user_decks ud ON ud.deck_id = d.id AND ud.user_id = ?
             WHERE s.group_id = ?
             ORDER BY s.featured DESC, (s.due_at = ''), s.due_at, s.shared_at DESC`,
-      args: [userId, userId, groupId],
+      args: [userId, userId, userId, groupId],
     });
     return result.rows.map((row) => ({
       deckId: String(row.id),

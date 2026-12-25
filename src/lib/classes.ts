@@ -8,6 +8,7 @@
  */
 
 import type { Client } from "@libsql/client";
+import { keepStarted } from "./class-decks";
 import { ensureSchema, getDb } from "./db";
 import { isDeckColor } from "./deck-colors";
 import { DEFAULT_CLASS_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
@@ -313,10 +314,14 @@ export class ClassRepo {
     const auth = await this.classFor(teacherId, classId);
     if (!auth.ok) return auth;
     if (archived && auth.value.archivedAt) return { ok: true };
-    await this.client.execute({
-      sql: "UPDATE groups SET archived_at = ? WHERE id = ?",
-      args: [archived ? new Date().toISOString() : "", classId],
-    });
+    const now = new Date().toISOString();
+    await this.client.batch(
+      [
+        ...(archived ? [keepStarted(classId, now)] : []),
+        { sql: "UPDATE groups SET archived_at = ? WHERE id = ?", args: [archived ? now : "", classId] },
+      ],
+      "write",
+    );
     return { ok: true };
   }
 

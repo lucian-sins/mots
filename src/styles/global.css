@@ -9753,15 +9753,15 @@ html[data-moved] :is(.animate-rise, .animate-rise-delay-1, .animate-rise-delay-2
   .test-again > span { display: none; }
 }
 .teach-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.75rem; }
-.teach-actions > a, .teach-actions .notice { grid-column: 1 / -1; }
-.teach-actions .btn-ghost { padding-inline: 0.5rem; }
+.teach-actions .notice, .teach-actions:not(.has-words) > a { grid-column: 1 / -1; }
+.teach-actions .btn-ghost, .teach-actions > a { padding-inline: 0.5rem; text-align: center; }
 @media (max-width: 379px) {
-  .teach-actions .btn-ghost { padding-inline: 0.25rem; font-size: 0.9375rem; }
+  .teach-actions .btn-ghost, .teach-actions > a { padding-inline: 0.25rem; font-size: 0.9375rem; }
 }
 @media (min-width: 640px) {
   .teach-actions { display: flex; flex-wrap: wrap; }
   .teach-actions .notice { order: 1; width: 100%; }
-  .teach-actions .btn-ghost { padding-inline: 1.5rem; }
+  .teach-actions .btn-ghost, .teach-actions > a { padding-inline: 1.5rem; }
 }
 
 /* The page of one student */

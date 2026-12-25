@@ -39,6 +39,7 @@ interface Props {
   /** Opens this sheet on arrival (the shortcuts of the overview). */
   start?: "new" | "assign";
   labels: Dict["teach"]["classes"];
+  sharing: Dict["sharing"];
   tools: Dict["teach"]["tools"];
   iconLabels: Dict["deckUi"]["iconSet"];
   ui: Dict["ui"];
@@ -111,7 +112,7 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, decks, start, labels, tools, iconLabels, ui, locale, timeZone, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, start, labels, sharing, tools, iconLabels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
@@ -829,6 +830,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
         classes={active.map((cls) => ({ id: cls.id, name: cls.name, emoji: cls.emoji }))}
         decks={decks}
         labels={labels}
+        sharing={sharing}
         ui={ui}
         locale={locale}
         networkError={networkError}

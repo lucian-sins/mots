@@ -193,6 +193,14 @@ Decks are **personal by default**. To learn the same words as a class:
    (`user_decks`) and **memory tricks** (`user_card_extras`, visible to the
    group). Anyone can **copy** a shared deck into their own decks.
 
+In a **class** nobody has to press anything: a deck that the teacher shares is
+in every student's practice from then on, also for students who join later, and
+on top of their home page. A student can drop it (`user_decks.stopped_at`).
+With *study and add words*, students put in new words ("Añadir palabra" on the
+home page) and change or delete only their own. The rule is SQL in
+`src/lib/class-decks.ts`; every button that shares ends in
+`GroupRepo.shareDeck()`, and the students are notified once.
+
 Profiles have a display name, a French level and an avatar (cropped to
 128×128 in the browser and stored as a small data URL). Roles in a group:
 owner, moderator (can invite and remove members) and member.

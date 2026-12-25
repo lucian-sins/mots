@@ -15,7 +15,9 @@ import { toast } from "./ui/toast";
 interface Props {
   deck: EditableDeck & { mode: Mode; cardCount: number; archived: boolean };
   isOwner: boolean;
+  /** May change every card / may put in new ones. */
   canEdit: boolean;
+  canAdd: boolean;
   studying: boolean;
   here: string;
   groups: ShareGroup[];
@@ -47,7 +49,7 @@ type Sheetname = "menu" | "edit" | "share" | "add" | "delete" | null;
  * edit / share / add-words sheets and the delete confirmation. The page renders
  * plain buttons with `data-open="menu|add|restore"`; this island listens for them.
  */
-export default function DeckTools({ deck, isOwner, canEdit, studying, here, groups, knownWords, sourceLabel, targetLabel, openAdd, labels: l }: Props) {
+export default function DeckTools({ deck, isOwner, canEdit, canAdd, studying, here, groups, knownWords, sourceLabel, targetLabel, openAdd, labels: l }: Props) {
   const [sheet, setSheet] = useState<Sheetname>(null);
   const [impact, setImpact] = useState<{ cards: number; learners: number } | null>(null);
   const t = l.deckUi;
@@ -55,17 +57,17 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
 
   useEffect(() => {
     const offMenu = onOpenTrigger("menu", () => setSheet("menu"));
-    const offAdd = onOpenTrigger("add", () => canEdit && setSheet("add"));
+    const offAdd = onOpenTrigger("add", () => canAdd && setSheet("add"));
     const offRestore = onOpenTrigger("restore", () => void setArchived(false));
     return () => {
       offMenu();
       offAdd();
       offRestore();
     };
-  }, [canEdit]);
+  }, [canAdd]);
 
   useEffect(() => {
-    if (!openAdd || !canEdit) return;
+    if (!openAdd || !canAdd) return;
     setSheet("add");
     // Drop ?add=1 so a reload or Back does not reopen the sheet.
     const url = new URL(window.location.href);
@@ -160,7 +162,7 @@ export default function DeckTools({ deck, isOwner, canEdit, studying, here, grou
       {isOwner && (
         <ShareSheet open={sheet === "share"} onClose={close} deckId={deck.id} groups={groups} labels={t} sharing={l.sharing} closeLabel={l.ui.close} />
       )}
-      {canEdit && (
+      {canAdd && (
         <AddWordsSheet
           open={sheet === "add"}
           onClose={close}

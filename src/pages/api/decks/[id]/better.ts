@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { errorResponse, readFormData } from "../../../../lib/api";
-import { getDeckRepo } from "../../../../lib/decks";
+import { getDeckRepo, mayEdit } from "../../../../lib/decks";
 import { done, failed } from "../../../../lib/forms";
 import { limitRoute } from "../../../../lib/request-limit";
 
@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return failed(false, "/app", "Deck not found.", 404);
   const back = `/app/decks/${deck.id}`;
-  if (deck.access === "view") return failed(false, back, "You can only view this deck.", 403);
+  if (!mayEdit(deck.access)) return failed(false, back, "You can only view this deck.", 403);
   const keep = new URL(request.url).searchParams.has("keep");
   const ticked = keep ? [] : (await readFormData(request)).getAll("card").map(String);
   const changed = await repo.takeBetter(email, deck.id, new Set(ticked));

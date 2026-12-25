@@ -19,7 +19,7 @@ import { APP_URL } from "./config";
 import { bumpCounter } from "./cache";
 import { ClassRepo } from "./classes";
 import { ensureSchema, getDb } from "./db";
-import { type GroupResult, GroupRepo, MAX_GROUP_SIZE, cappedMemberInsert } from "./groups";
+import { type GroupResult, GroupRepo, MAX_GROUP_SIZE, type SharePermission, cappedMemberInsert } from "./groups";
 import { generateJoinCode, formatJoinCode, parseJoinCode } from "./join-code";
 import { MAX_FEATURED_NOTE, TeacherRepo, isValidDueDate } from "./teacher";
 import { isEmail, normalizeEmail } from "./validate";
@@ -549,13 +549,17 @@ export class ClassAccessRepo {
 
   // -- teacher extras --------------------------------------------------------------------
 
-  /** One deck, several classes: shared with each (view-only if new) and highlighted with the same note and due date. */
+  /**
+   * One deck, several classes: shared with each (`shareDeck`) and highlighted with the same note and due date. A class
+   * that has the deck already keeps its own note, date and permission where none is given.
+   */
   async assignDeck(
     teacherId: string,
     deckId: unknown,
     classIds: unknown,
     dueAt = "",
     note = "",
+    permission?: SharePermission,
   ): Promise<GroupResult<{ classIds: string[] }>> {
     await this.schema;
     const ids = Array.isArray(classIds) ? [...new Set(classIds.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
@@ -575,12 +579,12 @@ export class ClassAccessRepo {
     if (cleanDue !== "" && !isValidDueDate(cleanDue)) return fail(400, "The due date must be YYYY-MM-DD.");
 
     for (const id of ids) {
-      const shared = await this.client.execute({ sql: "SELECT 1 FROM deck_shares WHERE deck_id = ? AND group_id = ?", args: [deckId, id] });
-      if (shared.rows.length === 0) {
-        const result = await this.groups.shareDeck(teacherId, deckId, id, "view");
+      const had = (await this.client.execute({ sql: "SELECT permission, featured_note, due_at FROM deck_shares WHERE deck_id = ? AND group_id = ?", args: [deckId, id] })).rows[0];
+      if (!had || (permission && permission !== had.permission)) {
+        const result = await this.groups.shareDeck(teacherId, deckId, id, permission ?? "view");
         if (!result.ok) return result;
       }
-      const featured = await this.teacher.featureDeck(teacherId, id, deckId, true, cleanNote, cleanDue);
+      const featured = await this.teacher.featureDeck(teacherId, id, deckId, true, cleanNote || String(had?.featured_note ?? ""), cleanDue || String(had?.due_at ?? ""));
       if (!featured.ok) return featured;
     }
     return { ok: true, value: { classIds: ids } };

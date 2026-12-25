@@ -102,6 +102,7 @@ const ES_RULES: Rule[] = [
   ],
   // decks, groups, profiles
   [/^You can only view this deck\.$/, () => "Solo puedes ver este mazo, no editarlo."],
+  [/^You can only change the words you added\.$/, () => "Solo puedes cambiar las palabras que has añadido tú."],
   [/^Only the deck owner can do that\.$/, () => "Solo el dueño del mazo puede hacer eso."],
   [/^Only the deck owner can share it\.$/, () => "Solo el dueño del mazo puede compartirlo."],
   [/^Group name is required\.$/, () => "El nombre del grupo es obligatorio."],

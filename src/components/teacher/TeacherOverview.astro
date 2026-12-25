@@ -1,7 +1,9 @@
 ---
 /** First screen of the teacher tab: quick actions, who needs attention, deadlines and the hardest words. */
+import AddToClass from "../AddToClass";
 import Avatar from "../Avatar.astro";
 import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
+import type { WordDeck } from "../../lib/class-decks";
 import type { TeacherOverview } from "../../lib/teacher-overview";
 import { MAX_ANNOUNCEMENT_LENGTH } from "../../lib/teacher";
 import { userKey } from "../../lib/user-key";
@@ -15,12 +17,14 @@ interface Props {
   data: TeacherOverview;
   desk: MailDesk;
   decks: DeckOption[];
+  /** The decks of their classes, for a word that comes up in a lesson. */
+  wordDecks: WordDeck[];
   locale: Locale;
   timeZone: string;
   t: Dict;
 }
 
-const { data, desk, decks, locale, timeZone, t } = Astro.props;
+const { data, desk, decks, wordDecks, locale, timeZone, t } = Astro.props;
 const l = t.teach.overview;
 const m = t.teach.tools;
 const classes = data.classes.map(({ id, name }) => ({ id, name }));
@@ -47,8 +51,9 @@ const why = (s: TeacherOverview["attention"][number]) =>
       <p class="facts teach-summary" data-teach-summary>
         {[plural(l.classes, data.classes.length), plural(l.students, data.students), plural(l.active, data.activeStudents)].map((fact) => <span>{fact}</span>)}
       </p>
-      <div class="teach-actions">
+      <div class:list={["teach-actions", { "has-words": wordDecks.length > 0 }]}>
         <a class="btn-primary" href="/app/teach?tab=classes&do=assign">{t.teach.classes.assignDeck}</a>
+        <AddToClass client:load plain decks={wordDecks} labels={{ quickAdd: t.quickAdd, lang: t.lang, cards: t.plurals.cards, close: t.ui.close }} />
         <LiveStart client:load classes={classes} decks={decks} labels={{ l: t.teach.live, m }} {...shared} />
         <TeacherMessage client:load classes={classes} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: l, m }} timeZone={timeZone} {...shared} />
       </div>

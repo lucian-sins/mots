@@ -19,8 +19,8 @@ import { articleFacts, sideArticle, spokenSide } from "../../../lib/articles";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
 import { readDraft } from "../../../lib/card-edit";
-import { getDeckRepo } from "../../../lib/decks";
-import { getGroups } from "../../../lib/groups";
+import { getDeckRepo, mayAdd, mayEdit, mayEditCard } from "../../../lib/decks";
+import { getGroups, teachesClass } from "../../../lib/groups";
 import { flipMode, MODE_LANGS, otherLang } from "../../../lib/lang";
 import { offeredUiLocale } from "../../../lib/ui-language";
 import { getProfiles, shownName } from "../../../lib/profiles";
@@ -43,7 +43,9 @@ const deck = await repo.getDeck(email, deckId);
 if (!deck) return Astro.redirect("/app?error=Deck+not+found.");
 
 const isOwner = deck.access === "owner";
-const canEdit = deck.access !== "view";
+const canEdit = mayEdit(deck.access);
+/** Students of a class may put in new words where the teacher lets them, and change or delete only those. */
+const canAdd = mayAdd(deck.access);
 const groupsRepo = getGroups();
 const [cards, countsMap, mnemonics, shares, myGroups, myDecks, ownDecks] = await Promise.all([
   // `deck` was just read with access checked, so its cards and mnemonics need no second check.
@@ -56,12 +58,12 @@ const [cards, countsMap, mnemonics, shares, myGroups, myDecks, ownDecks] = await
   repo.listDecks(email, { includeArchived: true }),
 ]);
 const deckCounts = countsMap.get(deck.id) ?? { due: 0, fresh: 0 };
-// Editors complete new cards and verify old ones; viewers' pages only verify (see the enrich route).
-const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0, { verifyOnly: !canEdit })).remaining;
+// Whoever adds words completes new cards and verifies old ones; viewers' pages only verify (see the enrich route).
+const pendingEnrich = (await repo.cardsToEnrich(deck.id, 0, { verifyOnly: !canAdd })).remaining;
 const audioCoverage = await repo.audioCoverage(deck.id);
 /** Offered once all cards are checked, so the list is complete. */
 const better = canEdit && pendingEnrich === 0 ? cards.filter((c) => c.better !== "") : [];
-const canAskAi = canEdit && aiAvailable();
+const aiOn = aiAvailable();
 const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
 const harvestLang = MODE_LANGS[deck.mode].source === "en" ? "en" : "fr";
 const knownWords = cards.map((c) =>
@@ -112,6 +114,7 @@ const cardRows = cards.map((c) => ({
   ),
   frGender: frenchIsSource ? c.sourceGender : c.targetGender,
   esGender: frenchIsSource ? c.targetGender : c.sourceGender,
+  mine: c.userId === email,
 }));
 
 const { source: sourceLang, target: targetLang } = MODE_LANGS[deck.mode];
@@ -142,12 +145,17 @@ const openAdd = Astro.url.searchParams.get("add") === "1";
 const studyTotal = deckCounts.due + deckCounts.fresh;
 const shareGroups = myGroups.map((g) => {
   const share = shares.find((x) => x.groupId === g.id);
+  const teaches = teachesClass(g);
   return {
     id: g.id,
     name: g.name,
     emoji: g.emoji,
     shared: !!share,
-    permission: (share?.permission ?? "view") as "view" | "edit",
+    // A teacher collects words with the class; elsewhere the others only look, unless told otherwise.
+    permission: share?.permission ?? (teaches ? "edit" : "view"),
+    teaches,
+    note: share?.note ?? "",
+    dueAt: share?.dueAt ?? "",
     memberCount: g.memberCount,
     kind: g.kind,
     level: g.level,
@@ -232,7 +240,7 @@ const toolLabels = {
         <p class="deck-band-owner">
           <Avatar name={owner.name} seed={deck.userId} src={owner.avatar} size={24} />
           {`${fmt(t.sharing.sharedBy, { name: owner.name })} · ${
-            deck.access === "edit" ? t.sharing.yourAccessEdit : fmt(t.sharing.yourAccessView, { name: owner.name })
+            canEdit ? t.sharing.yourAccessEdit : canAdd ? t.sharing.yourAccessAdd : fmt(t.sharing.yourAccessView, { name: owner.name })
           }`}
         </p>
       )}
@@ -248,7 +256,7 @@ const toolLabels = {
             <button class="btn-primary" type="submit">{t.deckUi.study}</button>
           </form>
         )}
-        {canEdit && (
+        {canAdd && (
           <button type="button" class="btn-ghost" data-open="add">
             <NavIcon name="plus" size={20} />
             {t.deckUi.add}
@@ -284,7 +292,7 @@ const toolLabels = {
     )}
     {added > 0 && <p class="notice notice-ok animate-pop" role="status">{addedText}</p>}
     {added === 0 && skipped > 0 && <p class="notice animate-pop" role="status">{fmt(t.deck.nothingAdded, { dups: plural(t.plurals.duplicates, skipped) })}</p>}
-    <EnrichRunner client:load deckId={deck.id} pending={pendingEnrich} endpoint={canEdit ? "enrich" : "verify"} labels={{ completing: t.card.completing, completed: t.card.completed }} />
+    <EnrichRunner client:load deckId={deck.id} pending={pendingEnrich} endpoint={canAdd ? "enrich" : "verify"} labels={{ completing: t.card.completing, completed: t.card.completed }} />
     {canEdit && <AudioFinder client:load deckId={deck.id} retryable={audioCoverage.retryable} labels={t.audio} />}
     <Notice
       extra={{
@@ -343,6 +351,7 @@ const toolLabels = {
       mode={deck.mode}
       articleMode={deck.articleMode}
       canEdit={canEdit}
+      canAdd={canAdd}
       targets={targets}
       labels={{ ui: t.ui, cs: t.cardSelect, deckUi: t.deckUi, card: t.card, plurals: t.plurals, audio: t.audio, gender: t.gender }}
     />
@@ -351,7 +360,7 @@ const toolLabels = {
       class="sheet"
       id="card-sheet"
       aria-labelledby="card-sheet-title"
-      data-combo-texts={canEdit ? JSON.stringify({ articleMode: deck.articleMode, labels: t.deck.translations, gender: t.gender }) : undefined}
+      data-combo-texts={canAdd ? JSON.stringify({ articleMode: deck.articleMode, labels: t.deck.translations, gender: t.gender }) : undefined}
     >
       <div class="sheet-panel" tabindex="-1">
         <div class="sheet-grab" aria-hidden="true"></div>
@@ -370,6 +379,7 @@ const toolLabels = {
       const mine = tricks.find((m) => m.userId === email);
       const others = tricks.filter((m) => m.userId !== email);
       const adder = person(card.userId);
+      const canChange = mayEditCard(deck.access, card.userId, email);
       const fr = frenchIsSource ? card.text : card.answer;
       const sides = [
         { word: card.text, lang: sourceLang, gender: card.sourceGender },
@@ -421,12 +431,12 @@ const toolLabels = {
                 <button class="btn-ghost btn-sm" type="submit">{t.mnemonic.save}</button>
               </form>
             </details>
-            {canAskAi && (
+            {canChange && aiOn && (
               <button type="button" class="card-sheet-tool" data-new-example={card.id} data-loading={t.card.exampleLoading}>
                 <Icon name="refresh" size={20} /> {t.card.anotherExample}
               </button>
             )}
-            {canEdit && (
+            {canChange && (
               <details open={card.id === editCardId && editDraft !== null}>
                 <summary><Icon name="edit" size={20} /> {t.common.edit}</summary>
                 <form method="post" action={`/api/cards/${card.id}/update`} class="grid gap-3 sm:grid-cols-2" data-busy-label={t.deck.savingChanges}>
@@ -530,6 +540,7 @@ const toolLabels = {
       deck={editable}
       isOwner={isOwner}
       canEdit={canEdit}
+      canAdd={canAdd}
       studying={deck.studying}
       here={here}
       groups={shareGroups}

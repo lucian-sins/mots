@@ -353,7 +353,7 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
         busy={busy}
         onPick={(group, permission) => void shareSelected(group, permission)}
         title={b.shareTitle}
-        hint={b.shareHint}
+        hint={groups.some((group) => group.teaches) ? b.shareHintClass : b.shareHint}
         labels={deckUi}
         sharing={sharing}
         closeLabel={ui.close}

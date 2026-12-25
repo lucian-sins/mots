@@ -41,7 +41,8 @@ export interface BulkResult {
 }
 
 export type BulkOutcome =
-  | { ok: true; result: BulkResult }
+  /** `given`: decks a teacher has just given to a class, whose students are to be told. */
+  | { ok: true; result: BulkResult; given?: string[] }
   | { ok: false; status: number; error: string };
 
 const fail = (status: number, error: string): BulkOutcome => ({ ok: false, status, error });
@@ -131,7 +132,7 @@ export async function runDeckBulk(
 
   // A few decks at a time (one at a time for pin: its order is the order of the ids). Each deck's
   // outcome is collected and then applied to the result in the order the ids came in.
-  type Outcome = { done: boolean; reason?: BulkReason; created?: string };
+  type Outcome = { done: boolean; reason?: BulkReason; created?: string; given?: boolean };
   const outcomes = await mapPool(ids, op === "pin" ? 1 : BULK_CONCURRENCY, async (id): Promise<Outcome> => {
     const level = access.get(id);
     if (!level) return { done: false, reason: "not-found" };
@@ -165,8 +166,8 @@ export async function runDeckBulk(
       default: {
         // share: reuse the existing share function (it checks ownership and membership again)
         const shared = await groups.shareDeck(userId, id, groupId, permission);
-        if (shared.ok) ok = true;
-        else return { done: false, reason: shared.status === 404 ? "not-found" : "forbidden" };
+        if (shared.ok) return { done: true, given: shared.value.given };
+        return { done: false, reason: shared.status === 404 ? "not-found" : "forbidden" };
       }
     }
     return ok ? { done: true } : { done: false, reason: "failed" };
@@ -179,7 +180,8 @@ export async function runDeckBulk(
   });
 
   if (created.length > 0) result.created = created;
-  return { ok: true, result };
+  const given = ids.filter((_, i) => outcomes[i]!.given);
+  return { ok: true, result, ...(given.length > 0 ? { given } : {}) };
 }
 
 export const MEMBER_BULK_OPS = ["remove", "cancel-invite"] as const;

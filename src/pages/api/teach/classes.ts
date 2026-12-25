@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, str } from "../../../lib/api";
 import { type ClassInput, getClasses } from "../../../lib/classes";
 import { getDeckRepo } from "../../../lib/decks";
+import { isSharePermission } from "../../../lib/groups";
 import { notifyClasses } from "../../../lib/notify";
 import { type JoinExpiry, type JoinLinkOptions, getClassAccess } from "../../../lib/class-access";
 
@@ -34,7 +35,7 @@ function classFields(data: Record<string, unknown>): Partial<ClassInput> {
  *   { op: "access-add", id, emails: string[] }              → { ok, added, pending, already, blocked, invalid, full }
  *   { op: "access-remove", id, email }                      (cancels a pending entry, or removes a joined student)
  * Several classes:
- *   { op: "assign-deck", deckId, classIds: string[], dueAt?, note? } → { ok, classIds, pushed }   (the students are notified)
+ *   { op: "assign-deck", deckId, classIds: string[], permission?, dueAt?, note? } → { ok, classIds, pushed }   (the students are notified)
  *   { op: "announce", classIds: string[], body, pinned?, push? } → { ok, classIds, pushed }
  *   { op: "move-student", email, fromId, toId }
  */
@@ -93,7 +94,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return result.ok ? json({ ok: true }) : errorResponse(result.error, result.status);
   }
   if (op === "assign-deck") {
-    const result = await access.assignDeck(email, data.deckId, data.classIds, str(data.dueAt), str(data.note));
+    const permission = isSharePermission(data.permission) ? data.permission : undefined;
+    const result = await access.assignDeck(email, data.deckId, data.classIds, str(data.dueAt), str(data.note), permission);
     if (!result.ok) return errorResponse(result.error, result.status);
     const title = (await getDeckRepo().getDeck(email, str(data.deckId)))?.name ?? "";
     const pushed = await notifyClasses(email, result.value.classIds, { kind: "deck", id: str(data.deckId), title, dueAt: str(data.dueAt) });

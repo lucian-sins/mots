@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
 import { editFailureUrl } from "../../../../lib/card-edit";
-import { type Card, type CardPatch, DuplicateCardError, getDeckRepo } from "../../../../lib/decks";
+import { type Card, type CardPatch, DuplicateCardError, getDeckRepo, refusedChange } from "../../../../lib/decks";
 import { verifyEdited } from "../../../../lib/enrich";
 import { MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
 import { getKaikki } from "../../../../lib/kaikki";
@@ -73,7 +73,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     if (error instanceof DuplicateCardError) return fail("That card is already in the deck.", 409);
     throw error;
   }
-  if (!updated) return fail("You can only view this deck.", 403);
+  if (!updated) return fail(refusedChange(deck?.access ?? null), 403);
   // Another translation of the same French word: its articles are looked up before the page comes back.
   const sameFrench = deck !== null && frenchSide(updated, deck.mode) === frenchSide(card, deck.mode);
   if (sameFrench && updated.verifiedVersion < card.verifiedVersion) await verifyEdited(repo, email, updated);

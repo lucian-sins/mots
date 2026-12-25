@@ -8,6 +8,8 @@ export interface ShareTarget {
   id: string;
   name: string;
   emoji: string;
+  /** An active class of this teacher: the decks go into the practice of its students. */
+  teaches: boolean;
 }
 
 interface Props {
@@ -26,7 +28,8 @@ interface Props {
 
 /** "Compartir…" for a selection of decks: pick a group and what its members may do. Reversible per deck, so no confirm. */
 export function DeckShareMany({ open, onClose, groups, busy, onPick, title, hint, labels, sharing, closeLabel }: Props) {
-  const [permission, setPermission] = useState<"view" | "edit">("view");
+  // A teacher collects words with the class; elsewhere the others only look, unless told otherwise.
+  const [permission, setPermission] = useState<"view" | "edit">(groups.some((group) => group.teaches) ? "edit" : "view");
   return (
     <Sheet open={open} onClose={onClose} title={title} closeLabel={closeLabel}>
       <p class="text-sm text-ink-soft">{hint}</p>

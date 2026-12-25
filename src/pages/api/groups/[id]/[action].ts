@@ -3,6 +3,7 @@ import { errorResponse, readBody, str } from "../../../../lib/api";
 import { done, failed } from "../../../../lib/forms";
 import { type GroupRole, getGroups, isSharePermission } from "../../../../lib/groups";
 import { getChat } from "../../../../lib/chat";
+import { notifyShared } from "../../../../lib/notify";
 import { getTeacher } from "../../../../lib/teacher";
 import { groupBack } from "../../../../lib/group-tabs";
 
@@ -62,6 +63,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
       if (!isSharePermission(permission)) return failed(isJson, back, "Unknown action.", 400);
       const result = await groups.shareDeck(email, str(data.deckId), groupId, permission);
       if (!result.ok) return failed(isJson, back, result.error, result.status);
+      if (result.value.given) await notifyShared(email, groupId, [str(data.deckId)]);
       return done(isJson, back, "deck-shared");
     }
     case "challenge": {

@@ -198,6 +198,7 @@ const DAY = 86_400;
 export type ClassEvent =
   | { kind: "message"; body: string }
   | { kind: "deck"; id: string; title: string; dueAt?: string }
+  | { kind: "decks"; count: number }
   | { kind: "test"; ids: Record<string, string>; title: string; dueAt?: string }
   | { kind: "live"; id: string; title: string };
 
@@ -214,6 +215,8 @@ function classNote(t: Dict["push"], locale: Locale, event: ClassEvent, to: Recip
       return { title: from, body: short(event.body), url: `/app/groups/${to.classId}`, tag: `message-${crypto.randomUUID()}` };
     case "deck":
       return { title: fmt(t.newDeck, { title: event.title }), body: from + due, url: `/app/decks/${event.id}`, tag: `deck-${event.id}` };
+    case "decks":
+      return { title: fmt(t.newDecks, { n: event.count }), body: from, url: "/app", tag: `decks-${to.classId}` };
     case "test":
       return { title: fmt(t.newTest, { title: event.title }), body: from + due, url: `/app/test/${event.ids[to.classId] ?? ""}`, tag: `test-${event.ids[to.classId] ?? ""}` };
     case "live":
@@ -273,6 +276,15 @@ export async function notifyClasses(teacherId: string, classIds: string[], event
     console.warn("push: class notification failed");
     return 0;
   }
+}
+
+/** Decks that have just been given to a class (`shareDeck` says which): one notification, however many there are. */
+export async function notifyShared(teacherId: string, classId: string, deckIds: string[], deps: NotifyDeps = {}): Promise<number> {
+  if (deckIds.length === 0) return 0;
+  if (deckIds.length > 1) return notifyClasses(teacherId, [classId], { kind: "decks", count: deckIds.length }, deps);
+  const id = deckIds[0]!;
+  const row = (await (deps.client ?? getDb()).execute({ sql: "SELECT name FROM decks WHERE id = ?", args: [id] })).rows[0];
+  return notifyClasses(teacherId, [classId], { kind: "deck", id, title: String(row?.name ?? "") }, deps);
 }
 
 /** The reminder for these students (the caller has worked out who they are, see teacher-mail.ts). */

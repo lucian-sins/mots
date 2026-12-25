@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody } from "../../../../lib/api";
-import { getDeckRepo } from "../../../../lib/decks";
+import { getDeckRepo, mayEdit } from "../../../../lib/decks";
 import { retryDeckAudio } from "../../../../lib/enrich";
 import { limitRoute } from "../../../../lib/request-limit";
 
@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ locals, params, request }) => {
   const repo = getDeckRepo();
   const deck = await repo.getDeck(email, params.id ?? "");
   if (!deck) return errorResponse("Deck not found.", 404);
-  if (deck.access === "view") return errorResponse("You can only view this deck.", 403);
+  if (!mayEdit(deck.access)) return errorResponse("You can only view this deck.", 403);
   let before: string | undefined;
   // Capped body read; no body (or not JSON) means the 7-day window.
   const { data } = await readBody(request, 4_000);

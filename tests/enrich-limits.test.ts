@@ -63,7 +63,10 @@ describe("deck audio route (#5)", () => {
   it("reads the body through readBody (size capped) and tolerates no body", async () => {
     vi.resetModules();
     const retry = vi.fn(async () => ({ processed: 0, remaining: 0, found: 0, checked: 0 }));
-    vi.doMock("../src/lib/decks", () => ({ getDeckRepo: () => ({ getDeck: async () => ({ id: "d", access: "owner" }) }) }));
+    vi.doMock("../src/lib/decks", async (original) => ({
+      ...(await original<typeof import("../src/lib/decks")>()),
+      getDeckRepo: () => ({ getDeck: async () => ({ id: "d", access: "owner" }) }),
+    }));
     vi.doMock("../src/lib/enrich", () => ({ retryDeckAudio: retry }));
     const { POST } = await import("../src/pages/api/decks/[id]/audio");
     const locals = { user: { email: "a@example.com" } };

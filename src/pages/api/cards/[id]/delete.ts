@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther } from "../../../../lib/api";
-import { getDeckRepo } from "../../../../lib/decks";
+import { getDeckRepo, refusedChange } from "../../../../lib/decks";
 
 export const prerender = false;
 
@@ -14,7 +14,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const repo = getDeckRepo();
   if (!(await repo.getCard(email, cardId))) return errorResponse("Card not found.", 404);
   const card = await repo.deleteCard(email, cardId);
-  if (!card) return errorResponse("You can only view this deck.", 403);
+  if (!card) return errorResponse(refusedChange(await repo.cardAccess(email, cardId)), 403);
 
   if (isJson) return json({ ok: true });
   return seeOther(`/app/decks/${card.deckId}?notice=card-deleted`);

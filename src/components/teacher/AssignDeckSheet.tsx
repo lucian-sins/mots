@@ -25,15 +25,17 @@ interface Props {
   classes: AssignClassOption[];
   decks: AssignDeckOption[];
   labels: Dict["teach"]["classes"];
+  sharing: Dict["sharing"];
   ui: Dict["ui"];
   locale: Locale;
   networkError: string;
 }
 
-/** Teacher panel: assign one of the teacher's decks to several active classes in one call. */
-export default function AssignDeckSheet({ open, onClose, classes, decks, labels, ui, locale, networkError }: Props) {
+/** Teacher panel: share one of the teacher's decks with several active classes in one call. */
+export default function AssignDeckSheet({ open, onClose, classes, decks, labels, sharing, ui, locale, networkError }: Props) {
   const [deckId, setDeckId] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [permission, setPermission] = useState<"view" | "edit">("edit");
   const [dueAt, setDueAt] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,7 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
     if (!open) return;
     setDeckId("");
     setSelected({});
+    setPermission("edit");
     setDueAt("");
     setNote("");
     setBusy(false);
@@ -67,6 +70,7 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
       op: "assign-deck",
       deckId,
       classIds: selectedIds,
+      permission,
       ...(dueAt ? { dueAt } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
     };
@@ -153,6 +157,17 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
               </ul>
             </>
           )}
+        </div>
+
+        <div class="admin-field">
+          <span class="admin-label">{labels.assignDeckMay}</span>
+          <div class="segmented segmented-compact mt-1.5" role="group" aria-label={labels.assignDeckMay}>
+            {(["view", "edit"] as const).map((p) => (
+              <button key={p} type="button" class="segmented-item" aria-pressed={permission === p} disabled={busy} onClick={() => setPermission(p)}>
+                {p === "view" ? sharing.view : sharing.edit}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">

@@ -570,6 +570,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE decks ADD COLUMN cover TEXT NOT NULL DEFAULT ''",
   // Emails from the teachers of their classes (0 = no, thanks). Password emails do not depend on it.
   "ALTER TABLE users ADD COLUMN class_emails INTEGER NOT NULL DEFAULT 1",
+  // When somebody dropped a deck of their class ('' = they study it); without a row a class deck is studied (class-decks.ts).
+  "ALTER TABLE user_decks ADD COLUMN stopped_at TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */
