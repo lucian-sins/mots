@@ -37,11 +37,16 @@ export const KIOSK_SOUNDS: Record<LearntLang, readonly (readonly [speaker: strin
     ["Xavier hillier", "CC0", "stress"],
   ],
   pt: [
+    ["MedK1", "CC0", "academia|ação|alergia|aluno|anúncio|apagar|árbitro|armário|arquivo|assinar|assistir|átomo|autor|balcão|balde|banana|banheiro|barriga|bússola|caderno|calça|canal|carteira|carvão|célula|cirurgião|comprimido|concha|costume|crença|crise|cume|dezembro|dívida|enfermeiro|esporte|esquerda|estratégia|exposição|fábrica|fantasia|feio|fevereiro|forno|garçom|gastar|gato|geladeira|gol|goleiro|grama|greve|gripe|guarda-chuva|hábito|igualdade|imposto|incêndio|inflação|informar|invenção|janeiro|ladrão|lâmpada|lançar|legenda|lento|livraria|luva|manifestação|maracujá|martelo|mergulhar|mochila|moeda|molho|multa|músculo|natação|neblina|neto|óculos|oficina|óleo|ônibus|orçamento|ovo|padaria|paisagem|parafuso|parente|passaporte|pasta|pausa|pé|perna|personalidade|petróleo|poesia|poeta|prego|quadro|receita|renda|retrato|riqueza|rocha|sabedoria|salário|seca|selva|sofá|sopa|sorriso|sujo|tambor|time|toalha|tosse|tristeza|turista|usuário|vacina|vergonha|violão|vitória"],
     ["Juliano P. Junho (Jjunho)", "CC BY-SA 4.0", "acordo|água|amigo|andar|bem|bom|cabeça|carro|casa|chefe|cinco|comer|conta|coração|dar|desculpe|difícil|dinheiro|dizer|dois|dormir|embora|encontrar|enquanto|escola|fácil|falar|fazer|feliz|filha|filho|grande|guerra|hoje|ir|irmão|jogo|mãe|mal|mão|marido|medo|não|novo|obrigado|olá|pai|pedir|perder|poder|porta|quarto|quatro|rápido|razão|saber|sangue|senhor|senhora|ser|sim|sorte|talvez|tempo|ter|terra|trabalhar|três|um|vale|velho|ver|verdade|vir|viver"],
     ["Wiktionairy", "CC0", "acusar|aspirador|assento|assinatura|ator|barraca|bebê|bolha|boné|cachoeira|café da manhã|cancelar|cantor|capítulo|carnaval|celular|censura|chegada|cinto|colégio|conto|corajoso|desemprego|discurso|escova|escultura|experimento|frigideira|inundação|jogador|lanterna|lucro|misturar|palco|puxar|recepção|roubo|taça|torneira|vassoura"],
+    ["Jessie Edwin Lawrence", "CC0", "acampar|ansiedade|bagagem|bateria|borracha|cachecol|camiseta|campeonato|guardanapo|investimento|panela|pesadelo|poluição|prefeito|terapia|varrer|vírus|xarope"],
     ["Ed Guimaraes", "CC0", "apelido|basquete|cicatriz|cru|mamão|medir|ministro|pensamento|poeira|romance|sobremesa|supermercado|tela|terremoto|voto"],
+    ["Stríðsdrengur", "CC0", "fechar|fruta|suéter"],
     ["Trooper57", "CC BY-SA 4.0", "peixe|travesseiro|verde"],
+    ["Cathodography", "CC0", "sapato|tchau"],
     ["NMaia", "CC BY-SA 4.0", "pobreza|semente"],
+    ["Davi6596", "CC0", "abacaxi"],
     ["Sillim", "CC BY-SA 4.0", "tudo bem"],
   ],
 };
