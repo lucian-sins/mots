@@ -1,5 +1,6 @@
 import type { CardGame } from "./games";
 import { acceptedAnswers, gradeAnswer } from "./grading";
+import type { Lang, LearntLang } from "./lang";
 
 /** Most alternatives the feedback lists. */
 export const MAX_ALTERNATIVES = 3;
@@ -15,6 +16,12 @@ export function answerAlternatives(raw: string, lang: string, typed: string): { 
   const matched = typed.trim() ? alts.find((a) => gradeAnswer(typed, [a], false, lang) === "correct") ?? null : null;
   const others = alts.filter((a) => a !== matched).slice(0, MAX_ALTERNATIVES);
   return { alts, matched, others };
+}
+
+/** What is asked about the word on a card: what it means when it is in the language being learnt, how it is said there when it is in the learner's own. */
+export function wordQuestion(shown: Lang, learnt: LearntLang, labels: { whichTranslation: string; whichFrench: string; whichEnglish: string }): string {
+  if (shown === learnt) return labels.whichTranslation;
+  return learnt === "en" ? labels.whichEnglish : labels.whichFrench;
 }
 
 /** Which "your answer" wording fits the game: tapped answers were not typed. */

@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { yourAnswerLabel } from "../src/lib/feedback-copy";
+import { getDict } from "../src/i18n";
+import { wordQuestion, yourAnswerLabel } from "../src/lib/feedback-copy";
 import { done, failed } from "../src/lib/forms";
 import { editFailureUrl, readDraft } from "../src/lib/card-edit";
 import { groupBack } from "../src/lib/group-tabs";
+import { MODES, learntLang, otherLang } from "../src/lib/lang";
 
 describe("failed card edits stay in the app (#4)", () => {
   it("redirects with the error, the typed values and the sheet anchor", () => {
@@ -27,6 +30,31 @@ describe("feedback wording per game (#6)", () => {
     expect(yourAnswerLabel("choice", labels)).toBe("chose");
     expect(yourAnswerLabel("gender", labels)).toBe("chose");
     for (const g of ["write", "write-rev", "article", "dictation", "cloze", "morph", "plural", "conjugation"] as const) expect(yourAnswerLabel(g, labels)).toBe("typed");
+  });
+});
+
+/** "adiós" over English choices was asked with "¿Qué significa?". */
+describe("the question fits the word on the card", () => {
+  const SAY = {
+    es: { fr: "¿Cómo se dice en francés?", en: "¿Cómo se dice en inglés?", pt: "¿Cómo se dice en portugués?" },
+    en: { fr: "How do you say it in French?", en: "", pt: "How do you say it in Portuguese?" },
+  };
+  it.each(MODES)("%s: a word being learnt is asked for its meaning, the learner's own for how it is said", (mode) => {
+    const [learnt, own] = [learntLang(mode), otherLang(mode)];
+    const texts = getDict(own, learnt).games;
+    expect(wordQuestion(learnt, learnt, texts)).toBe(own === "es" ? "¿Qué significa?" : "What does it mean?");
+    expect(wordQuestion(own, learnt, texts)).toBe(SAY[own][learnt]);
+  });
+  it("every game of a round asks that way, for the side it shows", () => {
+    const round = readFileSync("src/components/play/Round.tsx", "utf8");
+    expect(round).not.toMatch(/\bt\.which/);
+    const typed = [...round.matchAll(/promptLang: (c\.\w+),\s+question: wordQuestion\((c\.\w+), fr\.lang, t\)/g)].map(([, shown, asked]) => [shown, asked]);
+    expect(typed).toEqual([["c.sourceLang", "c.sourceLang"], ["c.targetLang", "c.targetLang"]]);
+    expect(round).toMatch(/\{wordQuestion\(c\.sourceLang, frenchSide\(c\)\.lang, t\)\}<\/p>\s+<p class="game-prompt" lang=\{c\.sourceLang\}>/);
+    // A new word: what is guessed, and what the button shows, is the other side.
+    expect(round).toContain("const meaning = c.sourceLang === fr.lang;");
+    expect(round).toContain("{meaning ? t.guessMeaning : t.guessPrompt}");
+    expect(round).toContain("{meaning ? t.revealMeaning : t.reveal}");
   });
 });
 

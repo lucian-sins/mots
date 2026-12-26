@@ -105,6 +105,8 @@ use (eu, você, ele, nós, vocês, eles). A French or Portuguese noun typed with
 a mastery ladder per card (discover → recognise → recall → produce → use),
 interleaves decks, and every answer feeds the same FSRS schedule. Practice on
 cards that are not due is logged (XP, stats) but does not move the schedule.
+A word in the language being learnt is asked for its meaning, one in the learner's own for
+how it is said (`wordQuestion` in `feedback-copy.ts`), whichever way the deck goes.
 
 The solved cards of a session can be looked at again (`play/look-back.tsx`): push the
 card to the right, press the arrow beside "3 of 20", or use the ← → keys; to the left

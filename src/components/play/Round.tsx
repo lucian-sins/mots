@@ -8,7 +8,7 @@ import { genderHint } from "../../lib/gender-hints";
 import { type Grammar, type GrammarGame, type GrammarTask, gradeGrammar, grammarTasks, isGrammarGame } from "../../lib/grammar";
 import { type Verdict, gradeAnswer, hasArticle } from "../../lib/grading";
 import { takesNoArticle, typedForms } from "../../lib/answer-check";
-import { answerAlternatives, yourAnswerLabel } from "../../lib/feedback-copy";
+import { answerAlternatives, wordQuestion, yourAnswerLabel } from "../../lib/feedback-copy";
 import { type ArticleMode, type Gender, type Lang, type LearntLang, learntOf } from "../../lib/lang";
 import { deckColorFor, deckColorHex } from "../../lib/deck-colors";
 import { holdAudio } from "../../lib/audio-engine";
@@ -280,7 +280,7 @@ function typingTask(item: Item, t: Labels) {
       return {
         prompt: sayWord(c, c.text, c.sourceLang, c.sourceGender),
         promptLang: c.sourceLang,
-        question: t.whichTranslation,
+        question: wordQuestion(c.sourceLang, fr.lang, t),
         ...answersFor(c, c.answer, c.targetLang, c.targetGender),
         answerLang: c.targetLang,
         solution: sayWord(c, c.answer, c.targetLang, c.targetGender),
@@ -289,8 +289,7 @@ function typingTask(item: Item, t: Labels) {
       return {
         prompt: sayWord(c, c.answer, c.targetLang, c.targetGender),
         promptLang: c.targetLang,
-        question:
-          c.sourceLang === "es" ? t.whichTranslation : c.sourceLang === "en" ? t.whichEnglish : t.whichFrench,
+        question: wordQuestion(c.targetLang, fr.lang, t),
         ...answersFor(c, c.text, c.sourceLang, c.sourceGender),
         answerLang: c.sourceLang,
         solution: sayWord(c, c.text, c.sourceLang, c.sourceGender),
@@ -501,7 +500,7 @@ function ChoiceGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels;
     <div class="game-stage">
     <div class="card-place">
     <div class="game-card">
-      <p class="game-eyebrow">{t.whichTranslation}</p>
+      <p class="game-eyebrow">{wordQuestion(c.sourceLang, frenchSide(c).lang, t)}</p>
       <p class="game-prompt" lang={c.sourceLang}>
         <GenderWord c={c} word={c.text} lang={c.sourceLang} gender={c.sourceGender} labels={t.gender} />
       </p>
@@ -534,6 +533,8 @@ function ChoiceGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels;
 function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table: Table; onDone: () => void }) {
   const c = item.card;
   const fr = frenchSide(c);
+  /** The new word itself is on the front: what is guessed, and shown next, is its meaning. */
+  const meaning = c.sourceLang === fr.lang;
   const [guess, setGuess] = useState("");
   const [shown, setShown] = useState(false);
   const [saying, setSaying] = useState(false);
@@ -575,7 +576,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
       </p>
       {!shown ? (
         <label class="mt-6 block w-full max-w-md text-sm text-ink-soft">
-          {t.guessPrompt}
+          {meaning ? t.guessMeaning : t.guessPrompt}
           <input
             class="input mt-1.5 text-center"
             value={guess}
@@ -616,7 +617,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
     <div class="session-controls">
       {!shown ? (
         <button key="reveal" class="btn-primary" type="button" onClick={reveal}>
-          {t.reveal}
+          {meaning ? t.revealMeaning : t.reveal}
         </button>
       ) : (
         <button key="done" ref={gotIt} class="btn-primary" type="button" onClick={onDone}>
