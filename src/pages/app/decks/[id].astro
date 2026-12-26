@@ -402,8 +402,8 @@ const toolLabels = {
             <p class="facts">
               {card.ipa && <span class="font-ipa">{card.ipa}</span>}
               {frenchGender && <span>{t.gender[frenchGender]}</span>}
-              {learnt === "fr" && card.plural && <span lang="fr">{fmt(t.card.plural, { v: card.plural })}</span>}
-              {learnt === "fr" && card.femForm && <span lang="fr">{fmt(t.card.femForm, { v: card.femForm })}</span>}
+              {learnt !== "en" && card.plural && <span lang={learnt}>{fmt(t.card.plural, { v: card.plural })}</span>}
+              {learnt !== "en" && card.femForm && <span lang={learnt}>{fmt(t.card.femForm, { v: card.femForm })}</span>}
             </p>
           </div>
           {learnt === "en" && <WordForms plural={card.plural} verb={commonGrammar(card, deck.mode)?.verb} labels={t.forms} />}
@@ -498,10 +498,10 @@ const toolLabels = {
                     {t.card.pluralField}
                     <input class="input mt-1.5" name="plural" value={(card.id === editCardId ? editDraft?.plural : undefined) ?? card.plural} maxlength="80" lang={learnt} />
                   </label>
-                  {learnt === "fr" && (
+                  {learnt !== "en" && (
                     <label class="block font-medium">
                       {t.card.femField}
-                      <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang="fr" />
+                      <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang={learnt} />
                     </label>
                   )}
                   <label class="block font-medium sm:col-span-2">

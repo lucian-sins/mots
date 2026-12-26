@@ -23,6 +23,11 @@ const ALWAYS: Record<Lang, string> = {
     Greek Guinea Hague=The_Hague Hebrew Hindi Hungarian I Icelandic Irish Italian Japanese Jew Jewish Korean Latin Mars Mediterranean Mexican Mr Mrs
     Muslim Norwegian Pacific Persian Polish Portuguese Romanian Russian Saturday Scottish Serbian Slovak Spaniard Spanish Sunday Swedish Swiss Thai
     Thanksgiving Turk Turkish Ukrainian Vietnamese Wales Wednesday Welsh`,
+  pt: `
+    Alasca Alemanha Alpes Amazônia Argentina Armênia Austrália Áustria Bélgica Berlim Bolívia Brasil Brasília Bulgária Cairo Canadá Chile China Colômbia
+    Congo Coreia Cuba Dinamarca Escócia Espanha Estônia Filipinas Finlândia França Grécia Guiana Guiné Haia Havana Holanda Hungria Índia
+    Indonésia Inglaterra Irã Irlanda Itália Japão Laos Líbia Lisboa Madri Malásia Malta Marrocos México Milão Natal Noruega Panamá Páscoa
+    Polônia Portugal Quaresma Romênia Rússia Sérvia Síria Somália Suécia Suíça Tâmisa Turquia Ucrânia Venezuela`,
 };
 
 /** The name is meant when it is written with its capital: Turkey is no turkey, nor Suisse suisse. */
@@ -34,10 +39,12 @@ const WITH_CAPITAL: Record<Lang, string> = {
     Atlántico Barbados Burdeos Catar Dios Ecuador Ginebra Granada Lima Macedonia Mediterráneo Pacífico Rin`,
   en: `
     Amazon Basque Bible Breton Burgundy Cologne God March May Mercury Swede Turkey`,
+  pt: `
+    Atlântico Bíblia Deus Equador Granada Marte Nice Pacífico Peru Saturno Vênus`,
 };
 
 const names = new Map<string, string>();
-for (const lang of ["fr", "es", "en"] as const) {
+for (const lang of ["fr", "es", "en", "pt"] as const) {
   for (const entry of ALWAYS[lang].split(/\s+/).filter(Boolean)) {
     const [name, spelled = name] = entry.split("=") as [string, string?];
     names.set(`${lang}:${foldForSearch(name)}`, spelled.replace("_", " "));

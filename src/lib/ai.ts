@@ -203,6 +203,8 @@ const str = (value: unknown, max = 200) => (typeof value === "string" ? value.tr
 /** The deck's other language: Spanish (the stored default) or English. */
 export type OtherLang = "es" | "en";
 
+const BRAZILIAN = "Write the Portuguese of Brazil as people speak and write it today (você, a gente, estou fazendo), never that of Portugal.";
+
 export function wordPrompt(fr: string, es: string, other: OtherLang = "es", learnt: LearntLang = "fr"): string {
   const L = LANG_NAMES[other];
   if (learnt === "en") {
@@ -213,6 +215,19 @@ export function wordPrompt(fr: string, es: string, other: OtherLang = "es", lear
       '{"plural": English plural if it is a noun with an irregular one, else "",',
       '"pos": "noun"|"verb"|"adj"|"adv"|"phrase"|"other",',
       '"example_fr": one natural English sentence of at most 12 words, level A2-B1, that contains the word exactly,',
+      `"example_es": its ${L} translation}`,
+    ].join("\n");
+  }
+  if (learnt === "pt") {
+    return [
+      `You help ${L} speakers learn Brazilian Portuguese vocabulary. ${BRAZILIAN}`,
+      `Portuguese word or phrase: "${fr}". ${L} meaning: "${es}".`,
+      "Answer ONLY with JSON with these keys:",
+      '{"gender":"m"|"f"|"" (Portuguese grammatical gender, "" if not a noun),',
+      '"fem_form": feminine form if it is an adjective or person noun with one, else "",',
+      '"plural": Portuguese plural if it is a noun, else "",',
+      '"pos": "noun"|"verb"|"adj"|"adv"|"phrase"|"other",',
+      '"example_fr": one natural Brazilian sentence of at most 12 words, level A2-B1, that contains the word exactly and, for nouns, shows its article (o/a/um/uma),',
       `"example_es": its ${L} translation}`,
     ].join("\n");
   }
@@ -274,6 +289,24 @@ const FOCUS_ENGLISH: Record<ReadingFocus, string> = {
   imperatif: "Write mainly with the imperative (instructions, advice, a recipe or a set of directions).",
 };
 
+/** …and in Portuguese. */
+const FOCUS_PORTUGUESE: Record<ReadingFocus, string> = {
+  mix: "Use a natural mix of tenses (presente, pretérito perfeito, pretérito imperfeito, ir + infinitive for the future).",
+  present: "Write mainly in the presente do indicativo, and with estar + gerúndio for what is going on.",
+  "passe-compose": "Write mainly in the pretérito perfeito (use the imperfeito only where it is really needed for the scene).",
+  imparfait: "Write mainly in the pretérito imperfeito (describing habits and scenes in the past).",
+  futur: "Write mainly about the future, with ir + infinitive (vou viajar) and now and then the futuro do presente.",
+  conditionnel: "Write mainly in the futuro do pretérito (gostaria, seria: wishes, polite requests, hypotheses with se + imperfeito do subjuntivo).",
+  imperatif: "Write mainly with the imperative that goes with você (instructions, advice, a recipe or a set of directions).",
+};
+
+/** What a text in each language has to be like. */
+const TEXTS: Record<LearntLang, { name: string; focus: Record<ReadingFocus, string>; right: string; untitled: string }> = {
+  fr: { name: "French", focus: FOCUS_TEXT, right: "French grammar, spelling, accents, agreement and elision must be perfect.", untitled: "Lecture" },
+  en: { name: "English", focus: FOCUS_ENGLISH, right: "Write British English. Grammar, spelling and punctuation must be perfect.", untitled: "A short story" },
+  pt: { name: "Portuguese", focus: FOCUS_PORTUGUESE, right: `${BRAZILIAN} Grammar, spelling, accents and agreement must be perfect.`, untitled: "Uma leitura" },
+};
+
 /** A deck word the model says it used: the base word as given and the form found in the text. */
 export interface UsedWord {
   word: string;
@@ -299,7 +332,7 @@ export interface GeneratedReading extends Reading {
 export function readingPrompt(req: ReadingRequest): string {
   const other = req.other ?? "es";
   const english = req.learnt === "en";
-  const text = english ? "English" : "French";
+  const { name: text, focus: tenses, right } = TEXTS[req.learnt ?? "fr"];
   const level = req.level ?? "A2";
   const focus = req.focus ?? "mix";
   const L = LANG_NAMES[other];
@@ -307,16 +340,14 @@ export function readingPrompt(req: ReadingRequest): string {
   const fresh = req.fresh.slice(0, 2);
   return [
     `Write a short ${text} text (5 to 7 sentences, level ${level} of the CEFR) for ${other === "en" ? "an" : "a"} ${L} speaker. Stick to the vocabulary and grammar of level ${level}.`,
-    `Grammar focus: ${(english ? FOCUS_ENGLISH : FOCUS_TEXT)[focus]}`,
+    `Grammar focus: ${tenses[focus]}`,
     `Build the text around these words from the learner's deck: ${known.join(", ")}.`,
     english
       ? "Use as many of them as sound natural, in any form: conjugate verbs, put nouns in the plural when needed, and use articles freely."
       : "Use as many of them as sound natural, in any form: conjugate verbs, agree adjectives, put nouns in the plural when needed, and use articles freely.",
     fresh.length ? `Also introduce these new deck words once each: ${fresh.join(", ")}.` : "",
-    english
-      ? "Write British English. Grammar, spelling and punctuation must be perfect."
-      : "French grammar, spelling, accents, agreement and elision must be perfect.",
-    `Answer ONLY with JSON: {"title": "short ${text} title", "sentences": [{"fr": "${english ? "the English sentence" : "..."}", "es": "${L} translation"}], "used": [{"word": "the deck word exactly as given above", "form": "the form exactly as it appears in the ${text} text"}]}`,
+    right,
+    `Answer ONLY with JSON: {"title": "short ${text} title", "sentences": [{"fr": "${text === "French" ? "..." : `the ${text} sentence`}", "es": "${L} translation"}], "used": [{"word": "the deck word exactly as given above", "form": "the form exactly as it appears in the ${text} text"}]}`,
     'List in "used" every deck word you used, once each.',
   ]
     .filter(Boolean)
@@ -367,5 +398,5 @@ export async function generateReading(req: ReadingRequest): Promise<GeneratedRea
     .slice(0, 10);
   if (sentences.length === 0) return null;
   const used = validateUsed(json.used, [...req.known, ...req.fresh], sentences.map((s) => s.fr).join(" "));
-  return { title: str(json.title, 80) || (req.learnt === "en" ? "A short story" : "Lecture"), sentences, used };
+  return { title: str(json.title, 80) || TEXTS[req.learnt ?? "fr"].untitled, sentences, used };
 }

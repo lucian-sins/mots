@@ -1,4 +1,4 @@
-import { type Lang, type LearntLang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
+import { type Lang, type LearntLang, type Mode, MODE_LANGS, flipMode, modeOf, otherLang } from "../lib/lang";
 import { sideArticle } from "../lib/articles";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { plural } from "../i18n";
@@ -13,7 +13,7 @@ import { type Dict, fmt } from "../i18n";
 import { avatarFor } from "../lib/avatar";
 import { cue } from "../lib/sfx";
 import AvatarSvg from "./AvatarSvg";
-import { chatLanguage, englishWord, guessLanguage, isStopword, tokenize } from "../lib/french";
+import { chatLanguage, dictionaryWord, guessLanguage, isStopword, tokenize } from "../lib/french";
 import { messagesToCheck } from "../lib/spell-select";
 import type { SpellIssue } from "../lib/spell-fr";
 
@@ -74,11 +74,9 @@ interface Popover {
 
 const NEW_DECK = "__new__";
 
-/** New-deck default in chat: French → the UI language, or the latest deck's other language. English is learnt from Spanish. */
+/** New-deck default in chat: the language learnt → the UI language, or the latest deck's other language. English is learnt from Spanish. */
 export function chatDeckMode(locale: string, latestMode?: Mode | null, learnt: LearntLang = "fr"): Mode {
-  if (learnt === "en") return "enes";
-  const other = latestMode ? otherLang(latestMode) : locale === "en" ? "en" : "es";
-  return other === "en" ? "fren" : "fres";
+  return modeOf(learnt, latestMode ? otherLang(latestMode) : locale === "en" ? "en" : "es");
 }
 
 const EN_STOP = new Set(
@@ -348,20 +346,10 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
       setPopover((p) => (p ? { ...p, lang: "fr", typo: true, suggestions: typoSuggestions, meanings: [] } : p));
       return;
     }
-    // Look the word up in its own language, using the deck's language pair when French is clicked.
+    // Look the word up in its own language, using the deck's language pair when a word being learnt is clicked.
     const target = allDecks.find((d) => d.id === deckId);
     const lookupMode: Mode =
-      learnt === "en"
-        ? lang === "en"
-          ? "enes"
-          : "esen"
-        : lang === "fr"
-          ? target && otherLang(target.mode) === "en"
-            ? "fren"
-            : "fres"
-          : lang === "en"
-            ? "enfr"
-            : "esfr";
+      lang === learnt ? modeOf(learnt, target ? otherLang(target.mode) : "es") : flipMode(modeOf(learnt, lang === "en" ? "en" : "es"));
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",
@@ -443,7 +431,7 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
   function renderBody(message: Message, plain = false) {
     const lang = chatLanguage(message.body, learnt);
     const wordLang: Lang = lang;
-    const highlight = lang === "fr" || lang === "en";
+    const highlight = lang !== "es";
     const issues = plain || lang !== "fr" ? undefined : spell[message.id];
     let offset = 0;
     return tokenize(message.body).map((token, i) => {
@@ -466,8 +454,8 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
           </button>
         );
       }
-      const word = learnt === "en" ? englishWord(token.word) : token.word;
-      const stop = lang === "en" ? EN_STOP.has(word.toLowerCase()) : isStopword(word);
+      const word = dictionaryWord(token.word, learnt);
+      const stop = lang === "en" ? EN_STOP.has(word.toLowerCase()) : isStopword(word, learnt);
       const kind = mine.has(word) || added.includes(word)
         ? "w-mine"
         : shared.has(word)
@@ -640,7 +628,7 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
                       onInput={(e) => setNewDeckName((e.currentTarget as HTMLInputElement).value)}
                     />
                   </label>
-                  {learnt === "fr" && (
+                  {learnt !== "en" && (
                     <label class="mt-2 block text-xs text-ink-soft">
                       {t.direction}
                       <select
@@ -648,8 +636,9 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
                         value={newDeckMode}
                         onChange={(e) => setNewDeckMode((e.currentTarget as HTMLSelectElement).value as Mode)}
                       >
-                        <option value="fres">{t.dirFres}</option>
-                        <option value="fren">{t.dirFren}</option>
+                        {(["es", "en"] as const).map((own) => (
+                          <option key={own} value={modeOf(learnt, own)}>{`${ui.flags[learnt]} → ${ui.flags[own]}`}</option>
+                        ))}
                       </select>
                     </label>
                   )}

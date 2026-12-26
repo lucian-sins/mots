@@ -4020,8 +4020,40 @@ body {
   font-size: 1.0625rem;
   font-weight: 600;
 }
+.lang-tiles.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Three on a phone: the flag stands above the name. */
+@media (max-width: 639px) {
+  .is-three {
+    gap: 0.5rem;
+  }
+  .is-three .lang-tile {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.75rem 0.25rem;
+    text-align: center;
+  }
+  .is-three .lang-tile-name {
+    font-size: 0.9375rem;
+  }
+  /* Português has to fit beside its flag. */
+  .lang-tiles:not(.is-three) .lang-tile {
+    gap: 0.5rem;
+    padding-inline: 0.625rem;
+  }
+  .lang-tiles:not(.is-three) .lang-tile-name {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 359px) {
+  .is-three .lang-tile-name {
+    font-size: 0.8125rem;
+  }
+}
 @media (max-width: 339px) {
-  .lang-tiles {
+  .lang-tiles:not(.is-three) {
     grid-template-columns: minmax(0, 1fr);
   }
 }

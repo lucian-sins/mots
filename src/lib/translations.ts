@@ -37,6 +37,7 @@ const REFLEXIVE: Record<Lang, { pronoun: RegExp; spellings: (verb: string) => st
   fr: { pronoun: /^(?:se\s+|s['’]\s*)/i, spellings: (verb) => [`se ${verb}`, `s’${verb}`] },
   es: { pronoun: /(?<=[aeií]r)se$/i, spellings: (verb) => [`${verb}se`] },
   en: { pronoun: /(?!)/, spellings: () => [] },
+  pt: { pronoun: /(?<=r)-se$/i, spellings: (verb) => [`${verb}-se`] },
 };
 
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;

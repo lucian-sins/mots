@@ -51,9 +51,7 @@ const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
 const profilePromise = showBar && email ? getProfiles().get(email) : Promise.resolve(null);
 const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
-// English is for people who speak Spanish: with the interface in English only whoever learns it already sees the flag.
-const learning = Astro.locals.user?.learning ?? ["fr"];
-const switches = showBar && email !== "" && (Astro.locals.locale === "es" || learning.join() !== "fr");
+const switches = showBar && email !== "";
 const [profile, appSettings, due] = await Promise.all([profilePromise, settingsPromise, switches ? getProgress().dueByLang(email) : null]);
 // These pages are there in every language; a deck or a group is not.
 const here = Astro.url.pathname;

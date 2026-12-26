@@ -76,7 +76,7 @@ export const COVER_NAMES: Record<CoverKey, string> = {
 };
 
 /** Scenes that show one country at first sight: a deck of another language never gets them by chance. */
-const SCENE_LANG: Partial<Record<CoverKey, "fr" | "en" | "pt">> = {
+const SCENE_LANG: Partial<Record<CoverKey, LearntLang>> = {
   fenetre: "fr", bouquinistes: "fr", montmartre: "fr", boulangerie: "fr", montgolfiere: "fr",
   london: "en", tea: "en", pier: "en", newyork: "en", diner: "en",
   rio: "pt", salvador: "pt", quiosque: "pt", amazonia: "pt", junina: "pt",

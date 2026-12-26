@@ -9,7 +9,8 @@
  * Environment:
  *   AZURE_SPEECH_KEY, AZURE_SPEECH_REGION          required (e.g. "westeurope")
  *   AZURE_TTS_VOICE_FR, AZURE_TTS_VOICE_ES,
- *   AZURE_TTS_VOICE_EN                             optional (fr-FR-DeniseNeural, es-ES-ElviraNeural, en-GB-SoniaNeural)
+ *   AZURE_TTS_VOICE_EN, AZURE_TTS_VOICE_PT         optional (fr-FR-DeniseNeural, es-ES-ElviraNeural, en-GB-SoniaNeural,
+ *                                                  pt-BR-FranciscaNeural)
  *
  * The key is never logged, never put in an error message and never sent anywhere but Azure.
  */
@@ -24,7 +25,7 @@ import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } fr
 
 export type { SpeechLang } from "./spoken";
 
-export const TTS_LANGS: readonly SpeechLang[] = ["fr", "es", "en"];
+export const TTS_LANGS: readonly SpeechLang[] = ["fr", "es", "en", "pt"];
 export const TTS_TIMEOUT_MS = 8000;
 /** At most this many NEW syntheses per user per window; cache hits are free. */
 export const TTS_WINDOW_MS = 10 * 60 * 1000;
@@ -37,16 +38,18 @@ const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 export const TTS_OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
 export const TTS_MIME = "audio/mpeg";
 
-const LOCALE: Record<SpeechLang, string> = { fr: "fr-FR", es: "es-ES", en: "en-GB" };
+const LOCALE: Record<SpeechLang, string> = { fr: "fr-FR", es: "es-ES", en: "en-GB", pt: "pt-BR" };
 const DEFAULT_VOICE: Record<SpeechLang, string> = {
   fr: "fr-FR-DeniseNeural",
   es: "es-ES-ElviraNeural",
   en: "en-GB-SoniaNeural",
+  pt: "pt-BR-FranciscaNeural",
 };
 const VOICE_ENV: Record<SpeechLang, string> = {
   fr: "AZURE_TTS_VOICE_FR",
   es: "AZURE_TTS_VOICE_ES",
   en: "AZURE_TTS_VOICE_EN",
+  pt: "AZURE_TTS_VOICE_PT",
 };
 
 type Env = Record<string, string | undefined>;
@@ -75,7 +78,7 @@ export interface TtsDeps {
 }
 
 export function isTtsLang(value: unknown): value is SpeechLang {
-  return value === "fr" || value === "es" || value === "en";
+  return TTS_LANGS.includes(value as SpeechLang);
 }
 
 function region(env: Env): string {
@@ -347,7 +350,7 @@ export async function handleAudioRequest(params: URLSearchParams, userId: string
   }
 
   const lang = params.get("lang") ?? "";
-  // Only French is worth the free tier; Spanish and English use recordings or the browser voice.
+  // Only French is worth the free tier; the others use recordings or the browser voice.
   if (isTtsLang(lang) && lang !== "fr") return jsonError("The neural voice is only used for French.", 400);
   const kind = params.get("kind") === "sentence" ? "sentence" : "word";
   try {

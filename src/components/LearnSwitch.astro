@@ -1,13 +1,13 @@
 ---
 /**
- * The flag of the language on screen, and a menu to go to the other one: each has its own decks, words, level and points.
+ * The flag of the language on screen, and a menu to go to another one: each has its own decks, words, level and points.
  * Posts to /api/learning, as the interface language does to /api/locale. On a phone it is at the right end of the bar.
  */
 import Flag from "./Flag.astro";
 import NavIcon from "./NavIcon.astro";
 import { Icon } from "./ui/icons";
 import { getDict, plural } from "../i18n";
-import { LEARNT_LANGS, type LearntLang } from "../lib/lang";
+import { LEARNT_LANGS, type LearntLang, learnable } from "../lib/lang";
 import { activeLang } from "../lib/learning";
 
 interface Props {
@@ -21,6 +21,8 @@ const { due, back } = Astro.props;
 const t = getDict(Astro.locals.locale);
 const active = activeLang(Astro.locals.user);
 const learning = Astro.locals.user?.learning ?? [];
+// Nobody is offered their own language; whoever learns it already keeps it.
+const langs = LEARNT_LANGS.filter((lang) => learning.includes(lang) || learnable(Astro.locals.locale).includes(lang));
 const note = (lang: LearntLang) => (!learning.includes(lang) ? t.learning.start : due[lang] > 0 ? plural(t.plurals.due, due[lang]) : t.learning.upToDate);
 ---
 
@@ -34,7 +36,7 @@ const note = (lang: LearntLang) => (!learning.includes(lang) ? t.learning.start 
   <form method="post" action="/api/learning" class="learn-list">
     <input type="hidden" name="redirect" value={back} />
     {
-      LEARNT_LANGS.map((lang) => (
+      langs.map((lang) => (
         <button type="submit" name="lang" value={lang} class="learn-item" aria-current={lang === active ? "true" : undefined}>
           <Flag lang={lang} size={28} />
           <span class="learn-item-text">

@@ -273,3 +273,381 @@ vase|vaso|glass
 vest|vestido|dress
 vine|vino|wine
 `;
+
+/** The same in Portuguese (of Brazil), for Spanish speakers: esquisito is not «exquisito». */
+export const FALSE_FRIENDS_PT_ES = `
+acender|ascender|subir
+acordar|acordarse (recordar)|lembrar
+alargar|alargar (hacer más largo)|alongar
+aliás|alias (otro nombre)|apelido
+almofada|almohada|travesseiro
+amanhã|mañana (la parte del día)|manhã
+apelido|apellido|sobrenome
+apenas|apenas (casi no)|mal/quase não
+apontar|apuntar (en un cuaderno)|anotar
+aspas|aspas (de un molino)|pás
+assinatura|asignatura|matéria/disciplina
+aula|aula (el lugar)|sala de aula
+azar|azar (la casualidad)|acaso
+azeite|aceite (de girasol)|óleo
+balão|balón (de fútbol)|bola
+balcão|balcón|varanda/sacada
+barraca|barraca (una casa pobre)|barraco
+batata|batata (la dulce)|batata-doce
+batom|bastón|bengala
+bengala|bengala (de fuego)|sinalizador
+berro|berro (la planta)|agrião
+bilhão|billón|trilhão
+bilhete|billete (de dinero)|nota
+biscoito|bizcocho|bolo
+bolo|bollo|pão doce
+bolsa|bolsa (de plástico)|sacola
+bolso|bolso (de mano)|bolsa
+borracha|borracha (que ha bebido)|bêbada
+borrar|borrar|apagar
+botar|botar (una pelota)|quicar
+brincar|brincar (dar saltos)|pular
+brinco|brinco (un salto)|pulo
+cachorro|cachorro|filhote
+cacho|cacho (un trozo)|pedaço
+cadeia|cadena (de una bicicleta)|corrente
+cadeira|cadera|quadril
+calcinha|calcetín|meia
+camada|camada (de cachorros)|ninhada
+cana|cana (un pelo blanco)|cabelo branco
+capa|capa (de pintura)|camada
+carpete|carpeta|pasta
+carro|carro (de la compra)|carrinho
+carta|carta (de un restaurante)|cardápio
+cartão|cartón|papelão
+casco|casco (de la moto)|capacete
+ceia|cena (de todos los días)|jantar
+cena|cena|jantar
+cerca|cerca (a poca distancia)|perto
+chato|chato (aplastado)|achatado
+choro|chorro (de agua)|jato
+cinta|cinta (de tela)|fita
+cola|cola (de gente)|fila
+colar|colar (el café)|coar
+colo|cuello|pescoço
+cometa|cometa (de papel)|pipa
+competência|competencia (las otras empresas)|concorrência
+concorrência|concurrencia (la gente que va)|público
+consertar|concertar (una cita)|marcar
+conserto|concierto|show/concerto
+constipado|constipado (con catarro)|resfriado
+contestar|contestar (responder)|responder
+copa|copa (de vino)|taça
+copo|copo (de nieve)|floco
+corrida|corrida (de toros)|tourada
+coxa|coja|manca
+cravo|clavo (de metal)|prego
+criança|crianza|criação
+delegado|delegado (de clase)|representante de turma
+demissão|dimisión|pedido de demissão
+demitir|dimitir|pedir demissão
+desenho|diseño|design
+desenvolver|desenvolver (un paquete)|desembrulhar
+despejar|despejar (una sala)|desocupar
+doce|doce|doze
+drogaria|droguería|loja de produtos de limpeza
+efetivo|efectivo (dinero)|dinheiro vivo
+embaraçada|embarazada|grávida
+embaraçado|embarazada|grávida
+embaraço|embarazo|gravidez
+encerrar|encerrar (con llave)|trancar
+engraçado|engrasado|engordurado
+enjoar|enojar|irritar
+enjoo|enojo|raiva
+ensinar|enseñar (dejar ver)|mostrar
+entretanto|entretanto (mientras)|enquanto isso
+escova|escoba|vassoura
+escritório|escritorio (el mueble)|escrivaninha
+esperto|experto|especialista
+esquisito|exquisito|delicioso
+estafa|estafa|golpe/fraude
+estofado|estofado (de carne)|ensopado
+exprimir|exprimir (una naranja)|espremer
+farol|farol (de la calle)|poste de luz
+fechar|fechar (poner la fecha)|datar
+feira|feria (con atracciones)|parque de diversões
+férias|ferias|feiras
+fonte|fuente (para servir la comida)|travessa
+fraco|flaco|magro
+fralda|falda|saia
+franja|franja (de color)|faixa
+fumo|humo|fumaça
+funcionário|funcionario (del Estado)|funcionário público
+gaita|gaita (gallega)|gaita de foles
+gambá|gamba|camarão
+garfo|garfio|gancho
+garrafa|garrafa (muy grande)|garrafão
+geladeira|heladería|sorveteria
+gelado|helado (de fresa)|sorvete
+goleiro|goleador|artilheiro
+granja|granja (con campos)|fazenda
+ingresso|ingreso (en el banco)|depósito
+jogar|jugar (con muñecas)|brincar
+jornal|jornal (el sueldo de un día)|diária
+julgar|jugar|jogar/brincar
+ladrilho|ladrillo|tijolo
+lama|llama (de fuego)|chama
+largar|largarse (irse)|ir embora
+largo|largo|comprido/longo
+largura|largura (lo largo que es)|comprimento
+latido|latido (del corazón)|batimento
+latir|latir (el corazón)|bater
+legenda|leyenda (una historia)|lenda
+lenço|lienzo (para pintar)|tela
+lentilha|lentilla|lente de contato
+ligar|ligar (con alguien)|paquerar
+logo|luego (más tarde)|depois
+lograr|lograr|conseguir
+lousa|losa|laje
+madre|madre (la mamá)|mãe
+mala|mala|má
+manhã|mañana (el día siguiente)|amanhã
+marmelada|mermelada|geleia
+mirar|mirar|olhar
+morro|morro (de un animal)|focinho
+mostrador|mostrador (de una tienda)|balcão
+motorista|motorista|motociclista
+namorado|enamorado|apaixonado
+namorar|enamorarse|apaixonar-se
+ninho|niño|menino/criança
+no|no|não
+noiva|novia (sin boda a la vista)|namorada
+noivo|novio (sin boda a la vista)|namorado
+nojo|enojo|raiva
+novela|novela (un libro)|romance
+oficina|oficina|escritório
+oi|hoy|hoje
+osso|oso|urso
+padre|padre (el papá)|pai
+palco|palco|camarote
+parcela|parcela (de terreno)|lote
+pasta|pasta (para comer)|massa/macarrão
+pastel|pastel (una tarta)|bolo/torta
+pegar|pegar (dar golpes)|bater
+pelado|pelado (sin pelo)|careca
+pendente|pendiente (de la oreja)|brinco
+pimenta|pimiento|pimentão
+pimentão|pimentón|páprica
+pinha|piña (la fruta)|abacaxi
+pipa|pipa (para fumar)|cachimbo
+piso|piso (para vivir)|apartamento
+polvo|polvo|pó/poeira
+porteiro|portero (de fútbol)|goleiro
+precisar|precisar (concretar)|especificar
+prejuízo|prejuicio|preconceito
+prender|prender (la luz)|acender
+presunto|presunto|suposto
+preto|prieto|apertado
+procurar|procurar (intentar)|tentar
+pronto|pronto (dentro de poco)|logo/em breve
+propina|propina|gorjeta
+puxar|empujar|empurrar
+quadra|cuadra (de caballos)|estábulo
+queixo|queso|queijo
+quitar|quitar|tirar
+raro|raro (extraño)|estranho/esquisito
+rato|rato (un momento)|momento
+recorrer|recorrer (un país)|percorrer
+refrão|refrán|provérbio/ditado
+reto|reto (un desafío)|desafio
+rico|rico (muy bueno)|gostoso/delicioso
+riso|rizo|cacho
+ronco|ronco (sin voz)|rouco
+roxo|rojo|vermelho
+sacar|sacar (algo de un sitio)|tirar
+salada|salada|salgada
+salsa|salsa (para la comida)|molho
+serrar|cerrar|fechar
+seta|seta|cogumelo
+sino|sino|mas sim
+sítio|sitio|lugar
+sobre|sobre (de una carta)|envelope
+sobremesa|=No es la «sobremesa»: es lo dulce que se come al final, el «postre».
+sobrenome|sobrenombre|apelido
+solo|solo (sin compañía)|sozinho
+sonho|sueño (las ganas de dormir)|sono
+sono|sueño (lo que sueñas)|sonho
+sótão|sótano|porão
+sucesso|suceso|acontecimento
+suco|sucio|sujo
+surdo|zurdo|canhoto
+suspender|suspender (un examen)|ser reprovado
+taça|taza|xícara
+talão|talón (del pie)|calcanhar
+tapa|tapa (para cubrir)|tampa
+tela|tela|tecido/pano
+terno|tierno (blando)|macio
+tesoura|tesoro|tesouro
+tirar|tirar (lanzar)|jogar/atirar
+todavia|todavía|ainda
+tonto|tonto|bobo
+topo|topo|toupeira
+torcida|torcida (que no está recta)|torta
+trair|traer|trazer
+traje|traje (de chaqueta)|terno
+troco|trozo|pedaço
+vaga|vaga (que no trabaja)|preguiçosa
+vago|vago (que no trabaja)|preguiçoso
+varanda|baranda|corrimão
+vaso|vaso|copo
+vassoura|basura|lixo
+venda|venda (para una herida)|atadura
+violão|violín|violino
+voltar|voltear|virar
+`;
+
+/** …and for English speakers: puxar is not “push”. */
+export const FALSE_FRIENDS_PT_EN = `
+a|a|um/uma
+agenda|agenda (of a meeting)|pauta
+amassar|amass|acumular
+aplicação|application (for a job)|candidatura
+apontamento|appointment|hora marcada
+apontar|appoint|nomear
+argumento|argument (a row)|briga/discussão
+arma|arm|braço
+as|as|como
+assistir|assist|ajudar
+atender|attend|comparecer
+atual|actual|real/verdadeiro
+atualmente|actually|na verdade
+aviso|advice|conselho
+bala|ball|bola
+balcão|balcony|varanda/sacada
+batom|baton|bastão
+bife|beef|carne de boi
+bombeiro|bomber|bombardeiro
+bravo|=In Brazil it usually means “angry”. “Brave” is “corajoso”.
+câmara|camera|câmera
+campo|camp|acampamento
+carta|card (to pay with)|cartão
+casualidade|casualty|vítima
+chefe|chef|chef de cozinha
+cigarro|cigar|charuto
+colar|collar|gola
+colégio|college|faculdade
+compromisso|compromise|meio-termo
+copo|cup|xícara
+corpo|corpse|cadáver
+costume|costume|fantasia
+data|data|dados
+decepção|deception|engano/trapaça
+decepcionar|deceive|enganar
+deputado|deputy|vice/suplente
+desgosto|disgust|nojo
+desgraça|disgrace|vergonha
+diversão|diversion|desvio
+do|do|fazer
+educado|educated|instruído/culto
+empresa|empress|imperatriz
+engenho|engine|motor
+enrolar|enrol|matricular-se
+enviar|envy|invejar
+escolar|scholar|estudioso
+espada|spade|pá
+esperto|expert|especialista
+esquisito|exquisite|requintado
+estrangeiro|stranger|desconhecido
+eventual|eventual|final
+eventualmente|eventually|finalmente
+excitado|excited|animado/empolgado
+êxito|exit|saída
+fábrica|fabric|tecido
+facilidade|facility|instalação
+falta|fault|culpa
+físico|physician|médico
+gabinete|cabinet (for dishes)|armário
+genial|genial|cordial
+gentil|gentle|suave/delicado
+grade|grade|nota
+gripe|gripe|reclamação
+grosseria|grocery|mantimentos
+grosso|gross (disgusting)|nojento
+idioma|idiom|expressão idiomática
+ingenuidade|ingenuity|engenhosidade
+injúria|injury|ferimento/lesão
+intoxicado|intoxicated (drunk)|bêbado/embriagado
+introduzir|introduce (a person)|apresentar
+jornal|journal (a diary)|diário
+lanche|lunch|almoço
+largo|large|grande
+legenda|legend (a story)|lenda
+legume|legume (a bean or a lentil)|leguminosa
+leitura|lecture|palestra
+licor|liquor|bebida destilada
+limão|=In Brazil this is usually the small green one, a lime. A lemon is “limão-siciliano”.
+livraria|library|biblioteca
+locação|location|local/localização
+luxúria|luxury|luxo
+magazine|magazine|revista
+maior|mayor|prefeito
+marmelada|marmalade|geleia de laranja
+máscara|mascara|rímel
+medicina|medicine (you take)|remédio
+miséria|misery|sofrimento
+no|no|não
+notícia|notice|aviso
+novela|novel|romance
+oficina|office|escritório
+ofício|office|escritório
+ordinário|ordinary|comum
+parente|parent|pai/mãe
+parentes|parents|pais
+particular|particular (this one)|específico
+pasta|pasta|massa/macarrão
+patrão|patron (a customer)|cliente
+pena|pen|caneta
+petróleo|petrol|gasolina
+pipa|pipe|cano/cachimbo
+polícia|policy|política
+prejuízo|prejudice|preconceito
+preservativo|preservative|conservante
+pretender|pretend|fingir
+procurar|procure|obter
+professor|professor (at a university)|professor universitário
+pronto|pronto (at once)|já
+propaganda|=In Brazil this is any advert, not only a political one.
+puxar|push|empurrar
+questão|question (you ask)|pergunta
+quitar|quit|desistir/largar
+realizar|realise|perceber
+receita|receipt|recibo
+recipiente|recipient|destinatário
+reclamar|reclaim|recuperar
+recordar|record|gravar
+refrigerante|refrigerator|geladeira
+requerimento|requirement|requisito
+restar|rest|descansar
+resumir|resume|retomar
+resumo|résumé|currículo
+retirar|retire|aposentar-se
+reunião|reunion|reencontro
+rim|rim|borda
+roupa|rope|corda
+sensível|sensible|sensato
+sentença|sentence (of words)|frase
+simpatia|sympathy|compaixão
+simpático|sympathetic|compreensivo
+sítio|site|local
+sopa|soap|sabão/sabonete
+sorte|sort|tipo
+suceder|succeed|ter sucesso/conseguir
+sujeito|subject (at school)|matéria
+suportar|support (a person)|apoiar
+tapa|tap|torneira
+taxa|tax|imposto
+tenente|tenant|inquilino
+time|time|tempo
+tirar|tire|cansar
+tráfico|traffic (of cars)|trânsito
+truque|truck|caminhão
+ultimamente|ultimately|no fim das contas
+último|ultimate|definitivo
+vaga|vague|vago
+vila|villa|mansão
+`;

@@ -51,7 +51,7 @@ export function buildQuestions(cards: readonly Card[], deck: Deck, count: number
     const word = frFirst ? card.text : card.answer;
     const prompt = (frFirst ? card.answer : card.text).trim();
     if (!word.trim() || !prompt) return [];
-    const mode = learnt === "fr" && deck.articleMode === "none" ? "definite" : deck.articleMode;
+    const mode = learnt !== "en" && deck.articleMode === "none" ? "definite" : deck.articleMode;
     const answer = sideArticle({ word, lang: learnt, gender: frFirst ? card.sourceGender : card.targetGender, pos: card.pos, af: articleFacts(card, deck.mode) }, mode).full || word;
     const accepted = [answer, ...(acceptedFor(card, deck, frFirst ? "write-rev" : "write")?.accepted ?? [word])];
     return [{ card, prompt, answer, accepted, asks: foldForSearch(prompt), says: foldForSearch(answer) }];

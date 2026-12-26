@@ -10,7 +10,7 @@
  * nothing can be played.
  *
  * The browser voice is strict: it only speaks with an installed voice whose language is
- * the card's (French, Spanish or English). Without one, nothing is spoken and the result is
+ * the card's (Portuguese only with one of Brazil). Without one, nothing is spoken and the result is
  * "no-voice": the default voice is never used for another language.
  *
  * A recording or a server clip is played by word-clip.ts (fetched ahead, trimmed, never cut dead)
@@ -76,18 +76,21 @@ const LANG_CODE: Record<SpeechLang, RegExp> = {
   fr: /^(?:fr|fra|fre)(?:[-_]|$)/,
   es: /^(?:es|spa)(?:[-_]|$)/,
   en: /^(?:en|eng)(?:[-_]|$)/,
+  // Portugal sounds quite different from what the cards teach.
+  pt: /^(?:pt|por)(?:[-_](?:br|bra))?$/,
 };
 const EXACT_REGION: Record<SpeechLang, RegExp> = {
   fr: /^(?:fr|fra)[-_](?:fr|fra)$/,
   es: /^(?:es|spa)[-_](?:es|esp)$/,
   en: /^(?:en|eng)[-_](?:gb|gbr)$/,
+  pt: /^(?:pt|por)[-_](?:br|bra)$/,
 };
 /** Where British English is not installed. */
 const AMERICAN = /^(?:en|eng)[-_](?:us|usa)$/;
 const NETWORK_NAME = /natural|online|google|premium|enhanced/i;
 
 /**
- * Best voice for a language, or undefined. fr-FR / es-ES / en-GB first, then neural or network
+ * Best voice for a language, or undefined. fr-FR / es-ES / en-GB / pt-BR first, then neural or network
  * voices (Natural, Online, Google, Premium, Enhanced), then local ones.
  */
 export function pickVoice<V extends VoiceLike>(voices: readonly V[], lang: SpeechLang): V | undefined {

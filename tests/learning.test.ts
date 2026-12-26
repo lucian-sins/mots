@@ -9,7 +9,7 @@ import { ClassRepo, type ClassInput } from "../src/lib/classes";
 import { ensureSchema } from "../src/lib/db";
 import { DeckRepo } from "../src/lib/decks";
 import { GroupRepo, OTHER_LANGUAGE, sameLanguage } from "../src/lib/groups";
-import type { LearntLang, Mode } from "../src/lib/lang";
+import { LEARNT_LANGS, type LearntLang, type Mode, learnable } from "../src/lib/lang";
 import { activeLang, getLearning, learnWithGroup, parseLearning, showLanguage, startWith, undecided } from "../src/lib/learning";
 import { LiveGameRepo } from "../src/lib/live-game";
 import { findPerson } from "../src/lib/people";
@@ -230,8 +230,8 @@ describe("each language has its own words, points and level", () => {
     expect(fr).toBeGreaterThan(0);
     expect([en, all]).toEqual([2 * fr, 3 * fr]);
     const later = new Date(NOW.getTime() + 30 * 86_400_000);
-    expect(await progress.dueByLang(ANA, later)).toEqual({ fr: 1, en: 2 });
-    expect(await progress.dueByLang(ANA, new Date(NOW.getTime() - 1000))).toEqual({ fr: 0, en: 0 });
+    expect(await progress.dueByLang(ANA, later)).toEqual({ fr: 1, en: 2, pt: 0 });
+    expect(await progress.dueByLang(ANA, new Date(NOW.getTime() - 1000))).toEqual({ fr: 0, en: 0, pt: 0 });
 
     const [french2, english2] = [await progress.getProgress(ANA, NOW, "UTC", undefined, "fr"), await progress.getProgress(ANA, NOW, "UTC", undefined, "en")];
     expect([french2.totalXp, english2.totalXp]).toEqual([fr, en]);
@@ -278,7 +278,7 @@ describe("each language has its own words, points and level", () => {
     expect((await findPerson(BEN, userKey(ANA), client))?.langs).toEqual([{ lang: "fr", level: "B1" }, { lang: "en", level: "A2" }]);
     const scores = await progress.scores(ANA, NOW);
     expect(scores.totalXp).toBe(await progress.totalXp(ANA));
-    expect(Object.keys(scores.levels).sort()).toEqual(["en", "fr"]);
+    expect(Object.keys(scores.levels).sort()).toEqual([...LEARNT_LANGS].sort());
   });
 
   it("a session that was left knows its language", async () => {
@@ -345,9 +345,13 @@ describe("a mini lecture in English", () => {
 describe("signing up and switching", () => {
   const page = readFileSync("src/pages/app/welcome.astro", "utf8");
 
-  it("only people who speak Spanish are asked, and nobody who comes with a class", () => {
+  it("everybody is asked which language, but nobody who comes with a class", () => {
     expect(page).toContain("const open = (await undecided(email)) && !classLang;");
-    expect(page).toContain('{open && locale === "es" && (');
+    expect(page).toContain("{open && (");
+    expect(page).toContain("langs={learnable(locale)}");
+    expect(page).toContain("open && !(learn && learnable(locale).includes(learn))");
+    // Nobody is offered their own language, and English only to people who speak Spanish.
+    expect([learnable("es"), learnable("en")]).toEqual([["fr", "en", "pt"], ["fr", "pt"]]);
     expect(page).toContain('error = "Choose the language you want to learn.";');
     expect([getDict("es").welcome.speak, getDict("es").welcome.learn]).toEqual(["¿Qué idioma hablas?", "¿Qué quieres aprender?"]);
   });

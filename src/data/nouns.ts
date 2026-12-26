@@ -149,9 +149,10 @@ export const isRarelyNoun = (french: string): boolean => RARELY.has(french.toLow
 
 /** The gender people use where the dictionaries have both; "" for all other nouns. */
 export function usualGender(noun: string, lang: Lang): "" | "m" | "f" {
-  const { m, f } = ONE_GENDER[lang === "es" ? "es" : "fr"];
+  if (lang !== "fr" && lang !== "es") return "";
+  const { m, f } = ONE_GENDER[lang];
   const word = noun.toLowerCase();
-  return lang === "en" ? "" : m.has(word) ? "m" : f.has(word) ? "f" : "";
+  return m.has(word) ? "m" : f.has(word) ? "f" : "";
 }
 
 /** What a word may be the plural of: hijos → hijo, meses → mes, veces → vez, ratones → ratón, oiseaux → oiseau, ladies → lady. */

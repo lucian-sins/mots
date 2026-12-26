@@ -39,6 +39,12 @@ const ARTICLES: Record<Lang, Array<[RegExp, Gender]>> = {
   ],
   // English has no grammatical gender: the article is dropped and says nothing.
   en: [[/^(?:the|an|a)\s+/i, ""]],
+  pt: [
+    [/^(?:o|um)\s+/i, "m"],
+    [/^(?:a|uma)\s+/i, "f"],
+    [/^(?:os|uns)\s+/i, "m"],
+    [/^(?:as|umas)\s+/i, "f"],
+  ],
 };
 
 /** Remove a leading article and report the gender it implies. */

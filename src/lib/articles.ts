@@ -1,6 +1,6 @@
-/** Gender-aware articles for French and Spanish (plus the/a/an for English), shown next to single words. */
+/** Gender-aware articles for French, Portuguese and Spanish (plus the/a/an for English), shown next to single words. */
 
-import { type ArticleMode, type Gender, type Lang, MODE_LANGS, type Mode, learntLang } from "./lang";
+import { type ArticleMode, type Gender, type Lang, type LearntLang, MODE_LANGS, type Mode, learntLang } from "./lang";
 
 /**
  * French: vowel or mute-h starts take l' — except words with an aspirated h, and those that start like a consonant:
@@ -102,6 +102,7 @@ export function articleFor(word: string, lang: Lang, gender: Gender, mode: Artic
     }
     return gender === "m" ? "un" : "une";
   }
+  if (lang === "pt") return mode === "definite" ? (gender === "m" ? "o" : "a") : gender === "m" ? "um" : "uma";
   // Spanish: feminine nouns with stressed initial a/ha take el/un (el agua, un hacha).
   // (the plural keeps las/unas: el agua, but las aguas)
   if (gender === "f" && spanishTakesEl(word)) {
@@ -127,9 +128,9 @@ export function withArticle(
 export function articleModeLabel(mode: ArticleMode): string {
   switch (mode) {
     case "definite":
-      return "Definite (le/la · el/la · the)";
+      return "Definite (le/la · o/a · el/la · the)";
     case "indefinite":
-      return "Indefinite (un/une · un/una · a/an)";
+      return "Indefinite (un/une · um/uma · un/una · a/an)";
     default:
       return "No articles";
   }
@@ -205,12 +206,20 @@ const STRIP_ARTICLES: Record<Lang, Array<[RegExp, Gender, boolean]>> = {
     [/^(?:las|unas)\s+/i, "f", true],
   ],
   en: [[/^(?:the|an|a)\s+/i, "", false]],
+  pt: [
+    [/^(?:o|um)\s+/i, "m", false],
+    [/^(?:a|uma)\s+/i, "f", false],
+    [/^(?:os|uns)\s+/i, "m", true],
+    [/^(?:as|umas)\s+/i, "f", true],
+  ],
 };
 
 /**
  * Expressions that mean something else without their article (un peu: a little, peu: little) or nothing at all (le long
  * de). For each language: fixed ones and those where no noun follows (les deux, le mien, un par un); the ones that end
  * in "of" (un tas de); when something happens (la semaine dernière); names, with two capitals (La Havane, not "La casa").
+ * In Portuguese the last ones begin with a preposition that looks like the article (a pé, a cavalo); nearly every country
+ * has its article there, which is none of the word (o Brasil).
  */
 const FIXED_EXPRESSIONS: Record<Lang, RegExp[]> = {
   fr: [
@@ -233,6 +242,12 @@ const FIXED_EXPRESSIONS: Record<Lang, RegExp[]> = {
     /^the (?:day|night|week|month|year|morning|evening) (?:before|after)(?:\s|$)/i,
     /^the (?:next|following|previous|same|other) (?:day|night|week|month|year|morning|evening|time)$/i,
     /^The \p{Lu}/u,
+  ],
+  pt: [
+    /^(?:um (?:pouco|pouquinho|bocado|dia)|uma vez|uns poucos|umas poucas|um ao outro|uma à outra|uns aos outros|umas às outras|[oa]s? (?:mais|menos|qual|quais|que|quê|(?:meu|teu|seu|nosso)s?|(?:minha|tua|sua|nossa)s?)|os (?:demais|outros|dois)|as (?:demais|outras|duas)|a gente|os? senhor(?:es)?|as? senhoras?|a maior(?:ia| parte) d[eoa]s?|uma? (?:a|com|contra|de|em|e|ou|por))(?:\s|$)/i,
+    /^(?:o|a|os|as|um|uma) .*\S (?:de|d[oa]s?|a|que)$/i,
+    /^[oa] (?:próxim[oa]|últim[oa]|primeir[oa]|outr[oa]|mesm[oa]) (?:vez|dia|noite|semana|mês|ano|hora)$/i,
+    /^a (?:bordo|caminho|cavalo|cada|dedo|dois|favor|frio|fundo|gás|gosto|jato|lápis|mais|mando|menos|mim|nado|óleo|pé|pedido|prazo|princípio|propósito|quente|rigor|saber|salvo|sangue frio|seco|seguir|sério|sós|tempo|ti|três|vapor|varejo|vácuo|(?:curto|longo|médio) prazo|céu aberto|olho nu|passos largos)(?:\s|$)/i,
   ],
 };
 
@@ -278,6 +293,12 @@ export const AF_OTHER_PLURAL = 16;
 export const AF_OTHER_EPICENE = 32;
 /** English is the language being learnt: the facts above are of the English word, and a verb is shown with its "to". */
 export const AF_LEARNS_ENGLISH = 64;
+/** Portuguese is. With neither of the two it is French. */
+export const AF_LEARNS_PORTUGUESE = 128;
+
+/** The language the word of a card teaches. */
+export const learntIn = (af = 0): LearntLang => ((af & AF_LEARNS_ENGLISH) !== 0 ? "en" : (af & AF_LEARNS_PORTUGUESE) !== 0 ? "pt" : "fr");
+const LEARNS: Record<LearntLang, number> = { fr: 0, en: AF_LEARNS_ENGLISH, pt: AF_LEARNS_PORTUGUESE };
 
 export interface ArticleFactsSource {
   hAspire?: boolean;
@@ -291,7 +312,7 @@ export interface ArticleFactsSource {
 
 export function articleFacts(card: ArticleFactsSource, mode: Mode): number {
   return (
-    (learntLang(mode) === "en" ? AF_LEARNS_ENGLISH : 0) |
+    LEARNS[learntLang(mode)] |
     (card.hAspire ? AF_H_ASPIRE : 0) |
     (card.pluralOnly ? AF_PLURAL_ONLY : 0) |
     (card.epicene ? AF_EPICENE : 0) |
@@ -311,7 +332,7 @@ export interface ArticleCard extends ArticleFactsSource {
 }
 
 export interface DisplayedArticle {
-  /** "le", "l'", "le/la", "les", "el"… — empty when no article is shown. */
+  /** "le", "l'", "le/la", "les", "el", "o"… — empty when no article is shown. */
   article: string;
   /** The bare word the article belongs to. */
   word: string;
@@ -340,12 +361,23 @@ const WITHOUT_ARTICLE: Record<Lang, RegExp> = {
   fr: /^(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|minuit|noël|madame|mademoiselle|monsieur)$/i,
   es: /^(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)$/i,
   en: /^\p{Lu}(?!-|\p{Lu}+$)/u,
+  pt: /^(?:janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/i,
+};
+/** Names of our word lists that have none either: España, but la India; Portugal, but o Brasil. Written small they are another word (china). */
+const NAMES_ALONE: Partial<Record<Lang, RegExp>> = {
+  fr: /^Paris$/,
+  es: /^(?:Afganistán|África|Alemania|América(?: Latina| del (?:Norte|Sur))?|Angola|Argentina|Asia|Australia|Austria|Barcelona|Bélgica|Berlín|Bolivia|Brasil|Brasilia|Buenos Aires|California|Canadá|Chile|China|Colombia|Corea(?: del (?:Norte|Sur))?|Cristo|Croacia|Cuba|Dinamarca|Dios|Ecuador|EE\. UU\.|Egipto|Escocia|Eslovaquia|Eslovenia|España|Estados Unidos|Europa|Filipinas|Finlandia|Francia|Gales|Gran Bretaña|Grecia|Halloween|Holanda|Hungría|Indonesia|Inglaterra|Irak|Irán|Irlanda(?: del Norte)?|Islandia|Israel|Italia|Japón|Jesús|Kenia|Latinoamérica|Lisboa|Londres|Madrid|Marruecos|México|Moscú|Mozambique|Nigeria|Norteamérica|Noruega|Nueva (?:York|Zelanda)|Oriente Medio|Pakistán|Papá Noel|Paraguay|París|Perú|Polonia|Portugal|Río de Janeiro|Roma|Rumanía|Rusia|Sudáfrica|Sudamérica|Suecia|Suiza|Tailandia|Texas|Turquía|Ucrania|Uruguay|Venecia|Venezuela|Viena|Vietnam|Washington)$/,
+  pt: /^(?:Angola|Barcelona|Berlim|Brasília|Buenos Aires|Cristo|Cuba|Deus|Israel|Jesus|Lisboa|Londres|Madri|Moçambique|Moscou|Nova York|Paris|Portugal|Roma|Salvador|São Paulo|Veneza|Viena)$/,
 };
 
 /** English verbs without a "to": to can, to must are nothing. */
 const WITHOUT_TO = /^(?:can|could|may|might|must|shall|should|will|would|ought|used to|let['’]s)(?:\s|$)/i;
 
 const bareText = (text: string) => text.replace(/\s*[([{][^()[\]{}]*[)\]}]\s*/g, " ").replace(/\s+/g, " ").trim();
+
+/** The definite and the indefinite article: el or la turista, los or las turistas. */
+const ONE = { es: { m: ["el", "un"], f: ["la", "una"] }, pt: { m: ["o", "um"], f: ["a", "uma"] } } as const;
+const SEVERAL = { es: { m: ["los", "unos"], f: ["las", "unas"] }, pt: { m: ["os", "uns"], f: ["as", "umas"] } } as const;
 
 function joinArticle(article: string, word: string): string {
   if (!article) return word;
@@ -358,7 +390,7 @@ function joinArticle(article: string, word: string): string {
  * dictionary entry gets one; if the gender is uncertain there is none (never a guess) and the
  * result is flagged `unverified`.
  *
- * pos, h aspiré, plural and épicène come from the dictionary. Spanish: el/la/los/las including el agua.
+ * pos, h aspiré, plural and épicène come from the dictionary. Spanish: el/la/los/las including el agua. Portuguese: o/a/os/as.
  * English: the/a/an only for verified nouns, and only when the mode asks. Where it is the language being learnt, a verb
  * has its "to" in that place, whatever the mode: to go.
  */
@@ -367,7 +399,8 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
   const af = input.af ?? AF_VERIFIED;
   const word = stripLeadingArticle(bareText(input.word), lang).word;
   const none = (unverified = false, pending = false): DisplayedArticle => ({ article: "", word, full: word, gender: "", unverified, pending });
-  const learnt = (af & AF_LEARNS_ENGLISH) !== 0 ? "en" : "fr";
+  // A preview has only the facts of its word (WordInfo). French and Portuguese are always the ones being learnt.
+  const learnt = lang === "fr" || lang === "pt" ? lang : learntIn(af);
   if (lang === "en" && learnt === "en" && pos === "verb" && word && !WITHOUT_TO.test(word)) {
     const bare = word.replace(/^to\s+(?=\S)/i, "");
     return { ...none(), article: "to", word: bare, full: `to ${bare}` };
@@ -382,7 +415,7 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
     return checked ? none(gender !== "" && lang !== "en") : none(false, true);
   }
   if (!checked) return none(false, true);
-  if (WITHOUT_ARTICLE[lang].test(word) || keepsItsArticle(word, lang)) return none();
+  if (WITHOUT_ARTICLE[lang].test(word) || NAMES_ALONE[lang]?.test(word) || keepsItsArticle(word, lang)) return none();
 
   const plural = (af & (lang === learnt ? AF_PLURAL_ONLY : AF_OTHER_PLURAL)) !== 0;
   const both = (af & (lang === learnt ? AF_EPICENE : AF_OTHER_EPICENE)) !== 0;
@@ -391,7 +424,7 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
     const article = plural && !definite ? "" : articleFor(word, "en", "", articleMode); // glasses, not "a glasses"
     return { article, word, full: joinArticle(article, word), gender: "", unverified: false, pending: false };
   }
-  // French says "les" for every plural; Spanish needs the gender (los ojos, las gafas).
+  // French says "les" for every plural; Spanish and Portuguese need the gender (los ojos, os óculos).
   if (!both && gender === "" && !(plural && lang === "fr")) return none(true);
 
   let article: string;
@@ -403,11 +436,11 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
       else if (definite && elide) article = "l'";
       else article = articleFor(word, "fr", gender, articleMode).replace(/^l'$/, gender === "m" ? "le" : "la");
     }
-  } else if (plural) {
-    if (both) article = definite ? "los/las" : "unos/unas";
-    else article = gender === "m" ? (definite ? "los" : "unos") : definite ? "las" : "unas";
   } else {
-    article = both ? (definite ? "el/la" : "un/una") : articleFor(word, "es", gender, articleMode);
+    const forms = (plural ? SEVERAL : ONE)[lang];
+    const at = definite ? 0 : 1;
+    if (both || gender === "") article = `${forms.m[at]}/${forms.f[at]}`;
+    else article = plural ? forms[gender][at] : articleFor(word, lang, gender, articleMode);
   }
   return { article, word, full: joinArticle(article, word), gender: both || (plural && lang === "fr") ? "" : gender, unverified: false, pending: false };
 }

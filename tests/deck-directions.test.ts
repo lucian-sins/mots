@@ -11,9 +11,9 @@ import { DeckRepo } from "../src/lib/decks";
 import { MODE_LANGS, MODES } from "../src/lib/lang";
 
 describe("new-deck direction tiles", () => {
-  it("has the four French directions and the two English ones with their flags and labels", () => {
+  it("has both directions of every pair of languages, with their flags and labels", () => {
     expect(DIRECTION_TILES.map((d) => d.mode).sort()).toEqual([...MODES].sort());
-    expect(DIRECTION_TILES.map((d) => d.mode)).toEqual(["esfr", "fres", "enfr", "fren", "esen", "enes"]);
+    expect(DIRECTION_TILES.map((d) => d.mode)).toEqual(["esfr", "fres", "enfr", "fren", "esen", "enes", "espt", "ptes", "enpt", "pten"]);
     for (const tile of DIRECTION_TILES) {
       expect({ from: tile.from, to: tile.to }).toEqual({
         from: MODE_LANGS[tile.mode].source,

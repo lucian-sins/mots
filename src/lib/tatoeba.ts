@@ -1,9 +1,9 @@
 /**
  * Example sentences from Tatoeba (human-written, CC BY 2.0 FR) for a word with the meaning on its card: avocat has one
  * sentence as "abogado" and another one as "aguacate". The `fr` field holds the one in the language being learnt (French,
- * or English for people who speak Spanish), and `es` the one in their own.
+ * Portuguese, or English for people who speak Spanish), and `es` the one in their own.
  *   1. Everyday words have a sentence that was chosen beforehand (src/data/examples-es.ts and examples-en.ts for French,
- *      examples-english.ts for English).
+ *      examples-english.ts for English, examples-pt-es.ts and examples-pt-en.ts for Portuguese).
  *   2. For the others Tatoeba is asked for short sentences with the word; they are cached for 30 days.
  * A sentence whose translation does not say what is on the card is no example of it: rather none than a wrong one.
  * The data stays on the server, so no client component may import this file.
@@ -12,10 +12,13 @@
 import readyEn from "../data/examples-en";
 import readyEnglish from "../data/examples-english";
 import readyEs from "../data/examples-es";
+import readyPtEn from "../data/examples-pt-en";
+import readyPtEs from "../data/examples-pt-es";
 import { cacheGet, cacheSet } from "./cache";
 import { foldForSearch } from "./fold";
 import { openEnd } from "./grading";
-import type { LearntLang } from "./lang";
+import type { Lang, LearntLang } from "./lang";
+import { brazilian } from "./portuguese";
 import { singleFlight } from "./single-flight";
 
 export interface Example {
@@ -28,7 +31,7 @@ export interface Example {
 }
 
 /** Tatoeba language codes. */
-const TATOEBA_ISO = { fr: "fra", es: "spa", en: "eng" } as const;
+const TATOEBA_ISO: Record<Lang, string> = { fr: "fra", es: "spa", en: "eng", pt: "por" };
 export type OtherLang = "es" | "en";
 
 /** What the card is about, so the sentence is too. */
@@ -99,7 +102,7 @@ interface Ready extends Example {
   meaning: string;
 }
 
-const READY: Record<LearntLang, Partial<Record<OtherLang, string>>> = { fr: { es: readyEs, en: readyEn }, en: { es: readyEnglish } };
+const READY: Record<LearntLang, Partial<Record<OtherLang, string>>> = { fr: { es: readyEs, en: readyEn }, en: { es: readyEnglish }, pt: { es: readyPtEs, en: readyPtEn } };
 const books = new Map<string, Map<string, Ready[]>>();
 
 /** The sentences chosen beforehand for a word, one for each meaning. */
@@ -138,6 +141,13 @@ const MOST_TRANSLATIONS = 4;
 const UNSUITABLE =
   /(?<!\p{L})(?:sex|porn|viol(?:er|ée?s?|s?|ar|ad[ao]s?)(?!\p{L})|rap(?:e|ed|ist)(?!\p{L})|suicid|nazi|hitler|p[ée]nis|vagin|(?:nue?s?|nude|naked)(?!\p{L})|desnud|bais(?:er|é|ée)(?!\p{L})|fuck|foll(?:ar|ad)|jod(?:er|id)|coño|coj[oó]n|merd|mierd|shit|put(?:es?|ain|[ao]s?)(?!\p{L})|whore|bitch|salop|salaud|conn(?:e|es|ard|asse)|encul|culo?s?(?!\p{L})|ass(?:hole)?(?!\p{L})|chier|cag(?:ar|ad)|piss|couill|polla|dick(?!\p{L})|cock(?!\p{L})|drog|drug|coca[iï]n|h[ée]ro[iïí]n[ea]?(?!\p{L})|mari[jh]uana|cannabis|tu(?:er|ée?s?|ait)(?!\p{L})|kill|mat(?:ar|ad|ó|é|aron)|assassin|asesin|murder|meurtr|tortur|cad[aá]v|corpse|pendu|esclav|slave|terroris|avort|abort|ivres?(?!\p{L})|soûl|saoul|borrach|drunk|bomb[aes]?s?(?!\p{L})|gueule|n[èe]gre|nigger|idiot|imb[ée]cil|stupid|est[úu]pid)/iu;
 
+/** …the same in Portuguese, and what only people in Portugal say or write: autocarro, está a chover, económico. */
+const UNSUITABLE_IN_BRAZIL =
+  /(?<!\p{L})(?:estupr|fod[aeiu]|porra|caralho|buceta|bunda|nu[as]?s?(?!\p{L})|pelad[oa]|mat(?:ou|aram|ado|ei)(?!\p{L})|mort[oa]s?(?!\p{L})|bêbad|maconha|burr[oa]s?(?!\p{L})|autocarro|comboio|telemóve|casas? de banho|raparig|pequenos?[- ]almoço|frigorífic|talhos?(?!\p{L})|ecrãs?(?!\p{L})|portage|[ck]onnosco|convosco|toda a gente|chávena|peúga|miúd[oa]|gaj[oa]s?(?!\p{L})|(?:est(?:ou|ás?|amos|ão|avam?|ive|eve)|continuam?|and[ao]m?) a (?!favor|par(?!\p{L}))\p{L}+[aeio]r(?!\p{L}))/iu;
+const fitsBrazil = (text: string) => !UNSUITABLE_IN_BRAZIL.test(text) && brazilian(text.toLowerCase()) === text.toLowerCase();
+/** Most Brazilians say você. */
+const SAYS_TU = /(?<!\p{L})(?:tu|ti|contigo|teus?|tuas?|estás|tens|vais|podes|queres|sabes|vós|voss[oa]s?)(?!\p{L})/iu;
+
 /** One complete sentence of a few words, without figures, quotes or brackets. */
 const isPlain = (text: string) =>
   /^[\p{Lu}¿¡]/u.test(text) && /[.!?]$/.test(text) && !/[.!?…]\s*[\p{L}¿¡]|[«»"“”()[\]\d;:–—*_%€$/…]/u.test(text) && !UNSUITABLE.test(text);
@@ -163,7 +173,7 @@ export function candidatesIn(data: unknown, word: string, iso: string, learnt: L
   return rows.flatMap((row) => {
     const { id, text, translations } = row as { id?: number; text?: string; translations?: { text?: string; lang?: string; is_direct?: boolean }[] };
     if (typeof id !== "number" || typeof text !== "string" || !containsWord(text, word, learnt)) return [];
-    if (!isPlain(text) || tokens(text).length < 3 || tokens(text).length > MOST_WORDS) return [];
+    if (!isPlain(text) || tokens(text).length < 3 || tokens(text).length > MOST_WORDS || (learnt === "pt" && !fitsBrazil(text))) return [];
     const usable = (Array.isArray(translations) ? translations : []).filter((one) => one?.lang === iso && typeof one.text === "string" && isPlain(one.text));
     const to = [...usable.filter((one) => one.is_direct), ...usable.filter((one) => !one.is_direct)].map((one) => one.text!);
     return to.length > 0 ? [{ id, fr: learnt === "fr" ? punctuated(text) : text, to: [...new Set(to)].slice(0, MOST_TRANSLATIONS) }] : [];
@@ -171,7 +181,7 @@ export function candidatesIn(data: unknown, word: string, iso: string, learnt: L
 }
 
 const flights = new Map<string, Promise<Candidate[]>>();
-const keyOf = (word: string, other: OtherLang, learnt: LearntLang) => `tatoeba2:${learnt === "en" ? "eng-" : ""}${TATOEBA_ISO[other]}:${word}`;
+const keyOf = (word: string, other: OtherLang, learnt: LearntLang) => `tatoeba2:${learnt === "fr" ? "" : `${TATOEBA_ISO[learnt]}-`}${TATOEBA_ISO[other]}:${word}`;
 
 async function candidatesFor(word: string, other: OtherLang, learnt: LearntLang, fetcher: Fetcher): Promise<Candidate[]> {
   const key = keyOf(word, other, learnt);
@@ -184,8 +194,8 @@ async function candidatesFor(word: string, other: OtherLang, learnt: LearntLang,
       q: `=${word}`,
       word_count: `3-${MOST_WORDS}`,
       is_unapproved: "no",
-      // Everybody writes English there.
-      ...(learnt === "en" ? { is_native: "yes" } : {}),
+      // Everybody writes English there, and some people Portuguese.
+      ...(learnt === "fr" ? {} : { is_native: "yes" }),
       "trans:lang": iso,
       "trans:is_unapproved": "no",
       sort: "relevance",
@@ -238,7 +248,7 @@ const SPOKEN_ENGLISH = /(?<![\p{L}'])(?:ain't|gonna|wanna|gotta|gimme|lemme|dunn
  */
 function distance(fr: string, es: string, meaning: Sayings, learnt: LearntLang): number {
   const asOnTheCard = ` ${tokens(es).join(" ")} `.includes(` ${meaning.map(({ word }) => word).join(" ")} `);
-  const spoken = learnt === "en" ? SPOKEN_ENGLISH.test(normalizeForMatch(fr)) : isSpokenFrench(fr);
+  const spoken = learnt === "fr" ? isSpokenFrench(fr) : (learnt === "en" ? SPOKEN_ENGLISH : SAYS_TU).test(normalizeForMatch(fr));
   const capitals = (learnt === "en" ? fr.replace(/(?<!\p{L})I(?!\p{L})/gu, "") : fr).slice(1).match(/\p{Lu}/gu)?.length ?? 0;
   return Math.abs(tokens(fr).length - 6) + 2 * capitals + (asOnTheCard ? 0 : 1.5) + (spoken ? 5 : 0);
 }
@@ -246,7 +256,7 @@ function distance(fr: string, es: string, meaning: Sayings, learnt: LearntLang):
 /** Did the app choose this sentence itself? One that a person or the AI wrote is theirs. */
 async function isOurs(word: string, sentence: string, other: OtherLang, learnt: LearntLang): Promise<boolean> {
   if (readyExamples(word, other, learnt).some(({ fr }) => fr === sentence)) return true;
-  if (learnt === "en") return (await cacheGet<Candidate[]>(keyOf(word, other, learnt)))?.some(({ fr }) => fr === sentence) ?? false;
+  if (learnt !== "fr") return (await cacheGet<Candidate[]>(keyOf(word, other, learnt)))?.some(({ fr }) => fr === sentence) ?? false;
   // Until version 2 only one sentence was kept, whatever its meaning.
   const before = other === "es" ? `tatoeba1:${word}` : `tatoeba1:${TATOEBA_ISO[other]}:${word}`;
   const [found, old] = await Promise.all([cacheGet<Candidate[]>(keyOf(word, other, learnt)), cacheGet<{ example: Example | null }>(before)]);

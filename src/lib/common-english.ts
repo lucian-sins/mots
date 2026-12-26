@@ -207,10 +207,13 @@ export function englishGrammar(card: Pick<Card, "text" | "answer" | "pos">, mode
 
 /** The plural of an English noun, whether it is in the list or not; "" where it is not certain. */
 export function englishPlural(noun: string): string {
-  const entry = englishEntries(noun).find(({ pos }) => pos === "noun");
+  // A march is no month: marches.
+  const entry = englishEntries(noun).find(({ pos, word }) => pos === "noun" && word[0] === noun[0]);
   if (entry) return inPlural(entry);
   const at = noun.lastIndexOf(" ") + 1;
   if (at === 0) return regularPlural(noun);
+  const [, first = "", rest = ""] = /^(\S+)( of .+| in charge)$/.exec(noun) ?? [];
+  if (first) return englishPlural(first) && englishPlural(first) + rest; // points of view
   const last = / (?:and|for|in|of|to) | (?:after|before|up)$/.test(noun) ? "" : englishPlural(noun.slice(at)); // shopping malls, daily lives
   return last && noun.slice(0, at) + last;
 }

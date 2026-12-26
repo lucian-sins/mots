@@ -5,7 +5,7 @@
 
 import { type Card, type Deck } from "./decks";
 import { AF_VERIFIED, articleFacts, articleForms, sideArticle } from "./articles";
-import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
+import { PERSONS, TENSES, rightForms, verbsOf } from "./conjugate";
 import { type Grammar, type GrammarGame, bestVerdict, grammarTasks, isGrammarGame } from "./grammar";
 import { type Verdict, acceptedAnswers, gradeAnswer } from "./grading";
 import { type Gender, type Lang, MODE_LANGS, type Mode, learntIsSource, learntLang } from "./lang";
@@ -67,18 +67,9 @@ export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: s
       return french ? { accepted: [french], lang: learnt } : null;
     case "conjugation": {
       // The client picks person and tense per day; any form of the verb can be right.
-      const verb = french.toLowerCase();
-      const forms = new Set<string>();
-      for (const tense of ["present", "passe"] as Tense[]) {
-        for (let person = 0; person < PRONOUNS.length; person++) {
-          const form = conjugate(verb, tense, person as Person);
-          if (form) {
-            forms.add(form);
-            forms.add(withPronoun(person as Person, form));
-          }
-        }
-      }
-      return forms.size > 0 ? { accepted: [...forms], lang: "fr" } : null;
+      const verbs = verbsOf(learnt);
+      const forms = new Set(TENSES.flatMap((tense) => PERSONS.flatMap((person) => rightForms(verbs, french.toLowerCase(), tense, person))));
+      return forms.size > 0 ? { accepted: [...forms], lang: learnt } : null;
     }
     default:
       return null;

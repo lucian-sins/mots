@@ -4,8 +4,8 @@
  * recall → produce → use).
  */
 
-import { AF_LEARNS_ENGLISH, sideArticle } from "./articles";
-import { isConjugable } from "./conjugate";
+import { learntIn, sideArticle } from "./articles";
+import { verbsOf } from "./conjugate";
 import { type Grammar, grammarTasks } from "./grammar";
 import type { LearntLang } from "./lang";
 
@@ -48,9 +48,9 @@ export function isGameMode(value: unknown): value is GameMode {
 }
 
 /** English has no le and la, and no feminine to type. */
-const ONLY_FRENCH: ReadonlySet<string> = new Set(["gender", "article", "morph"]);
+const NOT_IN_ENGLISH: ReadonlySet<string> = new Set(["gender", "article", "morph"]);
 
-export const isPlayedIn = (mode: GameMode, lang: LearntLang): boolean => lang === "fr" || !ONLY_FRENCH.has(mode);
+export const isPlayedIn = (mode: GameMode | CardGame, lang: LearntLang): boolean => lang !== "en" || !NOT_IN_ENGLISH.has(mode);
 
 /** Recognition games never earn "Easy" and earn less XP than production games. */
 export const RECOGNITION: ReadonlySet<string> = new Set(["choice", "pairs", "gender", "discover", "flip"]);
@@ -93,15 +93,13 @@ export function findWord(sentence: string, word: string): number {
   return -1;
 }
 
-/** Is the word of this card an English one? */
-export const isEnglish = (card: Pick<PlayableCard, "af">): boolean => ((card.af ?? 0) & AF_LEARNS_ENGLISH) !== 0;
-
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
-  if (isEnglish(card) && ONLY_FRENCH.has(game)) return false;
+  const lang = learntIn(card.af);
+  if (!isPlayedIn(game, lang)) return false;
   switch (game) {
     case "gender":
       // Le or la? Only for a verified noun that shows one single-gender article (not épicène, not plural-only).
-      return sideArticle({ word: card.french, lang: "fr", gender: card.frenchGender, pos: card.pos, af: card.af }).gender !== "" && !card.french.includes(" ");
+      return sideArticle({ word: card.french, lang, gender: card.frenchGender, pos: card.pos, af: card.af }).gender !== "" && !card.french.includes(" ");
     case "cloze":
       return findWord(card.exampleFr, card.french) !== -1;
     case "article":
@@ -109,8 +107,8 @@ export function canPlay(game: CardGame, card: PlayableCard): boolean {
     case "plural":
       return grammarTasks(game, card).length > 0;
     case "conjugation":
-      if (isEnglish(card)) return grammarTasks(game, card).length > 0;
-      return card.pos === "verb" && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
+      if (lang === "en") return grammarTasks(game, card).length > 0;
+      return card.pos === "verb" && verbsOf(lang).isConjugable(card.french);
     default:
       return true;
   }

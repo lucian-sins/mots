@@ -9,11 +9,11 @@ import { en } from "../src/i18n/en";
 import { es } from "../src/i18n/es";
 import { getDict } from "../src/i18n";
 import { gradeTyped, isGradeable } from "../src/lib/answer-check";
-import { AF_LEARNS_ENGLISH, VERIFY_VERSION, articleFacts, sideArticle, spokenSide } from "../src/lib/articles";
+import { AF_LEARNS_ENGLISH, VERIFY_VERSION, articleFacts, learntIn, sideArticle, spokenSide } from "../src/lib/articles";
 import { commonDetails, commonGrammar } from "../src/lib/common-words";
 import type { Card, Deck } from "../src/lib/decks";
 import { chatLanguage, contentWords, englishWord, guessLanguage } from "../src/lib/french";
-import { GAME_MODES, type GameMode, canPlay, gameFor, isEnglish, isPlayedIn, pickGame } from "../src/lib/games";
+import { GAME_MODES, type GameMode, canPlay, gameFor, isPlayedIn, pickGame } from "../src/lib/games";
 import { gradeAnswer } from "../src/lib/grading";
 import { type GrammarGame, type GrammarTask, gradeGrammar, grammarTasks } from "../src/lib/grammar";
 import { type Mode, defaultArticles, flipMode, learntIsSource, learntLang, modeOf, otherLang } from "../src/lib/lang";
@@ -58,7 +58,7 @@ describe("the games for English", () => {
   it("the smart mix never picks one of those three for an English word", () => {
     const cards = [playable("dog", "perro", { exampleFr: "My dog is black." }), playable("go", "ir"), playable("small", "pequeño"), playable("child", "niño")];
     for (const one of cards) {
-      expect(isEnglish(one)).toBe(true);
+      expect(learntIn(one.af)).toBe("en");
       for (const game of ["gender", "article", "morph"] as const) expect(canPlay(game, one)).toBe(false);
       for (const stability of [0, 1, 5, 15, 40, 90]) {
         for (let seed = 0; seed < 25; seed++) {

@@ -11,7 +11,7 @@ export const es = {
     start: "Empezar",
   },
   meta: {
-    tagline: "Vocabulario de francés e inglés que de verdad recuerdas.",
+    tagline: "Vocabulario de francés, inglés y portugués que de verdad recuerdas.",
   },
   common: {
     appName: "Mots",
@@ -30,7 +30,7 @@ export const es = {
   },
   // Shared UI primitives (flags, sheets, snackbar, selection): src/components/ui
   ui: {
-    flags: { fr: "Francés", es: "Español", en: "Inglés" },
+    flags: { fr: "Francés", es: "Español", en: "Inglés", pt: "Portugués" },
     close: "Cerrar",
     cancel: "Cancelar",
     undo: "Deshacer",
@@ -46,6 +46,7 @@ export const es = {
     es: "español",
     fr: "francés",
     en: "inglés",
+    pt: "portugués",
   },
   gender: {
     m: "masculino",
@@ -524,6 +525,7 @@ export const es = {
     noVoiceFr: "No hay voz en francés en este dispositivo. Instala una voz francesa en los ajustes del sistema.",
     noVoiceEs: "No hay voz en español en este dispositivo. Instala una voz española en los ajustes del sistema.",
     noVoiceEn: "No hay voz en inglés en este dispositivo. Instala una voz inglesa en los ajustes del sistema.",
+    noVoicePt: "No hay voz en portugués de Brasil en este dispositivo. Instala una voz brasileña en los ajustes del sistema.",
   },
   card: {
     plural: "plural: {v}",
@@ -694,8 +696,6 @@ export const es = {
     newDeckName: "Chat — {name}",
     deckName: "Nombre",
     direction: "Dirección",
-    dirFres: "Francés → Español",
-    dirFren: "Francés → Inglés",
     createAndAdd: "Crear y añadir",
     creating: "Creando…",
     deckNameRequired: "Escribe un nombre para el mazo.",
@@ -860,12 +860,12 @@ export const es = {
     home: "Volver al inicio",
   },
   home: {
-    title: "Mots — vocabulario de francés e inglés que recuerdas",
+    title: "Mots — vocabulario de francés, inglés y portugués que recuerdas",
     taglineBefore: "Vocabulario que ",
     taglineEm: "recuerdas",
     taglineAfter: ".",
     intro:
-      "Aprende francés o inglés con tus propios mazos o con los de tu profe. Cada palabra trae su significado, su gramática y cómo suena, y vuelve a salir justo cuando estás a punto de olvidarla.",
+      "Aprende francés, inglés o portugués de Brasil con tus propios mazos o con los de tu profe. Cada palabra trae su significado, su gramática y cómo suena, y vuelve a salir justo cuando estás a punto de olvidarla.",
     start: "Entrar o crear cuenta",
     features: [
       "Juegos para escribir, elegir y unir palabras",
@@ -1204,7 +1204,7 @@ export const es = {
   about: {
     title: "Acerca de y créditos",
     intro:
-      "{app} v{version}: vocabulario en francés, español e inglés con significados de Wiktionary, artículos, IPA y repetición espaciada FSRS. Software libre (MIT).",
+      "{app} v{version}: vocabulario en francés, inglés, portugués y español con significados de Wiktionary, artículos, IPA y repetición espaciada FSRS. Software libre (MIT).",
     data: "Datos",
     dataBody:
       "Wiktionary: contenido © colaboradores de Wiktionary, con licencia CC BY-SA 3.0/4.0, extraído por wiktextract y publicado en kaikki.org. De ahí vienen los significados, la IPA y el género. Si compartes mazos exportados, conserva la atribución CC BY-SA.",
@@ -1375,6 +1375,10 @@ export const es = {
     dirFrEnHint: "Ves francés, respondes en inglés",
     dirEsEnHint: "Ves español, respondes en inglés",
     dirEnEsHint: "Ves inglés, respondes en español",
+    dirEsPtHint: "Ves español, respondes en portugués",
+    dirPtEsHint: "Ves portugués, respondes en español",
+    dirEnPtHint: "Ves inglés, respondes en portugués",
+    dirPtEnHint: "Ves portugués, respondes en inglés",
     iconColor: "Icono y color",
     preview: "Vista previa",
     emojiStrip: "Iconos sugeridos",
@@ -2295,6 +2299,7 @@ export const esForEnglish: Changes<typeof es> = {
     },
     noCardsHint: "Prueba otro juego o añade más palabras.",
   },
+  reading: { focus: { "passe-compose": "Past simple", imparfait: "Past continuous" } },
   settings: { fxVoice: "Decir la palabra en inglés" },
   dashboard: { hello: "Hello," },
   deckUi: { namePlaceholder: "Unit 1 — Greetings" },
@@ -2307,4 +2312,46 @@ export const esForEnglish: Changes<typeof es> = {
     testPlaceholder: "En inglés",
   },
   teach: { printing: { writeHelp: "Escribe en inglés:" } },
+};
+
+/** …and for whoever is learning Portuguese. */
+export const esForPortuguese: Changes<typeof es> = {
+  articles: {
+    definite: "Definidos — o/a · el/la · the",
+    indefinite: "Indefinidos — um/uma · un/una · a/an",
+  },
+  groups: { intro: "Estudia con otras personas: comparte mazos, chatea en portugués y mira cómo avanza el grupo." },
+  card: { exampleFr: "Frase de ejemplo (portugués)" },
+  games: {
+    modes: {
+      gender: { name: "¿Um o uma?" },
+      article: { hint: "o, a, os, as, um o uma" },
+      morph: { hint: "Ves o ator y escribes a atriz" },
+      plural: { hint: "Ves o pão y escribes os pães" },
+    },
+    typeFrench: "Escribe en portugués…",
+    whichFrench: "¿Cómo se dice en portugués?",
+    articleDefinite: "¿Qué artículo? o, a, os o as",
+    articleIndefinite: "¿Qué artículo? um o uma",
+    passe: "pasado",
+    genderTitle: "¿Um o uma?",
+    genderLeft: "um",
+    genderRight: "uma",
+  },
+  reading: { focus: { "passe-compose": "Pretérito perfeito", imparfait: "Imperfeito" } },
+  settings: {
+    fxVoice: "Decir la palabra en portugués",
+    fxArticlesPracticeHint: "Un nombre portugués escrito sin su artículo cuenta como casi correcto.",
+  },
+  dashboard: { hello: "Olá," },
+  deckUi: { namePlaceholder: "Unidade 1 — Saudações" },
+  statsPage: { achievementNames: { level_3: "Nivel Viajante" } },
+  quickAdd: { hint: "También puedes pegar una lista, o pares como «o gato = el gato». Con el artículo se guarda también el género." },
+  classWork: {
+    testIntroWrite: "Escribe cada palabra en portugués. Con artículo o sin él.",
+    testIntroChoice: "Elige la palabra en portugués.",
+    testAsk: "¿Cómo se dice en portugués?",
+    testPlaceholder: "En portugués",
+  },
+  teach: { printing: { writeHelp: "Escribe en portugués:" } },
 };

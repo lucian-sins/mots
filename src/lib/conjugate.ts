@@ -1,103 +1,42 @@
 /**
- * Light conjugation for the "Conjugación" game: présent and passé composé of
- * regular -er/-ir/-re verbs and the 20 most common irregular verbs.
+ * The "Conjugación" game: a verb, a person and a tense of everyday life (the present, or the past people talk in).
+ * The forms come from french-verbs.ts and portuguese-verbs.ts; English verbs are asked for their past and participle
+ * instead (grammar.ts).
  */
 
+import { frenchVerb, goesWithBoth, goesWithEtre, otherPresent } from "./french-verbs";
+import type { LearntLang } from "./lang";
+import { isPortugueseVerb, portugueseForms } from "./portuguese-verbs";
+
 export type Person = 0 | 1 | 2 | 3 | 4 | 5; // je, tu, il/elle, nous, vous, ils/elles
+/** "passe": passé composé in French, pretérito perfeito in Portuguese. */
 export type Tense = "present" | "passe";
+export const TENSES: readonly Tense[] = ["present", "passe"];
+export const PERSONS: readonly Person[] = [0, 1, 2, 3, 4, 5];
+
+/** What the game needs to know of a language. */
+export interface Verbs {
+  pronouns: readonly string[];
+  isConjugable(verb: string): boolean;
+  /** The form to learn; null when it is no verb, or one without this form. */
+  conjugate(verb: string, tense: Tense, person: Person): string | null;
+  /** The form as it is said: j'ai, il/elle a. */
+  withPronoun(person: Person, form: string): string;
+  /** Right as well: je paye, je suis allée. */
+  others(verb: string, tense: Tense, person: Person): string[];
+}
 
 export const PRONOUNS = ["je", "tu", "il/elle", "nous", "vous", "ils/elles"];
+const AVOIR = frenchVerb("avoir")!.present;
+const ETRE = frenchVerb("être")!.present;
 
-const IRREGULAR_PRESENT: Record<string, string[]> = {
-  être: ["suis", "es", "est", "sommes", "êtes", "sont"],
-  avoir: ["ai", "as", "a", "avons", "avez", "ont"],
-  aller: ["vais", "vas", "va", "allons", "allez", "vont"],
-  faire: ["fais", "fais", "fait", "faisons", "faites", "font"],
-  pouvoir: ["peux", "peux", "peut", "pouvons", "pouvez", "peuvent"],
-  vouloir: ["veux", "veux", "veut", "voulons", "voulez", "veulent"],
-  venir: ["viens", "viens", "vient", "venons", "venez", "viennent"],
-  prendre: ["prends", "prends", "prend", "prenons", "prenez", "prennent"],
-  dire: ["dis", "dis", "dit", "disons", "dites", "disent"],
-  voir: ["vois", "vois", "voit", "voyons", "voyez", "voient"],
-  savoir: ["sais", "sais", "sait", "savons", "savez", "savent"],
-  devoir: ["dois", "dois", "doit", "devons", "devez", "doivent"],
-  mettre: ["mets", "mets", "met", "mettons", "mettez", "mettent"],
-  partir: ["pars", "pars", "part", "partons", "partez", "partent"],
-  sortir: ["sors", "sors", "sort", "sortons", "sortez", "sortent"],
-  dormir: ["dors", "dors", "dort", "dormons", "dormez", "dorment"],
-  lire: ["lis", "lis", "lit", "lisons", "lisez", "lisent"],
-  écrire: ["écris", "écris", "écrit", "écrivons", "écrivez", "écrivent"],
-  boire: ["bois", "bois", "boit", "buvons", "buvez", "boivent"],
-  connaître: ["connais", "connais", "connaît", "connaissons", "connaissez", "connaissent"],
-  manger: ["mange", "manges", "mange", "mangeons", "mangez", "mangent"],
-  commencer: ["commence", "commences", "commence", "commençons", "commencez", "commencent"],
-  naître: ["nais", "nais", "naît", "naissons", "naissez", "naissent"],
-  mourir: ["meurs", "meurs", "meurt", "mourons", "mourez", "meurent"],
-  devenir: ["deviens", "deviens", "devient", "devenons", "devenez", "deviennent"],
-  revenir: ["reviens", "reviens", "revient", "revenons", "revenez", "reviennent"],
-};
+export const isConjugable = (verb: string): boolean => frenchVerb(verb) !== null;
 
-const PARTICIPLES: Record<string, string> = {
-  être: "été", avoir: "eu", aller: "allé", faire: "fait", pouvoir: "pu", vouloir: "voulu",
-  venir: "venu", prendre: "pris", dire: "dit", voir: "vu", savoir: "su", devoir: "dû",
-  mettre: "mis", partir: "parti", sortir: "sorti", dormir: "dormi", lire: "lu", écrire: "écrit",
-  boire: "bu", connaître: "connu", manger: "mangé", commencer: "commencé",
-  arriver: "arrivé", entrer: "entré", rentrer: "rentré", rester: "resté", tomber: "tombé",
-  naître: "né", mourir: "mort", monter: "monté", descendre: "descendu", passer: "passé",
-  retourner: "retourné", devenir: "devenu", revenir: "revenu",
-};
-
-/** Verbs conjugated with être in the passé composé (DR MRS VANDERTRAMP). */
-const ETRE_VERBS = new Set([
-  "aller", "venir", "partir", "sortir", "arriver", "entrer", "rentrer", "rester", "tomber", "naître",
-  "mourir", "monter", "descendre", "passer", "retourner", "devenir", "revenir",
-]);
-
-const AVOIR = IRREGULAR_PRESENT.avoir;
-const ETRE = IRREGULAR_PRESENT.être;
-
-export function isConjugable(verb: string): boolean {
-  const v = verb.trim().toLowerCase();
-  if (v.includes(" ")) return false;
-  return v in IRREGULAR_PRESENT || /^[a-zéèêëîïôûç]+(er|ir|re)$/.test(v);
-}
-
-export function present(verb: string, person: Person): string | null {
-  const v = verb.trim().toLowerCase();
-  if (v in IRREGULAR_PRESENT) return IRREGULAR_PRESENT[v][person];
-  if (v.endsWith("er")) {
-    const stem = v.slice(0, -2);
-    return stem + ["e", "es", "e", "ons", "ez", "ent"][person];
-  }
-  if (v.endsWith("ir")) {
-    const stem = v.slice(0, -2);
-    return stem + ["is", "is", "it", "issons", "issez", "issent"][person];
-  }
-  if (v.endsWith("re")) {
-    const stem = v.slice(0, -2);
-    return stem + ["s", "s", "", "ons", "ez", "ent"][person];
-  }
-  return null;
-}
-
-export function participle(verb: string): string | null {
-  const v = verb.trim().toLowerCase();
-  if (v in PARTICIPLES) return PARTICIPLES[v];
-  if (v.endsWith("er")) return v.slice(0, -2) + "é";
-  if (v.endsWith("ir")) return v.slice(0, -2) + "i";
-  if (v.endsWith("re")) return v.slice(0, -2) + "u";
-  return null;
-}
-
-export function passeCompose(verb: string, person: Person): string | null {
-  const v = verb.trim().toLowerCase();
-  const p = participle(v);
-  if (!p) return null;
-  if (ETRE_VERBS.has(v)) {
-    const agreed = person >= 3 ? `${p}s` : p;
-    return `${ETRE[person]} ${agreed}`;
-  }
-  return `${AVOIR[person]} ${p}`;
+export function conjugate(verb: string, tense: Tense, person: Person): string | null {
+  const forms = frenchVerb(verb);
+  if (!forms) return null;
+  if (tense === "present") return forms.present[person];
+  return goesWithEtre(verb) ? `${ETRE[person]} ${forms.participle}${person >= 3 ? "s" : ""}` : `${AVOIR[person]} ${forms.participle}`;
 }
 
 /** "je" becomes "j'" before a vowel or mute h. */
@@ -106,6 +45,39 @@ export function withPronoun(person: Person, form: string): string {
   return `${PRONOUNS[person]} ${form}`;
 }
 
-export function conjugate(verb: string, tense: Tense, person: Person): string | null {
-  return tense === "present" ? present(verb, person) : passeCompose(verb, person);
+/** Elle est allée, vous êtes allé: whoever says it decides. */
+function otherFrench(verb: string, tense: Tense, person: Person): string[] {
+  if (tense === "present") return otherPresent(verb, person);
+  const participle = frenchVerb(verb)?.participle;
+  if (!participle || !goesWithEtre(verb)) return [];
+  const endings = person < 3 ? ["e"] : person === 4 ? ["", "e", "es"] : ["es"];
+  return [...endings.map((ending) => `${ETRE[person]} ${participle}${ending}`), ...(goesWithBoth(verb) ? [`${AVOIR[person]} ${participle}`] : [])];
+}
+
+const FRENCH: Verbs = { pronouns: PRONOUNS, isConjugable, conjugate, withPronoun, others: otherFrench };
+
+const PORTUGUESE_PRONOUNS = ["eu", "você", "ele/ela", "nós", "vocês", "eles/elas"];
+/** Você has the form of ele. */
+const PORTUGUESE_FORM = [0, 1, 1, 2, 3, 3] as const;
+const portuguese = (verb: string, tense: Tense, person: Person) => portugueseForms(verb, tense)?.[PORTUGUESE_FORM[person]] ?? null;
+const PORTUGUESE: Verbs = {
+  pronouns: PORTUGUESE_PRONOUNS,
+  isConjugable: isPortugueseVerb,
+  conjugate: portuguese,
+  withPronoun: (person, form) => `${PORTUGUESE_PRONOUNS[person]} ${form}`,
+  // Portugal writes falámos.
+  others: (verb, tense, person) => (tense === "passe" && person === 3 && verb.trim().endsWith("ar") ? [portuguese(verb, tense, person)?.replace(/amos$/, "ámos") ?? ""].filter(Boolean) : []),
+};
+
+export const verbsOf = (lang: LearntLang): Verbs => (lang === "pt" ? PORTUGUESE : FRENCH);
+
+/** Everything that is right for one question, with its pronoun or without: va, il/elle va, il va, elle va. */
+export function rightForms(verbs: Verbs, verb: string, tense: Tense, person: Person): string[] {
+  const main = verbs.conjugate(verb, tense, person);
+  if (!main) return [];
+  return [main, ...verbs.others(verb, tense, person)].flatMap((form) => {
+    const full = verbs.withPronoun(person, form);
+    const either = /^(\p{L}+)\/(\p{L}+) (.+)$/u.exec(full);
+    return either ? [form, full, `${either[1]} ${either[3]}`, `${either[2]} ${either[3]}`] : [form, full];
+  });
 }

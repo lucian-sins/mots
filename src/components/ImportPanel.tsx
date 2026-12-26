@@ -20,6 +20,7 @@ const SAMPLE: Record<Lang, [string, string]> = {
   fr: ["le chat", "la maison"],
   es: ["el gato", "la casa"],
   en: ["the cat", "the house"],
+  pt: ["o gato", "a casa"],
 };
 
 export default function ImportPanel({ deckId, mode, langNames, labels: t }: Props) {

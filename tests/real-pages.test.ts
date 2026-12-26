@@ -113,7 +113,7 @@ describe("the first answer of the dictionary", () => {
 async function card(french: string, said: string, other: "es" | "en"): Promise<string> {
   const fr = await kaikki.details(french, "fr", posHint("", said, other), other, said);
   const its = await kaikki.details(said, other, fr.pos === "noun" ? "noun" : "", "fr", french);
-  const af = articleFacts({ ...fr, otherPlural: its.pluralOnly, otherEpicene: its.epicene });
+  const af = articleFacts({ ...fr, otherPlural: its.pluralOnly, otherEpicene: its.epicene }, other === "es" ? "fres" : "fren");
   const side = (word: string, lang: Lang, gender: Gender) => sideArticle({ word, lang, gender, pos: fr.pos, af }).full;
   return `${side(french, "fr", fr.gender)} = ${side(said, other, its.pos === "noun" ? its.gender : "")}`;
 }

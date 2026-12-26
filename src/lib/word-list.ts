@@ -1,6 +1,6 @@
 /**
- * What our two word lists share, the French one (common-words.ts) and the English one (common-english.ts): how a line is
- * read, and what the lists tell the lookup and the cards. Both stay on the server.
+ * What our word lists share, those of French and Portuguese (common-words.ts) and the English one (common-english.ts):
+ * how a line is read, and what the lists tell the lookup and the cards. All of it stays on the server.
  */
 
 import { AF_EPICENE, AF_OTHER_EPICENE, AF_OTHER_PLURAL, AF_PLURAL_ONLY, AF_VERIFIED } from "./articles";

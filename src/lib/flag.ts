@@ -1,13 +1,15 @@
 /**
- * Flags for the three languages the app talks about. The artwork lives once, in
- * the hidden SVG sprite in `layouts/Base.astro` (`<symbol id="flag-fr|es|en">`);
+ * Flags for the languages the app talks about. The artwork lives once, in
+ * the hidden SVG sprite in `layouts/Base.astro` (`<symbol id="flag-fr|es|en|pt">`);
  * `Flag.astro` and `Flag.tsx` only reference it with `<use>`. This module holds
  * the shared, framework-free parts: sizes, symbol ids and the aria rules.
  */
 
-export type FlagLang = "fr" | "es" | "en";
+import type { Lang } from "./lang";
 
-export const FLAG_LANGS: readonly FlagLang[] = ["fr", "es", "en"];
+export type FlagLang = Lang;
+
+export const FLAG_LANGS: readonly FlagLang[] = ["fr", "es", "en", "pt"];
 
 /** Allowed widths in px (the height is 2/3 of the width). */
 export const FLAG_SIZES = [16, 20, 24, 28, 36, 40, 64] as const;
@@ -47,4 +49,4 @@ export function flagClass(size?: number, extra?: string): string {
 }
 
 /** Language names shown on the UI-language switch, always in their own language. */
-export const NATIVE_NAMES: Record<FlagLang, string> = { fr: "Français", es: "Español", en: "English" };
+export const NATIVE_NAMES: Record<FlagLang, string> = { fr: "Français", es: "Español", en: "English", pt: "Português" };

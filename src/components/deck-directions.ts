@@ -10,7 +10,7 @@ export interface DirectionTile {
   hint: DirectionHintKey;
 }
 
-export type DirectionHintKey = "dirEsFrHint" | "dirFrEsHint" | "dirEnFrHint" | "dirFrEnHint" | "dirEsEnHint" | "dirEnEsHint";
+export type DirectionHintKey = "dirEsFrHint" | "dirFrEsHint" | "dirEnFrHint" | "dirFrEnHint" | "dirEsEnHint" | "dirEnEsHint" | "dirEsPtHint" | "dirPtEsHint" | "dirEnPtHint" | "dirPtEnHint";
 
 const ORDER: { mode: Mode; hint: DirectionHintKey }[] = [
   { mode: "esfr", hint: "dirEsFrHint" },
@@ -19,6 +19,10 @@ const ORDER: { mode: Mode; hint: DirectionHintKey }[] = [
   { mode: "fren", hint: "dirFrEnHint" },
   { mode: "esen", hint: "dirEsEnHint" },
   { mode: "enes", hint: "dirEnEsHint" },
+  { mode: "espt", hint: "dirEsPtHint" },
+  { mode: "ptes", hint: "dirPtEsHint" },
+  { mode: "enpt", hint: "dirEnPtHint" },
+  { mode: "pten", hint: "dirPtEnHint" },
 ];
 
 export const DIRECTION_TILES: DirectionTile[] = ORDER.map(({ mode, hint }) => ({

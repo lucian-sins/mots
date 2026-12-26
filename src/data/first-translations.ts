@@ -465,6 +465,26 @@ const LISTS: Record<string, string> = {
     growing=, helping=, holding=, hung=, hurts=, joking=, kills=, knowing=, leading=, leads=, lets=, likes=, losing=, lying=, makes=, making=, met=, 
     opens=, papers=papeles, passing=, plays=, riding=, rights=derechos, seeing=, sees=, speaking=, spoke=, standing=, stands=, talking=, times=veces, trying=, wearing=, woke=, 
     woods=bosque, works=`,
+  "es:pt": `
+    acerca de=sobre, adentro=lá dentro, afeitar=barbear, afuera=lá fora, aparte de=além de, apenas=quase não, aquél=aquele, aquélla=aquela, buen=bom, 
+    cara=rosto, copa=taça, cuáles=quais, demás=outros, demasiada=demais, demasiadas=demais, demasiados=demais, dios=Deus, ésa=essa, ésas=essas, 
+    ése=esse, ésos=esses, ésta=esta, éstas=estas, éste=este, éstos=estes, gran=grande, hacer footing=correr, hacia=para, ir a=ir, jesús=Jesus, 
+    más bien=bastante, miles=milhares, millones=milhões, negro=preto, nosotras=nós, ordinario=comum, pelo=cabelo, primer=primeiro, 
+    pronóstico=previsão, quedar=ficar, quiénes=quem, rato=tempo, ropa=roupa, sacar=tirar, sólo=só, suya=sua, suyas=suas, suyo=seu, suyos=seus, 
+    tercer=terceiro, tío=tio, tu=seu, tus=seus, tuya=sua, tuyas=suas, tuyo=seu, tuyos=seus, un poco=um pouco, unas cuantas=algumas, 
+    unos cuantos=alguns, usted=você, vale=tá bom, valor=valor, vosotras=vocês, vuestra=de vocês, vuestras=de vocês, vuestros=de vocês`,
+  "en:pt": `
+    a bit=um pouco, a few=alguns, a little=um pouco, a lot of=muito, a lot=muito, actual=real, any=algum, anybody=alguém, anymore=mais, 
+    apart from=além de, as much=tanto, as=como, at=em, away=longe, back=costas, board=tábua, could=poderia, date=data, detached house=casa, 
+    either=também não, else=mais, engaged=noivo, eventually=por fim, ever=alguma vez, every=cada, fairly=bastante, feeling=sentimento, fine=bem, 
+    form=formulário, found=, get=conseguir, half=metade, her=dela, herself=ela mesma, him=ele, himself=ele mesmo, home=casa, into=em, it=ele, its=seu, 
+    kid=criança, kids=crianças, last=último, least=menos, like=gostar de, little=pequeno, lot=muito, lots of=muito, lots=muito, may=poder, 
+    meet=encontrar, might=poder, mine=meu, miss=sentir falta, on=em, onto=sobre, others=outros, ought to=dever, our=nosso, ourselves=nós mesmos, 
+    particular=específico, patient=paciente, per=por, please=por favor, plenty=bastante, plus=mais, professor=professor, raise=levantar, 
+    rather=bastante, return=voltar, round=redondo, secure=seguro, shall=dever, short=curto, should=deveria, smart=inteligente, sort=tipo, spot=mancha, 
+    stand=ficar em pé, store=loja, stuff=coisas, talk=falar, them=eles, themselves=eles mesmos, this=este, throw=jogar, till=até, to=para, 
+    too many=demais, top=topo, towards=em direção a, trouble=problema, upon=sobre, us=nós, versus=contra, very much=muito, would like=querer, 
+    yours=seu`,
 };
 
 const tables = new Map<string, Map<string, string>>();
@@ -473,7 +493,7 @@ function pairsOf(source: Lang, target: Lang): Map<string, string> {
   const key = `${source}:${target}`;
   let table = tables.get(key);
   if (!table) {
-    table = new Map((LISTS[key] ?? "").split(",").map((pair) => pair.trim().split("=") as [string, string]));
+    table = new Map((LISTS[key]?.split(",") ?? []).map((pair) => pair.trim().split("=") as [string, string]));
     tables.set(key, table);
   }
   return table;

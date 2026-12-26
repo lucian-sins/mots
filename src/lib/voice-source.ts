@@ -9,10 +9,8 @@
  *   browser    the device's own voice: free, used when Azure is off or over budget.
  *
  * Rules, in order:
- *   1. Learner language (es / en): never Azure. A recording of a single word if there is one,
- *      else the browser voice. The learner's own language is not what the app trains, so it
- *      does not spend the free tier. This includes sentences in feedback or listening
- *      exercises: those are French.
+ *   1. Anything but French: never Azure. A recording of a single word if there is one, else the
+ *      browser voice.
  *   2. French, exactly one bare word with a recording: the recording. Azure is never asked.
  *   3. French, anything else (a word without recording, an article + noun with liaison or
  *      elision, "ils ont", a feminine or plural form, an example, a cloze sentence, a reading):

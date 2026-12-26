@@ -6,6 +6,7 @@
  */
 import { audioLabel, audioState, type AudioLabels } from "../lib/audio-state";
 import { outermost } from "../lib/dom-batch";
+import { isLang } from "../lib/lang";
 import { hasVoice, onVoicesChange } from "../lib/speech";
 import { ICON_PATHS } from "../components/ui/icons";
 import { AUDIO_ICON } from "../components/AudioButton";
@@ -18,8 +19,7 @@ function labels(): AudioLabels {
 export function syncAudioButtons(root: ParentNode = document): void {
   const names = labels();
   for (const button of root.querySelectorAll<HTMLElement>("[data-audio]")) {
-    const rawLang = button.dataset.lang;
-    const lang = rawLang === "en" ? "en" : rawLang === "es" ? "es" : "fr";
+    const lang = isLang(button.dataset.lang) ? button.dataset.lang : "fr";
     const kind = button.dataset.kind === "sentence" ? "sentence" : "word";
     const state = audioState({ src: button.dataset.src ?? "", text: button.dataset.text ?? "", lang, kind, hasVoice: hasVoice(lang) });
     if (button.dataset.audioState === state && button.classList.contains(`is-${state}`)) continue;

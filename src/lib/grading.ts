@@ -9,7 +9,8 @@
 
 import { keepsItsArticle } from "./articles";
 import { americanToo, british } from "./english";
-import type { Lang } from "./lang";
+import { isLang } from "./lang";
+import { brazilian, pronounBehind, withoutSe } from "./portuguese";
 
 export type Verdict = "correct" | "almost" | "gender" | "wrong";
 
@@ -17,14 +18,16 @@ export type Verdict = "correct" | "almost" | "gender" | "wrong";
 const ARTICLES = /^(?:(?:el|la|los|las|un|una|unos|unas|le|les|une|des|du|de la)\s+|l'\s*)/;
 /** English articles only apply to English answers: Spanish "a" and French "a" are not articles. */
 const EN_ARTICLES = /^(?:the|an|a)\s+/;
+/** The same for the short Portuguese ones: "o" is "or" in Spanish. */
+const PT_ARTICLES = /^(?:os?|as?|uma?|uns|umas)\s+/;
 
 function articlesFor(lang?: string): RegExp {
-  return lang === "en" ? EN_ARTICLES : ARTICLES;
+  return lang === "en" ? EN_ARTICLES : lang === "pt" ? PT_ARTICLES : ARTICLES;
 }
 
 /** Final "or" connector per language, and words after it that make "o" part of one expression ("o sea"). */
-const OR_WORD: Record<string, string> = { es: "o", en: "or", fr: "ou" };
-const OR_NOT_SPLIT = /^(?:sea|bien|else|otherwise|so|más|menos|mejor|less|more|better|plutôt|moins|plus)(?![\p{L}])/iu;
+const OR_WORD: Record<string, string> = { es: "o", en: "or", fr: "ou", pt: "ou" };
+const OR_NOT_SPLIT = /^(?:sea|seja|melhor|bien|else|otherwise|so|más|menos|mejor|less|more|better|plutôt|moins|plus)(?![\p{L}])/iu;
 
 /**
  * The alternatives a card answer lists: "con, en colaboración con, en compañía de o junto con" →
@@ -86,8 +89,8 @@ function withoutArticle(text: string, lang?: string): string {
 /** An English verb is the same with its "to" and without: to wash, wash. Not so "to the left". */
 const withoutTo = (text: string, lang?: string) => (lang === "en" ? text.replace(/^to (?!(?:the|an?|my|your) )(?=\S)/, "") : text);
 
-/** British and American spelling are the same answer: colour, color. */
-const likeBritish = (text: string, lang?: string) => (lang === "en" ? british(text) : text);
+/** Two ways to write a word are the same answer: colour, color; fato, facto. Brazilians say se lembrar for lembrar-se. */
+const oneSpelling = (text: string, lang?: string) => (lang === "en" ? british(text) : lang === "pt" ? brazilian(pronounBehind(text)) : text);
 
 /** Without its last word it is something else: dejar de, dejar. */
 const NEEDS_ITS_END =
@@ -97,7 +100,7 @@ const NEEDS_ITS_END =
 export const openEnd = (text: string): string => (NEEDS_ITS_END.test(text) ? text : text.replace(/^(.{3,}) (?:a|de|con|en|por)$/, "$1"));
 
 /** Les deux (both) is not deux (two): the article of such an expression belongs to the answer. */
-const isExpression = (text: string, lang?: string) => (lang === "fr" || lang === "es" || lang === "en") && keepsItsArticle(text, lang satisfies Lang);
+const isExpression = (text: string, lang?: string) => isLang(lang) && keepsItsArticle(text, lang);
 
 export function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -114,8 +117,8 @@ export function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
-const FEM_ARTICLES = new Set(["la", "une", "las", "unas"]);
-const MASC_ARTICLES = new Set(["le", "un", "el", "los", "unos"]);
+const FEM_ARTICLES = new Set(["la", "une", "las", "unas", "a", "as", "uma", "umas"]);
+const MASC_ARTICLES = new Set(["le", "un", "el", "los", "unos", "o", "os", "um", "uns"]);
 
 function articleGender(article: string): "m" | "f" | "" {
   if (FEM_ARTICLES.has(article)) return "f";
@@ -129,7 +132,7 @@ function articleGender(article: string): "m" | "f" | "" {
  * With `requireArticle`, the right word without its article is only "almost".
  */
 export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string, noArticle = false): Verdict {
-  const normal = (text: string) => likeBritish(withoutTo(normalizeAnswer(text), lang), lang);
+  const normal = (text: string) => oneSpelling(withoutTo(normalizeAnswer(text), lang), lang);
   let t = normal(typed);
   if (!t) return "wrong";
   // A word that takes no article (dans, avec, un verbe): the right word with a typed article is only "almost".
@@ -143,6 +146,11 @@ export function gradeAnswer(typed: string, accepted: string[], requireArticle = 
   if (lang === "es") {
     options.push(...options.map(openEnd));
     if (!options.includes(t) && options.includes(openEnd(t))) t = openEnd(t);
+  }
+  if (lang === "pt") {
+    // Eu lembro and eu me lembro: many leave the pronoun out.
+    options.push(...options.map(withoutSe).filter(Boolean));
+    if (!options.includes(t) && options.includes(withoutSe(t))) t = withoutSe(t);
   }
   const typedBare = withoutArticle(t, lang);
   const typedArticle = articleOf(t, lang);

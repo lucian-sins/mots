@@ -70,9 +70,9 @@ const words = [
   { name: t.statsPage.learning, n: progress.mastery.learning, color: "bg-gold" },
   { name: t.statsPage.fresh, n: progress.mastery.fresh, color: "bg-line" },
 ];
-// What is already theirs goes first. Whoever does not learn French has no genders to get right.
-const learnsFrench = Astro.locals.user?.learning.includes("fr");
-const achievements = progress.achievements.filter((a) => a.done || a.id !== "gender_50" || learnsFrench).sort((a, b) => Number(b.done) - Number(a.done));
+// What is already theirs goes first. Whoever learns only English has no genders to get right.
+const learnsGenders = Astro.locals.user?.learning.some((one) => one !== "en");
+const achievements = progress.achievements.filter((a) => a.done || a.id !== "gender_50" || learnsGenders).sort((a, b) => Number(b.done) - Number(a.done));
 ---
 
 <AppShell title={`${t.statsPage.title} — Mots`} back={back}>

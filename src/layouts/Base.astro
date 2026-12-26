@@ -46,7 +46,7 @@ const inApp = Boolean(Astro.locals.userKey);
     )}
     {inApp && <SoftPages />}
   </head>
-  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-no-voice-en={dict.speech.noVoiceEn} data-audio-recording={dict.audio.recording} data-audio-device={dict.audio.device} data-audio-none={dict.audio.none} data-uid={Astro.locals.userKey} data-sounds={soundsOff ? "off" : undefined}>
+  <body class="bg-paper text-ink antialiased" data-no-voice-fr={dict.speech.noVoiceFr} data-no-voice-es={dict.speech.noVoiceEs} data-no-voice-en={dict.speech.noVoiceEn} data-no-voice-pt={dict.speech.noVoicePt} data-audio-recording={dict.audio.recording} data-audio-device={dict.audio.device} data-audio-none={dict.audio.none} data-uid={Astro.locals.userKey} data-sounds={soundsOff ? "off" : undefined}>
     <!--
       Flag sprite: the only place the flag artwork lives (Flag.astro and Flag.tsx
       point at it with <use href="#flag-xx">, so there is no clipPath id clash).
@@ -72,6 +72,15 @@ const inApp = Boolean(Astro.locals.userKey);
           <path d="M0,0 L30,20 M30,0 L0,20" stroke="#C8102E" stroke-width="2" clip-path="url(#flag-en-clip)"></path>
           <path d="M15,0 v20 M0,10 h30" stroke="#fff" stroke-width="6"></path>
           <path d="M15,0 v20 M0,10 h30" stroke="#C8102E" stroke-width="3.4"></path>
+        </symbol>
+        <symbol id="flag-pt" viewBox="0 0 30 20" preserveAspectRatio="xMidYMid slice">
+          <clipPath id="flag-pt-clip">
+            <circle cx="15" cy="10" r="5"></circle>
+          </clipPath>
+          <rect width="30" height="20" fill="#009739"></rect>
+          <path d="M2.6,10 L15,2.4 L27.4,10 L15,17.6 Z" fill="#FEDD00"></path>
+          <circle cx="15" cy="10" r="5" fill="#012169"></circle>
+          <circle cx="12.1" cy="20" r="11.8" fill="none" stroke="#fff" stroke-width="1.2" clip-path="url(#flag-pt-clip)"></circle>
         </symbol>
       </defs>
     </svg>

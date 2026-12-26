@@ -26,7 +26,7 @@ describe("the games only ever speak the language being learnt", () => {
       expect(learntOf(source, target)).toBe(learntLang(mode));
       expect(otherLang(mode)).not.toBe(learntLang(mode));
     }
-    expect(MODES.map((mode) => learntLang(mode))).toEqual(["fr", "fr", "fr", "fr", "en", "en"]);
+    expect(MODES.map((mode) => learntLang(mode))).toEqual(["fr", "fr", "fr", "fr", "en", "en", "pt", "pt", "pt", "pt"]);
   });
   it("the live game and the chat say the word in the language of their class", () => {
     expect(read("src/components/teacher/LiveHost.tsx")).toContain("speakText(state.answer, state.learnt)");

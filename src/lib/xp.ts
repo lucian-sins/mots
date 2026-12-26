@@ -37,13 +37,13 @@ export function gradeFor(verdict: Verdict, durationMs: number, recognition: bool
 
 /** The levels of each language have their names in that language. */
 export const LEVELS = [
-  { xp: 0, fr: "Débutant", en: "Beginner" },
-  { xp: 300, fr: "Curieux", en: "Curious" },
-  { xp: 1000, fr: "Voyageur", en: "Traveller" },
-  { xp: 2500, fr: "Bavard", en: "Chatterbox" },
-  { xp: 5000, fr: "Flâneur", en: "Explorer" },
-  { xp: 9000, fr: "Parisien", en: "Londoner" },
-  { xp: 15000, fr: "Académicien", en: "Scholar" },
+  { xp: 0, fr: "Débutant", en: "Beginner", pt: "Iniciante" },
+  { xp: 300, fr: "Curieux", en: "Curious", pt: "Curioso" },
+  { xp: 1000, fr: "Voyageur", en: "Traveller", pt: "Viajante" },
+  { xp: 2500, fr: "Bavard", en: "Chatterbox", pt: "Tagarela" },
+  { xp: 5000, fr: "Flâneur", en: "Explorer", pt: "Andarilho" },
+  { xp: 9000, fr: "Parisien", en: "Londoner", pt: "Carioca" },
+  { xp: 15000, fr: "Académicien", en: "Scholar", pt: "Acadêmico" },
 ] as const;
 
 export function levelFor(totalXp: number, lang: LearntLang = "fr"): { index: number; name: string; floor: number; next: number | null } {

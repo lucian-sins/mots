@@ -5,9 +5,9 @@
  * validation, TSV parser) so those stay unit-testable in one language.
  */
 
-import type { LearntLang } from "../lib/lang";
-import { en, enForEnglish } from "./en";
-import { type Changes, es, esForEnglish } from "./es";
+import { LEARNT_LANGS, type LearntLang } from "../lib/lang";
+import { en, enForEnglish, enForPortuguese } from "./en";
+import { type Changes, es, esForEnglish, esForPortuguese } from "./es";
 
 export type Dict = typeof es;
 export type Locale = "es" | "en";
@@ -17,8 +17,13 @@ export const DEFAULT_LOCALE: Locale = "es";
 export const LOCALE_COOKIE = "lang";
 
 const DICTS: Record<Locale, Dict> = { es, en };
-/** For whoever is learning English: put together when they are asked for the first time. */
-const FOR_ENGLISH: Partial<Record<Locale, Dict>> = {};
+/** What reads otherwise for whoever learns another language than French. */
+const CHANGES: Record<Exclude<LearntLang, "fr">, Record<Locale, Changes<Dict>>> = {
+  en: { es: esForEnglish, en: enForEnglish },
+  pt: { es: esForPortuguese, en: enForPortuguese },
+};
+/** The texts with those changes, put together when they are asked for the first time. */
+const CHANGED = new Map<string, Dict>();
 
 function withChanges<T extends object>(texts: T, changes: Changes<T>): T {
   const changed = Object.entries(changes).map(([key, change]) => {
@@ -34,9 +39,19 @@ export function isLocale(value: unknown): value is Locale {
 
 /** The texts of the app. Some of them name the language being learnt (`learnt`), or greet in it. */
 export function getDict(locale: Locale, learnt: LearntLang = "fr"): Dict {
-  if (learnt === "fr") return DICTS[locale] ?? es;
-  return (FOR_ENGLISH[locale] ??= locale === "en" ? withChanges(en, enForEnglish) : withChanges(es, esForEnglish));
+  const texts = DICTS[locale] ?? es;
+  if (learnt === "fr") return texts;
+  const key = `${locale}:${learnt}`;
+  const known = CHANGED.get(key);
+  if (known) return known;
+  const changed = withChanges(texts, CHANGES[learnt][locale] ?? {});
+  CHANGED.set(key, changed);
+  return changed;
 }
+
+/** Some texts for each language that can be learnt, for the screens that show decks of all of them. */
+export const perLearnt = <T>(locale: Locale, pick: (texts: Dict) => T): Record<LearntLang, T> =>
+  Object.fromEntries(LEARNT_LANGS.map((lang) => [lang, pick(getDict(locale, lang))])) as Record<LearntLang, T>;
 
 /** Fill `{name}` placeholders. Unknown placeholders are left as-is. */
 export function fmt(template: string, vars: Record<string, string | number> = {}): string {

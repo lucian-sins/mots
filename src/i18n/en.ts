@@ -8,7 +8,7 @@ export const en: typeof es = {
     start: "Start",
   },
   meta: {
-    tagline: "French vocabulary you actually remember.",
+    tagline: "French and Portuguese vocabulary you actually remember.",
   },
   common: {
     appName: "Mots",
@@ -27,7 +27,7 @@ export const en: typeof es = {
   },
   // Shared UI primitives (flags, sheets, snackbar, selection): src/components/ui
   ui: {
-    flags: { fr: "French", es: "Spanish", en: "English" },
+    flags: { fr: "French", es: "Spanish", en: "English", pt: "Portuguese" },
     close: "Close",
     cancel: "Cancel",
     undo: "Undo",
@@ -43,6 +43,7 @@ export const en: typeof es = {
     es: "Spanish",
     fr: "French",
     en: "English",
+    pt: "Portuguese",
   },
   gender: {
     m: "masculine",
@@ -521,6 +522,7 @@ export const en: typeof es = {
     noVoiceFr: "There is no French voice on this device. Install a French voice in your system settings.",
     noVoiceEs: "There is no Spanish voice on this device. Install a Spanish voice in your system settings.",
     noVoiceEn: "There is no English voice on this device. Install an English voice in your system settings.",
+    noVoicePt: "There is no Brazilian Portuguese voice on this device. Install a Brazilian voice in your system settings.",
   },
   card: {
     plural: "plural: {v}",
@@ -691,8 +693,6 @@ export const en: typeof es = {
     newDeckName: "Chat — {name}",
     deckName: "Name",
     direction: "Direction",
-    dirFres: "French → Spanish",
-    dirFren: "French → English",
     createAndAdd: "Create and add",
     creating: "Creating…",
     deckNameRequired: "Enter a name for the deck.",
@@ -857,12 +857,12 @@ export const en: typeof es = {
     home: "Back to the start",
   },
   home: {
-    title: "Mots — French vocabulary you remember",
+    title: "Mots — French and Portuguese vocabulary you remember",
     taglineBefore: "Vocabulary you actually ",
     taglineEm: "remember",
     taglineAfter: ".",
     intro:
-      "Learn French with your own decks or your teacher's. Every word comes with its meaning, its article and how it sounds, and it comes back just when you are about to forget it.",
+      "Learn French or Brazilian Portuguese with your own decks or your teacher's. Every word comes with its meaning, its article and how it sounds, and it comes back just when you are about to forget it.",
     start: "Sign in or create an account",
     features: [
       "Games to type, choose and match words",
@@ -1201,7 +1201,7 @@ export const en: typeof es = {
   about: {
     title: "About & credits",
     intro:
-      "{app} v{version}: French, Spanish and English vocabulary with Wiktionary meanings, articles, IPA and FSRS spaced repetition. Free software (MIT).",
+      "{app} v{version}: French, English, Portuguese and Spanish vocabulary with Wiktionary meanings, articles, IPA and FSRS spaced repetition. Free software (MIT).",
     data: "Data",
     dataBody:
       "Wiktionary: dictionary content © Wiktionary contributors, licensed CC BY-SA 3.0/4.0, extracted by wiktextract and published at kaikki.org. Word meanings, IPA and gender data come from there. If you share exported decks, keep the CC BY-SA attribution.",
@@ -1372,6 +1372,10 @@ export const en: typeof es = {
     dirFrEnHint: "You see French, you answer in English",
     dirEsEnHint: "You see Spanish, you answer in English",
     dirEnEsHint: "You see English, you answer in Spanish",
+    dirEsPtHint: "You see Spanish, you answer in Portuguese",
+    dirPtEsHint: "You see Portuguese, you answer in Spanish",
+    dirEnPtHint: "You see English, you answer in Portuguese",
+    dirPtEnHint: "You see Portuguese, you answer in English",
     iconColor: "Icon and colour",
     preview: "Preview",
     emojiStrip: "Suggested icons",
@@ -2289,6 +2293,7 @@ export const enForEnglish: Changes<typeof es> = {
     },
     noCardsHint: "Try another game or add more words.",
   },
+  reading: { focus: { "passe-compose": "Past simple", imparfait: "Past continuous" } },
   settings: { fxVoice: "Say the word in English" },
   dashboard: { hello: "Hello," },
   deckUi: { namePlaceholder: "Unit 1 — Greetings" },
@@ -2301,4 +2306,46 @@ export const enForEnglish: Changes<typeof es> = {
     testPlaceholder: "In English",
   },
   teach: { printing: { writeHelp: "Write in English:" } },
+};
+
+/** …and for whoever is learning Portuguese. */
+export const enForPortuguese: Changes<typeof es> = {
+  articles: {
+    definite: "Definite — o/a · el/la · the",
+    indefinite: "Indefinite — um/uma · un/una · a/an",
+  },
+  groups: { intro: "Study with other people: share decks, chat in Portuguese and see how the group is doing." },
+  card: { exampleFr: "Example sentence (Portuguese)" },
+  games: {
+    modes: {
+      gender: { name: "Um or uma?" },
+      article: { hint: "o, a, os, as, um or uma" },
+      morph: { hint: "See o ator, type a atriz" },
+      plural: { hint: "See o pão, type os pães" },
+    },
+    typeFrench: "Type in Portuguese…",
+    whichFrench: "How do you say it in Portuguese?",
+    articleDefinite: "Which article? o, a, os or as",
+    articleIndefinite: "Which article? um or uma",
+    passe: "past",
+    genderTitle: "Um or uma?",
+    genderLeft: "um",
+    genderRight: "uma",
+  },
+  reading: { focus: { "passe-compose": "Pretérito perfeito", imparfait: "Imperfeito" } },
+  settings: {
+    fxVoice: "Say the word in Portuguese",
+    fxArticlesPracticeHint: "A Portuguese noun typed without its article counts as almost right.",
+  },
+  dashboard: { hello: "Olá," },
+  deckUi: { namePlaceholder: "Unidade 1 — Saudações" },
+  statsPage: { achievementNames: { level_3: "Viajante level" } },
+  quickAdd: { hint: "You can also paste a list, or pairs like “o gato = the cat”. With the article, the gender is saved too." },
+  classWork: {
+    testIntroWrite: "Write each word in Portuguese, with or without its article.",
+    testIntroChoice: "Choose the Portuguese word.",
+    testAsk: "How do you say it in Portuguese?",
+    testPlaceholder: "In Portuguese",
+  },
+  teach: { printing: { writeHelp: "Write in Portuguese:" } },
 };

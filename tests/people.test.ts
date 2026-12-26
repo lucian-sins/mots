@@ -102,7 +102,7 @@ describe("the figures of a profile", () => {
     const progress = new ProgressService(client);
     const own = await progress.getProgress(BEN, now, "Europe/Madrid");
     const scores = await progress.scores(BEN, now, "Europe/Madrid");
-    expect(scores).toEqual({ totalXp: 360, levels: { fr: "Curieux", en: "Beginner" }, streak: 9, words: 2, achievements: own.achievements });
+    expect(scores).toEqual({ totalXp: 360, levels: { fr: "Curieux", en: "Beginner", pt: "Iniciante" }, streak: 9, words: 2, achievements: own.achievements });
     expect([own.totalXp, own.level.name, own.streak]).toEqual([360, "Curieux", 9]);
     // As in the ranking: the last seven days.
     expect(await progress.weekXp([ANA, BEN], now)).toEqual(new Map([[ANA, 0], [BEN, 280]]));

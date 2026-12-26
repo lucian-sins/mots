@@ -1,14 +1,14 @@
 /**
  * Wiktionary data via kaikki.org per-word JSONL extracts.
  *
- * Ported from the original Python app's dictionary.py. Data: French, Spanish
- * and English Wiktionary editions (CC BY-SA), extracted by wiktextract and
+ * Ported from the original Python app's dictionary.py. Data: the French, Spanish,
+ * English and Portuguese editions of Wiktionary (CC BY-SA), extracted by wiktextract and
  * published at https://kaikki.org.
  *
  * URL pattern:
  *   https://kaikki.org/{edition}/{Language}/meaning/{w[0]}/{w[:2]}/{w}.jsonl
- * where the editions are frwiktionary, eswiktionary and "dictionary" (the
- * English edition, whose language names are English: English, French, Spanish).
+ * where the editions are frwiktionary, eswiktionary, ptwiktionary and "dictionary" (the
+ * English edition, whose language names are English: English, French, Spanish, Portuguese).
  *
  * Sources per direction (answer language = target):
  *   esfr (Spanish → French): glosses of the Spanish entry in fr.wiktionary
@@ -21,6 +21,8 @@
  *     (written in French), plus French translations from en.wiktionary.
  *   esen (Spanish → English) and enes (English → Spanish), for people who learn English: in the same
  *     way with the Spanish and the English edition. The English word comes with its British sound.
+ *   ptes, espt, pten, enpt, for people who learn Portuguese: in the same way with the Portuguese edition. What a
+ *     Portuguese word is like (gender, forms, its sound in Brazil) comes from the English one, which knows it best.
  *
  * Results are cached in the SQL `cache` table (30 days for hits, 7 for misses).
  */
@@ -34,6 +36,8 @@ import { englishEntries, englishPlural } from "./common-english";
 import { asBritish } from "./english";
 import { type EnglishSounds, englishRecording, englishSounds } from "./english-sounds";
 import { spanishPlural } from "./plurals";
+import { brazilian, withoutSe } from "./portuguese";
+import { brazilianIpa, notInBrazil, saidInBrazil } from "./portuguese-sounds";
 import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
 import { type Gender, type Lang, type LearntLang, type Mode, MODE_LANGS, learntOf } from "./lang";
@@ -53,8 +57,13 @@ const SECTIONS: Record<string, [string, string]> = {
   "en:en": ["dictionary", "English"],
   "en:fr": ["dictionary", "French"],
   "en:es": ["dictionary", "Spanish"],
+  "pt:pt": ["ptwiktionary", "Português"],
+  "pt:es": ["ptwiktionary", "Espanhol"],
+  "pt:en": ["ptwiktionary", "Inglês"],
+  "es:pt": ["eswiktionary", "Portugués"],
+  "en:pt": ["dictionary", "Portuguese"],
 };
-const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt", en: "en.wikt" };
+const EDITION_LABEL: Record<Lang, string> = { fr: "fr.wikt", es: "es.wikt", en: "en.wikt", pt: "pt.wikt" };
 
 const HIT_TTL = 30 * 24 * 60 * 60;
 const MISS_TTL = 7 * 24 * 60 * 60;
@@ -173,8 +182,26 @@ function marksAspiratedH(record: Record<string, unknown>): boolean {
 const isMass = (record: Record<string, unknown>) =>
   (Array.isArray(record.head_templates) ? record.head_templates : []).some((raw) => /\((?:(?:usually|chiefly|mostly|generally) )?uncountable|\bplural only|\b(?:normally|usually) plural\b/.test(String(asRecord(raw)?.expansion ?? "")));
 
-/** Keep only what the app uses, so cached entries stay small. `english`: a word of the English dictionary about English. */
-export function slimRecord(record: Record<string, unknown>, english = false): SlimRecord {
+const GENDERS = ["masculine", "feminine"];
+
+/**
+ * The tags of a Portuguese word. The English edition has its gender at each meaning; that of a noun with another one in
+ * Portugal is in its head: "sanduíche (Brazil) m or (Portugal) f". "Comum de dois" is o estudante and a estudante.
+ */
+function portugueseTags(record: Record<string, unknown>): string[] {
+  const own = strArray(record.tags);
+  const head = (Array.isArray(record.head_templates) ? record.head_templates : []).map((raw) => String(asRecord(raw)?.expansion ?? "")).join(" ");
+  const here = /\(Brazil\) ([mf])(?!\p{L})/u.exec(head)?.[1];
+  if (own.includes("common") && own.includes("dual")) return [...own, ...GENDERS];
+  if (own.some((tag) => GENDERS.includes(tag))) return own;
+  const meanings = (Array.isArray(record.senses) ? record.senses : []).map((raw) => strArray(asRecord(raw)?.tags));
+  const first = meanings.find((tags) => tags.some((tag) => GENDERS.includes(tag))) ?? [];
+  const genders = here ? [here === "m" ? "masculine" : "feminine"] : first.filter((tag) => GENDERS.includes(tag));
+  return [...own, ...genders, ...first.filter((tag) => tag === "invariable" || (tag === "plural-only" && !first.includes("sometimes")))];
+}
+
+/** Keep only what the app uses, so cached entries stay small. `about`: the language of the word, where it takes something more. */
+export function slimRecord(record: Record<string, unknown>, about: "" | "en" | "pt" = ""): SlimRecord {
   const senses: SlimSense[] = [];
   for (const rawSense of Array.isArray(record.senses) ? record.senses : []) {
     const sense = asRecord(rawSense);
@@ -213,7 +240,9 @@ export function slimRecord(record: Record<string, unknown>, english = false): Sl
   }
 
   const ipa: string[] = [];
-  if (Array.isArray(record.ipa)) {
+  if (about === "pt") {
+    ipa.push(...brazilianIpa(record.sounds));
+  } else if (Array.isArray(record.ipa)) {
     for (const value of record.ipa) if (typeof value === "string" && value) ipa.push(value);
   } else if (Array.isArray(record.sounds)) {
     for (const rawSound of record.sounds) {
@@ -237,7 +266,8 @@ export function slimRecord(record: Record<string, unknown>, english = false): Sl
   for (const rawTranslation of Array.isArray(record.translations) ? record.translations : []) {
     const t = asRecord(rawTranslation);
     if (!t) continue;
-    if (t.lang_code !== "es" && t.lang_code !== "fr" && t.lang_code !== "en") continue;
+    if (t.lang_code !== "es" && t.lang_code !== "fr" && t.lang_code !== "en" && t.lang_code !== "pt") continue;
+    if (t.lang_code === "pt" && notInBrazil(strArray(t.tags))) continue;
     if (typeof t.word !== "string" || !t.word) continue;
     translations.push({
       word: t.word,
@@ -253,13 +283,13 @@ export function slimRecord(record: Record<string, unknown>, english = false): Sl
     word: typeof record.word === "string" ? record.word : "",
     pos: typeof record.pos === "string" ? record.pos : "",
     ...(marksAspiratedH(record) ? { hAspire: true } : {}),
-    tags: strArray(record.tags),
+    tags: about === "pt" ? portugueseTags(record) : strArray(record.tags),
     senses,
     forms,
     ipa,
     audio: audio.slice(0, 3),
     translations,
-    ...(english ? { british: englishSounds(record), ...(isMass(record) ? { mass: true } : {}) } : {}),
+    ...(about === "en" ? { british: englishSounds(record), ...(isMass(record) ? { mass: true } : {}) } : {}),
   };
 }
 
@@ -300,6 +330,7 @@ const RECORDING_LANG: Record<Lang, { code: string; ll: string }> = {
   fr: { code: "fr", ll: "fra" },
   es: { code: "es", ll: "spa" },
   en: { code: "en", ll: "eng" },
+  pt: { code: "pt", ll: "por" },
 };
 
 /** A recording whose file name says the right word in the right language (see recordingScore). */
@@ -318,7 +349,7 @@ function plainWords(text: string): string {
  * How well a Wikimedia recording fits a word, from its file name; -1 when it is clearly
  * another language. +4 when the name contains the word, +3 for an explicit language mark
  * ("Fr-…", "LL-Q150 (fra)-…"; "Es-…", "LL-Q1321 (spa)-…"; "En-…", "LL-Q1860 (eng)-…"; +2 for a regional
- * variant such as "Fr-ca-…"). A name with no mark at all scores 0 and is still usable.
+ * variant such as "Fr-ca-…"). A name with no mark at all scores 0 and is still usable. Portuguese must be of Brazil.
  */
 export function recordingScore(url: string, word: string, lang: Lang): number {
   let name = url.split("/").pop() ?? "";
@@ -328,6 +359,7 @@ export function recordingScore(url: string, word: string, lang: Lang): number {
     // keep the raw name
   }
   const plain = ` ${plainWords(name.replace(/(\.(mp3|ogg|oga|wav|flac|opus|webm))+$/i, ""))} `;
+  if (lang === "pt" && !saidInBrazil(name)) return -1;
   const own = RECORDING_LANG[lang];
   const ll = /^ ll q\d+ ([a-z]+) /.exec(plain)?.[1];
   const prefix = /^ ([a-z]{2}) /.exec(plain)?.[1];
@@ -358,10 +390,10 @@ const ELISION = /(?<!\p{L})((?:[cdjlmnst]|qu|jusqu)['’])\s+(?=\p{L})/giu;
 const PARTICLE = /^(?:out|off|up|down|in|on|away|over|back|around|along|through|about|by|to|from|for|with|of|at|into|onto)$/i;
 /** Two words joined by "or" that are one answer. */
 const SET_PAIR =
-  /^(?:más o menos|tarde o temprano|cara o cruz|todo o nada|uno u otro|de una? (?:manera|forma|modo) u otr[ao]|plus ou moins|tôt ou tard|pile ou face|tout ou rien|l['’]un ou l['’]autre|d['’]une (?:manière|façon) ou d['’]une autre|more or less|give or take|sooner or later|all or nothing|(?:in )?one way or another)$/i;
+  /^(?:más o menos|tarde o temprano|cara o cruz|todo o nada|uno u otro|de una? (?:manera|forma|modo) u otr[ao]|mais ou menos|mais cedo ou mais tarde|cara ou coroa|tudo ou nada|de um jeito ou de outro|plus ou moins|tôt ou tard|pile ou face|tout ou rien|l['’]un ou l['’]autre|d['’]une (?:manière|façon) ou d['’]une autre|more or less|give or take|sooner or later|all or nothing|(?:in )?one way or another)$/i;
 /** A piece that explains, however short: "action de pleurer", "qui a tort", "relatif à l'Angleterre", "color verde oscuro". */
 const EXPLAINS =
-  /^(?:(?:action|fait|acci[oó]n|hecho) (?:de |d['’])(?!gr[aâ]c)|(?:qui|que|quien|who|which) (?!ce |que |quoi |one)\S|(?:personne|chose|persona|cosa|celui|celle|quelqu['’]un|quelque chose|algo|alguien|person|someone|something) (?:qui |que |qu['’]|who |that |which )|(?:relati[fv][aeo]?|perteneciente|pertaining|relating) (?:à |au |aux |a |al |to )|(?:de )?(?:couleur|color) (?!blind)\S)/iu;
+  /^(?:(?:action|fait|acci[oó]n|hecho) (?:de |d['’])(?!gr[aâ]c)|(?:qui|que|quien|who|which) (?!ce |que |quoi |one)\S|(?:personne|chose|persona|cosa|celui|celle|quelqu['’]un|quelque chose|algo|alguien|person|someone|something) (?:qui |que |qu['’]|who |that |which )|(?:relati[fv][aeo]?|perteneciente|pertaining|relating) (?:à |au |aux |a |al |to )|(?:relativ[oa]|pertencente|referente) (?:ou |a |[aà]o?s? )|(?:ato|ação|qualidade|característica|condição) (?:ou |d[eoa]s? )|(?:aquel[ea]|aquilo|pessoa|coisa|indivíduo|alguém) que |diz-se |(?:de )?(?:couleur|color) (?!blind)\S)/iu;
 
 /** "people, mainly young, who engage in …; rabble": the first words belong to the explanation. */
 const TELLS = /^[^,]+,[^,]+,(?:[^,]+,)* (?:who|which|that|qui|que|quien|dont) /i;
@@ -419,6 +451,8 @@ const ABOUT_A_WORD = [
   // "huitième lettre de l'alphabet", "nom de la lettre o", "deuxième personne du pluriel", "tercera persona singular de être"
   /^(?:primera|segunda|tercera|premi[èe]re|deuxi[èe]me|troisi[èe]me|first|second|third)[ -]person(?:ne|a)?(?!\p{L})/iu,
   /^(?:\p{L}[\p{L}-]* )?(?:lettre|letra|personne|persona) (?:de l['’]|du |del )(?:alphabet|alfabeto|singulier|singular|pluriel|plural)|^nom(?:bre)? de la (?:lettre|letra) /iu,
+  // "feminino de gato", "terceira pessoa do singular", "usado em perguntas", "nome da letra", "décima letra do alfabeto", "contração da preposição de"
+  /^(?:feminino|particípio|gerúndio|aumentativo|contração|redução|sinônimo|abreviação|abreviatura)(?: \p{L}+)? d[eoa]s? |^(?:primeira|terceira) pessoa(?!\p{L})|^(?:us|utiliz|empreg)ad[oa]s? (?:para|em|como|com|por|antes|depois) |^(?:expressa|exprime) |^nome da letra |^(?:\p{L}+ )?letra do alfabeto/iu,
 ];
 
 /** What the dictionaries say of a word that is only another spelling of one: "Misspelling of receive", "US standard spelling of jewellery". */
@@ -432,7 +466,14 @@ const saidOf = (...ways: string[]) => new RegExp(`(?:${ways.join("|")}) (?:to )?
 /** Right as well: realise, jewelry, yogurt. */
 const SPELLING_OF = saidOf(SPELLED_TOO);
 /** To be corrected. In French everything but the usual spelling is: its dictionary calls mistakes like cauchemard and dilemne variants. */
-const WRONG_FOR: Record<Lang, RegExp> = { fr: saidOf(MISSPELLED, SPELLED_TOO, ONCE_SPELLED), es: saidOf(MISSPELLED), en: saidOf(MISSPELLED) };
+const WRONG_FOR: Record<Lang, RegExp> = {
+  fr: saidOf(MISSPELLED, SPELLED_TOO, ONCE_SPELLED),
+  es: saidOf(MISSPELLED),
+  en: saidOf(MISSPELLED),
+  pt: saidOf(MISSPELLED, ONCE_SPELLED, "^european portuguese standard (?:spelling|form) of", "^pre-reform spelling \\([^)]*\\) of", "^graf[ií]a (?:obsoleta|antiga) de"),
+};
+/** Oxigênio is no variant of oxigénio, where the English edition has its meanings: it is how Brazil writes it. */
+const RIGHT_IN_BRAZIL = /^brazilian portuguese standard (?:spelling|form) of /i;
 
 /** Does this say what a word is a form or a spelling of, or how it is used, instead of translating it? */
 export const isAboutAWord = (term: string) => ABOUT_A_WORD.some((pattern) => pattern.test(term));
@@ -441,6 +482,7 @@ export const isAboutAWord = (term: string) => ABOUT_A_WORD.some((pattern) => pat
 const COARSE: Record<Lang, RegExp> = {
   fr: /^(?:put(?:ain|e|es)|merde|con(?:ne|nard|nasse)?s?|salope|encul(?:é|ée|er)|bites?|couilles?|chatte|culs?|foutre|baiser|niquer|pédé|gouine|bordel|garce|chier|pisser)$/i,
   es: /^(?:put[oa]s?|mierda|coño|culos?|marica|mari(?:cón|cones)|bollera|verga|polla|picha|follar|joder|chingar|culear|cagar|carajo|cojones|cabr(?:ón|ona|ones)|pendej[oa]|huevón|gilipollas|zorra)$/i,
+  pt: /^(?:put[oa]s?|merda|porra|caralho|buceta|boceta|cu|cuz(?:ão|ona)|foder|fodid[oa]|viado|vadia|vagabunda|cagar|mijar|bosta|punheta|xoxota|boquete|sapatão|filho da puta)$/i,
   en: /^(?:(?:mother)?fuck(?:s|ed|er|ing|head)?|(?:bull)?shit(?:s|ty|head)?|crap|cunt|pussy|twat|dick(?:head)?|cocks?|prick|tits?|ass|arse|(?:ass|arse)hole|bitch|whore|slut|fag(?:got)?|nigger|bugger|wank(?:er)?|piss)$/i,
 };
 
@@ -448,6 +490,7 @@ const COARSE: Record<Lang, RegExp> = {
 const INTIMATE: Record<Lang, RegExp> = {
   fr: /(?<!\p{L})(?:vulve|vagin|pénis|sperme|clitoris|testicules?|sexe|sex toys?|préservatifs?|cocaïne|cannabis)(?!\p{L})/iu,
   es: /(?<!\p{L})(?:vulva|vagina|pene|semen|esperma|clítoris|testículos?|sexo|prostitutas?|condón|cocaína|marihuana|porro)(?!\p{L})/iu,
+  pt: /(?<!\p{L})(?:vulva|vagina|pênis|sêmen|esperma|clitóris|testículos?|sexo|prostitutas?|camisinha|preservativos?|cocaína|maconha)(?!\p{L})/iu,
   en: /(?<!\p{L})(?:vulva|vagina|penis|semen|sperm|clitoris|testicles?|genitals?|boobs?|sex|prostitutes?|condoms?|cocaine|marijuana|cannabis)(?!\p{L})/iu,
 };
 
@@ -630,7 +673,7 @@ const isPluralForm = (sense: SlimSense) => onlyForm(sense) && PLURAL_OF.test(glo
 const FEMININE_OF = /^(?:f[ée]minin (?:singulier |pluriel )?d|forma del femenino (?:singular |plural )?d)/i;
 
 /** How a verb is written in the dictionary; in English like any word. */
-const INFINITIVE: Record<Lang, RegExp> = { fr: /(?:[eiï]r|re)$/i, es: /[aeií]r(?:se)?$/i, en: /./ };
+const INFINITIVE: Record<Lang, RegExp> = { fr: /(?:[eiï]r|re)$/i, es: /[aeií]r(?:se)?$/i, pt: /[aeioôí]r(?:-se)?$/i, en: /./ };
 /** "Hacer, con el enclítico lo", "Participio irregular de ver", "Féminin pluriel de joli": not every form has its link. */
 const BASE_IN_A_GLOSS =
   /^(\p{L}+), con (?:el|los) encl[íi]ticos? |^(?:participio|gerundio)(?: irregular)? de(?: verbo)? (\p{L}+)|^(?:f[ée]minin|(?:forma del )?femenino) (?:pluriel|plural) (?:de |d['’])(\p{L}+)/iu;
@@ -640,8 +683,9 @@ const WITH_PRONOUNS = /^(\p{L}*[aeiáéí]r)(?:[mts]e|n?os|l[aeo]s?){1,2}$/iu;
 /** Aujourdhui, quelquun, daccord, sil vous plaît. */
 const LOST_APOSTROPHE = /^(aujourd|quelqu|jusqu|presqu|d|s)(?=[aeiouyhàâéèêëîïôûœ])/i;
 
-/** The verb without its pronoun: se laver → laver, s'habiller → habiller, lavarse → lavar. "" for any other word. */
+/** The verb without its pronoun: se laver → laver, s'habiller → habiller, lavarse → lavar, lavar-se → lavar. "" for any other word. */
 function withoutPronoun(word: string, lang: Lang): string {
+  if (lang === "pt") return withoutSe(word);
   const verb = (lang === "fr" ? /^s(?:e\s+|['’]\s*)([\p{L}-]+)$/iu : /^(\p{L}*[aeiáéí]r)se$/iu).exec(word)?.[1] ?? "";
   return lang !== "en" && INFINITIVE[lang].test(verb) ? verb : "";
 }
@@ -675,7 +719,7 @@ const UNWRITTEN = /^d[ée]finition manquante/i;
 
 /** What the dictionaries say of Robert or Martin, and no translation: "Prénom masculin ou féminin", "a male given name, from Latin". */
 const KIND_OF_NAME =
-  /^(?:pr[ée]nom|nom de famille|patronyme|nombre|apellido|(?:\p{L}+ )*(?:surname|given name|patronymic)|(?:(?:fe)?male|f[ée]minine?|masculine?) ?(?:equivalent|$)|equivalent|from|originating|usually|variant|diminutive|cognate|transliteration)(?!\p{L})/iu;
+  /^(?:pr[ée]nom|nom de famille|patronyme|nombre|apellido|prenome|sobrenome|(?:\p{L}+ )*(?:surname|given name|patronymic)|(?:(?:fe)?male|f[ée]minine?|masculine?) ?(?:equivalent|$)|equivalent|from|originating|usually|variant|diminutive|cognate|transliteration)(?!\p{L})/iu;
 
 /** The translations in the glosses of a foreign word, in `lang`, the language of the edition. Those of a name keep their capital. */
 function glossMentions(records: SlimRecord[], lang: Lang, isName = false): Mention[] {
@@ -921,8 +965,8 @@ export function nounFacts(term: string, lang: Lang, own: SlimRecord[], foreign: 
   };
 }
 
-/** Forms no card shows, even if a table has them: "y z’" for y. */
-const UNUSUAL_FORM = ["obsolete", "rare", "familiar"];
+/** Forms no card shows, even if a table has them: "y z’" for y. Of Portuguese, those of Portugal. */
+const UNUSUAL_FORM = ["obsolete", "rare", "familiar", "Portugal"];
 /** Nor these for those who learn English: childer, oxes. */
 const WRONG_IN_ENGLISH = [...UNUSUAL_FORM, "nonstandard", "archaic", "dialectal", "dated", "proscribed", "misspelling"];
 
@@ -1070,6 +1114,9 @@ export function limitFetcher(fetcher: Fetcher, limit: number): Fetcher {
   };
 }
 
+/** The language of a word's other side when nobody says it: the learner's own, which is mostly Spanish. */
+const otherSideOf = (lang: Lang): Lang => (lang === "fr" || lang === "pt" ? "es" : "fr");
+
 export class Kaikki {
   private readonly schema: Promise<void>;
   private readonly fetcher: Fetcher;
@@ -1122,14 +1169,22 @@ export class Kaikki {
   }
 
   // -- raw entries -------------------------------------------------------
-  private async entriesExact(
-    editionLang: Lang,
-    entryLang: Lang,
-    word: string,
-  ): Promise<SlimRecord[]> {
+  private async entriesExact(editionLang: Lang, entryLang: Lang, word: string): Promise<SlimRecord[]> {
+    if (editionLang !== "pt" || entryLang !== "pt") return this.page(editionLang, entryLang, word);
+    // What the Portuguese edition has of its own words are their translations. All the rest is better in the English one.
+    const [facts, own] = await Promise.all([this.page("en", "pt", word), this.page("pt", "pt", word)]);
+    const isNoun = (record: SlimRecord) => record.pos === "noun";
+    const [gender, ...others] = new Set(facts.filter(isNoun).map(genderOf).filter(Boolean));
+    if (!gender || others.length > 0) return [...facts, ...own];
+    const tags = gender === "both" ? GENDERS : [gender === "m" ? "masculine" : "feminine"];
+    return [...facts, ...own.map((record) => (isNoun(record) ? { ...record, tags: [...record.tags.filter((tag) => !GENDERS.includes(tag)), ...tags] } : record))];
+  }
+
+  private async page(editionLang: Lang, entryLang: Lang, word: string): Promise<SlimRecord[]> {
     const url = entryUrl(editionLang, entryLang, word);
-    const english = editionLang === "en" && entryLang === "en";
-    const key = `${english ? "kaikki4" : "kaikki3"}:${url}`;
+    // What was kept of the Spanish and the English pages before has no translations into Portuguese.
+    const translates = editionLang === entryLang && (entryLang === "es" || entryLang === "en");
+    const key = `${translates ? "kaikki5" : "kaikki3"}:${url}`;
     const cached = await this.cacheGet(key);
     if (cached !== null) return cached;
 
@@ -1140,7 +1195,8 @@ export class Kaikki {
         await this.cacheSet(key, [], MISS_TTL);
         return [];
       }
-      const records = parseJsonl(body).map((record) => slimRecord(record, english));
+      const about = entryLang === "pt" ? "pt" : editionLang === "en" && entryLang === "en" ? "en" : "";
+      const records = parseJsonl(body).map((record) => slimRecord(record, about));
       await this.cacheSet(key, records, records.length > 0 ? HIT_TTL : MISS_TTL);
       return records;
     });
@@ -1372,12 +1428,12 @@ export class Kaikki {
     );
   }
 
-  /** The verb with its pronoun, when there is such a verb: lavar → lavarse, habiller → s’habiller. English has none. */
+  /** The verb with its pronoun, when there is such a verb: lavar → lavarse, lavar-se, habiller → s’habiller. English has none. */
   private async pronominal(term: string, lang: Lang, other: Lang): Promise<string> {
     if (lang === "en" || withoutPronoun(term, lang)) return term;
     if (!isSingleWord(term) || !INFINITIVE[lang].test(term)) return "";
     const elided = /^[aeiouyhœ]/.test(foldForSearch(term)) ? [`s’${term}`] : [];
-    for (const verb of lang === "es" ? [`${term}se`] : [...elided, `se ${term}`]) {
+    for (const verb of lang === "es" ? [`${term}se`] : lang === "pt" ? [`${term}-se`] : [...elided, `se ${term}`]) {
       if (wordRank(verb, lang) > 0 || (await this.hasEntries(verb, lang, other))) return verb;
     }
     return "";
@@ -1470,6 +1526,7 @@ export class Kaikki {
     const learnt = learntOf(src, tgt);
     // A learner sees the British word, and may write the other one.
     if (learnt === "en" && tgt === "en") for (const { meaning } of said) meaning.term = asBritish(meaning.term);
+    if (tgt === "pt") for (const { meaning } of said) meaning.term = brazilian(meaning.term);
     for (const { meaning, score } of said) {
       const right = score === CHECKED_BY_HAND ? undefined : said.find((other) => isSlipOf(meaning.term, other.meaning.term, tgt));
       if (right) meaning.term = right.meaning.term;
@@ -1576,7 +1633,7 @@ export class Kaikki {
     const lemmas = words.length > 0 && !isPlural ? words : records.filter((record) => !isLetterName(record));
     // Devoir with "deber" is the verb, unless somebody said it is the noun (le devoir).
     hint ||= meaning ? (lang === learnt ? posHint("", meaning, other) : posHint("", term, lang)) : "";
-    const byHand = learnt === "en" ? undefined : lang === "fr" ? meantAsNoun(term, meaning) : meantAsNoun(meaning, term);
+    const byHand = learnt !== "fr" ? undefined : lang === "fr" ? meantAsNoun(term, meaning) : meantAsNoun(meaning, term);
     const known = byHand?.[lang === "fr" ? "fr" : "other"] || (await this.nominalGender(term, lang, hint, lemmas, meaning, learnt));
     // La barra de pan, las patatas fritas: a Spanish expression has the gender and the number of its first noun.
     const head = lang === "es" && hint === "noun" && !known && /\s/.test(term) ? (await this.chosenEntries(term.split(/\s/)[0]!, lang, hint, other, "")).facts : null;
@@ -1628,7 +1685,7 @@ export class Kaikki {
   }
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word, for its `meaning` when it is known. */
-  async wordInfo(term: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordInfo> {
+  async wordInfo(term: string, lang: Lang, hint: PosHint = "", other: Lang = otherSideOf(lang), meaning = ""): Promise<WordInfo> {
     const learnt = learntOf(lang, other);
     const own = this.ownDetails(term, lang, hint, other, meaning);
     // The lists only have the pronunciation of the word being learnt.
@@ -1650,7 +1707,7 @@ export class Kaikki {
    * recording for a single word. The `meaning` on the card tells which word it is (le tour / la tour,
    * dîner / le dîner); gender, plural and feminine form come only from records of that part of speech.
    */
-  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordDetails> {
+  async details(rawTerm: string, lang: Lang, hint: PosHint = "", other: Lang = otherSideOf(lang), meaning = ""): Promise<WordDetails> {
     const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
     const own = this.ownDetails(term, lang, hint, other, meaning);
     const learnt = learntOf(lang, other);
@@ -1692,7 +1749,7 @@ export class Kaikki {
   /** All forms of one word, itself first: comer → como, comiendo…; quedarse → quedo, as in "me quedo". */
   async forms(term: string, lang: Lang, learnt: LearntLang = "fr"): Promise<string[]> {
     const word = bareTerm(term).toLowerCase();
-    const verb = lang === "es" ? word.replace(/(?<=[aeií]r)se$/, "") : word;
+    const verb = lang === "es" ? word.replace(/(?<=[aeií]r)se$/, "") : (lang === "pt" && withoutSe(word)) || word;
     const records = await Promise.all([...new Set([word, verb])].flatMap((asked) => [this.entries(lang, lang, asked), this.entries(learnt, lang, asked)]));
     const forms = records.flat().flatMap((record) => record.forms.map(({ form }) => form.toLowerCase().split(/\s+/).pop()!));
     return [...new Set([word, ...forms.filter((form) => form.length > 1)])];
@@ -1700,7 +1757,7 @@ export class Kaikki {
 
   /** Does the dictionary have an entry for this headword in its own language? (pomme de terre) */
   async hasHeadword(word: string, lang: Lang, other?: Lang): Promise<boolean> {
-    return this.hasEntries(bareTerm(word), lang, other ?? (lang === "fr" ? "es" : "fr"));
+    return this.hasEntries(bareTerm(word), lang, other ?? otherSideOf(lang));
   }
 
   /**
@@ -1710,11 +1767,11 @@ export class Kaikki {
    */
   async isFrenchSide(typed: string, word: string, other: Lang, learnt: LearntLang = "fr"): Promise<boolean> {
     const french = learnt === "en" ? bareEnglish(typed) : typed;
-    if (this.ownList && (learnt === "en" ? englishEntries(french) : commonEntries(french)).length > 0) return true;
+    if (this.ownList && (learnt === "en" ? englishEntries(french) : commonEntries(french, learnt)).length > 0) return true;
     if (firstTranslation(french, learnt, other) || (await this.hasHeadword(french, learnt, other))) return true;
     // Se préparer has no page of its own.
     const verb = withoutPronoun(french, learnt);
-    if (verb && (await this.entries("fr", "fr", verb)).some((record) => record.pos === "verb")) return true;
+    if (verb && (await this.entries(learnt, learnt, verb)).some((record) => record.pos === "verb")) return true;
     const main = mainWord(word, other);
     const asked = other === "en" ? bareEnglish(main) : main;
     const wanted = termKey(french);
@@ -1751,6 +1808,7 @@ export class Kaikki {
     for (const edition of [src, tgt] as Lang[]) {
       for (const record of await this.entries(edition, src, word)) {
         for (const sense of record.senses) {
+          if (src === "pt" && RIGHT_IN_BRAZIL.test(glossOf(sense))) return "";
           // Faite is also written for faîte, but it is a form of faire; and murs, for mûrs, are the walls.
           const base = loose || lettersOf(baseOf(sense)) === folded ? "" : baseOf(sense);
           if (base) {
@@ -1802,7 +1860,7 @@ export class Kaikki {
       }
     }
     if (src === "es") verbs.push(foldForSearch(WITH_PRONOUNS.exec(word)?.[1] ?? ""));
-    if (src === "fr") verbs.push(withoutPronoun(word, src));
+    if (src === "fr" || src === "pt") verbs.push(withoutPronoun(word, src));
     const known = await Promise.all(
       [...new Set(verbs)].filter(Boolean).map(async (verb) => {
         // The French edition has the verb in its new spelling: connaitre, for connaître. Dolar is no verb, and no dólar.

@@ -105,7 +105,7 @@ describe("completing an English card", () => {
     const { repo, deck, card } = await deckWith("enes", [{ text: "library", answer: "biblioteca" }]);
     await enrichDeck(deck, 10, repo, enricher());
     const before = await card("library");
-    expect(before.note).toBe(falseFriend("library"));
+    expect(before.note).toBe(falseFriend("library", "en", "es"));
     // Another translation is still the same word; the form sends every field back as it was.
     await repo.updateCard(USER, before.id, { answer: "la biblioteca pública", note: before.note, falseFriend: true });
     expect(await card("library")).toMatchObject({ falseFriend: true, note: before.note });

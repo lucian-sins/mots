@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { articleFor, articleParts, genderTag, withArticle } from "../src/lib/articles";
 import { gradeAnswer } from "../src/lib/grading";
 import { Kaikki, entryUrl, posHint, recordingScore } from "../src/lib/kaikki";
-import { MODES, isLang, isMode, learntIsSource, otherLang, MODE_LANGS } from "../src/lib/lang";
+import { MODES, flipMode, isLang, isMode, learntIsSource, learntLang, modeOf, otherLang, MODE_LANGS } from "../src/lib/lang";
 import { wordVariants } from "../src/lib/lingualibre";
 import { guessLanguage } from "../src/lib/french";
 import { normaliseSpoken } from "../src/lib/spoken";
@@ -18,12 +18,13 @@ import { toPlayable } from "../src/lib/study-modes";
 import type { Card } from "../src/lib/decks";
 
 describe("mode helpers", () => {
-  it("knows four modes with French on one side and two with English and Spanish", () => {
-    expect([...MODES].sort()).toEqual(["enes", "enfr", "esen", "esfr", "fren", "fres"]);
+  it("knows both directions of French and of Portuguese with Spanish and with English, and of English with Spanish", () => {
+    expect([...MODES].sort()).toEqual(["enes", "enfr", "enpt", "esen", "esfr", "espt", "fren", "fres", "pten", "ptes"]);
     for (const mode of MODES) {
       expect(isMode(mode)).toBe(true);
       const { source, target } = MODE_LANGS[mode];
-      expect([source, target]).toContain(/fr/.test(mode) ? "fr" : "en");
+      expect([source, target]).toContain(/fr/.test(mode) ? "fr" : /pt/.test(mode) ? "pt" : "en");
+      expect(modeOf(learntLang(mode), otherLang(mode))).toBe(learntIsSource(mode) ? mode : flipMode(mode));
     }
     expect(isMode("frfr")).toBe(false);
     expect(isLang("en")).toBe(true);

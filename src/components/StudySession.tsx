@@ -91,7 +91,9 @@ function stripLeadingArticle(text: string, lang: Lang): string {
   return text.replace(
     lang === "en"
       ? /^(?:the|an|a)\s+/i
-      : /^(?:(?:el|la|los|las|un|una|le|les|une|des|du)\s+|l'\s*)/i,
+      : lang === "pt"
+        ? /^(?:os?|as?|uma?|uns|umas)\s+/i
+        : /^(?:(?:el|la|los|las|un|una|le|les|une|des|du)\s+|l'\s*)/i,
     "",
   );
 }
@@ -172,11 +174,11 @@ function EnglishWord({ card, t, saying }: Pick<BackProps, "card" | "t" | "saying
 }
 
 /**
- * An English word that a Spanish speaker takes for another one: under its solved card, and on it (`is-inside`) where the
+ * An English or Portuguese word that is easily taken for another one: under its solved card, and on it (`is-inside`) where the
  * four buttons leave no room below. The style sheet shows one of the two.
  */
 const warningOf = (card: StudyCard, t: Props["labels"], cls = "") =>
-  learntIn(card) === "en" && card.falseFriend && card.note ? <FalseFriend class={cls} note={card.note} label={t.falseFriend} /> : null;
+  learntIn(card) !== "fr" && card.falseFriend && card.note ? <FalseFriend class={cls} note={card.note} label={t.falseFriend} /> : null;
 
 /** The solved side of a card: in play, before it is graded, and later when it is looked at again. */
 function CardBack({ card, t, saying, typed, verdict, grade }: BackProps) {

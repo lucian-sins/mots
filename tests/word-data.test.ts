@@ -64,8 +64,8 @@ describe("the translations checked by hand", () => {
   const lists = [...source("first-translations.ts").matchAll(/"(\w\w):(\w\w)": `([^`]+)`/g)].map(([, from, to, text]) => ({ from: from as Lang, to: to as Lang, pairs: text!.split(",").map((pair) => pair.trim().split("=")) }));
 
   it("are there for every direction", () => {
-    expect(lists.map(({ from, to }) => `${from}:${to}`).sort()).toEqual(["en:es", "en:fr", "es:en", "es:fr", "fr:en", "fr:es"]);
-    // English has its own list, so few of its words need one here.
+    expect(lists.map(({ from, to }) => `${from}:${to}`).sort()).toEqual(["en:es", "en:fr", "en:pt", "es:en", "es:fr", "es:pt", "fr:en", "fr:es"]);
+    // English and Portuguese have their own lists, so few of their words need one here.
     for (const { from, to, pairs } of lists) expect(pairs.length, `${from}:${to}`).toBeGreaterThan([from, to].includes("fr") ? 300 : 10);
   });
 

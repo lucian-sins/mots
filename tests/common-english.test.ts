@@ -290,10 +290,10 @@ describe("false friends", () => {
   });
 
   it("say it in one sentence", () => {
-    expect(falseFriend("embarrassed")).toBe("No es «embarazada». Eso se dice «pregnant».");
-    expect(falseFriend("Embarrassed ")).toBe(falseFriend("embarrassed"));
-    expect(falseFriend("house")).toBe("");
-    for (const row of FALSE_FRIENDS.trim().split("\n")) expect(falseFriend(row.split("|")[0]!), row).toMatch(/^[\p{Lu}«].+[.]$/u);
+    expect(falseFriend("embarrassed", "en", "es")).toBe("No es «embarazada». Eso se dice «pregnant».");
+    expect(falseFriend("Embarrassed ", "en", "es")).toBe(falseFriend("embarrassed", "en", "es"));
+    expect(falseFriend("house", "en", "es")).toBe("");
+    for (const row of FALSE_FRIENDS.trim().split("\n")) expect(falseFriend(row.split("|")[0]!, "en", "es"), row).toMatch(/^[\p{Lu}«].+[.]$/u);
   });
 
   it("never warn of what the word does mean on a card of our list", () => {

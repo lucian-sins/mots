@@ -2,7 +2,7 @@
 /** First screen of the teacher tab: quick actions, who needs attention, deadlines and the hardest words. */
 import AddToClass from "../AddToClass";
 import Avatar from "../Avatar.astro";
-import { fmt, formatDate, getDict, plural, type Dict, type Locale } from "../../i18n";
+import { fmt, formatDate, perLearnt, plural, type Dict, type Locale } from "../../i18n";
 import type { WordDeck } from "../../lib/class-decks";
 import type { TeacherOverview } from "../../lib/teacher-overview";
 import { MAX_ANNOUNCEMENT_LENGTH } from "../../lib/teacher";
@@ -53,7 +53,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
       </p>
       <div class:list={["teach-actions", { "has-words": wordDecks.length > 0 }]}>
         <a class="btn-primary" href="/app/teach?tab=classes&do=assign">{t.teach.classes.assignDeck}</a>
-        <AddToClass client:load plain decks={wordDecks} labels={{ quickAdd: { fr: getDict(locale).quickAdd, en: getDict(locale, "en").quickAdd }, lang: t.lang, cards: t.plurals.cards, close: t.ui.close }} />
+        <AddToClass client:load plain decks={wordDecks} labels={{ quickAdd: perLearnt(locale, (d) => d.quickAdd), lang: t.lang, cards: t.plurals.cards, close: t.ui.close }} />
         <LiveStart client:load classes={classes} decks={decks} labels={{ l: t.teach.live, m }} {...shared} />
         <TeacherMessage client:load classes={classes} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: l, m }} timeZone={timeZone} {...shared} />
       </div>

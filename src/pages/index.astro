@@ -6,6 +6,7 @@ import { DeckCard } from "../components/DeckCard";
 import { fmt, getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
 import { iconSetSrc } from "../lib/icon-set";
+import { modeOf } from "../lib/lang";
 import { hashSessionToken, parseCookies } from "../lib/session";
 import { getStore } from "../lib/store";
 
@@ -21,12 +22,17 @@ if (token) {
 }
 
 const t = getDict(Astro.locals.locale);
-// Real deck cards, as they look inside the app (decoration: not focusable, not read out).
-const samples = [
-  { name: "Au café", cover: "cafe-matinal", count: 24 },
-  { name: "En voyage", cover: "train", count: 36 },
-  { name: "Au marché", cover: "marche", count: 18 },
-];
+// Real deck cards of the languages this visitor can learn, as they look inside the app (decoration: not focusable, not read out).
+const samples = (
+  [
+    { name: "Au café", cover: "cafe-matinal", count: 24, lang: "fr" },
+    { name: "A day in London", cover: "london", count: 36, lang: "en" },
+    { name: "Na praia", cover: "rio", count: 18, lang: "pt" },
+    { name: "En voyage", cover: "train", count: 36, lang: "fr" },
+  ] as const
+)
+  .filter((deck) => deck.lang !== Astro.locals.locale)
+  .slice(0, 3);
 ---
 
 <Layout title={t.home.title}>
@@ -58,7 +64,7 @@ const samples = [
         samples.map((s) => (
           <DeckCard
             deck={{ id: s.cover, name: s.name, emoji: "", color: "", cover: s.cover }}
-            mode={Astro.locals.locale === "en" ? "fren" : "fres"}
+            mode={modeOf(s.lang, Astro.locals.locale)}
             count={fmt(t.plurals.cards.other, { n: s.count })}
             href="/login"
             linkTabIndex={-1}

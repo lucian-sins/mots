@@ -1,4 +1,4 @@
-/** Tokenizing and spotting French words in free text (chat, "import from a text"). */
+/** Tokenizing and telling languages apart in free text (chat, "import from a text"). */
 
 import type { Lang, LearntLang } from "./lang";
 
@@ -22,9 +22,19 @@ const EN_STOP = new Set(
     "what which where when who how why there here very just from your my our an at be do does did can will would").split(" "),
 );
 
+const PT_STOP = new Set(
+  ("o a os as um uma uns umas de do da dos das em no na nos nas por pelo pela pelos pelas para pra pro ao aos à às com sem sob sobre entre até desde " +
+    "e ou mas que se não nem porque pois quando onde como qual quais quem quanto quanta eu tu você vocês ele ela eles elas nós a gente me te lhe lhes " +
+    "meu minha meus minhas teu tua seu sua seus suas nosso nossa nossos nossas dele dela deles delas este esta esse essa isso isto aquele aquela aquilo " +
+    "é são sou somos era foi ser está estão estou estava tem têm tenho ter há vai vou vão já ainda também só muito muita mais menos bem aqui ali lá sim").split(" "),
+);
+
 /** Characters typical of French and not Spanish. */
 const FR_CHARS = /[àâçèêëîïôœùûÿ]|\b(qu|l|d|j|n|c|s|m|t)'/i;
 const ES_CHARS = /[ñ¿¡]|[áíóú]/i;
+/** Next to Portuguese the accents of Spanish say nothing: água, café. */
+const PT_CHARS = /[ãõçâêô]|\p{L}(?:nh|lh)[aeiouáéíóú]/iu;
+const ES_NOT_PT = /[ñ¿¡]|\p{L}ción(?!\p{L})/iu;
 
 /** Greetings and courtesies that count as language evidence (not stopwords). */
 const FR_GREET = new Set([
@@ -32,6 +42,7 @@ const FR_GREET = new Set([
 ]);
 const ES_GREET = new Set(["hola", "gracias", "buenos", "buenas", "adiós", "adios"]);
 const EN_GREET = new Set(["hello", "hi", "thanks", "bye"]);
+const PT_GREET = new Set(["olá", "oi", "obrigado", "obrigada", "bom", "boa", "tchau", "valeu", "legal", "beleza"]);
 
 export interface Token {
   text: string;
@@ -58,17 +69,19 @@ export function tokenize(text: string): Token[] {
   return tokens;
 }
 
-export function isStopword(word: string): boolean {
+export function isStopword(word: string, lang: Lang = "fr"): boolean {
+  if (lang === "pt") return PT_STOP.has(word);
   return FR_STOP.has(word) || FR_STOP.has(word.replace(/'.*$/, ""));
 }
 
-/** Rough language guess for a short message: "fr", "es", "en" or "" (unsure). Where English is learnt nobody writes French: "come on" is not. */
-export function guessLanguage(text: string, learnt: LearntLang = "fr"): "fr" | "es" | "en" | "" {
+/** Rough language guess for a short message: the one learnt, "es", "en" or "" (unsure). Where English is learnt nobody writes French: "come on" is not. */
+export function guessLanguage(text: string, learnt: LearntLang = "fr"): Lang | "" {
   const words = tokenize(text).filter((t) => t.isWord).map((t) => t.text.toLowerCase().replace(/’/g, "'"));
   if (words.length === 0) return "";
   let fr = FR_CHARS.test(text) ? 1.5 : 0;
-  let es = ES_CHARS.test(text) ? 1.5 : 0;
+  let es = (learnt === "pt" ? ES_NOT_PT : ES_CHARS).test(text) ? 1.5 : 0;
   let en = 0;
+  let pt = learnt === "pt" && PT_CHARS.test(text) ? 1.5 : 0;
   for (const word of words) {
     const bare = word.replace(/^(?:qu|[ldjncsmt])'/, "");
     const frStop = FR_STOP.has(word) || FR_STOP.has(bare);
@@ -78,16 +91,18 @@ export function guessLanguage(text: string, learnt: LearntLang = "fr"): "fr" | "
     else if (ES_GREET.has(word)) es += 1;
     if (EN_STOP.has(word)) en += 1;
     else if (EN_GREET.has(word)) en += 1;
+    if (PT_STOP.has(word) || PT_GREET.has(word)) pt += 1;
   }
-  if (learnt === "en") fr = 0;
-  const best = Math.max(fr, es, en);
+  if (learnt !== "fr") fr = 0;
+  if (learnt !== "pt") pt = 0;
+  const best = Math.max(fr, es, en, pt);
   if (best === 0) return "";
-  const winners = [fr === best && "fr", es === best && "es", en === best && "en"].filter(Boolean);
-  return winners.length === 1 ? (winners[0] as "fr" | "es" | "en") : "";
+  const winners = (Object.entries({ fr, es, en, pt }) as Array<[Lang, number]>).filter(([, points]) => points === best);
+  return winners.length === 1 ? winners[0]![0] : "";
 }
 
 /** Chat messages with no clear language are treated as the one everybody there learns. */
-export function chatLanguage(text: string, learnt: LearntLang = "fr"): "fr" | "es" | "en" {
+export function chatLanguage(text: string, learnt: LearntLang = "fr"): Lang {
   return guessLanguage(text, learnt) || learnt;
 }
 
@@ -97,13 +112,17 @@ export function englishWord(word: string): string {
   return bare.includes("'") && !/^o'/.test(bare) ? "" : bare;
 }
 
-/** Distinct content words of a text (French stopwords removed; the caller has the English ones), in order of appearance. */
+/** The word in the dictionary for one of a text: without the pronoun behind a Portuguese verb (disse-me → disse). */
+export const dictionaryWord = (word: string, lang: Lang): string =>
+  lang === "en" ? englishWord(word) : lang === "pt" ? word.replace(/-(?:me|te|se|lhes?|nos|vos|[oa]s?|l[oa]s?|n[oa]s?)$/, "") : word;
+
+/** Distinct content words of a text (French and Portuguese stopwords removed; the caller has the English ones), in order of appearance. */
 export function contentWords(text: string, lang: Lang = "fr"): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const token of tokenize(text)) {
-    const word = lang === "en" ? englishWord(token.word) : token.word;
-    if (!token.isWord || word.length < 2 || (lang !== "en" && isStopword(word))) continue;
+    const word = dictionaryWord(token.word, lang);
+    if (!token.isWord || word.length < 2 || (lang !== "en" && isStopword(word, lang))) continue;
     if (!seen.has(word)) {
       seen.add(word);
       out.push(word);

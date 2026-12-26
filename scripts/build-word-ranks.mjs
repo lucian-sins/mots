@@ -1,9 +1,9 @@
-// Builds src/data/word-ranks.ts: the 20,000 most frequent words of Spanish, French and English, the most frequent
-// first, from the FrequencyWords lists (OpenSubtitles 2018, by Hermit Dave, CC BY-SA 4.0). Each list is gzipped and
+// Builds src/data/word-ranks.ts: the 20,000 most frequent words of Spanish, French, English and Brazilian Portuguese,
+// the most frequent first, from the FrequencyWords lists (OpenSubtitles 2018, by Hermit Dave, CC BY-SA 4.0). Each list is gzipped and
 // stored as a base64 string so every bundler (Vite, Vitest, Vercel) ships it as plain code.
 //
-//   node scripts/build-word-ranks.mjs          # downloads the three lists, writes src/data/word-ranks.ts
-//   node scripts/build-word-ranks.mjs <dir>    # uses <dir>/es.txt, <dir>/fr.txt and <dir>/en.txt instead
+//   node scripts/build-word-ranks.mjs          # downloads the four lists, writes src/data/word-ranks.ts
+//   node scripts/build-word-ranks.mjs <dir>    # uses <dir>/es.txt, fr.txt, en.txt and pt_br.txt instead
 //
 // Run it from anywhere; it only writes src/data/word-ranks.ts. Downloaded files are treated as data only.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -17,14 +17,15 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "data", "
 
 /** Lines of "word count", the most frequent word first. */
 async function source(lang) {
-  if (process.argv[2]) return readFileSync(join(process.argv[2], `${lang}.txt`), "utf8");
-  const res = await fetch(`${BASE}/${lang}/${lang}_50k.txt`);
+  const file = lang === "pt" ? "pt_br" : lang;
+  if (process.argv[2]) return readFileSync(join(process.argv[2], `${file}.txt`), "utf8");
+  const res = await fetch(`${BASE}/${file}/${file}_50k.txt`);
   if (!res.ok) throw new Error(`download ${lang}: ${res.status}`);
   return res.text();
 }
 
 const lines = [];
-for (const lang of ["es", "fr", "en"]) {
+for (const lang of ["es", "fr", "en", "pt"]) {
   const words = new Set();
   for (const line of (await source(lang)).split(/\r?\n/)) {
     const word = (line.split(" ")[0] ?? "").normalize("NFC").toLowerCase();

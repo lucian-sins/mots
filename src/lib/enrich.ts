@@ -1,7 +1,7 @@
 /**
  * Completes a card's word data after it is created:
  *   1. Wiktionary (kaikki): gender, IPA, part of speech, plural, feminine
- *      form, lemma and a native recording of the word being learnt (French, or English).
+ *      form, lemma and a native recording of the word being learnt.
  *   2. Tatoeba: a short human-written example sentence for the word with this very meaning.
  *   3. AI (optional, free tier): only for what is still missing. Wiktionary
  *      wins whenever both have an answer.
@@ -130,7 +130,7 @@ export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher:
     const word = singleWord(text);
     if (!word) return null;
     // Which word it is matters in English: to close is said in another way than close.
-    const asked = side.learnt === "en" ? enricher.kaikki.details(word, lang, "", across, bareTerm(others)) : enricher.kaikki.details(word, lang, "");
+    const asked = side.learnt !== "fr" ? enricher.kaikki.details(word, lang, "", across, bareTerm(others)) : enricher.kaikki.details(word, lang, "");
     const details = await asked.catch(() => null);
     const result = await lookupRecording(word, lang, enricher, details, side.learnt);
     unreachable ||= result.unreachable;
@@ -330,7 +330,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   }
 
   // A note of their own stays, and is not made to look like a warning.
-  const warning = side.learnt === "en" && !card.note ? falseFriend(frWord) : "";
+  const warning = card.note ? "" : falseFriend(frWord, side.learnt, side.other);
   if (warning) Object.assign(patch, { falseFriend: true, note: warning });
 
   // The sentence goes with the meaning: avocat has one as "abogado" and another one as "aguacate".
@@ -420,7 +420,7 @@ async function fillFromAi(
       patch.exampleFr = ai.exampleFr;
       patch.exampleEs = ai.exampleEs;
     }
-    // (Those of English are a list of ours.)
+    // (Those of the other languages are lists of ours.)
     if (ai.falseFriend && side.learnt === "fr") {
       patch.falseFriend = true;
       if (ai.note && !patch.note) patch.note = ai.note;

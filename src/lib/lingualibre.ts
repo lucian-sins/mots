@@ -12,6 +12,7 @@
 
 import { cacheGet, cacheSet } from "./cache";
 import { BRITISH_SPEAKERS, saysInEnglish } from "./english-sounds";
+import { BRAZILIAN_SPEAKERS } from "./portuguese-sounds";
 import { singleFlight } from "./single-flight";
 import type { Lang } from "./lang";
 
@@ -34,6 +35,15 @@ const LL: Record<Lang, { qid: string; iso: string }> = {
   fr: { qid: "Q150", iso: "fra" },
   es: { qid: "Q1321", iso: "spa" },
   en: { qid: "Q1860", iso: "eng" },
+  pt: { qid: "Q5146", iso: "por" },
+};
+/** Of languages that are said by people from everywhere, the voices a learner here should hear. */
+const VOICES: Partial<Record<Lang, readonly string[]>> = { en: BRITISH_SPEAKERS, pt: BRAZILIAN_SPEAKERS };
+const ARTICLES: Record<Lang, RegExp> = {
+  fr: /^(?:le|la|les|un|une|des) /i,
+  es: /^(?:el|la|los|las|un|una|unos|unas) /i,
+  en: /^(?:the|an|a) /i,
+  pt: /^(?:os?|as?|uma?|uns|umas) /i,
 };
 
 const API = "https://commons.wikimedia.org/w/api.php";
@@ -105,14 +115,7 @@ export function wordVariants(word: string, lang: Lang, hints: LinguaLibreHints =
   const noElision = bare.replace(/^l'(?=\S)/i, "");
   add(noElision);
   add(noElision.toLowerCase());
-  const noArticle = noElision.replace(
-    lang === "fr"
-      ? /^(?:le|la|les|un|une|des) /i
-      : lang === "en"
-        ? /^(?:the|an|a) /i
-        : /^(?:el|la|los|las|un|una|unos|unas) /i,
-    "",
-  );
+  const noArticle = noElision.replace(ARTICLES[lang], "");
   add(noArticle.toLowerCase());
   // The recording of the base word is only right where it sounds the same: gant for gants, but never être for sont.
   // Without a base word the singular is guessed only when the caller knows the word is no headword of its own
@@ -144,8 +147,8 @@ interface Candidate {
 }
 
 /**
- * Pick the best file for `word`: an exact word match first (exact spelling, then case), in English a British voice,
- * then the speaker with the most recordings (`speakerCounts`), then the name.
+ * Pick the best file for `word`: an exact word match first (exact spelling, then case), in English a British voice (in
+ * Portuguese only those of Brazil), then the speaker with the most recordings (`speakerCounts`), then the name.
  */
 export function pickCandidate(
   files: { title: string; url: string; license?: string }[],
@@ -158,6 +161,7 @@ export function pickCandidate(
   for (const file of files) {
     const parsed = parseLinguaLibreName(file.title);
     if (!parsed || parsed.iso !== own.iso || parsed.qid.toUpperCase() !== own.qid) continue;
+    if (lang === "pt" && !BRAZILIAN_SPEAKERS.includes(parsed.speaker)) continue;
     const score = wordMatch(parsed.word, word);
     if (!score) continue;
     const url = safeUrl(file.url);
@@ -170,11 +174,14 @@ export function pickCandidate(
       credit: [parsed.speaker, file.license].filter(Boolean).join(" · "),
     });
   }
-  const british = ({ speaker }: Candidate) => Number(lang === "en" && BRITISH_SPEAKERS.includes(speaker));
+  const voices = VOICES[lang] ?? [];
+  const ours = ({ speaker }: Candidate) => Number(voices.includes(speaker));
+  const place = ({ speaker }: Candidate) => (lang === "pt" ? voices.indexOf(speaker) : 0);
   candidates.sort(
     (a, b) =>
       b.score - a.score ||
-      british(b) - british(a) ||
+      ours(b) - ours(a) ||
+      place(a) - place(b) ||
       (speakerCounts[b.speaker] ?? 0) - (speakerCounts[a.speaker] ?? 0) ||
       a.title.localeCompare(b.title),
   );
@@ -335,14 +342,17 @@ async function searchLinguaLibre(
     }
     let files: Awaited<ReturnType<typeof searchFiles>>;
     try {
-      if (lang === "en") {
+      const voices = VOICES[lang];
+      if (voices) {
         // English is said by people from everywhere: first those with a British voice are asked, by the name of the file.
-        const here = pickCandidate(await probeSpeakers(variant, lang, BRITISH_SPEAKERS, fetcher), variant, lang);
-        if (here) {
-          await set(key, here, HIT_TTL).catch(() => undefined);
-          return here;
+        const here = pickCandidate(await probeSpeakers(variant, lang, voices, fetcher), variant, lang);
+        if (here || lang === "pt") {
+          await set(key, here ?? { none: true }, here ? HIT_TTL : MISS_TTL).catch(() => undefined);
+          answered++;
+          if (here) return here;
         }
         if (pause) await sleep(pause);
+        if (lang === "pt") continue;
       }
       files = await searchFiles(variant, lang, fetcher);
     } catch {

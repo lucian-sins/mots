@@ -7,7 +7,7 @@
  * speakable remains the list is empty.
  */
 
-export type SpeechLang = "fr" | "es" | "en";
+export type SpeechLang = "fr" | "es" | "en" | "pt";
 
 export interface NormaliseOptions {
   /**
@@ -117,12 +117,30 @@ const ABBREVIATIONS: Record<SpeechLang, Array<[string, string]>> = {
     ["sth", "something"],
     ["approx\\.", "approximately"],
   ],
+  pt: [
+    ["Srs\\.", "senhores"],
+    ["Sras\\.", "senhoras"],
+    ["Sra\\.", "senhora"],
+    ["Srta\\.", "senhorita"],
+    ["Sr\\.", "senhor"],
+    ["Dra\\.", "doutora"],
+    ["Dr\\.", "doutor"],
+    ["Profa\\.", "professora"],
+    ["Prof\\.", "professor"],
+    ["etc\\.?", "et cetera"],
+    ["p\\. ?ex\\.", "por exemplo"],
+    ["algm\\.", "alguém"],
+    ["pág\\.", "página"],
+    ["n\\.?[º°]", "número"],
+    ["Av\\.", "avenida"],
+  ],
 };
 
 const ABBREVIATION_RES: Record<SpeechLang, Array<[RegExp, string]>> = {
   fr: ABBREVIATIONS.fr.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
   es: ABBREVIATIONS.es.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
   en: ABBREVIATIONS.en.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
+  pt: ABBREVIATIONS.pt.map(([pattern, spoken]) => [new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "gu"), spoken]),
 };
 
 /** Dictionary labels ("fam.", "m.", "loc.") are notes, never words: they are dropped. */
@@ -133,6 +151,9 @@ const NOTE_LABEL_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NOTE_LABELS})\\.(?![\\
 const ORDINALS_FR = ["", "premier", "deuxième", "troisième", "quatrième", "cinquième", "sixième", "septième", "huitième", "neuvième", "dixième"];
 const ORDINALS_ES_M = ["", "primero", "segundo", "tercero", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"];
 const ORDINALS_ES_F = ["", "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima"];
+
+const ORDINALS_PT_M = ["", "primeiro", "segundo", "terceiro", "quarto", "quinto", "sexto", "sétimo", "oitavo", "nono", "décimo"];
+const ORDINALS_PT_F = ["", "primeira", "segunda", "terceira", "quarta", "quinta", "sexta", "sétima", "oitava", "nona", "décima"];
 
 const ORDINALS_EN = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
@@ -152,12 +173,13 @@ function expandOrdinals(text: string, lang: SpeechLang): string {
       );
   }
   return text.replace(/(?<![\p{L}\p{N}])(\d{1,2})\.?([ºª°])(?![\p{L}\p{N}])/gu, (match, n: string, mark: string) => {
-    const table = mark === "ª" ? ORDINALS_ES_F : ORDINALS_ES_M;
+    const [masculine, feminine] = lang === "pt" ? [ORDINALS_PT_M, ORDINALS_PT_F] : [ORDINALS_ES_M, ORDINALS_ES_F];
+    const table = mark === "ª" ? feminine : masculine;
     return Number(n) >= 1 && Number(n) <= 10 ? table[Number(n)] : match;
   });
 }
 
-// Words that only exist in one of the two languages, used to tell which side of
+// Words that only exist in one of the languages, used to tell which side of
 // "chat — el gato" is in the wrong language. Deliberately short: a part with no
 // evidence either way is "unknown", never guessed.
 const ONLY_FR_WORDS = new Set(
@@ -169,21 +191,30 @@ const ONLY_ES_WORDS = new Set(
 const ONLY_EN_WORDS = new Set(
   "the this that these those which with from have has are was were you they their would should about your".split(" "),
 );
+const ONLY_PT_WORDS = new Set("um uma uns umas não em na com muito muita você vocês ela eles elas nós isso são ao aos".split(" "));
 const ONLY_FR_CHARS = /[àèùâêîôûçëïœæ]/i;
 const ONLY_ES_CHARS = /[ñ¿¡áíóú]/i;
+const ONLY_PT_CHARS = /[ãõ]/i;
+/** Next to Portuguese its own letters and words say nothing about the others: água, avô, para. */
+const FR_BESIDE_PT = /[èùîûëïœæ]/i;
+const ES_BESIDE_PT = /[ñ¿¡]/i;
+const SHARED_WITH_PT = new Set(["para", "por"]);
 
 type Evidence = "target" | "foreign" | "unknown";
 
 function judge(part: string, lang: SpeechLang): Evidence {
   const lower = part.toLowerCase();
   const words = lower.split(/[^\p{L}]+/u).filter(Boolean);
-  const fr = ONLY_FR_CHARS.test(lower) || words.some((w) => ONLY_FR_WORDS.has(w));
-  const es = ONLY_ES_CHARS.test(lower) || words.some((w) => ONLY_ES_WORDS.has(w));
+  const besidePt = lang === "pt";
+  const fr = (besidePt ? FR_BESIDE_PT : ONLY_FR_CHARS).test(lower) || words.some((w) => ONLY_FR_WORDS.has(w));
+  const es = (besidePt ? ES_BESIDE_PT : ONLY_ES_CHARS).test(lower) || words.some((w) => ONLY_ES_WORDS.has(w) && !(besidePt && SHARED_WITH_PT.has(w)));
   const en = words.some((w) => ONLY_EN_WORDS.has(w));
+  const pt = ONLY_PT_CHARS.test(lower) || (besidePt && words.some((w) => ONLY_PT_WORDS.has(w)));
   const evidence: SpeechLang[] = [];
   if (fr) evidence.push("fr");
   if (es) evidence.push("es");
   if (en) evidence.push("en");
+  if (pt) evidence.push("pt");
   if (evidence.length !== 1) return "unknown";
   return evidence[0] === lang ? "target" : "foreign";
 }
@@ -208,6 +239,13 @@ const SYMBOL_WORDS: Record<SpeechLang, Array<[RegExp, string]>> = {
     [/\$/g, " dollars "],
     [/°/g, " degrees "],
   ],
+  pt: [
+    [/%/g, " por cento "],
+    [/€/g, " euros "],
+    [/R\$\s*(\d+(?:[.,]\d+)*)?/g, " $1 reais "],
+    [/\$/g, " dólares "],
+    [/°/g, " graus "],
+  ],
 };
 
 /** Clean one part: abbreviations, ordinals, symbols. Returns "" when nothing speakable is left. */
@@ -216,7 +254,7 @@ function cleanPart(part: string, lang: SpeechLang): string {
   out = expandOrdinals(out, lang).replace(NOTE_LABEL_RE, " ");
   for (const [pattern, word] of SYMBOL_WORDS[lang]) out = out.replace(pattern, word);
   out = out
-    .replace(/&/g, lang === "es" ? " y " : lang === "en" ? " and " : " et ")
+    .replace(/&/g, { fr: " et ", es: " y ", en: " and ", pt: " e " }[lang])
     // Syllable dots from dictionaries ("re·gar·der") join the word back together.
     .replace(/(?<=\p{L})·(?=\p{L})/gu, "")
     .replace(/…|\.{2,}|;/g, ", ")

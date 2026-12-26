@@ -130,7 +130,7 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
     <section class="mt-6 panel" id="sound">
       <h2 class="font-display text-2xl">{t.settings.fxTitle}</h2>
       <p class="mt-1 text-sm text-ink-soft">{t.settings.fxIntro}</p>
-      <FxPrefs client:load labels={t.settings} french={Astro.locals.user!.learning.includes("fr")} />
+      <FxPrefs client:load labels={t.settings} articles={Astro.locals.user!.learning.some((one) => one !== "en")} />
     </section>
     <section class="mt-6 panel" id="notifications">
       <h2 class="font-display text-2xl">{t.push.title}</h2>

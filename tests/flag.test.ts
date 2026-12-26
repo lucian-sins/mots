@@ -17,7 +17,7 @@ import { es } from "../src/i18n/es";
 
 describe("flag helpers", () => {
   it("has one sprite symbol per language", () => {
-    expect(FLAG_LANGS.map(flagSymbolId)).toEqual(["flag-fr", "flag-es", "flag-en"]);
+    expect(FLAG_LANGS.map(flagSymbolId)).toEqual(["flag-fr", "flag-es", "flag-en", "flag-pt"]);
   });
 
   it("snaps sizes to the allowed set and defaults to 20", () => {

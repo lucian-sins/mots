@@ -33,6 +33,7 @@ import {
   type Mode,
   learntIsSource,
   learntLang,
+  otherLang,
   isArticleMode,
   isMode,
 } from "./lang";
@@ -999,7 +1000,7 @@ export class DeckRepo {
       updated.lemma = typed(patch.lemma, existing.lemma);
       updated.family = typed(patch.family, existing.family);
       // The warning of a false friend was about the old word.
-      if (updated.note !== "" && updated.note === falseFriend(learntIsSource(deck.mode) ? existing.text : existing.answer)) {
+      if (updated.note !== "" && updated.note === falseFriend(learntIsSource(deck.mode) ? existing.text : existing.answer, learntLang(deck.mode), otherLang(deck.mode))) {
         updated.note = "";
         updated.falseFriend = false;
       }

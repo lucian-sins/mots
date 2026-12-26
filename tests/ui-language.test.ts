@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { defaultDeckMode, offerStorageKey, offeredUiLocale } from "../src/lib/ui-language";
 
 describe("UI language defaults", () => {
-  it("starts a new deck as the learner's language → French", () => {
-    expect(defaultDeckMode("es")).toBe("esfr");
-    expect(defaultDeckMode("en")).toBe("enfr");
+  it("starts a new deck as the learner's language → the one they learn", () => {
+    expect([defaultDeckMode("es", "fr"), defaultDeckMode("en", "fr")]).toEqual(["esfr", "enfr"]);
+    expect([defaultDeckMode("es", "pt"), defaultDeckMode("en", "pt")]).toEqual(["espt", "enpt"]);
+    // English is only learnt from Spanish, whatever language the app speaks.
+    expect([defaultDeckMode("es", "en"), defaultDeckMode("en", "en")]).toEqual(["esen", "esen"]);
   });
 
 

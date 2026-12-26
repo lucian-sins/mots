@@ -27,7 +27,8 @@ describe("the plural of an English noun", () => {
   it("follows the rule for all others, and that of its last word", () => {
     expect(["gazebo", "lynx", "canopy", "yeoman", "Londoner"].map(regularPlural)).toEqual(["gazebos", "lynxes", "canopies", "yeomen", "Londoners"]);
     expect(["wooden box", "shopping mall", "school child"].map(englishPlural)).toEqual(["wooden boxes", "shopping malls", "school children"]);
-    // Runners-up and cups of tea: nobody knows without looking.
-    expect([regularPlural("runner-up"), englishPlural("cup of tea")]).toEqual(["", ""]);
+    // Runners-up, passers-by and sons-in-law: nobody knows without looking.
+    expect(["runner-up", "passer-by", "son-in-law", "close-up", "oasis", "arthritis"].map(regularPlural)).toEqual(["", "", "", "close-ups", "oases", "arthritis"]);
+    expect(englishPlural("cup of tea")).toBe("cups of tea");
   });
 });

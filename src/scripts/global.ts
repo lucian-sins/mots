@@ -1,4 +1,5 @@
 import { installSounds } from "../lib/sfx";
+import { isLang } from "../lib/lang";
 import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
 import { catchInstallPrompt } from "../lib/install";
 import { keepPush } from "../lib/push-device";
@@ -31,15 +32,11 @@ installSounds();
 // `window.mots.toast(message, { actionLabel, onAction, timeoutMs })` for plain Astro scripts.
 installMotsGlobal();
 
-// No French/Spanish/English voice on this device: say so once, without blocking anything.
+// No voice for a language on this device: say so once, without blocking anything.
 window.addEventListener(NO_VOICE_EVENT, (event) => {
   const lang = (event as CustomEvent<{ lang?: SpeechLang }>).detail?.lang;
-  const message =
-    lang === "en"
-      ? document.body.dataset.noVoiceEn
-      : lang === "es"
-        ? document.body.dataset.noVoiceEs
-        : document.body.dataset.noVoiceFr;
+  const { noVoiceFr, noVoiceEs, noVoiceEn, noVoicePt } = document.body.dataset;
+  const message = { fr: noVoiceFr, es: noVoiceEs, en: noVoiceEn, pt: noVoicePt }[lang ?? "fr"];
   if (!message) return;
   // Same behaviour as before (one at a time, 8 s, click to dismiss), now the shared snackbar.
   toast(message, { timeoutMs: 8000 });
@@ -50,8 +47,7 @@ document.addEventListener("click", (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-audio]");
   if (!button) return;
   event.preventDefault();
-  const rawLang = button.dataset.lang;
-  const lang: SpeechLang = rawLang === "en" ? "en" : rawLang === "es" ? "es" : "fr";
+  const lang: SpeechLang = isLang(button.dataset.lang) ? button.dataset.lang : "fr";
   // Nothing to play and no voice: say why (every time) instead of silently doing nothing.
   if (button.dataset.audioState === "none") return notifyNoVoice(lang);
   const kind = button.dataset.kind === "sentence" ? "sentence" : "word";

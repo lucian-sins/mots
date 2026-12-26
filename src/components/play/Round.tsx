@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { Dict } from "../../i18n";
 import { fmt } from "../../i18n";
 import { sideArticle, spokenSide } from "../../lib/articles";
-import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "../../lib/conjugate";
+import { type Person, type Tense, rightForms, verbsOf } from "../../lib/conjugate";
 import { type CardGame, type GameMode, RECOGNITION, findWord, gameFor, seeded } from "../../lib/games";
 import { genderHint } from "../../lib/gender-hints";
 import { type Grammar, type GrammarGame, type GrammarTask, gradeGrammar, grammarTasks, isGrammarGame } from "../../lib/grammar";
@@ -196,7 +196,7 @@ function answersFor(c: QueueCard, word: string, lang: Lang, gender: Gender, hear
   const { article, full } = sideArticle(sideOfCard(c, word, lang, gender), mode);
   // (The "to" of an English verb is no article: it may be typed or not.)
   if (full === word || article === "to") return { accepted: typedForms(word, lang, false, gender, c.articleMode, false, c.af), require: false, noArticle };
-  const asked = lang === "fr" && !heard && asksArticle(c);
+  const asked = lang !== "en" && lang === frenchSide(c).lang && !heard && asksArticle(c);
   return { accepted: typedForms(word, lang, true, gender, c.articleMode, asked, c.af), require: asked, noArticle };
 }
 
@@ -233,12 +233,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 let dealtOn = today();
 
 function conjugationTask(card: QueueCard) {
-  const verb = frenchSide(card).word.toLowerCase();
-  const r = seeded(card.id + dealtOn);
-  const person = Math.floor(r * 6) as Person;
-  const tense: Tense = r > 0.5 ? "passe" : "present";
-  const form = conjugate(verb, tense, person) ?? verb;
-  return { verb, person, tense, form, full: withPronoun(person, form) };
+  const fr = frenchSide(card);
+  const [verb, verbs] = [fr.word.toLowerCase(), verbsOf(fr.lang)];
+  const person = Math.floor(seeded(card.id + dealtOn) * 6) as Person;
+  const tense: Tense = seeded(`${card.id}:${dealtOn}:tense`) < 0.5 ? "present" : "passe";
+  const form = verbs.conjugate(verb, tense, person) ?? verb;
+  return { verb, pronoun: verbs.pronouns[person]!, tense, accepted: rightForms(verbs, verb, tense, person), full: verbs.withPronoun(person, form) };
 }
 
 /** What a game on grammar asks about this card today: un acteur, or une actrice; went, or gone. */
@@ -289,7 +289,7 @@ function typingTask(item: Item, t: Labels) {
         prompt: sayWord(c, c.answer, c.targetLang, c.targetGender),
         promptLang: c.targetLang,
         question:
-          c.sourceLang === "fr" ? t.whichFrench : c.sourceLang === "en" ? t.whichEnglish : t.whichTranslation,
+          c.sourceLang === "es" ? t.whichTranslation : c.sourceLang === "en" ? t.whichEnglish : t.whichFrench,
         ...answersFor(c, c.text, c.sourceLang, c.sourceGender),
         answerLang: c.sourceLang,
         solution: sayWord(c, c.text, c.sourceLang, c.sourceGender),
@@ -317,10 +317,10 @@ function typingTask(item: Item, t: Labels) {
     case "conjugation": {
       const task = conjugationTask(c);
       return {
-        prompt: `${task.verb} · ${PRONOUNS[task.person]}`,
+        prompt: `${task.verb} · ${task.pronoun}`,
         promptLang: fr.lang,
         question: `${t.conjugate} (${task.tense === "present" ? t.present : t.passe})`,
-        accepted: [task.form, task.full],
+        accepted: task.accepted,
         require: false,
         answerLang: fr.lang,
         solution: task.full,
@@ -437,11 +437,11 @@ function TypingGame({ item, t, now, ready, onAnswer }: { item: Item; t: Labels; 
               ? t.typeArticle
               : task.require
                 ? t.typeWithArticle
-                : task.answerLang === "fr"
-                  ? t.typeFrench
+                : task.answerLang === "es"
+                  ? t.typeAnswer
                   : task.answerLang === "en"
                     ? t.typeEnglish
-                    : t.typeAnswer
+                    : t.typeFrench
           }
           autoComplete="off"
           autoCapitalize="off"
@@ -611,7 +611,7 @@ function DiscoverGame({ item, t, table, onDone }: { item: Item; t: Labels; table
       )}
     </div>
     </div>
-    {shown && fr.lang === "en" && c.falseFriend && c.note && <FalseFriend note={c.note} label={t.falseFriend} />}
+    {shown && fr.lang !== "fr" && c.falseFriend && c.note && <FalseFriend note={c.note} label={t.falseFriend} />}
     <div class="session-controls">
       {!shown ? (
         <button key="reveal" class="btn-primary" type="button" onClick={reveal}>
@@ -661,7 +661,7 @@ function GenderGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels;
       onPick(verdict, swipe.current);
     }
     later(verdict === "wrong" ? PICK_WRONG_MS : PICK_MS, () =>
-      onAnswer({ verdict, typed: gender === "m" ? "le" : "la", durationMs, errorKind: verdict === "wrong" ? "gender" : "", sounded: true }),
+      onAnswer({ verdict, typed: gender === "m" ? t.genderLeft : t.genderRight, durationMs, errorKind: verdict === "wrong" ? "gender" : "", sounded: true }),
     );
   }
 
@@ -717,7 +717,7 @@ function GenderGame({ item, t, now, onAnswer, onPick }: { item: Item; t: Labels;
         onPointerCancel={() => lift()}
       >
         <p class="game-eyebrow">{t.genderTitle}</p>
-        <p class="game-prompt" lang="fr">
+        <p class="game-prompt" lang={fr.lang}>
           {fr.word}
         </p>
         <p class="mt-2 text-ink-soft">{fr.other}</p>
@@ -1016,12 +1016,12 @@ function AnswerFace({ item, answer, t, saying, verdictLine, children }: AnswerFa
   const other = otherSide(c);
   const task = typingTask(item, t);
   const answerLang: Lang =
-    task?.answerLang ?? (item.game === "gender" ? "fr" : c.targetLang);
-  const solutionLang: Lang = item.game === "gender" ? "fr" : task?.answerLang ?? answerLang;
+    task?.answerLang ?? (item.game === "gender" ? fr.lang : c.targetLang);
+  const solutionLang: Lang = item.game === "gender" ? fr.lang : task?.answerLang ?? answerLang;
   const grammar = isGrammarGame(item.game, fr.lang) ? grammarTask(item) : null;
   const solution =
     item.game === "gender"
-      ? sideArticle({ word: fr.word, lang: "fr", gender: fr.gender, pos: c.pos, af: c.af }, "definite").full
+      ? sideArticle({ word: fr.word, lang: fr.lang, gender: fr.gender, pos: c.pos, af: c.af }, "definite").full
       : task?.solution ?? sayWord(c, c.answer, c.targetLang, c.targetGender);
   const ok = answer.verdict === "correct";
   // A gloss that lists several meanings: show the one typed plus "También: …", or a short list.
@@ -1035,7 +1035,7 @@ function AnswerFace({ item, answer, t, saying, verdictLine, children }: AnswerFa
   const [hinted, hintedGender] = grammar?.rights[0]?.word ? [grammar.rights[0].word, grammar.gender] : [fr.word, fr.gender];
   const hint =
     answerLang !== "en" && (answer.errorKind === "gender" || answer.verdict === "gender")
-      ? genderHint(hinted)
+      ? genderHint(hinted, fr.lang)
       : null;
   const word = feedbackWord(item, t);
   return (
@@ -1054,7 +1054,7 @@ function AnswerFace({ item, answer, t, saying, verdictLine, children }: AnswerFa
       </p>
       <p class="mt-2 font-display text-3xl tracking-tight" lang={solutionLang}>
         {item.game === "gender" || item.game === "article" ? (
-          <ArticleWord word={fr.word} lang="fr" gender={fr.gender} pos="noun" af={c.af} mode={grammar?.ask === "indefinite" ? "indefinite" : "definite"} labels={t.gender} />
+          <ArticleWord word={fr.word} lang={fr.lang} gender={fr.gender} pos="noun" af={c.af} mode={grammar?.ask === "indefinite" ? "indefinite" : "definite"} labels={t.gender} />
         ) : (
           lightTo(c, shownSolution)
         )}
@@ -1065,8 +1065,8 @@ function AnswerFace({ item, answer, t, saying, verdictLine, children }: AnswerFa
         <AudioButton text={word.text} lang={word.lang} src={word.src} active={saying} />
         {/* (Not that of buy under bought.) */}
         {c.ipa && !(grammar && fr.lang === "en") && <span class="font-ipa">{c.ipa}</span>}
-        {fr.lang === "fr" && answerLang !== "en" && c.plural && item.game !== "plural" && <span class="chip" lang="fr">pl. {c.plural}</span>}
-        {fr.lang === "fr" && answerLang !== "en" && c.femForm && item.game !== "morph" && <span class="chip g-f" lang="fr"><span class="chip-tag">{t.gender.tagF}</span> {c.femForm}</span>}
+        {fr.lang !== "en" && answerLang !== "en" && c.plural && item.game !== "plural" && <span class="chip" lang={fr.lang}>pl. {c.plural}</span>}
+        {fr.lang !== "en" && answerLang !== "en" && c.femForm && item.game !== "morph" && <span class="chip g-f" lang={fr.lang}><span class="chip-tag">{t.gender.tagF}</span> {c.femForm}</span>}
         <span>
           {sayWord(c, c.text, c.sourceLang, c.sourceGender)} → {sayWord(c, c.answer, c.targetLang, c.targetGender)}
         </span>

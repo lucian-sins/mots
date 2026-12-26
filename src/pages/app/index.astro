@@ -27,7 +27,7 @@ import { activeLang, getLearning } from "../../lib/learning";
 import { loadContinueRows } from "../../lib/study-options";
 import { defaultDeckMode } from "../../lib/ui-language";
 import { userKey } from "../../lib/user-key";
-import { fmt, formatDate, getDict, plural } from "../../i18n";
+import { fmt, formatDate, getDict, perLearnt, plural } from "../../i18n";
 
 export const prerender = false;
 
@@ -187,7 +187,7 @@ const newDeck = {
         title: t.dashboard.classDecks,
         all: t.dashboard.allClassDecks,
         plurals: t.plurals,
-        add: { quickAdd: { fr: getDict(Astro.locals.locale).quickAdd, en: getDict(Astro.locals.locale, "en").quickAdd }, lang: t.lang, cards: t.plurals.cards, close: t.ui.close },
+        add: { quickAdd: perLearnt(Astro.locals.locale, (d) => d.quickAdd), lang: t.lang, cards: t.plurals.cards, close: t.ui.close },
       }}
     />
   )}

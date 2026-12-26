@@ -32,7 +32,7 @@ const random = () => seeded(`${deck.id}:${kind}:${order}:${n++}`);
 const questions = buildQuestions(await repo.listCards(email, deck.id), deck, MAX[kind], "choice", random);
 const rows: Question[] = questions ?? [];
 // In the order of a dictionary: by the word, not by the article (or the "to" of a verb) before it.
-const before = learnt === "en" ? /^(the|an?|to) /i : /^(l'|les? |la |une? |des )/i;
+const before = { fr: /^(l'|les? |la |une? |des )/i, en: /^(the|an?|to) /i, pt: /^(os?|as?|uma?|uns|umas) /i }[learnt];
 if (kind === "list") rows.sort((a, b) => a.answer.replace(before, "").localeCompare(b.answer.replace(before, ""), learnt));
 const right = kind === "match" ? shuffled(rows, random) : [];
 const letter = (i: number) => String.fromCharCode(97 + i);
