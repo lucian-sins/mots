@@ -17,6 +17,8 @@ export const LATE_MS = 70;
 /** An animation waits at most this long for slow (wireless) headphones. */
 const MAX_LEAD_MS = 150;
 const IDLE_MS = 45_000;
+/** Enough not to click. */
+const SHORTEST_FADE_MS = 15;
 const DUCKED = 0.3;
 
 type Bus = "fx" | "voice";
@@ -284,7 +286,7 @@ export interface PlayOptions {
 }
 
 export interface Playing {
-  /** Fade out and stop. */
+  /** Fade out and stop. What has not begun is never heard, and what has only just begun goes as quickly as it came. */
   stop(fadeMs?: number): void;
   /** Resolves true when it sounded (to the end or until stopped), false when it was dropped. */
   done: Promise<boolean>;
@@ -295,6 +297,8 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
   const asked = nowMs();
   let node: AudioBufferSourceNode | null = null;
   let gain: GainNode | null = null;
+  let begins = 0;
+  let cut: () => void = () => undefined;
   let dropped = false;
   let finish: (sounded: boolean) => void = () => undefined;
   const done = new Promise<boolean>((resolve) => (finish = resolve));
@@ -332,6 +336,8 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
         finish(true);
       };
       active.add(end);
+      begins = plan.when;
+      cut = end;
       node.onended = end;
       node.start(plan.when, from + plan.offset * rate, (seconds - plan.offset) * rate);
       used();
@@ -352,8 +358,16 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
     stop(fadeMs = 60) {
       dropped = true;
       if (!node || !gain || !ctx) return;
+      const t = ctx.currentTime;
+      if (t < begins) {
+        node.stop();
+        finish(false);
+        return cut();
+      }
+      const fade = Math.min(fadeMs, Math.max(SHORTEST_FADE_MS, (t - begins) * 1000));
+      // The clock of an output can stand still (iPhones, after an interruption). The rest would be heard when it goes on.
+      setTimeout(cut, fade + 100);
       try {
-        const t = ctx.currentTime;
         const g = gain.gain;
         // Hold the value of the moment (not the end of a running ramp), then fade: no click.
         if (typeof g.cancelAndHoldAtTime === "function") g.cancelAndHoldAtTime(t);
@@ -362,8 +376,8 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
           g.cancelScheduledValues(t);
           g.setValueAtTime(value, t);
         }
-        g.linearRampToValueAtTime(0, t + fadeMs / 1000);
-        node.stop(t + fadeMs / 1000 + 0.01);
+        g.linearRampToValueAtTime(0, t + fade / 1000);
+        node.stop(t + fade / 1000 + 0.01);
       } catch {
         // already ended
       }
@@ -430,6 +444,8 @@ const session = (): AudioSessionLike | undefined =>
   typeof navigator === "undefined" ? undefined : (navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession;
 
 let quietTimer: ReturnType<typeof setTimeout> | undefined;
+/** Words being said or on their way. */
+let aloud = 0;
 
 /**
  * iPhones mute Web Audio when the side switch is on silent, but not a recording that the person
@@ -437,6 +453,7 @@ let quietTimer: ReturnType<typeof setTimeout> | undefined;
  * so silent mode keeps silencing the chimes and never the pronunciation (as before).
  */
 export function speakAloud(on: boolean): void {
+  aloud += on ? 1 : -1;
   const s = session();
   if (!s) return;
   clearTimeout(quietTimer);
@@ -447,7 +464,8 @@ export function speakAloud(on: boolean): void {
       // not allowed: the default stays
     }
   };
-  if (on) set("playback");
+  // (One that was called off leaves the next one its voice.)
+  if (aloud > 0) set("playback");
   else quietTimer = setTimeout(() => set("auto"), 1500);
 }
 

@@ -119,9 +119,11 @@ interface Started {
 function fakeAudio(allowed: () => boolean) {
   const started: Started[] = [];
   const stopped: number[] = [];
+  /** When a sound was taken off the output (performance.now()). */
+  const cut: number[] = [];
   const contexts: FakeContext[] = [];
   const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
-  const node = () => ({ connect: (to: unknown) => to, disconnect() {} });
+  const node = () => ({ connect: (to: unknown) => to, disconnect: () => void cut.push(performance.now()) });
   class FakeContext {
     state = "suspended";
     sampleRate = RATE;
@@ -173,7 +175,7 @@ function fakeAudio(allowed: () => boolean) {
       };
     }
   }
-  return { FakeContext, started, stopped, contexts };
+  return { FakeContext, started, stopped, cut, contexts };
 }
 
 describe("the engine", () => {
@@ -314,6 +316,130 @@ describe("the engine", () => {
     release();
     await vi.advanceTimersByTimeAsync(100_000);
     expect(audioRunning()).toBe(false);
+  });
+
+  it("a sound that is called off before its moment is never heard", async () => {
+    const { installAudio, playBuffer, toBuffer } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    await tap();
+    const planned = playBuffer(toBuffer(new Float32Array(RATE)) as AudioBuffer, { at: performance.now() + 300, bus: "voice" });
+    await vi.advanceTimersByTimeAsync(250);
+    planned.stop(150);
+    // At once: not after a fade in which it would have begun.
+    expect(fake.stopped).toEqual([0]);
+    expect(fake.cut).toEqual([performance.now()]);
+    await expect(planned.done).resolves.toBe(false);
+  });
+
+  it("one that is being heard fades, in no more time than it has been heard", async () => {
+    const { installAudio, playBuffer, toBuffer } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    await tap();
+    const word = toBuffer(new Float32Array(RATE)) as AudioBuffer;
+    for (const [heard, fade] of [[500, 150], [40, 40], [3, 15]]) {
+      const from = fake.contexts[0].currentTime;
+      const playing = playBuffer(word, { bus: "voice" });
+      await vi.advanceTimersByTimeAsync(heard);
+      playing.stop(150);
+      expect((fake.stopped.at(-1) as number) - from).toBeCloseTo((heard + fade + 10) / 1000, 3);
+      await vi.advanceTimersByTimeAsync(400);
+      await expect(playing.done).resolves.toBe(true);
+    }
+  });
+
+  it("the clock of the output stands still (an iPhone after a call): what was stopped does not come out when it goes on", async () => {
+    const { installAudio, playBuffer, toBuffer } = await import("../src/lib/audio-engine");
+    installAudio(() => true);
+    await tap();
+    const still = fake.contexts[0].currentTime;
+    Object.defineProperty(fake.contexts[0], "currentTime", { get: () => still });
+    const playing = playBuffer(toBuffer(new Float32Array(RATE)) as AudioBuffer, { bus: "voice" });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fake.cut).toEqual([]);
+    playing.stop(150);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(fake.cut).toHaveLength(1);
+    await expect(playing.done).resolves.toBe(true);
+  });
+
+  it("a word that was called off does not take the next one its voice (an iPhone on silent)", async () => {
+    const audioSession = { type: "auto" };
+    vi.stubGlobal("navigator", { audioSession });
+    const { speakAloud } = await import("../src/lib/audio-engine");
+    speakAloud(true);
+    speakAloud(true);
+    speakAloud(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(audioSession.type).toBe("playback");
+    speakAloud(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(audioSession.type).toBe("auto");
+  });
+
+  describe("a recorded word is not heard over the next card", () => {
+    /** Recordings that need `ms` to arrive. */
+    function recordings(ms: number) {
+      class Offline {
+        async decodeAudioData() {
+          const samples = recording();
+          return { duration: samples.length / RATE, sampleRate: RATE, numberOfChannels: 1, getChannelData: () => samples };
+        }
+      }
+      Object.assign(window, { OfflineAudioContext: Offline });
+      vi.stubGlobal("OfflineAudioContext", Offline);
+      vi.stubGlobal("navigator", { userAgent: "Chrome", maxTouchPoints: 0 });
+      vi.stubGlobal("Audio", class {
+        constructor() {
+          throw new Error("the recording is played by the output");
+        }
+      });
+      vi.stubGlobal("fetch", async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        return new Response(new ArrayBuffer(8));
+      });
+    }
+    const url = (word: string) => `https://upload.wikimedia.org/wikipedia/commons/a/a5/LL-Q5146_%28por%29-Somebody-${word}.wav`;
+
+    it.each([["fr", "merci", "bonjour"], ["en", "please", "goodbye"], ["pt", "obrigado", "tchau"]] as const)("%s: a slow recording comes when its card has gone", async (lang, word, next) => {
+      recordings(2500);
+      const { installAudio } = await import("../src/lib/audio-engine");
+      const { play, stopSpeaking } = await import("../src/lib/speech");
+      installAudio(() => true);
+      await tap();
+      const said = play(url(word), word, lang, "word", { at: performance.now() + 310, auto: true });
+      await vi.advanceTimersByTimeAsync(1200);
+      stopSpeaking(150);
+      await expect(said).resolves.toBe("played");
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(fake.started).toEqual([]);
+      // Its own card gets every word, also a slow one.
+      void play(url(next), next, lang, "word", { at: performance.now() + 310, auto: true });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(fake.started).toHaveLength(1);
+    });
+
+    it("a word that is planned, or being said, goes with its card", async () => {
+      recordings(5);
+      const { installAudio } = await import("../src/lib/audio-engine");
+      const { play, stopSpeaking } = await import("../src/lib/speech");
+      installAudio(() => true);
+      await tap();
+      const onStart = vi.fn();
+      void play(url("obrigado"), "obrigado", "pt", "word", { at: performance.now() + 310, auto: true, onStart });
+      await vi.advanceTimersByTimeAsync(200);
+      stopSpeaking(150);
+      expect(fake.cut).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(onStart).not.toHaveBeenCalled();
+      const said = play(url("obrigado"), "obrigado", "pt", "word", { at: performance.now() + 310, auto: true, onStart });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(onStart).toHaveBeenCalledTimes(1);
+      const clock = fake.contexts[0].currentTime;
+      stopSpeaking(150);
+      expect((fake.stopped.at(-1) as number) - clock).toBeCloseTo(0.16, 3);
+      await vi.advanceTimersByTimeAsync(300);
+      await expect(said).resolves.toBe("played");
+    });
   });
 
   it("starts a move a little ahead so that slow headphones and the picture agree", async () => {

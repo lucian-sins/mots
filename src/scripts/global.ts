@@ -1,6 +1,6 @@
 import { installSounds } from "../lib/sfx";
 import { isLang } from "../lib/lang";
-import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang } from "../lib/speech";
+import { NO_VOICE_EVENT, notifyNoVoice, play, type SpeechLang, stopSpeaking } from "../lib/speech";
 import { catchInstallPrompt } from "../lib/install";
 import { keepPush } from "../lib/push-device";
 import { startAudioButtons } from "./audio-buttons";
@@ -57,6 +57,9 @@ document.addEventListener("click", (event) => {
     button.classList.remove("is-playing"),
   );
 });
+
+// It is not heard over the next page: a slow recording can come long after the tap.
+document.addEventListener("astro:before-swap", () => stopSpeaking());
 
 startAudioButtons();
 

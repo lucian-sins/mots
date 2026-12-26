@@ -22,6 +22,7 @@ import {
   DEAL_LAND_MS,
   FANFARE_CHORD_MS,
   FLIP_LAND_MS,
+  FLIP_TURN_MS,
   LEVEL_UP_CHORD_MS,
   PAIR_LAND_MS,
   PAIR_STEP_MS,
@@ -1806,8 +1807,9 @@ export default function Round({ deckId = "", mode, size, cardIds = "", resume, c
         t={t}
         table={table}
         onDone={() => {
-          // After meeting a new word, check it right away with the choice game.
+          // After meeting a new word, check it right away with the choice game: a question, and it is asked in silence.
           const at = table.begin();
+          stopSpeaking(FLIP_TURN_MS);
           after(table.turn(at));
           const updated = items.slice();
           updated[index] = { ...item, game: "choice" };

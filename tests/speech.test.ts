@@ -393,7 +393,7 @@ describe("speak (strict voice)", () => {
     return browser;
   }
 
-  it("moving on does not cut a word the device is saying: the next one waits for its end", async () => {
+  it("an answer does not cut the word of its question that the device is saying: it waits for its end", async () => {
     const { synth, spoken } = slowVoice(500);
     const { play } = await import("../src/lib/speech");
     const first = play("", "arriver", "fr", "word", { auto: true });
@@ -515,6 +515,180 @@ describe("speak (strict voice)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// A word belongs to its card
+// ---------------------------------------------------------------------------
+
+/**
+ * What the games do: the word of an answer is asked for a moment ahead, and the player may be on the next card by then.
+ * The table (components/play/table.tsx) calls stopSpeaking() whenever a card leaves.
+ */
+describe.each([
+  { lang: "fr", voice: "fr-FR", word: "merci", next: "de rien", file: "a/a5/LL-Q150_%28fra%29-LoquaxFR-merci.wav" },
+  { lang: "en", voice: "en-GB", word: "thank you", next: "you're welcome", file: "b/b5/LL-Q1860_%28eng%29-Vealhurl-thank_you.wav" },
+  { lang: "pt", voice: "pt-BR", word: "obrigado", next: "de nada", file: "c/c5/LL-Q5146_%28por%29-Santamarcanda-obrigado.wav" },
+] as const)("a word is not heard over the next card ($lang)", ({ lang, voice, word, next, file }) => {
+  const src = `https://upload.wikimedia.org/wikipedia/commons/${file}`;
+  const VOICES = [{ lang: voice, name: "Voice", localService: true }];
+  /** A game's request: nobody tapped for it. */
+  const after = (ms: number) => ({ at: performance.now() + ms, auto: true });
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("planned, but the card went before its moment", async () => {
+    const { spoken } = fakeBrowser(VOICES);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    const said = play("", word, lang, "word", after(310));
+    await vi.advanceTimersByTimeAsync(200);
+    stopSpeaking();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(spoken).toEqual([]);
+    expect(await said).toBe("played");
+    // The next card has its own.
+    void play("", next, lang, "word", after(310));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(spoken.map((u) => u.text)).toEqual([next]);
+  });
+
+  it("being said: the device breaks off, and whoever waits is let go although the device does not tell", async () => {
+    const { spoken, synth } = fakeBrowser(VOICES, () => undefined);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    const said = play("", word, lang, "word", after(0));
+    await vi.advanceTimersByTimeAsync(100);
+    stopSpeaking();
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    expect(await said).toBe("played");
+    expect(spoken).toHaveLength(1);
+  });
+
+  it("called off before the device began, which says it all the same: it is stopped once more", async () => {
+    const { spoken, synth } = fakeBrowser(VOICES, () => undefined);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    const onStart = vi.fn();
+    void play("", word, lang, "word", { ...after(0), onStart });
+    stopSpeaking();
+    await vi.advanceTimersByTimeAsync(1500);
+    (spoken[0] as { onstart?: () => void }).onstart?.();
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+    expect(onStart).not.toHaveBeenCalled();
+    // But never at the cost of the word of the next card.
+    void play("", next, lang, "word", after(0));
+    await vi.advanceTimersByTimeAsync(100);
+    (spoken[0] as { onstart?: () => void }).onstart?.();
+    expect(synth.cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("the device had yet to load its voices", async () => {
+    const voices: typeof VOICES = [];
+    const { spoken } = fakeBrowser(voices);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    void play("", word, lang, "word", after(0));
+    await vi.advanceTimersByTimeAsync(1000);
+    stopSpeaking();
+    voices.push(...VOICES);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(spoken).toEqual([]);
+  });
+
+  it("a second form has yet to be said", async () => {
+    const { spoken } = fakeBrowser(VOICES);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    void play("", `${word} / ${next}`, lang, "word", after(0));
+    await vi.advanceTimersByTimeAsync(100);
+    stopSpeaking();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(spoken.map((u) => u.text)).toEqual([word]);
+  });
+
+  /** A plain player whose file arrives after `ms`, or never. */
+  function slowFile(ms: number, arrives = true) {
+    const log: string[] = [];
+    vi.stubGlobal("Audio", class {
+      onended?: () => void;
+      onerror?: () => void;
+      private timer?: ReturnType<typeof setTimeout>;
+      constructor(public src: string) {}
+      play() {
+        this.timer = setTimeout(() => {
+          if (!arrives) return this.onerror?.();
+          log.push("heard");
+          this.timer = setTimeout(() => this.onended?.(), 700);
+        }, ms);
+        return Promise.resolve();
+      }
+      pause() {
+        clearTimeout(this.timer);
+        log.push("paused");
+      }
+      load() {
+        log.push("let go");
+      }
+      removeAttribute(name: string) {
+        if (name === "src") this.src = "";
+      }
+    });
+    return log;
+  }
+
+  it("its recording is slow, or cannot be had: nothing takes its place", async () => {
+    const { spoken } = fakeBrowser(VOICES);
+    const slow = slowFile(2500);
+    const { play, stopSpeaking } = await import("../src/lib/speech");
+    const said = play(src, word, lang, "word", after(310));
+    await vi.advanceTimersByTimeAsync(1500);
+    stopSpeaking();
+    expect(await said).toBe("played");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(slow).toEqual(["paused", "let go"]);
+    slowFile(2500, false);
+    void play(src, word, lang, "word", after(310));
+    await vi.advanceTimersByTimeAsync(1500);
+    stopSpeaking();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(spoken).toEqual([]);
+  });
+
+  it("a recording that was heard is let go of: the play key of headphones cannot repeat it", async () => {
+    fakeBrowser(VOICES);
+    const log = slowFile(50);
+    const { play } = await import("../src/lib/speech");
+    const said = play(src, word, lang);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await said).toBe("played");
+    expect(log).toEqual(["heard", "let go"]);
+  });
+});
+
+it("a word that somebody taps does not talk over the one the device is saying", async () => {
+  vi.resetModules();
+  const { synth, spoken } = fakeBrowser([{ lang: "pt-BR", name: "Luciana", localService: true }], () => undefined);
+  const heard: string[] = [];
+  vi.stubGlobal("Audio", class {
+    constructor(public src: string) {}
+    play() {
+      heard.push(this.src);
+      return Promise.resolve();
+    }
+    pause() {}
+    load() {}
+    removeAttribute() {}
+  });
+  const { play } = await import("../src/lib/speech");
+  void play("", "de nada", "pt");
+  expect(spoken).toHaveLength(1);
+  void play("https://upload.wikimedia.org/wikipedia/commons/c/c5/LL-Q5146_%28por%29-Santamarcanda-obrigado.wav", "obrigado", "pt");
+  expect(synth.cancel).toHaveBeenCalledTimes(1);
+  expect(heard).toHaveLength(1);
+  vi.unstubAllGlobals();
+});
+
+// ---------------------------------------------------------------------------
 // Server neural voice source
 // ---------------------------------------------------------------------------
 
@@ -542,6 +716,8 @@ function fakeAudio(fails: (src: string) => boolean) {
       return Promise.resolve();
     }
     pause() {}
+    load() {}
+    removeAttribute() {}
   });
   return created;
 }

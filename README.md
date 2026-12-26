@@ -230,6 +230,9 @@ What it does, how to go back to a copy and how to turn it on: [docs/backups.md](
 - **Recorded words** (`word-clip.ts`) are fetched ahead, trimmed to the voice and
   brought to one level. That is why the Content-Security-Policy has
   `connect-src https://upload.wikimedia.org`: the same single origin as `media-src`.
+- **A word belongs to its card.** It is asked for a moment ahead, and a slow recording or a
+  slow voice comes even later. So whoever takes a card away calls `stopSpeaking()`: the table
+  (`components/play/table.tsx`) does it for every game, whatever the language.
 - **Settings of each device** (`FxPrefs.tsx`, `motion.ts`): volume, game sounds, app
   sounds, words said after each answer, vibration and animations, in *You →
   Sound and motion*. The system's "reduce motion" always wins.

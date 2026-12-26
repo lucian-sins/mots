@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, type Dict } from "../../i18n";
 import { sfx } from "../../lib/sfx";
-import { speakText } from "../../lib/speech";
+import { speakText, stopSpeaking } from "../../lib/speech";
 import { useCountdown, useLiveGame } from "../live-state";
 import { Icon } from "../ui/icons";
 
@@ -26,8 +26,11 @@ export default function LiveHost({ id, title, className, address, labels, someon
 
   useEffect(() => {
     // Only the language being learnt is ever said aloud.
-    if (state?.phase === "reveal" && state.answer) void speakText(state.answer, state.learnt);
     if (state?.phase === "done" && state.top.length > 0) sfx.fanfare();
+    if (state?.phase !== "reveal" || !state.answer) return;
+    void speakText(state.answer, state.learnt);
+    // It is not heard over the next question.
+    return () => stopSpeaking();
   }, [state?.phase, state?.q]);
 
   async function move(op: "next" | "reveal") {

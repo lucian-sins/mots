@@ -13,7 +13,7 @@ import type { LearntLang } from "../../lib/lang";
 import { earlierCards, stopwatch } from "../../lib/look-back";
 import { motionMode, readFx } from "../../lib/motion";
 import { buzz } from "../../lib/sfx";
-import { play, stopSpeaking } from "../../lib/speech";
+import { play } from "../../lib/speech";
 import { type Push, type Side, follow, heading, letGo, speedAt, take } from "../../lib/swipe";
 import { type Table, useAfterRender } from "./table";
 
@@ -103,7 +103,7 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
   }, [view, earlier.length, asked, closed]);
 
   function say(card: PastCard, at: number) {
-    if (!card.word || !readFx().voice) return stopSpeaking();
+    if (!card.word || !readFx().voice) return;
     void play(card.word.src, card.word.text, card.word.lang, "word", { at, auto: true, onStart: () => setSaying(true) }).finally(() => setSaying(false));
   }
 
@@ -124,7 +124,6 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
     });
     setView(to);
     if (to > 0) return say(earlier[earlier.length - to], lands + 70);
-    stopSpeaking();
     clock.go();
     quietUntil.current = at + QUIET_MS;
     table.unpark();

@@ -184,12 +184,15 @@ export const wordEndsAt = (): number => endsAt;
 export function playWord(url: string, options: { at?: number; patience?: number; onStart?: () => void } = {}): WordPlay {
   let stopped = false;
   let playing: Playing | null = null;
+  let drop: () => void = () => undefined;
+  const dropped = new Promise<void>((resolve) => (drop = resolve));
   let unduck: () => void = () => undefined;
   wakeAudio();
   speakAloud(true);
   const run = async (): Promise<"played" | "failed"> => {
-    const [clip, awake] = await Promise.all([within(loadWord(url), options.patience ?? 4000, null), audioReady(900)]);
-    if (stopped) return "played";
+    const ready = await Promise.race([Promise.all([within(loadWord(url), options.patience ?? 4000, null), audioReady(900)]), dropped]);
+    if (stopped || !ready) return "played";
+    const [clip, awake] = ready;
     if (!clip || !awake) return "failed";
     const at = Math.max(options.at ?? 0, performance.now());
     const seconds = clip.to - clip.from;
@@ -220,6 +223,7 @@ export function playWord(url: string, options: { at?: number; patience?: number;
     stop(fadeMs = 80) {
       if (stopped) return;
       stopped = true;
+      drop();
       endsAt = Math.min(endsAt, performance.now() + fadeMs);
       playing?.stop(fadeMs);
     },

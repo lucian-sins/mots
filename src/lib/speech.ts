@@ -39,7 +39,7 @@ export interface SpeakRequest {
   rate?: number;
   /** Earliest moment for the first sound (performance.now() ms), e.g. after the chime of an answer. */
   at?: number;
-  /** Nobody asked for it (the word after an answer): a word that is almost over may finish first. */
+  /** Nobody asked for it (the word after an answer): the one that is being said on the same card may finish first. */
   auto?: boolean;
   /** Runs when the voice can be heard. */
   onStart?: () => void;
@@ -204,12 +204,17 @@ function announceNoVoice(lang: SpeechLang): void {
 
 type Outcome = SpeakResult | "skip";
 export type Source = (
-  req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { src: string; text: string } & SpeakOptions,
+  req: Required<Pick<SpeakRequest, "lang" | "kind" | "rate">> & { id: number; src: string; text: string } & SpeakOptions,
   parts: string[],
 ) => Outcome | Promise<Outcome>;
 
-let current: { stop(): void } | null = null;
-let generation = 0;
+let current: { stop(fadeMs?: number): void } | null = null;
+/**
+ * The number of the last request. An older one has nothing left to say, wherever it was still waiting: for its moment,
+ * for its recording, or for a voice that the device had yet to load.
+ */
+let last = 0;
+const isLast = (id: number): boolean => id === last;
 
 /** Run at the requested moment: right here (inside the click) when it is now or already past. */
 function atMoment(at: number | undefined, run: () => void): void {
@@ -219,6 +224,8 @@ function atMoment(at: number | undefined, run: () => void): void {
 }
 
 interface FileOptions {
+  /** The number of the request. */
+  id: number;
   at?: number;
   onStart?: () => void;
   /** Runs when the file could not be played. */
@@ -229,13 +236,12 @@ interface FileOptions {
  * Play one audio file. Resolves "played" when it ended or was stopped by the next request,
  * "skip" when it could not start (the next source takes over).
  */
-function playFile(src: string, options: FileOptions = {}): Outcome | Promise<Outcome> {
+function playFile(src: string, options: FileOptions): Outcome | Promise<Outcome> {
   if (!clipsAudible()) return typeof Audio === "undefined" ? "skip" : playElement(src, options);
-  const mine = generation;
   const word = playWord(src, { at: options.at, onStart: options.onStart });
   current = word;
   return word.done.then((result) => {
-    if (result === "played" || mine !== generation) return "played";
+    if (result === "played" || !isLast(options.id)) return "played";
     // Not loaded or not decodable here: the plain element may still manage.
     return typeof Audio === "undefined" ? "skip" : playElement(src, options);
   });
@@ -250,18 +256,25 @@ function playElement(src: string, { at, onStart, onFail }: FileOptions): Promise
     };
     try {
       const audio = new Audio(src);
-      const mine = { stop: () => audio.pause() };
+      /** Left loaded, it would be said once more by the play key of headphones or of the lock screen. */
+      const over = () => {
+        audio.removeAttribute("src");
+        audio.load();
+        resolve("played");
+      };
+      const mine = {
+        stop() {
+          audio.pause();
+          over();
+        },
+      };
       current = mine;
       let started = false;
       audio.onplaying = () => {
         if (!started) onStart?.();
         started = true;
       };
-      audio.onended = () => resolve("played");
-      // Stopped by the next request: whoever waits for us is done.
-      audio.onpause = () => {
-        if (current !== mine) resolve("played");
-      };
+      audio.onended = over;
       audio.onerror = () => resolve(started ? "played" : fail());
       atMoment(at, () => {
         if (current !== mine) return resolve("played");
@@ -352,6 +365,7 @@ const serverSource: Source = (req, parts) => {
   const url = serverVoiceUrl(req, parts);
   if (!url) return "skip";
   return playFile(url, {
+    id: req.id,
     at: req.at,
     onStart: req.onStart,
     // A 404 means "not configured": find out once, so the next clicks skip this source at once.
@@ -368,7 +382,8 @@ const browserVoiceSource: Source = (req, parts) => {
   const run = (): Outcome | Promise<Outcome> => {
     const voice = pickVoice(voiceCache, req.lang);
     if (!voice) return "no-voice";
-    return speakParts(synth, voice, parts, req);
+    // The voice may have come when its word was no longer wanted.
+    return isLast(req.id) ? speakParts(synth, voice, parts, req) : "played";
   };
   primeVoices();
   // A matching voice already loaded: speak() runs right here, inside the user's click (iOS needs that).
@@ -392,7 +407,15 @@ export function chainFor(req: Pick<SpeakRequest, "text" | "lang" | "src" | "kind
  * What the device voice is saying and when that is over. (Held here also because Chrome forgets an
  * utterance nobody holds, and its "end" never comes.)
  */
-let uttering: { utterance: SpeechSynthesisUtterance; of: number; over: Promise<void> } | null = null;
+let uttering: { utterance: SpeechSynthesisUtterance; of: number; over: Promise<void>; drop(): void } | null = null;
+let hushedAt = Number.NEGATIVE_INFINITY;
+
+/** The device stops talking. Not every one tells that it was stopped: whoever waits for the word is let go here. */
+function hush(synth: SpeechSynthesis): void {
+  synth.cancel();
+  hushedAt = now();
+  uttering?.drop();
+}
 
 const rest = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -400,24 +423,32 @@ function speakParts(
   synth: SpeechSynthesis,
   voice: SpeechSynthesisVoice,
   parts: string[],
-  { rate, at, auto, onStart }: { rate: number } & SpeakOptions,
+  { id, rate, at, auto, onStart }: { id: number; rate: number } & SpeakOptions,
 ): Promise<Outcome> {
   let unduck: () => void = () => undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
-  const mine = generation;
   return new Promise<Outcome>((resolve) => {
     try {
       let index = 0;
       const next = () => {
-        if (mine !== generation) return resolve("played");
+        if (!isLast(id)) return resolve("played");
         const utterance = new SpeechSynthesisUtterance(parts[index]);
         let ended: () => void = () => undefined;
-        uttering = { utterance, of: mine, over: new Promise((resolve) => (ended = resolve)) };
+        const drop = () => {
+          ended();
+          resolve("played");
+        };
+        uttering = { utterance, of: id, over: new Promise((resolve) => (ended = resolve)), drop };
         utterance.voice = voice;
         utterance.lang = voice.lang;
         utterance.rate = rate;
         utterance.onstart = () => {
-          if (index > 0 || mine !== generation) return;
+          if (!isLast(id)) {
+            // Called off before it began. Some devices say it all the same.
+            if (!uttering || uttering.utterance === utterance) hush(synth);
+            return;
+          }
+          if (index > 0) return;
           unduck = duckEffects();
           onStart?.();
         };
@@ -442,12 +473,11 @@ function speakParts(
       };
       /** Whoever still speaks is stopped, and then a moment of rest: spoken straight after cancel(), the first syllable is lost. */
       const begin = () => {
-        if (mine !== generation) return resolve("played");
-        const busy = synth.speaking || synth.pending;
-        if (busy) synth.cancel();
-        atMoment(Math.max(at ?? 0, busy ? now() + AFTER_CANCEL_MS : 0), next);
+        if (!isLast(id)) return resolve("played");
+        if (synth.speaking || synth.pending) hush(synth);
+        atMoment(Math.max(at ?? 0, hushedAt + AFTER_CANCEL_MS), next);
       };
-      // Moving on does not cut a word: it may finish, within reason, and the next one waits its turn.
+      // An answer does not cut the word of its question: it may finish, within reason, and is then said again.
       if (auto && uttering && synth.speaking) void Promise.race([uttering.over.then(() => rest(BREATH_MS)), rest(FINISH_MS)]).then(begin);
       else begin();
     } catch {
@@ -456,7 +486,7 @@ function speakParts(
   }).finally(() => {
     clearTimeout(watchdog);
     unduck();
-    if (uttering?.of === mine) uttering = null;
+    if (uttering?.of === id) uttering = null;
   });
 }
 
@@ -478,13 +508,21 @@ export function openVoice(): void {
   for (const type of types) window.addEventListener(type, open, { capture: true, passive: true });
 }
 
-/** Stop whatever is being said (leaving a page, closing a reading). */
-export function stopSpeaking(): void {
-  generation += 1;
-  current?.stop();
+/** What is being said stops: a recording fades out, in `fadeMs`, and the voice of the device breaks off. */
+function quiet(fadeMs?: number): void {
+  current?.stop(fadeMs);
   current = null;
   const synth = synthesis();
-  if (uttering && synth && (synth.speaking || synth.pending)) synth.cancel();
+  if (uttering && synth) hush(synth);
+}
+
+/**
+ * Stop what is being said and call off what has not begun yet. A word belongs to its card: whoever takes the
+ * card away (or leaves the page) calls this, or the word is heard over the next one.
+ */
+export function stopSpeaking(fadeMs?: number): void {
+  last += 1;
+  quiet(fadeMs);
 }
 
 /** Fetch what will be said next, so that it starts at once. Only what `speak` would play from a file. */
@@ -514,15 +552,17 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
   const parts = normaliseSpoken(request.text, request.lang, { sentence: kind === "sentence" });
   if (parts.length === 0) return Promise.resolve("nothing-to-say");
 
-  generation += 1;
+  last += 1;
+  const id = last;
   let at = request.at;
   const left = wordEndsAt() - now();
-  // Moving on does not cut a word that is nearly done: the next one waits its turn.
-  if (request.auto && current && left > 0 && left < FINISH_MS) at = Math.max(at ?? 0, wordEndsAt() + BREATH_MS);
+  if (!request.auto) quiet();
+  // An answer does not cut the word of its question when that is nearly done: it waits its turn. (With the device: see speakParts.)
+  else if (current && left > 0 && left < FINISH_MS) at = Math.max(at ?? 0, wordEndsAt() + BREATH_MS);
   else current?.stop();
   current = null;
 
-  const req = { lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "", text: request.text, at, auto: request.auto, onStart: request.onStart };
+  const req = { id, lang: request.lang, kind, rate: request.rate ?? 0.92, src: request.src ?? "", text: request.text, at, auto: request.auto, onStart: request.onStart };
   const finish = (result: Outcome): SpeakResult => {
     // Every source passed: nothing playable and nobody to say it.
     const final: SpeakResult = result === "skip" ? "no-voice" : result;
@@ -542,7 +582,11 @@ export function speak(request: SpeakRequest): Promise<SpeakResult> {
       }
       if (outcome instanceof Promise) {
         const at = n;
-        return outcome.then((r) => (goOn(r, at) ? run(at + 1) : finish(r)));
+        return outcome.then((r) => {
+          if (!goOn(r, at)) return finish(r);
+          // Meanwhile something else is wanted, or nothing: no other source is tried.
+          return isLast(id) ? run(at + 1) : finish(r === "skip" ? "played" : r);
+        });
       }
       if (!goOn(outcome, n)) return finish(outcome);
     }

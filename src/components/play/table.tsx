@@ -44,6 +44,7 @@ import {
   turnOver,
 } from "../../lib/moves";
 import { beat, sfx } from "../../lib/sfx";
+import { stopSpeaking } from "../../lib/speech";
 import { type Side, lean } from "../../lib/swipe";
 import { BACK_LAND_MS, DEAL_LAND_MS, SHUFFLE_CARDS } from "../../lib/timeline";
 import { Icon } from "../ui/icons";
@@ -143,6 +144,15 @@ export class Table {
     return old;
   }
 
+  /**
+   * The card in view slides away, and its word with it: whatever is still to be said (a slow recording, a voice that takes
+   * its time) is called off, and the rest of what is being said fades before the next card lies there.
+   */
+  private slide(at: number): void {
+    sfx.slide(at);
+    stopSpeaking(DEAL_LAND_MS);
+  }
+
   private arrive(run: (card: HTMLElement, here: HTMLElement) => void): Arrival {
     return () => {
       const { here, card } = this;
@@ -163,7 +173,7 @@ export class Table {
     const { off, speed } = this.release();
     const old = this.lift(at);
     const under = this.layer("under");
-    sfx.slide(at);
+    this.slide(at);
     sfx.deal(at + DEAL_LAND_MS);
     if (old) {
       if (again && under) tuckUnder(old, under, at, off);
@@ -289,7 +299,7 @@ export class Table {
     const px = this.far * gone;
     const calm = BACK_LAND_MS * (0.5 + 0.5 * gone);
     const glide = carryOn(px, back > 0 ? speed : (2 * px) / calm, calm, true);
-    sfx.slide(at);
+    this.slide(at);
     sfx.deal(at + glide.ms);
     const moves = from ? [goUnder(cardOf(from), at, back, glide.ms), inPlay ? dropDock(dockOf(from), at) : null] : [];
     if (from) this.fly(from, "under", moves);
@@ -312,7 +322,7 @@ export class Table {
     this.sweep();
     const from = this.here;
     const old = cardOf(from);
-    sfx.slide(at);
+    this.slide(at);
     sfx.deal(at + DEAL_LAND_MS);
     if (from && old && motionMode() === "full") {
       this.fly(from, "over", [goAside(old, at, this.far, { gone: off, speed }), inPlay ? dropDock(dockOf(from), at) : null]);
