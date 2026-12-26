@@ -27,7 +27,7 @@ export default function TextHarvest({ deckId, lang, known, labels: t }: Props) {
   const [error, setError] = useState("");
 
   function find() {
-    const found = contentWords(text).filter(
+    const found = contentWords(text, lang).filter(
       (w) => !knownSet.has(w) && !(lang === "en" && EN_STOP.has(w.toLowerCase())),
     );
     setWords(found);

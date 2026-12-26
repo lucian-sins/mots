@@ -1115,6 +1115,101 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
+ * English words
+ * ------------------------------------------------------------------------- */
+/* To go: the verb is what counts, and in the big letters of a card even more so. */
+.verb-to {
+  color: #756d60;
+}
+.font-display .verb-to,
+.game-prompt .verb-to {
+  color: #8b8375;
+}
+.word-say {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.word-means {
+  margin-top: 0.75rem;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+/* Past, participle, plural: a small table under a thin line, as wide as its words. */
+.word-forms {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1.25rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 1rem;
+  text-align: left;
+}
+.word-forms > div {
+  display: grid;
+  grid-template-columns: 6rem auto;
+  gap: 0.75rem;
+  line-height: 1.75;
+}
+.word-forms dt {
+  color: var(--color-ink-soft);
+}
+.word-forms dd {
+  font-weight: 600;
+}
+
+/* "Falso amigo": under the card, on it, or in the sheet of a word. */
+.false-friend {
+  display: flex;
+  gap: 0.5625rem;
+  width: 100%;
+  margin-top: 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--color-terracotta-tint);
+  padding: 0.75rem 0.8125rem;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.false-friend > .ui-icon {
+  flex: none;
+  color: var(--color-terracotta-deep);
+}
+.false-friend strong {
+  display: block;
+  font-weight: 600;
+  color: var(--color-terracotta-deep);
+}
+.game-card > .false-friend {
+  max-width: 28rem;
+}
+/* Clear of the edges of the pile. It comes when the card lies there with its answer, and goes with it. */
+.game-stage > .false-friend {
+  margin-top: 1.375rem;
+  animation: dock-in 200ms var(--ease-out-soft) 380ms backwards;
+}
+.card-layer.is-past > .game-stage > .false-friend {
+  animation: none;
+}
+/* The four buttons of the classic game leave no room under the card on most phones: there it is on the card. */
+.false-friend.is-inside {
+  display: none;
+}
+@media (max-width: 639px) and (max-height: 779px) {
+  .false-friend.is-inside {
+    display: flex;
+  }
+  .game-stage:has(.is-inside) > .false-friend {
+    display: none;
+  }
+  .session .game-card:has(> .is-inside) {
+    padding-block: 1rem;
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Games
  * ------------------------------------------------------------------------- */
 .game-card {
@@ -2665,7 +2760,7 @@ dialog.sheet[open]::backdrop {
 .sel-row.is-selected,
 .pair-btn.is-selected,
 .deck-chip:has(input:checked),
-.lang-tile.is-active,
+.lang-tile:is(.is-active, :has(input:checked)),
 .deck-option:has(input:checked),
 .focus-option:has(input:checked),
 .teacher-hit:has(input:checked),
@@ -3087,6 +3182,107 @@ body {
 }
 .user-menu-item:focus-visible {
   border-radius: 0.625rem;
+}
+
+/* The language being learnt: its flag in the bar, and a menu with all of them. */
+.learn-btn {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+.learn-btn::-webkit-details-marker {
+  display: none;
+}
+.learn-btn > span {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 36px;
+  padding: 0 0.5rem 0 0.5625rem;
+  border: 1px solid var(--color-edge);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-ink-soft);
+  transition: background 160ms var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .learn-btn:hover > span {
+    background: var(--color-cream);
+  }
+}
+.learn-caret {
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ease-out-soft);
+}
+.learn-menu[open] .learn-caret {
+  transform: rotate(-90deg);
+}
+.learn-list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 40;
+  min-width: 17rem;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-hover);
+  transform-origin: top;
+  animation: combo-drop 160ms var(--ease-out-soft);
+}
+.learn-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 60px;
+  padding: 0.6875rem 0.8125rem;
+  text-align: left;
+}
+.learn-item + .learn-item {
+  border-top: 1px solid var(--color-line);
+}
+@media (hover: hover) {
+  .learn-item:hover {
+    background: var(--color-cream);
+  }
+}
+.learn-item:focus-visible {
+  outline-offset: -3px;
+}
+.learn-item-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.learn-item-text strong {
+  font-weight: 600;
+}
+.learn-item-text small {
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+}
+.learn-item > svg {
+  color: var(--color-terracotta);
+}
+@media (max-width: 767px) {
+  /* The menu is as wide as the page. */
+  .app-bar-inner {
+    position: relative;
+  }
+  .learn-menu {
+    position: static;
+    order: 1;
+  }
+  .learn-list {
+    top: calc(100% - 2px);
+    right: 1.25rem;
+    left: 1.25rem;
+  }
 }
 
 /* ---- Main column ----------------------------------------------------------- */
@@ -3808,6 +4004,7 @@ body {
   gap: 0.75rem;
 }
 .lang-tile {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -3817,6 +4014,7 @@ body {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   text-align: left;
+  cursor: pointer;
 }
 .lang-tile-name {
   font-size: 1.0625rem;
@@ -3829,6 +4027,10 @@ body {
 }
 .lang-tile:focus-visible {
   border-radius: var(--radius-card);
+}
+.lang-tile:has(input:focus-visible) {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 3px;
 }
 
 /* ---- Deck identity tile (T3b extends this) ------------------------------------- */
@@ -4411,6 +4613,14 @@ body {
     margin: 1.5rem 0 0;
     padding: 0;
     background: none;
+  }
+  /* The warning of a false friend takes 3rem more than that room, which come from below: the card stays there too. */
+  .session .game-stage:has(> .false-friend) {
+    padding-bottom: calc(8vh - 3rem);
+  }
+  .session .game-stage:has(> .false-friend) .session-controls {
+    min-height: 5.75rem;
+    margin-top: 0.875rem;
   }
 }
 
@@ -6008,7 +6218,7 @@ summary.text-2xl {
 }
 /* Out of sight until a finger or a move brings it; and only the card in view has its buttons. */
 .card-layer[data-at=""]:not([data-moves]),
-.card-layer:is([data-moves="over"], [data-moves="under"]) > .game-stage > .session-controls {
+.card-layer:is([data-moves="over"], [data-moves="under"]) > .game-stage > :is(.session-controls, .false-friend) {
   visibility: hidden;
 }
 /* A tall card that waits does not make the page longer. */
@@ -6990,6 +7200,10 @@ html[data-fx="reduced"] .xp-float {
   font-size: 1.5rem;
   line-height: 1.15;
   overflow-wrap: anywhere;
+}
+:is(.teacher-class-name, .class-card-title, .deck-row-name) .flag {
+  margin-left: 0.5rem;
+  vertical-align: 0.05em;
 }
 .teacher-class-name a {
   color: inherit;
@@ -9897,6 +10111,7 @@ html[data-moved] .late { transition: none; }
 .person-head .avatar { flex: none; box-shadow: none; }
 .person-head h1 { font-family: var(--font-display); font-size: 2.25rem; letter-spacing: -0.01em; line-height: 1.1; overflow-wrap: anywhere; }
 .person-head p { margin-top: 0.25rem; color: var(--color-ink-soft); line-height: 1.4; }
+.person-head .person-lang { display: flex; align-items: center; gap: 0.5rem; }
 .person-note { margin-top: 1rem; color: var(--color-ink-soft); line-height: 1.5; }
 .person-note a { display: inline-block; padding-block: 0.625rem; margin-block: -0.625rem; color: var(--color-terracotta-deep); font-weight: 600; }
 .person-act { margin-top: 1.25rem; }

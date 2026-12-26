@@ -80,18 +80,20 @@ const LANG_CODE: Record<SpeechLang, RegExp> = {
 const EXACT_REGION: Record<SpeechLang, RegExp> = {
   fr: /^(?:fr|fra)[-_](?:fr|fra)$/,
   es: /^(?:es|spa)[-_](?:es|esp)$/,
-  en: /^(?:en|eng)[-_](?:gb|us|gbr|usa)$/,
+  en: /^(?:en|eng)[-_](?:gb|gbr)$/,
 };
+/** Where British English is not installed. */
+const AMERICAN = /^(?:en|eng)[-_](?:us|usa)$/;
 const NETWORK_NAME = /natural|online|google|premium|enhanced/i;
 
 /**
- * Best voice for a language, or undefined. fr-FR / es-ES first, then neural or network
+ * Best voice for a language, or undefined. fr-FR / es-ES / en-GB first, then neural or network
  * voices (Natural, Online, Google, Premium, Enhanced), then local ones.
  */
 export function pickVoice<V extends VoiceLike>(voices: readonly V[], lang: SpeechLang): V | undefined {
   const code = (v: V) => (v.lang ?? "").toLowerCase();
   const score = (v: V) =>
-    Number(EXACT_REGION[lang].test(code(v))) * 4 + Number(NETWORK_NAME.test(v.name ?? "")) * 2 + Number(!!v.localService);
+    Number(EXACT_REGION[lang].test(code(v))) * 8 + Number(AMERICAN.test(code(v))) * 4 + Number(NETWORK_NAME.test(v.name ?? "")) * 2 + Number(!!v.localService);
   return voices
     .filter((v) => LANG_CODE[lang].test(code(v)))
     .map((v, i) => ({ v, i, s: score(v) }))

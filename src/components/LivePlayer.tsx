@@ -76,7 +76,7 @@ function Game({ id, labels }: { id: string; labels: Props["labels"] }) {
                 <button
                   type="button"
                   key={option}
-                  lang="fr"
+                  lang={state.learnt}
                   class={`live-option live-${i} ${choice === i ? "is-mine" : choice !== null ? "is-off" : ""}`}
                   disabled={choice !== null}
                   onClick={() => {
@@ -98,7 +98,7 @@ function Game({ id, labels }: { id: string; labels: Props["labels"] }) {
       {state.phase === "reveal" && (
         <div class={`work-center live-verdict ${right ? "is-right" : ""}`} data-live="reveal" role="status">
           <h1 class="font-display text-4xl">{state.me?.choice == null ? labels.gameLate : right ? fmt(labels.gameRight, { n: state.me.points }) : labels.gameWrong}</h1>
-          <p class="text-xl" lang="fr">{fmt(labels.gameAnswer, { answer: state.answer })}</p>
+          <p class="text-xl" lang={state.learnt}>{fmt(labels.gameAnswer, { answer: state.answer })}</p>
           {rank}
         </div>
       )}

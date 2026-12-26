@@ -41,7 +41,7 @@ describe("whom one can see", () => {
     const client = await setup();
     expect((await listPeople(ANA, client)).map((p) => p.email).sort()).toEqual([BEN, CLEO, TEA]);
     expect((await listPeople(DAN, client)).map((p) => p.email)).toEqual([TEA]);
-    expect(await findPerson(ANA, userKey(BEN), client)).toMatchObject({ email: BEN, name: "Ben", level: "A2", open: true, teacher: false });
+    expect(await findPerson(ANA, userKey(BEN), client)).toMatchObject({ email: BEN, name: "Ben", langs: [{ lang: "fr", level: "A2" }], open: true, teacher: false });
     expect(await findPerson(ANA, userKey(DAN), client)).toBeNull();
     for (const wrong of ["", BEN, "' OR 1=1 --", userKey("nobody@x.com")]) expect(await findPerson(ANA, wrong, client), wrong).toBeNull();
     await client.execute({ sql: "DELETE FROM group_members WHERE user_id = ? AND group_id IN ('g1', 'k1')", args: [BEN] });
@@ -102,7 +102,7 @@ describe("the figures of a profile", () => {
     const progress = new ProgressService(client);
     const own = await progress.getProgress(BEN, now, "Europe/Madrid");
     const scores = await progress.scores(BEN, now, "Europe/Madrid");
-    expect(scores).toEqual({ totalXp: 360, level: "Curieux", streak: 9, words: 2, achievements: own.achievements });
+    expect(scores).toEqual({ totalXp: 360, levels: { fr: "Curieux", en: "Beginner" }, streak: 9, words: 2, achievements: own.achievements });
     expect([own.totalXp, own.level.name, own.streak]).toEqual([360, "Curieux", 9]);
     // As in the ranking: the last seven days.
     expect(await progress.weekXp([ANA, BEN], now)).toEqual(new Map([[ANA, 0], [BEN, 280]]));

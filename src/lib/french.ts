@@ -1,5 +1,7 @@
 /** Tokenizing and spotting French words in free text (chat, "import from a text"). */
 
+import type { Lang, LearntLang } from "./lang";
+
 const FR_STOP = new Set(
   ("le la les l un une des du de d au aux et ou mais donc car ni or que qu qui quoi dont où ce c cet cette ces " +
     "je j tu il elle on nous vous ils elles me m te t se s lui leur leurs y en ne n pas plus moins très " +
@@ -60,8 +62,8 @@ export function isStopword(word: string): boolean {
   return FR_STOP.has(word) || FR_STOP.has(word.replace(/'.*$/, ""));
 }
 
-/** Rough language guess for a short message: "fr", "es", "en" or "" (unsure). */
-export function guessLanguage(text: string): "fr" | "es" | "en" | "" {
+/** Rough language guess for a short message: "fr", "es", "en" or "" (unsure). Where English is learnt nobody writes French: "come on" is not. */
+export function guessLanguage(text: string, learnt: LearntLang = "fr"): "fr" | "es" | "en" | "" {
   const words = tokenize(text).filter((t) => t.isWord).map((t) => t.text.toLowerCase().replace(/’/g, "'"));
   if (words.length === 0) return "";
   let fr = FR_CHARS.test(text) ? 1.5 : 0;
@@ -77,26 +79,34 @@ export function guessLanguage(text: string): "fr" | "es" | "en" | "" {
     if (EN_STOP.has(word)) en += 1;
     else if (EN_GREET.has(word)) en += 1;
   }
+  if (learnt === "en") fr = 0;
   const best = Math.max(fr, es, en);
   if (best === 0) return "";
   const winners = [fr === best && "fr", es === best && "es", en === best && "en"].filter(Boolean);
   return winners.length === 1 ? (winners[0] as "fr" | "es" | "en") : "";
 }
 
-/** Chat messages with no clear language are treated as French (everyone here learns French). */
-export function chatLanguage(text: string): "fr" | "es" | "en" {
-  return guessLanguage(text) || "fr";
+/** Chat messages with no clear language are treated as the one everybody there learns. */
+export function chatLanguage(text: string, learnt: LearntLang = "fr"): "fr" | "es" | "en" {
+  return guessLanguage(text, learnt) || learnt;
 }
 
-/** Distinct French content words of a text (stopwords removed), in order of appearance. */
-export function contentWords(text: string): string[] {
+/** The dictionary word in an English one as written: the teacher's → teacher. A contraction (don't, I'm) has none: "". */
+export function englishWord(word: string): string {
+  const bare = word.replace(/'s$/, "");
+  return bare.includes("'") && !/^o'/.test(bare) ? "" : bare;
+}
+
+/** Distinct content words of a text (French stopwords removed; the caller has the English ones), in order of appearance. */
+export function contentWords(text: string, lang: Lang = "fr"): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const token of tokenize(text)) {
-    if (!token.isWord || token.word.length < 2 || isStopword(token.word)) continue;
-    if (!seen.has(token.word)) {
-      seen.add(token.word);
-      out.push(token.word);
+    const word = lang === "en" ? englishWord(token.word) : token.word;
+    if (!token.isWord || word.length < 2 || (lang !== "en" && isStopword(word))) continue;
+    if (!seen.has(word)) {
+      seen.add(word);
+      out.push(word);
     }
   }
   return out;

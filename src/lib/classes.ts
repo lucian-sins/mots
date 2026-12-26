@@ -14,6 +14,8 @@ import { isDeckColor } from "./deck-colors";
 import { DEFAULT_CLASS_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
 import { foldForSearch } from "./fold";
 import { type Group, type GroupResult, GroupRepo, MAX_GROUP_SIZE, MAX_GROUPS_PER_USER, cappedMemberInsert } from "./groups";
+import { type LearntLang, isLearntLang } from "./lang";
+import { learnWithGroup, levelSql } from "./learning";
 import { fullNameOf } from "./real-name";
 import { backfillUserSearch } from "./user-search";
 import { isEmail, normalizeEmail } from "./validate";
@@ -42,6 +44,8 @@ export const EMPTY_MARKERS: StudentMarkers = { level: "", tags: [], note: "" };
 
 export interface ClassInput {
   name: string;
+  /** The language the class learns; French when it is not said. */
+  lang?: LearntLang;
   emoji?: string;
   color?: string;
   level: string;
@@ -54,6 +58,9 @@ export interface ClassInput {
 export interface ClassSummary {
   id: string;
   name: string;
+  lang: LearntLang;
+  /** The language can only change while there is nothing in it: no deck, no test, no game. */
+  empty: boolean;
   emoji: string;
   color: string;
   level: string;
@@ -71,7 +78,7 @@ export interface UserHit {
   email: string;
   displayName: string;
   avatar: string;
-  /** Self-declared level (users.level). */
+  /** Self-declared level, in the language asked about. */
   level: string;
   /** Real name (first + last), "" when not set. */
   fullName: string;
@@ -94,7 +101,7 @@ export interface RosterRow {
   /** Real name (first + last), "" when not set. */
   fullName: string;
   avatar: string;
-  /** Self-declared level (users.level). */
+  /** Self-declared level in the language of the class (of the first one that has it, with more than one). */
   selfLevel: string;
   markers: StudentMarkers;
   classes: { id: string; name: string }[];
@@ -157,6 +164,7 @@ export function escapeLike(value: string): string {
 
 type ClassFields = {
   name: string;
+  lang: LearntLang | undefined;
   emoji: string | undefined;
   color: string | undefined;
   level: string;
@@ -178,6 +186,10 @@ function validateClassFields(
     if (!name) return { ok: false, error: "Class name is required." };
     if ([...name].length > MAX_CLASS_NAME) return { ok: false, error: `The class name can have at most ${MAX_CLASS_NAME} characters.` };
     out.name = name;
+  }
+  if (has("lang")) {
+    if (!isLearntLang(input.lang)) return { ok: false, error: "Choose a language." };
+    out.lang = input.lang;
   }
   if (has("emoji")) {
     if (typeof input.emoji !== "string") return { ok: false, error: "Invalid emoji." };
@@ -214,6 +226,10 @@ function validateClassFields(
   }
   return { ok: true, fields: out };
 }
+
+/** SQL: is there anything in class `g` that belongs to its language? 1 or 0. */
+const HAS_WORK_SQL = `(EXISTS (SELECT 1 FROM deck_shares s WHERE s.group_id = g.id) OR EXISTS (SELECT 1 FROM class_tests t WHERE t.group_id = g.id)
+  OR EXISTS (SELECT 1 FROM live_games l WHERE l.group_id = g.id))`;
 
 function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(",");
@@ -262,10 +278,10 @@ export class ClassRepo {
     const [created] = await this.client.batch(
       [
         {
-          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at, kind, level, schedule, term, description, weekly_goal)
-                SELECT ?, ?, ?, ?, ?, ?, 'class', ?, ?, ?, ?, ?
+          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at, kind, lang, level, schedule, term, description, weekly_goal)
+                SELECT ?, ?, ?, ?, ?, ?, 'class', ?, ?, ?, ?, ?, ?
                 WHERE (SELECT COUNT(*) FROM group_members WHERE user_id = ?) < ?`,
-          args: [id, f.name, f.emoji || iconSetValue(DEFAULT_CLASS_ICON), f.color ?? "", teacherId, now, f.level, f.schedule, f.term, f.description, f.weeklyGoal, teacherId, MAX_GROUPS_PER_USER],
+          args: [id, f.name, f.emoji || iconSetValue(DEFAULT_CLASS_ICON), f.color ?? "", teacherId, now, f.lang ?? "fr", f.level, f.schedule, f.term, f.description, f.weeklyGoal, teacherId, MAX_GROUPS_PER_USER],
         },
         {
           sql: "INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT ?, ?, 'owner', ? WHERE EXISTS (SELECT 1 FROM groups WHERE id = ?)",
@@ -275,6 +291,8 @@ export class ClassRepo {
       "write",
     );
     if (created.rowsAffected === 0) return fail(400, `You can be in at most ${MAX_GROUPS_PER_USER} groups.`);
+    // They go on with the decks for it.
+    await learnWithGroup(id, [teacherId], true, this.client);
     await this.groups.addActivity(id, teacherId, "group_created", "", f.name);
     return { ok: true, value: { id } };
   }
@@ -287,6 +305,11 @@ export class ClassRepo {
     const f = checked.fields;
     const columns: [string, string | number][] = [];
     if (f.name !== undefined) columns.push(["name", f.name]);
+    const relearn = f.lang !== undefined && f.lang !== auth.value.lang;
+    if (relearn) {
+      if (await this.hasWork(classId)) return fail(400, "This class already has work in its language. Create another class for the other language.");
+      columns.push(["lang", f.lang!]);
+    }
     if (f.emoji !== undefined) columns.push(["emoji", f.emoji]);
     if (f.color !== undefined) columns.push(["color", f.color]);
     if (f.level !== undefined) columns.push(["level", f.level]);
@@ -299,7 +322,17 @@ export class ClassRepo {
       sql: `UPDATE groups SET ${columns.map(([name]) => `${name} = ?`).join(", ")} WHERE id = ?`,
       args: [...columns.map(([, value]) => value), classId],
     });
+    if (relearn) {
+      const members = await this.client.execute({ sql: "SELECT user_id FROM group_members WHERE group_id = ?", args: [classId] });
+      await learnWithGroup(classId, members.rows.map((row) => String(row.user_id)), false, this.client);
+    }
     return { ok: true };
+  }
+
+  /** Decks, tests or live games: they are all in the language of the class. */
+  private async hasWork(classId: string): Promise<boolean> {
+    const result = await this.client.execute({ sql: `SELECT 1 FROM groups g WHERE g.id = ? AND ${HAS_WORK_SQL}`, args: [classId] });
+    return result.rows.length > 0;
   }
 
   async archiveClass(teacherId: string, classId: string): Promise<GroupResult> {
@@ -330,7 +363,8 @@ export class ClassRepo {
     const denied = await this.teacherCheck(teacherId);
     if (denied) return denied;
     const result = await this.client.execute({
-      sql: `SELECT g.id, g.name, g.emoji, g.color, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at, m.role,
+      sql: `SELECT g.id, g.name, g.lang, g.emoji, g.color, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at, m.role,
+                   ${HAS_WORK_SQL} AS has_work,
                    (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id AND x.role = 'member') AS student_count
             FROM groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ?
             WHERE g.kind = 'class' AND m.role IN ('owner', 'moderator')
@@ -343,6 +377,8 @@ export class ClassRepo {
       value: result.rows.map((row) => ({
         id: String(row.id),
         name: String(row.name),
+        lang: isLearntLang(row.lang) ? row.lang : "fr",
+        empty: Number(row.has_work) === 0,
         emoji: String(row.emoji ?? ""),
         color: String(row.color ?? ""),
         level: String(row.level ?? ""),
@@ -360,7 +396,7 @@ export class ClassRepo {
   // -- students -----------------------------------------------------------------
 
   /** The only place a teacher sees other people's emails. */
-  async searchUsers(teacherId: string, query: string): Promise<GroupResult<UserHit[]>> {
+  async searchUsers(teacherId: string, query: string, lang: LearntLang = "fr"): Promise<GroupResult<UserHit[]>> {
     const denied = await this.teacherCheck(teacherId);
     if (denied) return denied;
     const q = query.trim();
@@ -371,7 +407,7 @@ export class ClassRepo {
     await backfillUserSearch(this.client);
     const needle = foldForSearch(q);
     const result = await this.client.execute({
-      sql: `SELECT email, display_name, avatar, level, first_name, last_name FROM users
+      sql: `SELECT email, display_name, avatar, ${levelSql(`'${lang}'`, "users")} AS level, first_name, last_name FROM users
             WHERE (blocked_at IS NULL OR blocked_at = '') AND search_fold LIKE ? ESCAPE '\\'
             ORDER BY COALESCE(NULLIF(display_name, ''), email) COLLATE NOCASE, email
             LIMIT ?`,
@@ -460,6 +496,7 @@ export class ClassRepo {
       });
     });
     if (activity.length > 0) await this.client.batch(activity, "write");
+    await learnWithGroup(classId, value.added, false, this.client);
     return { ok: true, value };
   }
 
@@ -568,7 +605,7 @@ export class ClassRepo {
     const members = await this.client.execute({
       sql: `SELECT s.user_id, g.id AS class_id, g.name AS class_name, g.weekly_goal,
                    COALESCE(NULLIF(u.display_name, ''), s.user_id) AS display_name,
-                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS self_level,
+                   COALESCE(u.avatar, '') AS avatar, ${levelSql("g.lang")} AS self_level,
                    COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name
             FROM groups g
             JOIN group_members t ON t.group_id = g.id AND t.user_id = ? AND t.role IN ('owner', 'moderator')
@@ -625,6 +662,7 @@ export class ClassRepo {
         };
         byStudent.set(email, entry);
       }
+      entry.selfLevel ||= String(row.self_level);
       entry.classes.push({ id: String(row.class_id), name: String(row.class_name) });
       entry.goals.push(Number(row.weekly_goal ?? 0));
     }
@@ -654,6 +692,7 @@ export function getClasses(): ClassRepo {
 export interface StudentClass {
   id: string;
   name: string;
+  lang: LearntLang;
   emoji: string;
   color: string;
   level: string;
@@ -682,7 +721,7 @@ export async function listMyClassesAsStudent(userId: string, client: Client = ge
   await ensureSchema(client);
   const rows = (
     await client.execute({
-      sql: `SELECT g.id, g.name, g.emoji, g.color, g.level, g.schedule, g.term, g.weekly_goal,
+      sql: `SELECT g.id, g.name, g.lang, g.emoji, g.color, g.level, g.schedule, g.term, g.weekly_goal,
                    COALESCE(NULLIF(o.display_name, ''), '') AS teacher_name,
                    (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id AND x.role = 'member') AS member_count
             FROM groups g
@@ -724,6 +763,7 @@ export async function listMyClassesAsStudent(userId: string, client: Client = ge
   return rows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
+    lang: isLearntLang(row.lang) ? row.lang : "fr",
     emoji: String(row.emoji ?? ""),
     color: String(row.color ?? ""),
     level: String(row.level ?? ""),

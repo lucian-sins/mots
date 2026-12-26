@@ -1,13 +1,13 @@
 import type { Dict } from "../i18n";
 import { NATIVE_NAMES } from "../lib/flag";
-import type { Mode } from "../lib/lang";
-import { directionOf, flipMode } from "./deck-directions";
+import { type Mode, learntIsSource } from "../lib/lang";
+import { type DirectionHintKey, directionOf, flipMode } from "./deck-directions";
 import { Flag } from "./Flag";
 
 interface Props {
   mode: Mode;
   onChange: (mode: Mode) => void;
-  labels: Pick<Dict["deckUi"], "learn" | "switchDirection" | "dirEsFrHint" | "dirFrEsHint" | "dirEnFrHint" | "dirFrEnHint">;
+  labels: Pick<Dict["deckUi"], "learn" | "switchDirection" | DirectionHintKey>;
 }
 
 /**
@@ -16,7 +16,6 @@ interface Props {
  */
 export function DeckDirection({ mode, onChange, labels }: Props) {
   const d = directionOf(mode);
-  const frenchFirst = d.from === "fr";
   return (
     <div class="dir-field">
       <p class="text-sm font-medium" id="dir-legend">{labels.learn}</p>
@@ -30,7 +29,7 @@ export function DeckDirection({ mode, onChange, labels }: Props) {
           type="button"
           class="dir-flip"
           aria-label={labels.switchDirection}
-          aria-pressed={frenchFirst}
+          aria-pressed={learntIsSource(mode)}
           onClick={() => onChange(flipMode(mode))}
         >
           <FlipIcon />

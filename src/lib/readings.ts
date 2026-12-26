@@ -14,7 +14,7 @@ import { DeckRepo, type Deck } from "./decks";
 import { ensureSchema, getDb } from "./db";
 import { foldForSearch } from "./fold";
 import { frenchSide } from "./headword";
-import { otherLang } from "./lang";
+import { type LearntLang, isLearntLang, learntLang, otherLang } from "./lang";
 
 export { READING_FOCI, READING_LEVELS };
 export type { ReadingFocus, ReadingLevel };
@@ -32,6 +32,8 @@ export interface UsedCard {
 
 export interface StoredReading extends Reading {
   id: string;
+  /** The language it is written in. */
+  lang: LearntLang;
   createdAt: string;
   /** When the learner saved it; "" = not saved (only the latest unsaved ones are listed). */
   savedAt: string;
@@ -48,6 +50,8 @@ export interface StoredReading extends Reading {
 
 export interface DeckOption {
   id: string;
+  /** The language it teaches. */
+  lang: LearntLang;
   name: string;
   emoji: string;
   color: string;
@@ -102,6 +106,7 @@ function toReading(row: Record<string, unknown>): StoredReading[] {
     return [
       {
         id: String(row.id),
+        lang: isLearntLang(row.lang) ? row.lang : "fr",
         title: String(row.title),
         sentences,
         createdAt: String(row.created_at),
@@ -119,7 +124,7 @@ function toReading(row: Record<string, unknown>): StoredReading[] {
   }
 }
 
-const READING_COLUMNS = "id, title, body, created_at, saved_at, deck_id, focus, level, used";
+const READING_COLUMNS = "id, lang, title, body, created_at, saved_at, deck_id, focus, level, used";
 
 export class ReadingRepo {
   private readonly schema: Promise<void>;
@@ -130,17 +135,17 @@ export class ReadingRepo {
     this.decks = new DeckRepo(client);
   }
 
-  /** The learner's saved readings (newest saved first) and their latest unsaved ones. */
-  async list(userId: string, recent = RECENT_READINGS): Promise<{ saved: StoredReading[]; recent: StoredReading[] }> {
+  /** The learner's saved readings in a language (newest saved first) and their latest unsaved ones. */
+  async list(userId: string, recent = RECENT_READINGS, lang: LearntLang = "fr"): Promise<{ saved: StoredReading[]; recent: StoredReading[] }> {
     await this.schema;
     const [saved, latest] = await Promise.all([
       this.client.execute({
-        sql: `SELECT ${READING_COLUMNS} FROM readings WHERE user_id = ? AND saved_at != '' ORDER BY saved_at DESC LIMIT ?`,
-        args: [userId, MAX_SAVED_READINGS],
+        sql: `SELECT ${READING_COLUMNS} FROM readings WHERE user_id = ? AND lang = ? AND saved_at != '' ORDER BY saved_at DESC LIMIT ?`,
+        args: [userId, lang, MAX_SAVED_READINGS],
       }),
       this.client.execute({
-        sql: `SELECT ${READING_COLUMNS} FROM readings WHERE user_id = ? AND saved_at = '' ORDER BY created_at DESC LIMIT ?`,
-        args: [userId, recent],
+        sql: `SELECT ${READING_COLUMNS} FROM readings WHERE user_id = ? AND lang = ? AND saved_at = '' ORDER BY created_at DESC LIMIT ?`,
+        args: [userId, lang, recent],
       }),
     ]);
     const result = {
@@ -222,6 +227,7 @@ export class ReadingRepo {
       const c = counts.get(deck.id) ?? { studied: 0, known: 0 };
       return {
         id: deck.id,
+        lang: learntLang(deck.mode),
         name: deck.name,
         emoji: deck.emoji,
         color: deck.color,
@@ -234,7 +240,7 @@ export class ReadingRepo {
   }
 
   /**
-   * The deck's bare French words: up to 40 the learner studied (known ones first) and up to 2
+   * The deck's bare words: up to 40 the learner studied (known ones first) and up to 2
    * not studied yet, each with its card id.
    */
   private async deckVocabulary(userId: string, deck: Deck): Promise<{ known: UsedCardWord[]; fresh: UsedCardWord[] }> {
@@ -248,7 +254,7 @@ export class ReadingRepo {
     const studied: (UsedCardWord & { level: number })[] = [];
     const fresh: UsedCardWord[] = [];
     for (const row of rows.rows) {
-      const word = stripLeadingArticle(frenchSide({ text: String(row.text), answer: String(row.answer) }, deck.mode), "fr").word;
+      const word = stripLeadingArticle(frenchSide({ text: String(row.text), answer: String(row.answer) }, deck.mode), learntLang(deck.mode)).word;
       const key = foldForSearch(word);
       if (!word || seen.has(key)) continue;
       seen.add(key);
@@ -272,6 +278,7 @@ export class ReadingRepo {
     await this.schema;
     const deck = (await this.decks.listStudyDecks(userId)).find((d) => d.id === input.deckId);
     if (!deck) return "no-deck";
+    const lang = learntLang(deck.mode);
     const focus = input.focus ?? "mix";
     const level = input.level ?? "A2";
     const { known, fresh } = await this.deckVocabulary(userId, deck);
@@ -280,6 +287,7 @@ export class ReadingRepo {
       known: known.map((w) => w.word),
       fresh: fresh.map((w) => w.word),
       other: otherLang(deck.mode) === "en" ? "en" : "es",
+      learnt: lang,
       focus,
       level,
     });
@@ -292,14 +300,15 @@ export class ReadingRepo {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     await this.client.execute({
-      sql: `INSERT INTO readings (id, user_id, title, body, created_at, deck_id, focus, level, used)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [id, userId, reading.title, JSON.stringify(reading.sentences), createdAt, deck.id, focus, level, JSON.stringify(used)],
+      sql: `INSERT INTO readings (id, user_id, lang, title, body, created_at, deck_id, focus, level, used)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, userId, lang, reading.title, JSON.stringify(reading.sentences), createdAt, deck.id, focus, level, JSON.stringify(used)],
     });
     const knownIds = await this.knownCardIds(userId, used.map((u) => u.cardId));
     const cards = new Set(used.map((u) => u.cardId));
     return {
       id,
+      lang,
       title: reading.title,
       sentences: reading.sentences,
       createdAt,

@@ -2,6 +2,7 @@
 /** Somebody's profile, as the people of their classes and groups see it (lib/people.ts); one's own too. */
 import AppShell from "../../../layouts/AppShell.astro";
 import Avatar from "../../../components/Avatar.astro";
+import Flag from "../../../components/Flag.astro";
 import NavIcon from "../../../components/NavIcon.astro";
 import PersonWeek from "../../../components/PersonWeek.astro";
 import StreakAsks from "../../../components/StreakAsks";
@@ -50,7 +51,13 @@ const rivals = shown && week && {
   they: { name, seed: person.email, src: person.face, xp: week.get(person.email) ?? 0 },
 };
 const streak = between?.state === "on" ? between.streak : null;
-const facts = [person.teacher ? t.groups.teacherBadge : "", shown?.level ?? "", person.teacher ? "" : person.level].filter(Boolean);
+const line = (...facts: string[]) => facts.filter(Boolean).join(" · ");
+/** Their level by points and the one they gave themselves, in each language they learn. */
+const levels = person.langs
+  .map(({ lang, level }) => ({ lang, text: line(shown?.levels[lang] ?? "", person.teacher ? "" : level) }))
+  .filter(({ text }) => text !== "");
+const badge = person.teacher ? t.groups.teacherBadge : "";
+const facts = levels.length > 1 ? badge : line(badge, levels[0]?.text ?? "");
 const who = { key: person.key, name };
 const labels = { p, days: t.plurals.days, someone: t.groups.someone, close: t.ui.close };
 ---
@@ -60,7 +67,8 @@ const labels = { p, days: t.plurals.days, someone: t.groups.someone, close: t.ui
     <Avatar name={name} seed={person.email} src={person.face} size={104} />
     <div class="min-w-0">
       <h1>{name}</h1>
-      {facts.length > 0 && <p>{facts.join(" · ")}</p>}
+      {facts && <p>{facts}</p>}
+      {levels.length > 1 && levels.map(({ lang, text }) => <p class="person-lang"><Flag lang={lang} size={20} name={t.ui.flags[lang]} />{text}</p>)}
       {!mine && <p>{(place ?? person.places[0]!).name}</p>}
     </div>
   </section>

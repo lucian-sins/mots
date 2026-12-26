@@ -1,7 +1,7 @@
 /**
  * Completes a card's word data after it is created:
  *   1. Wiktionary (kaikki): gender, IPA, part of speech, plural, feminine
- *      form, lemma and a native recording of the French word.
+ *      form, lemma and a native recording of the word being learnt (French, or English).
  *   2. Tatoeba: a short human-written example sentence for the word with this very meaning.
  *   3. AI (optional, free tier): only for what is still missing. Wiktionary
  *      wins whenever both have an answer.
@@ -12,10 +12,12 @@ import { aiAvailable, enrichWithAi, underDailyLimit } from "./ai";
 import { type Card, type CardPatch, type Deck, DeckRepo, VERIFY_RETRY_MS, getDeckRepo } from "./decks";
 import { PHRASE_POS, SHOWN_VERSION, VERIFY_VERSION, isSingleWord, mainWord, stripLeadingArticle } from "./articles";
 import { foldForSearch } from "./fold";
-import { acceptedAnswers } from "./grading";
+import { acceptedAnswers, openEnd } from "./grading";
+import { isBritishRecording } from "./english-sounds";
+import { falseFriend } from "./false-friends";
 import { conciseAnswer } from "./headword";
 import { type Kaikki, RECORDING_MATCH, bareEnglish, bareTerm, getKaikki, normalizeIpa, posHint, recordingScore } from "./kaikki";
-import { type Gender, type Lang, MODE_LANGS, type Mode, flipMode, frenchIsSource, otherLang } from "./lang";
+import { type Gender, type Lang, type LearntLang, MODE_LANGS, type Mode, flipMode, learntIsSource, learntLang, otherLang } from "./lang";
 import { type LinguaLibreHints, type Recording, RETRY_DAYS, findLinguaLibre, saysAnother } from "./lingualibre";
 
 const RETRY_WINDOW_MS = RETRY_DAYS * 86_400_000;
@@ -25,7 +27,7 @@ import { askNobody, askTatoeba, findExample } from "./tatoeba";
 export interface Enricher {
   /**
    * details(word, lang, hint, otherEdition, meaning); verifies(word, candidate, src, tgt) is the back-translation check;
-   * forms(word, lang) tells whether a sentence says the word (comer: como); lookup(word, mode) gives its translations;
+   * forms(word, lang, learnt) tells whether a sentence says the word (comer: como); lookup(word, mode) gives its translations;
    * wordInfo(word, lang, hint, otherEdition, meaning) has the pronunciation of a word in either language.
    */
   kaikki: Pick<Kaikki, "details"> & Partial<Pick<Kaikki, "verifies" | "forms" | "lookup" | "wordInfo">>;
@@ -44,6 +46,8 @@ type Details = Awaited<ReturnType<Enricher["kaikki"]["details"]>>;
 /**
  * A native recording for one word: the Wiktionary one when its file name says the word,
  * else Lingua Libre (trying spelling variants), else a weaker Wiktionary one. Never one that says another word.
+ * Of an English word being learnt a British voice is looked for, and one that is said in two ways (close, use) only has
+ * the recording its page gives for this one.
  * `unreachable` means Commons could not be asked, so the word must not count as "looked up".
  */
 async function lookupRecording(
@@ -51,14 +55,16 @@ async function lookupRecording(
   lang: Lang,
   enricher: Enricher,
   details: Details | null,
+  learnt: LearntLang,
 ): Promise<{ recording: Recording | null; unreachable: boolean }> {
   const listed = details?.audioUrl && !saysAnother(details.audioUrl, word, lang) ? { url: details.audioUrl, credit: "" } : null;
-  if (listed && recordingScore(listed.url, word, lang) >= RECORDING_MATCH) return { recording: listed, unreachable: false };
+  const english = lang === "en" && learnt === "en";
+  if (listed && (english ? isBritishRecording(listed.url, word) : recordingScore(listed.url, word, lang) >= RECORDING_MATCH)) return { recording: listed, unreachable: false };
   let unreachable = details?.unheard === true;
-  if (enricher.lingua) {
+  if (enricher.lingua && !(english && details?.twoWays)) {
     try {
       const found = await enricher.lingua(word, lang, { lemma: details?.lemma, guessSingular: !!details && !details.pos });
-      if (found) return { recording: found, unreachable: false };
+      if (found && !(english && listed && !isBritishRecording(found.url, word))) return { recording: found, unreachable: false };
     } catch {
       unreachable = true;
     }
@@ -86,7 +92,7 @@ export function limitAi(
   allowed: () => Promise<boolean>,
   available: () => boolean = aiAvailable,
 ): Enricher["ai"] {
-  return async (fr, es, other) => (available() && (await allowed()) ? ai(fr, es, other) : null);
+  return async (...word) => (available() && (await allowed()) ? ai(...word) : null);
 }
 
 /** The enricher for requests made by `userId`: its AI calls count toward that user's daily limit. */
@@ -96,12 +102,13 @@ export const enricherFor = (userId: string): Enricher => {
 };
 
 /**
- * Which side of the card is French, and which the other language. `es` and `esGenderKey`
- * are the other side, whose language (Spanish or English) is `other`.
+ * Which side of the card is the word being learnt (`fr`, in the language `learnt`), and which the learner's own language.
+ * `es` and `esGenderKey` are that other side, whose language (Spanish or English) is `other`.
  */
 export function sides(card: Card, deck: Pick<Deck, "mode">) {
-  const french = frenchIsSource(deck.mode) ? "text" : "answer";
+  const french = learntIsSource(deck.mode) ? "text" : "answer";
   return {
+    learnt: learntLang(deck.mode),
     other: otherLang(deck.mode),
     fr: french === "text" ? card.text : card.answer,
     es: french === "text" ? card.answer : card.text,
@@ -119,20 +126,22 @@ export async function retryAudio(card: Card, deck: Pick<Deck, "mode">, enricher:
   const side = sides(card, deck);
   const patch: CardPatch = {};
   let unreachable = false;
-  const ask = async (text: string, lang: Lang) => {
+  const ask = async (text: string, lang: Lang, others: string, across: Lang) => {
     const word = singleWord(text);
     if (!word) return null;
-    const details = await enricher.kaikki.details(word, lang, "").catch(() => null);
-    const result = await lookupRecording(word, lang, enricher, details);
+    // Which word it is matters in English: to close is said in another way than close.
+    const asked = side.learnt === "en" ? enricher.kaikki.details(word, lang, "", across, bareTerm(others)) : enricher.kaikki.details(word, lang, "");
+    const details = await asked.catch(() => null);
+    const result = await lookupRecording(word, lang, enricher, details, side.learnt);
     unreachable ||= result.unreachable;
     return result.recording;
   };
   if (!card.audioUrl) {
-    const found = await ask(side.fr, "fr");
+    const found = await ask(side.fr, side.learnt, side.es, side.other);
     if (found) Object.assign(patch, { audioUrl: found.url, audioCredit: found.credit });
   }
   if (!card.audioUrlEs) {
-    const found = await ask(side.es, side.other);
+    const found = await ask(side.es, side.other, side.fr, side.learnt);
     if (found) Object.assign(patch, { audioUrlEs: found.url, audioCreditEs: found.credit });
   }
   if (!unreachable) patch.audioCheckedAt = new Date().toISOString();
@@ -150,8 +159,9 @@ async function betterAnswer(text: string, answer: string, mode: Mode, kaikki: En
   if (found?.unsure) throw new Error("some checks could not be made");
   const first = stripLeadingArticle(found?.meanings[0]?.term ?? "", target).word;
   if (!found || !first || found.word.toLowerCase() !== text.toLowerCase()) return "";
-  const known = acceptedAnswers(answer, target).map((said) => foldForSearch(target === "en" ? bareEnglish(said) : said)); // to wash: wash
-  const right = (settled ? found.meanings.map(({ term }) => term) : [first]).some((term) => known.includes(foldForSearch(term)));
+  const same = (said: string) => foldForSearch(target === "en" ? bareEnglish(said) : target === "es" ? openEnd(said.toLowerCase()) : said); // to wash: wash; casarse con: casarse
+  const known = acceptedAnswers(answer, target).map(same);
+  const right = (settled ? found.meanings.map(({ term }) => term) : [first]).some((term) => known.includes(same(term)));
   return right ? "" : first;
 }
 
@@ -182,7 +192,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   // cleaned (no article, concise answer) and pos, gender, h aspiré, plural-only and épicène are
   // read afresh instead of trusting what was stored. (Cards without the field count as verified.)
   const verify = (card.verifiedVersion ?? VERIFY_VERSION) < VERIFY_VERSION;
-  const frenchKey = frenchIsSource(deck.mode) ? "text" : "answer";
+  const frenchKey = learntIsSource(deck.mode) ? "text" : "answer";
   const otherKey = frenchKey === "text" ? "answer" : "text";
   let frText = side.fr;
   let otherText = side.es;
@@ -190,7 +200,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   let later = false; // something is left for another time
   if (verify) {
     // The article is only a gender hint for the check below, never part of the stored word.
-    const fr = stripLeadingArticle(frText, "fr");
+    const fr = stripLeadingArticle(frText, side.learnt);
     if (fr.stripped) {
       frText = fr.word;
       articleHint = fr.gender;
@@ -219,16 +229,16 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   const frWord = bareTerm(frText);
   const single = isSingleWord(frWord);
   const frUserGender: Gender = side.frGender || articleHint;
-  let reached = false; // the dictionary answered for the French word
+  let reached = false; // the dictionary answered for the word being learnt
   let failed = false; // something needed for the verdict could not be asked
   let unanswered = false; // Tatoeba could not be asked for a sentence
 
   if (single || (verify && frWord)) {
     try {
-      // Without a stored pos, the French gender may come from the wrong entry (dans → plural of
+      // Without a stored pos, its gender may come from the wrong entry (dans → plural of
       // "dan"): hint only from the other side's gender.
       const hintGender = verify ? frUserGender || (card[side.esGenderKey] as Gender) : card.pos ? side.frGender : (card[side.esGenderKey] as Gender);
-      const details = await enricher.kaikki.details(frWord, "fr", posHint(hintGender, otherText, side.other), side.other, bareTerm(otherText));
+      const details = await enricher.kaikki.details(frWord, side.learnt, posHint(hintGender, otherText, side.other), side.other, bareTerm(otherText));
       reached = true;
       if (verify) {
         // The dictionary decides: part of speech, gender of the chosen meaning, article facts.
@@ -261,7 +271,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       } else if (card.ipa.includes("((h ")) {
         // Older cards have the dictionary's mark of the h in their pronunciation…
         patch.ipa = normalizeIpa(card.ipa.slice(1, -1));
-      } else if (verify && card.ipa !== details.ipa && /^\[.+\]$/.test(card.ipa)) {
+      } else if (verify && side.learnt === "fr" && card.ipa !== details.ipa && /^\[.+\]$/.test(card.ipa)) {
         // …or the pronunciation of the other word: with French on the front the app stored that one (chat = gato: [ˈgat̪o]).
         // French ones have no ˈ. Without it the other word is asked for its own, because what somebody wrote stays.
         if (details.ipa && card.ipa.includes("ˈ")) patch.ipa = details.ipa;
@@ -276,10 +286,10 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
         }
       }
       // A card that already has its recording is not looked up again when only its words are verified.
-      const wrongAudio = verify && saysAnother(card.audioUrl, frWord, "fr");
+      const wrongAudio = verify && saysAnother(card.audioUrl, frWord, side.learnt);
       if (wrongAudio) Object.assign(patch, { audioUrl: "", audioCredit: "" });
       if (single && (wrongAudio || !(verify && card.audioUrl))) {
-        const french = await lookupRecording(frWord, "fr", enricher, details);
+        const french = await lookupRecording(frWord, side.learnt, enricher, details, side.learnt);
         if (french.recording) Object.assign(patch, { audioUrl: french.recording.url, audioCredit: french.recording.credit });
         reached = !french.unreachable || verify;
         if (!french.unreachable) patch.audioCheckedAt = new Date().toISOString();
@@ -295,7 +305,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
       const wantsAudioEs = single && (wrongAudioEs || !card.audioUrlEs);
       if (esWord && (wantsGender || wantsAudioEs)) {
         try {
-          const es = await enricher.kaikki.details(esWord, side.other, wantsGender ? "noun" : "", "fr", frWord);
+          const es = await enricher.kaikki.details(esWord, side.other, wantsGender ? "noun" : "", side.learnt, frWord);
           if (wantsGender) {
             // Verified against the Spanish entry itself: a noun there, or no gender (and so no article).
             if (verify) {
@@ -305,7 +315,7 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
             } else if (es.gender) patch[side.esGenderKey] = es.gender;
           }
           if (wantsAudioEs) {
-            const spanish = await lookupRecording(esWord, side.other, enricher, es);
+            const spanish = await lookupRecording(esWord, side.other, enricher, es, side.learnt);
             if (spanish.recording) Object.assign(patch, { audioUrlEs: spanish.recording.url, audioCreditEs: spanish.recording.credit });
             if (spanish.unreachable) delete patch.audioCheckedAt;
           }
@@ -319,14 +329,19 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
     }
   }
 
+  // A note of their own stays, and is not made to look like a warning.
+  const warning = side.learnt === "en" && !card.note ? falseFriend(frWord) : "";
+  if (warning) Object.assign(patch, { falseFriend: true, note: warning });
+
   // The sentence goes with the meaning: avocat has one as "abogado" and another one as "aguacate".
   if (frWord && (verify || !card.exampleFr)) {
     const bare = (meaning: string) => (side.other === "en" ? bareEnglish(meaning) : stripLeadingArticle(meaning, side.other).word);
     try {
       const example = await enricher.example(frWord, {
+        learnt: side.learnt,
         other: side.other,
         meanings: acceptedAnswers(otherText, side.other).map(bare),
-        forms: (word) => enricher.kaikki.forms?.(word, side.other) ?? Promise.resolve([]),
+        forms: (word) => enricher.kaikki.forms?.(word, side.other, side.learnt) ?? Promise.resolve([]),
         now: { fr: card.exampleFr, es: card.exampleEs },
       });
       if (example) {
@@ -357,10 +372,10 @@ export async function buildEnrichment(card: Card, deck: Pick<Deck, "mode">, enri
   if (verify && reached && !failed) {
     const short = conciseAnswer(otherText);
     if (short.gloss) {
-      const confirmed = await enricher.kaikki.verifies?.(frWord, short.answer.split(", ")[0]!, "fr", side.other).catch(() => false);
+      const confirmed = await enricher.kaikki.verifies?.(frWord, short.answer.split(", ")[0]!, side.learnt, side.other).catch(() => false);
       if (confirmed) {
         patch[otherKey] = short.answer;
-        if (!card.note) patch.note = short.gloss.slice(0, 300);
+        if (!card.note && !warning) patch.note = short.gloss.slice(0, 300);
       }
     }
   }
@@ -390,7 +405,7 @@ async function fillFromAi(
 ): Promise<void> {
   const needsExample = !(patch.exampleFr ?? card.exampleFr);
   try {
-    const ai = await enricher.ai(side.fr, side.es, side.other);
+    const ai = await enricher.ai(side.fr, side.es, side.other, side.learnt);
     if (!ai) return;
     if (structural) {
       if (!patch.pos && !card.pos && ai.pos) patch.pos = ai.pos;
@@ -405,7 +420,8 @@ async function fillFromAi(
       patch.exampleFr = ai.exampleFr;
       patch.exampleEs = ai.exampleEs;
     }
-    if (ai.falseFriend) {
+    // (Those of English are a list of ours.)
+    if (ai.falseFriend && side.learnt === "fr") {
       patch.falseFriend = true;
       if (ai.note && !patch.note) patch.note = ai.note;
     }
@@ -484,7 +500,7 @@ export async function verifyEdited(repo: DeckRepo, userId: string, edited: Card,
   const check = async () => {
     const deck = await repo.getDeck(userId, edited.deckId);
     if (!deck) return;
-    const side = frenchIsSource(deck.mode) ? "answer" : "text";
+    const side = learntIsSource(deck.mode) ? "answer" : "text";
     const found = await enrichCard({ ...edited, [side]: mainWord(edited[side], otherLang(deck.mode)) }, deck, repo, enricher);
     const chosen: CardPatch = {};
     if (found.pos === "noun") for (const key of ["sourceGender", "targetGender"] as const) if (edited[key] && !found[key]) chosen[key] = edited[key];

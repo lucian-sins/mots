@@ -3,6 +3,8 @@ import AppShell from "../../layouts/AppShell.astro";
 import ContinueList from "../../components/ContinueList";
 import StudyModeSheet from "../../components/StudyModeSheet";
 import { getDeckRepo } from "../../lib/decks";
+import { learntLang } from "../../lib/lang";
+import { activeLang } from "../../lib/learning";
 import { autoStudyTarget } from "../../lib/nav";
 import { loadContinueRows, loadStudyOptions } from "../../lib/study-options";
 import { getDict } from "../../i18n";
@@ -13,15 +15,17 @@ export const prerender = false;
 const auto = autoStudyTarget(Astro.url.searchParams);
 if (auto) return Astro.redirect(auto);
 
-const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const deckId = Astro.url.searchParams.get("deck") ?? "";
 const repo = getDeckRepo();
 const selected = deckId ? await repo.getDeck(email, deckId) : null;
 if (deckId && !selected) return Astro.redirect("/app/study");
-const pickerDecks = await loadStudyOptions(email);
-const continueRows = await loadContinueRows(email);
+// The language of the deck, or the one on screen.
+const lang = selected ? learntLang(selected.mode) : activeLang(Astro.locals.user);
+const t = getDict(Astro.locals.locale, lang);
+const pickerDecks = await loadStudyOptions(email, lang);
+const continueRows = await loadContinueRows(email, lang);
 // A deck that is not in the study list (e.g. a shared deck not studied yet) cannot be preselected.
 const initialDeck = selected && pickerDecks.some((d) => d.id === selected.id) ? selected.id : "";
 const hasCards = pickerDecks.length > 0;
@@ -33,6 +37,7 @@ const hasCards = pickerDecks.length > 0;
       <ContinueList client:load rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
       <StudyModeSheet
         client:load
+        lang={lang}
         inline
         decks={pickerDecks}
         initialDeck={initialDeck}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import type { Lang, Mode } from "../lib/lang";
-import { MODE_LANGS } from "../lib/lang";
+import { MODE_LANGS, learntLang } from "../lib/lang";
+import { harvestLang } from "../lib/quickadd";
 import ImportPanel from "./ImportPanel";
 import QuickAdd from "./QuickAdd";
 import TextHarvest from "./TextHarvest";
@@ -41,7 +42,6 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
   const t = l.deckUi;
   const d = l.deck;
   const { source, target } = MODE_LANGS[mode];
-  const harvestLang = source === "en" ? "en" : "fr";
   const tabs: { id: Segment; label: string }[] = [
     { id: "search", label: t.segSearch },
     { id: "manual", label: t.segManual },
@@ -99,7 +99,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
             </div>
             <label class="block text-sm font-medium">
               {d.ipaOptional}
-              <input class="input mt-1.5 font-ipa" name="ipa" maxLength={160} placeholder="[ʃa]" />
+              <input class="input mt-1.5 font-ipa" name="ipa" maxLength={160} placeholder={learntLang(mode) === "en" ? "/kæt/" : "[ʃa]"} />
             </label>
             <button class="btn-primary w-full" type="submit">{d.addCard}</button>
           </form>
@@ -111,7 +111,7 @@ export function AddWordsSheet({ open, onClose, deckId, mode, knownWords, sourceL
         )}
         {seen.includes("text") && (
           <div role="tabpanel" id="add-panel-text" aria-labelledby="add-tab-text" hidden={show("text")}>
-            <TextHarvest deckId={deckId} lang={harvestLang} known={knownWords} labels={l.harvest} />
+            <TextHarvest deckId={deckId} lang={harvestLang(mode)} known={knownWords} labels={l.harvest} />
           </div>
         )}
       </div>

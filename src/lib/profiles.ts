@@ -3,6 +3,8 @@
 import type { Client, Row } from "@libsql/client";
 import { avatarFor, isAvatarJson, MAX_AVATAR_CHARS, parseAvatar, serializeAvatar } from "./avatar";
 import { ensureSchema, getDb } from "./db";
+import type { LearntLang } from "./lang";
+import { ownLevel } from "./learning";
 import { NAME_ERRORS, realNameProblem } from "./real-name";
 import { backfillUserSearch, nicknameKeyOf, searchFoldOf } from "./user-search";
 
@@ -17,6 +19,7 @@ export interface Profile {
   email: string;
   displayName: string;
   avatar: string;
+  /** Their own level in the language asked about (French when none is). */
   level: Level;
   /** Real name of the user themself (for prefilled forms). Empty from getMany: never expose it for others. */
   firstName: string;
@@ -132,14 +135,14 @@ export class ProfileRepo {
     this.schema = ensureSchema(client);
   }
 
-  async get(email: string): Promise<Profile> {
+  async get(email: string, lang: LearntLang = "fr"): Promise<Profile> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT display_name, avatar, level, first_name, last_name, sound_effects FROM users WHERE email = ?",
+      sql: "SELECT display_name, avatar, level, levels, first_name, last_name, sound_effects FROM users WHERE email = ?",
       args: [email],
     });
     const row = result.rows[0];
-    const level = row?.level;
+    const level = ownLevel(row, lang);
     return {
       email,
       displayName: String(row?.display_name ?? ""),
@@ -183,10 +186,10 @@ export class ProfileRepo {
     return out;
   }
 
-  /** Returns an error message (English, translated at the edge) or null when saved. */
-  async update(email: string, patch: ProfilePatch): Promise<string | null> {
+  /** `patch.level` is their level in `lang`. Returns an error message (English, translated at the edge) or null when saved. */
+  async update(email: string, patch: ProfilePatch, lang: LearntLang = "fr"): Promise<string | null> {
     await this.schema;
-    const current = await this.get(email);
+    const current = await this.get(email, lang);
     let firstName = current.firstName;
     let lastName = current.lastName;
     for (const key of ["firstName", "lastName"] as const) {
@@ -215,7 +218,7 @@ export class ProfileRepo {
     const claiming = displayName !== current.displayName;
     const key = nicknameKeyOf(displayName);
     const saved = await this.client.execute({
-      sql: `UPDATE users SET display_name = ?, avatar = ?, level = ?, first_name = ?, last_name = ?, nick_key = ?, search_fold = ?
+      sql: `UPDATE users SET display_name = ?, avatar = ?, ${lang === "fr" ? "level = ?" : `levels = json_set(levels, '$.${lang}', ?)`}, first_name = ?, last_name = ?, nick_key = ?, search_fold = ?
             WHERE email = ?${claiming ? NICK_FREE_GUARD : ""}`,
       args: [
         displayName, avatar, level, firstName, lastName, key,

@@ -50,7 +50,7 @@ function Choice<T extends string>(props: { name: string; hint: string; value: T;
  * "Sound and motion": how the app sounds and moves on this device. Every change is kept at once (in
  * the browser, no server) and answers with what it changes: a switch that turns the sounds on is heard.
  */
-export default function FxPrefs({ labels: t }: { labels: Dict["settings"] }) {
+export default function FxPrefs({ labels: t, french }: { labels: Dict["settings"]; /** They learn French: the articles of the games are le and la. */ french: boolean }) {
   // Unknown until the browser says what is kept: until then the lines are there, but not to be seen.
   const [known, setKnown] = useState<FxSettings | null>(null);
   const [device, setDevice] = useState({ vibrates: false, calm: false });
@@ -148,16 +148,18 @@ export default function FxPrefs({ labels: t }: { labels: Dict["settings"] }) {
           cue("select");
         }}
       />
-      <Choice<GameArticles>
-        name={t.fxArticles}
-        hint={articleHints[fx.articles]}
-        value={fx.articles}
-        options={[["practice", t.fxArticlesPractice], ["show", t.fxArticlesShow], ["hide", t.fxArticlesHide]]}
-        onChange={(value) => {
-          save({ articles: value });
-          cue("select");
-        }}
-      />
+      {french && (
+        <Choice<GameArticles>
+          name={t.fxArticles}
+          hint={articleHints[fx.articles]}
+          value={fx.articles}
+          options={[["practice", t.fxArticlesPractice], ["show", t.fxArticlesShow], ["hide", t.fxArticlesHide]]}
+          onChange={(value) => {
+            save({ articles: value });
+            cue("select");
+          }}
+        />
+      )}
     </div>
   );
 }

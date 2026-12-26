@@ -4,18 +4,15 @@ import { Sheet } from "../ui/Sheet";
 import { DeckGlyph } from "../DeckGlyph";
 import { DEFAULT_CLASS_ICON, iconSetValue } from "../../lib/icon-set";
 import { emojiPrefix } from "../../lib/deck-icons";
+import { Options, decksWithClass, type ClassOption, type DeckOption } from "./fields";
 import { postTeacher } from "./post";
 import { MAX_ASSIGN_CLASSES, MAX_DECK_NOTE } from "./class-access-ui";
 
-export interface AssignClassOption {
-  id: string;
-  name: string;
+export interface AssignClassOption extends ClassOption {
   emoji: string;
 }
 
-export interface AssignDeckOption {
-  id: string;
-  name: string;
+export interface AssignDeckOption extends DeckOption {
   emoji: string;
 }
 
@@ -32,7 +29,7 @@ interface Props {
 }
 
 /** Teacher panel: share one of the teacher's decks with several active classes in one call. */
-export default function AssignDeckSheet({ open, onClose, classes, decks, labels, sharing, ui, locale, networkError }: Props) {
+export default function AssignDeckSheet({ open, onClose, classes: all, decks: mine, labels, sharing, ui, locale, networkError }: Props) {
   const [deckId, setDeckId] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [permission, setPermission] = useState<"view" | "edit">("edit");
@@ -54,6 +51,9 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
     setResult("");
   }, [open]);
 
+  const decks = decksWithClass(mine, all);
+  const lang = decks.find((deck) => deck.id === deckId)?.lang;
+  const classes = all.filter((cls) => !lang || cls.lang === lang);
   const selectedIds = classes.filter((cls) => selected[cls.id]).map((cls) => cls.id);
   const canSubmit = !busy && !!deckId && selectedIds.length > 0;
 
@@ -115,12 +115,7 @@ export default function AssignDeckSheet({ open, onClose, classes, decks, labels,
             onChange={(event) => setDeckId((event.target as HTMLSelectElement).value)}
           >
             <option value="">{labels.assignDeckPickerPlaceholder}</option>
-            {decks.map((deck) => (
-              <option value={deck.id}>
-                {emojiPrefix(deck.emoji)}
-                {deck.name}
-              </option>
-            ))}
+            <Options options={decks.map((deck) => ({ ...deck, name: `${emojiPrefix(deck.emoji)}${deck.name}` }))} names={ui.flags} />
           </select>
         </label>
         {decks.length === 0 && <p class="admin-hint">{labels.assignDeckNoDecks}</p>}

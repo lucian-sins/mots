@@ -12,14 +12,14 @@ import { DefaultScheduler } from "ts-fsrs";
 import { ensureSchema, getDb } from "./db";
 import { articleFacts } from "./articles";
 import { DeckRepo, type Card, type Deck } from "./decks";
-import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+import { type Gender, type Lang, type LearntLang, type Mode, MODE_LANGS, learntLang } from "./lang";
 import { LEARN_AHEAD_MS } from "./learn-again";
 import { addDaysToKey, startOfZonedDay, zonedDayKey } from "./time";
 import { loadActivityDays } from "./activity";
 import { TYPED_GAMES, gradeTyped, isGradeable, lowerVerdict } from "./answer-check";
 import { commonGrammar } from "./common-words";
 import { PRODUCTION, RECOGNITION } from "./games";
-import { GRAMMAR_GAMES, type Grammar } from "./grammar";
+import { type Grammar, isGrammarGame } from "./grammar";
 import {
   MAX_ANSWER_XP,
   MAX_COMBO,
@@ -63,7 +63,7 @@ export interface StudyCard {
   verifiedVersion: number;
   plural: string;
   femForm: string;
-  /** What the games on grammar can ask about the French word; null when our word list does not have it. */
+  /** What the games on grammar can ask about the word being learnt; null when our word list does not have it. */
   grammar: Grammar | null;
   exampleFr: string;
   exampleEs: string;
@@ -241,7 +241,7 @@ export class StudyService {
   }
 
   /**
-   * Build the review queue for one deck or all decks (deckId = null).
+   * Build the review queue for one deck or all decks (deckId = null), those of `lang` when it is given.
    * Due reviews come first (ordered by due date), then new cards within each
    * deck's daily new-card allowance.
    */
@@ -250,6 +250,7 @@ export class StudyService {
     deckId: string | null,
     now: Date = new Date(),
     timeZone = "UTC",
+    lang?: LearntLang,
   ): Promise<{ cards: StudyCard[]; deck: Deck | null }> {
     await this.schema;
     const nowMs = now.getTime();
@@ -260,7 +261,7 @@ export class StudyService {
       selectedDeck = await this.repo.getDeck(userId, deckId);
       decks = selectedDeck ? [selectedDeck] : [];
     } else {
-      decks = await this.repo.listStudyDecks(userId);
+      decks = await this.repo.listStudyDecks(userId, lang);
     }
     if (decks.length === 0) return { cards: [], deck: selectedDeck };
 
@@ -399,7 +400,7 @@ export class StudyService {
         intervals,
         stability: Number((existing as { stability?: unknown } | null)?.stability ?? 0) || 0,
         pos: item.card.pos,
-        af: articleFacts(item.card),
+        af: articleFacts(item.card, item.deck.mode),
         verifiedVersion: item.card.verifiedVersion,
         plural: item.card.plural,
         femForm: item.card.femForm,
@@ -425,13 +426,13 @@ export class StudyService {
    */
   async practiceQueue(
     userId: string,
-    input: { deckId?: string | null; cardIds?: string[]; size?: number; filter?: (card: Card) => boolean },
+    input: { deckId?: string | null; cardIds?: string[]; size?: number; filter?: (card: Card) => boolean; lang?: LearntLang },
     now: Date = new Date(),
   ): Promise<StudyCard[]> {
     await this.schema;
     const decks = input.deckId
       ? [await this.repo.getDeck(userId, input.deckId)].filter((d): d is Deck => d !== null)
-      : await this.repo.listStudyDecks(userId);
+      : await this.repo.listStudyDecks(userId, input.lang);
     const selected: { deck: Deck; card: Card; isNew: boolean }[] = [];
     const deckById = new Map(decks.map((deck) => [deck.id, deck]));
     let loaded: Map<string, Card[]> = new Map();
@@ -498,7 +499,7 @@ export class StudyService {
     if (!card) return { ok: false, status: 404, error: "Card not found." };
     const deck = await this.repo.getDeck(userId, card.deckId);
     if (!deck) return { ok: false, status: 404, error: "Deck not found." };
-    return this.recordReview(userId, card, rating, durationMs, now, options);
+    return this.recordReview(userId, card, learntLang(deck.mode), rating, durationMs, now, options);
   }
 
   /**
@@ -531,7 +532,7 @@ export class StudyService {
     let rating = Number(input.rating);
     // Typed games the server can grade: `checked` once the typed text was graded here,
     // `unchecked` when the client sent no text (an old queued answer or a forged request).
-    const grammar = GRAMMAR_GAMES.has(game) ? commonGrammar(card, deck.mode) : null;
+    const grammar = isGrammarGame(game, learntLang(deck.mode)) ? commonGrammar(card, deck.mode) : null;
     const gradeable = TYPED_GAMES.has(game) && isGradeable(card, deck, game, grammar);
     let checked = false;
     let overridden = false;
@@ -574,7 +575,7 @@ export class StudyService {
     }
     xp = Math.min(xp, MAX_ANSWER_XP);
 
-    const result = await this.recordReview(userId, card, rating, durationMs, now, {
+    const result = await this.recordReview(userId, card, learntLang(deck.mode), rating, durationMs, now, {
       gameMode: game,
       roundId,
       correct,
@@ -608,6 +609,7 @@ export class StudyService {
   private async recordReview(
     userId: string,
     card: Card,
+    lang: LearntLang,
     rating: number,
     durationMs: number,
     now: Date,
@@ -654,8 +656,8 @@ export class StudyService {
     const log = {
       sql: `INSERT INTO review_logs
               (id, card_id, user_id, deck_id, rating, state, was_new, reviewed_at, duration_ms,
-               game_mode, round_id, correct, xp, counted, error_kind, idem_key)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               game_mode, round_id, correct, xp, counted, error_kind, idem_key, lang)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         crypto.randomUUID(),
         cardId,
@@ -673,6 +675,7 @@ export class StudyService {
         counted ? 1 : 0,
         (options.errorKind ?? "").slice(0, 20),
         idemKey,
+        lang,
       ],
     };
     try {
@@ -752,7 +755,8 @@ export class StudyService {
   }
 
   /**
-   * Aggregate study statistics for the stats page (days follow `timeZone`).
+   * Aggregate study statistics for the stats page (days follow `timeZone`), of one language when `lang` is given; the
+   * days themselves are of all of them.
    * `sharedDays`: the 400-day per-day counts when the caller already loads them (the stats page shares them with getProgress).
    */
   async getStats(
@@ -760,6 +764,7 @@ export class StudyService {
     now: Date = new Date(),
     timeZone = "UTC",
     sharedDays?: Promise<Map<string, number>>,
+    lang?: LearntLang,
   ): Promise<StudyStats> {
     await this.schema;
     const todayKey = zonedDayKey(now, timeZone);
@@ -774,7 +779,8 @@ export class StudyService {
       return Number(result.rows[0]?.n ?? 0);
     };
 
-    const counts = await this.deckCounts(userId, now);
+    const counts = await this.deckCounts(userId, now, lang && (await this.repo.listStudyDecks(userId, lang)).map((deck) => deck.id));
+    const [and, langArgs] = lang ? [" AND lang = ?", [lang]] : ["", []];
     let dueNow = 0;
     let newCards = 0;
     let totalCards = 0;
@@ -789,17 +795,15 @@ export class StudyService {
       );
     }
     const reviewsToday = await count(
-      "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ?",
-      [userId, todayStart],
+      `SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ?${and}`,
+      [userId, todayStart, ...langArgs],
     );
-    const totalReviews = await count(
-      "SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ?",
-      [userId],
-    );
+    // Of all languages, like the days it stands next to.
+    const totalReviews = await count(`SELECT COUNT(*) AS n FROM review_logs WHERE user_id = ?`, [userId]);
 
     const ratingsResult = await this.client.execute({
-      sql: "SELECT rating, COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ? GROUP BY rating",
-      args: [userId, thirtyDaysAgo],
+      sql: `SELECT rating, COUNT(*) AS n FROM review_logs WHERE user_id = ? AND reviewed_at >= ?${and} GROUP BY rating`,
+      args: [userId, thirtyDaysAgo, ...langArgs],
     });
     const ratingsLast30 = { again: 0, hard: 0, good: 0, easy: 0 };
     for (const row of ratingsResult.rows) {

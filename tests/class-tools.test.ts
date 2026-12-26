@@ -117,7 +117,7 @@ describe("class tests", () => {
     const open = (await tests.forStudent(ANA, id, NOW))!;
     expect(open.state).toBe("open");
     expect(open.questions).toHaveLength(5);
-    for (const q of open.questions) expect(Object.keys(q).sort()).toEqual(["lang", "options", "prompt"]);
+    for (const q of open.questions) expect(Object.keys(q).sort()).toEqual(["lang", "learnt", "options", "prompt"]);
     expect(await tests.submit(ANA, id, [], NOW)).toMatchObject({ ok: false, error: "Start the test first." });
     await tests.start(ANA, id, NOW);
     const stored = parseQuestions((await s.client.execute("SELECT questions FROM class_tests")).rows[0]!.questions);

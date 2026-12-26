@@ -1,15 +1,37 @@
 import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
+import { LEARNT_LANGS, type LearntLang } from "../../lib/lang";
 
 /** Small form pieces shared by the sheets of the teacher tab. */
 
 export interface ClassOption {
   id: string;
   name: string;
+  lang: LearntLang;
 }
 export interface DeckOption {
   id: string;
   name: string;
+  /** The language it teaches: it only goes to classes of that one. */
+  lang: LearntLang;
+}
+
+/** The decks there is a class for. */
+export const decksWithClass = <T extends { lang: LearntLang }>(decks: readonly T[], classes: readonly { lang: LearntLang }[]): T[] =>
+  decks.filter((deck) => classes.some((cls) => cls.lang === deck.lang));
+
+/** The options of a select, under the name of their language when there is more than one. */
+export function Options({ options, names }: { options: readonly { id: string; name: string; lang: LearntLang }[]; names: Record<LearntLang, string> }) {
+  const list = (some: typeof options) => some.map((option) => <option key={option.id} value={option.id}>{option.name}</option>);
+  const langs = LEARNT_LANGS.filter((lang) => options.some((option) => option.lang === lang));
+  if (langs.length < 2) return <>{list(options)}</>;
+  return (
+    <>
+      {langs.map((lang) => (
+        <optgroup key={lang} label={names[lang]}>{list(options.filter((option) => option.lang === lang))}</optgroup>
+      ))}
+    </>
+  );
 }
 
 export function CheckList({ label, options, off, onChange }: { label: string; options: { id: string; name: ComponentChildren }[]; off: string[]; onChange: (off: string[]) => void }) {
@@ -61,15 +83,13 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-export function SelectOne({ label, value, placeholder, options, onChange }: { label: string; value: string; placeholder?: string; options: { id: string; name: string }[]; onChange: (id: string) => void }) {
+export function SelectOne({ label, value, placeholder, options, names, onChange }: { label: string; value: string; placeholder?: string; options: (ClassOption | DeckOption)[]; names: Record<LearntLang, string>; onChange: (id: string) => void }) {
   return (
     <label class="admin-label">
       {label}
       <select class="input mt-1.5" value={value} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}>
         {placeholder && <option value="">{placeholder}</option>}
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>{option.name}</option>
-        ))}
+        <Options options={options} names={names} />
       </select>
     </label>
   );

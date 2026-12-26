@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/api";
 import { getDeckRepo, type NewCard } from "../../../../lib/decks";
 import { getKaikki } from "../../../../lib/kaikki";
-import { type Gender, MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
+import { type Gender, MODE_LANGS, learntLang, otherLang, parseGender } from "../../../../lib/lang";
 import { frenchSide, normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
 import { translateMessage } from "../../../../i18n";
 import { normalizeCell } from "../../../../lib/tsv";
@@ -32,7 +32,7 @@ interface ItemInput {
  * JSON:  { items: [{ text, answer, sourceGender?, targetGender?, ipa? }], enrich?: boolean }
  * Form:  text, answer, sourceGender, targetGender, ipa  (manual single card)
  *
- * With enrich=true, missing genders and the IPA of the French word are filled from
+ * With enrich=true, missing genders and the IPA of the word being learnt are filled from
  * Wiktionary (kaikki.org); lookup failures never block saving the card.
  */
 export const POST: APIRoute = async ({ request, locals, params }) => {
@@ -102,7 +102,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const screened = await screenHeadwords(
     items.map((item) => normalizeEntry(item, deck.mode, { concise: true })),
     deck.mode,
-    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode)),
+    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode), learntLang(deck.mode)),
   );
   items = screened.accepted;
   const refused = screened.refused.map((item) => frenchSide(item, deck.mode));
@@ -115,19 +115,20 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   if (enrich) {
     const kaikki = getKaikki();
     const { source, target } = MODE_LANGS[deck.mode];
+    const learnt = learntLang(deck.mode);
     // A few lookups at a time, and only for the first cards: a slow upstream must not hold the whole save.
     await mapPool(items.slice(0, MAX_ENRICH_NOW), ENRICH_CONCURRENCY, async (item) => {
       try {
-        // The pronunciation on a card is the one of its French word, on whichever side that is.
-        if (!item.sourceGender || (source === "fr" && !item.ipa)) {
+        // The pronunciation on a card is the one of the word being learnt, on whichever side that is.
+        if (!item.sourceGender || (source === learnt && !item.ipa)) {
           const info = await kaikki.wordInfo(item.text, source, "", target, item.answer);
           item.sourceGender ||= info.gender;
-          if (source === "fr") item.ipa ||= info.ipa;
+          if (source === learnt) item.ipa ||= info.ipa;
         }
-        if (!item.targetGender || (target === "fr" && !item.ipa)) {
+        if (!item.targetGender || (target === learnt && !item.ipa)) {
           const info = await kaikki.wordInfo(item.answer, target, "", source, item.text);
           item.targetGender ||= info.gender;
-          if (target === "fr") item.ipa ||= info.ipa;
+          if (target === learnt) item.ipa ||= info.ipa;
         }
       } catch {
         warnings.add(`Wiktionary was unavailable for “${item.answer}” — saved without gender/IPA.`);

@@ -19,8 +19,10 @@ import { APP_URL } from "./config";
 import { bumpCounter } from "./cache";
 import { ClassRepo } from "./classes";
 import { ensureSchema, getDb } from "./db";
-import { type GroupResult, GroupRepo, MAX_GROUP_SIZE, type SharePermission, cappedMemberInsert } from "./groups";
+import { type GroupResult, GroupRepo, MAX_GROUP_SIZE, OTHER_LANGUAGE, type SharePermission, cappedMemberInsert, sameLanguage } from "./groups";
 import { generateJoinCode, formatJoinCode, parseJoinCode } from "./join-code";
+import { type LearntLang, isLearntLang } from "./lang";
+import { learnWithGroup } from "./learning";
 import { MAX_FEATURED_NOTE, TeacherRepo, isValidDueDate } from "./teacher";
 import { isEmail, normalizeEmail } from "./validate";
 
@@ -90,6 +92,7 @@ export interface AccessAddResult {
 export interface JoinPreview {
   classId: string;
   name: string;
+  lang: LearntLang;
   emoji: string;
   color: string;
   level: string;
@@ -281,7 +284,7 @@ export class ClassAccessRepo {
     if (!code) return { state: "invalid" };
     const row = (
       await this.client.execute({
-        sql: `SELECT c.*, g.id AS gid, g.name, g.emoji, g.color, g.level, g.schedule, g.term, g.description, g.archived_at,
+        sql: `SELECT c.*, g.id AS gid, g.name, g.lang, g.emoji, g.color, g.level, g.schedule, g.term, g.description, g.archived_at,
                      COALESCE(NULLIF(o.display_name, ''), '') AS teacher_name,
                      (SELECT COUNT(*) FROM group_members WHERE group_id = g.id) AS n_members,
                      (SELECT COUNT(*) FROM group_invites WHERE group_id = g.id) AS n_invites
@@ -296,6 +299,7 @@ export class ClassAccessRepo {
     const preview: JoinPreview = {
       classId: String(row.gid),
       name: String(row.name),
+      lang: isLearntLang(row.lang) ? row.lang : "fr",
       emoji: String(row.emoji ?? ""),
       color: String(row.color ?? ""),
       level: String(row.level ?? ""),
@@ -418,6 +422,7 @@ export class ClassAccessRepo {
       const m = JOIN_MESSAGES.full;
       return fail(m.status, m.error);
     }
+    await learnWithGroup(preview.classId, [userId], true, this.client);
     await this.groups.addActivity(preview.classId, userId, "member_joined_link");
     return { ok: true, value: { classId: preview.classId, already: false } };
   }
@@ -566,13 +571,16 @@ export class ClassAccessRepo {
     if (ids.length === 0) return fail(400, "Choose at least one class.");
     if (ids.length > MAX_ASSIGN_CLASSES) return fail(400, `You can choose at most ${MAX_ASSIGN_CLASSES} classes.`);
     // Powers on every class first: nothing is written when any one of them is refused.
+    const classes = [];
     for (const id of ids) {
       const auth = await this.teacherClass(teacherId, id, { active: true });
       if (!auth.ok) return auth;
+      classes.push(auth.value);
     }
     if (typeof deckId !== "string" || !deckId) return fail(404, "Deck not found.");
-    const deck = await this.client.execute({ sql: "SELECT 1 FROM decks WHERE id = ? AND user_id = ?", args: [deckId, teacherId] });
+    const deck = await this.client.execute({ sql: "SELECT mode FROM decks WHERE id = ? AND user_id = ?", args: [deckId, teacherId] });
     if (!deck.rows[0]) return fail(403, "Only the deck owner can share it.");
+    if (classes.some((group) => !sameLanguage(deck.rows[0]!.mode, group))) return fail(400, OTHER_LANGUAGE);
     const cleanNote = typeof note === "string" ? note.trim() : "";
     const cleanDue = typeof dueAt === "string" ? dueAt.trim() : "";
     if (cleanNote.length > MAX_FEATURED_NOTE) return fail(400, `The note can have at most ${MAX_FEATURED_NOTE} characters.`);
@@ -630,6 +638,7 @@ export class ClassAccessRepo {
       await this.client.execute({ sql: "DELETE FROM group_members WHERE group_id = ? AND user_id = ? AND role = 'member'", args: [toId, email] });
       return removed;
     }
+    await learnWithGroup(toId, [email], false, this.client);
     await this.groups.addActivity(toId, email, "member_moved_in", fromId, from.value.name);
     await this.groups.addActivity(fromId, email, "member_moved_out", toId, to.value.name);
     return { ok: true };

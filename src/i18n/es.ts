@@ -4,8 +4,14 @@
  * Placeholders use {name} and are filled with `fmt()`.
  */
 export const es = {
+  /** The button and the menu with the languages somebody learns. */
+  learning: {
+    choose: "Idioma que aprendes",
+    upToDate: "Al día",
+    start: "Empezar",
+  },
   meta: {
-    tagline: "Vocabulario de francés que de verdad recuerdas.",
+    tagline: "Vocabulario de francés e inglés que de verdad recuerdas.",
   },
   common: {
     appName: "Mots",
@@ -49,6 +55,12 @@ export const es = {
     tagM: "m.",
     tagF: "f.",
     unverified: "Artículo sin verificar",
+  },
+  /** What a card says about an English word (see WordForms). */
+  forms: {
+    plural: "Plural",
+    past: "Pasado",
+    participle: "Participio",
   },
   articles: {
     none: "Sin artículos",
@@ -131,6 +143,7 @@ export const es = {
     name: "Nombre visible",
     namePlaceholder: "Cómo quieres que te vean",
     level: "Nivel de idioma",
+    levelIn: "Nivel de {lang}",
     levelNone: "Sin indicar",
     save: "Guardar perfil",
     saved: "Perfil guardado.",
@@ -156,7 +169,8 @@ export const es = {
     skip: "Saltar",
     skipHelp: "Si saltas, usaremos este avatar y un apodo sacado de tu email. Tu nombre y apellidos se guardan siempre.",
     namesRequired: "Son lo único obligatorio.",
-    speak: "Hablo:",
+    speak: "¿Qué idioma hablas?",
+    learn: "¿Qué quieres aprender?",
   },
   uiLangOffer: {
     message: "Tu mazo es para hispanohablantes. ¿Cambiar la interfaz a español?",
@@ -602,6 +616,8 @@ export const es = {
     makeFeminine: "Ahora en femenino",
     makeMasculine: "Ahora en masculino",
     makePlural: "Ahora en plural",
+    typePast: "Escribe el pasado",
+    typeParticiple: "Escribe el participio",
     articleDefinite: "¿Qué artículo? le, la, l’ o les",
     articleIndefinite: "¿Qué artículo? un o une",
     conjugate: "Conjuga",
@@ -844,12 +860,12 @@ export const es = {
     home: "Volver al inicio",
   },
   home: {
-    title: "Mots — vocabulario de francés que recuerdas",
+    title: "Mots — vocabulario de francés e inglés que recuerdas",
     taglineBefore: "Vocabulario que ",
     taglineEm: "recuerdas",
     taglineAfter: ".",
     intro:
-      "Aprende francés con tus propios mazos o con los de tu profe. Cada palabra trae su significado, su artículo y cómo suena, y vuelve a salir justo cuando estás a punto de olvidarla.",
+      "Aprende francés o inglés con tus propios mazos o con los de tu profe. Cada palabra trae su significado, su gramática y cómo suena, y vuelve a salir justo cuando estás a punto de olvidarla.",
     start: "Entrar o crear cuenta",
     features: [
       "Juegos para escribir, elegir y unir palabras",
@@ -1357,6 +1373,8 @@ export const es = {
     dirFrEsHint: "Ves francés, respondes en español",
     dirEnFrHint: "Ves inglés, respondes en francés",
     dirFrEnHint: "Ves francés, respondes en inglés",
+    dirEsEnHint: "Ves español, respondes en inglés",
+    dirEnEsHint: "Ves inglés, respondes en español",
     iconColor: "Icono y color",
     preview: "Vista previa",
     emojiStrip: "Iconos sugeridos",
@@ -1930,7 +1948,7 @@ export const es = {
       kind: "Tipo",
       choice: "Elegir",
       write: "Escribir",
-      kindHint: "Elegir: cuatro opciones. Escribir: teclean la palabra en francés; un fallo pequeño vale medio punto.",
+      kindHint: "Elegir: cuatro opciones. Escribir: teclean la palabra; un fallo pequeño vale medio punto.",
       rules: "Cada alumno tiene un intento y ve su nota y las correcciones al terminar.",
       create: "Poner el examen",
       created: { one: "Examen puesto en {n} clase.", other: "Examen puesto en {n} clases." },
@@ -2062,6 +2080,7 @@ export const es = {
       studentCount: { one: "{n} alumno", other: "{n} alumnos" },
       weeklyGoal: "{n} repasos por alumno y semana",
       noGoal: "Sin objetivo semanal",
+      lang: "Idioma",
       name: "Nombre",
       emoji: "Icono",
       level: "Nivel",
@@ -2255,4 +2274,37 @@ export const es = {
       emptyClasses: "—",
     },
   },
+};
+
+/** Some of the texts of T. */
+export type Changes<T> = { [K in keyof T]?: T[K] extends string ? string : Changes<T[K]> };
+
+/** The texts of `es` that are others for whoever is learning English: see getDict. */
+export const esForEnglish: Changes<typeof es> = {
+  articles: {
+    definite: "Definidos — the · el/la",
+    indefinite: "Indefinidos — a/an · un/una",
+  },
+  groups: { intro: "Estudia con otras personas: comparte mazos, chatea en inglés y mira cómo avanza el grupo." },
+  speech: { noVoiceFr: "No hay voz en inglés en este dispositivo. Instala una voz inglesa en los ajustes del sistema." },
+  card: { exampleFr: "Frase de ejemplo (inglés)" },
+  games: {
+    modes: {
+      plural: { hint: "Ves child y escribes children" },
+      conjugation: { name: "Verbos", hint: "Escribes el pasado o el participio" },
+    },
+    noCardsHint: "Prueba otro juego o añade más palabras.",
+  },
+  settings: { fxVoice: "Decir la palabra en inglés" },
+  dashboard: { hello: "Hello," },
+  deckUi: { namePlaceholder: "Unit 1 — Greetings" },
+  statsPage: { achievementNames: { level_3: "Nivel Traveller" } },
+  quickAdd: { hint: "También puedes pegar una lista, o pares como «the cat = el gato»." },
+  classWork: {
+    testIntroWrite: "Escribe cada palabra en inglés.",
+    testIntroChoice: "Elige la palabra en inglés.",
+    testAsk: "¿Cómo se dice en inglés?",
+    testPlaceholder: "En inglés",
+  },
+  teach: { printing: { writeHelp: "Escribe en inglés:" } },
 };

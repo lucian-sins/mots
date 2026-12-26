@@ -6,7 +6,7 @@ import { userKey } from "./user-key";
 import { ChallengeRepo } from "./challenges";
 import { ensureSchema, getDb } from "./db";
 import { GroupRepo } from "./groups";
-import { type Mode, frenchIsSource, isMode } from "./lang";
+import { isMode, learntIsSource } from "./lang";
 
 export const SYSTEM_USER = "mots";
 export const MAX_MESSAGE = 1000;
@@ -177,9 +177,9 @@ export class ChatRepo {
     });
     const row = card.rows[0];
     if (!row) return;
-    const frenchFirst = isMode(row.mode) ? frenchIsSource(row.mode as Mode) : true;
-    const fr = frenchFirst ? String(row.text) : String(row.answer);
-    const es = frenchFirst ? String(row.answer) : String(row.text);
+    const learntFirst = isMode(row.mode) ? learntIsSource(row.mode) : true;
+    const fr = learntFirst ? String(row.text) : String(row.answer);
+    const es = learntFirst ? String(row.answer) : String(row.text);
     await this.insert(groupId, SYSTEM_USER, `${fr} — ${es}`, "word", String(row.id));
   }
 }

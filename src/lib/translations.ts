@@ -5,15 +5,15 @@
 
 import { AF_EPICENE, AF_PLURAL_ONLY, articleFacts, isSingleWord, mainWord, stripLeadingArticle } from "./articles";
 import { ANSWER, type Kaikki, type Meaning, isAboutAWord, posHint } from "./kaikki";
-import { type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
+import { type Gender, type Lang, MODE_LANGS, type Mode, learntLang, otherLang } from "./lang";
 
 export interface TranslationOption {
   term: string;
   /** Which of the word's meanings this is, in the dictionary's own words; "" when it says nothing more. */
   context: string;
   contextLang: Lang;
-  /** To show the term with its article (see sideArticle): "noun" only when the dictionary knows which one. */
-  pos: "noun" | "";
+  /** To show the term with its article (see sideArticle): "noun" only when the dictionary knows which one, "verb" for an English one (to go). */
+  pos: "noun" | "verb" | "";
   gender: Gender;
   af: number;
   /** Gender the word itself has with this meaning: la livre (libra), le livre (libro). */
@@ -106,21 +106,21 @@ async function reflexives(kaikki: Dictionary, verb: string, mode: Mode, orPlain:
 
 /** The same questions the check of a card asks (enrich.ts), so what the list shows is what the card gets. */
 async function withGenders(kaikki: Dictionary, word: string, candidate: Candidate, mode: Mode): Promise<TranslationOption> {
-  const { source, target } = MODE_LANGS[mode];
-  const toFrench = target === "fr";
-  const second = toFrench ? source : target;
-  const [fr, other] = toFrench ? [candidate.term, word] : [word, candidate.term];
-  const none: TranslationOption = { ...candidate, pos: "", gender: "", af: articleFacts({}), wordGender: "" };
+  const [learnt, second] = [learntLang(mode), otherLang(mode)];
+  const toLearnt = MODE_LANGS[mode].target === learnt;
+  const [fr, other] = toLearnt ? [candidate.term, word] : [word, candidate.term];
+  const none: TranslationOption = { ...candidate, pos: "", gender: "", af: articleFacts({}, mode), wordGender: "" };
   try {
-    const french = await kaikki.details(fr, "fr", posHint("", other, second), second, other);
+    const french = await kaikki.details(fr, learnt, posHint("", other, second), second, other);
+    if (toLearnt && learnt === "en" && french.pos === "verb") return { ...none, pos: "verb" };
     if (french.pos !== "noun") return none;
-    const spanish = second === "es" && isSingleWord(other) ? await kaikki.details(other, "es", "noun", "fr", fr) : null;
+    const spanish = second === "es" && isSingleWord(other) ? await kaikki.details(other, "es", "noun", learnt, fr) : null;
     const otherGender: Gender = spanish?.pos === "noun" ? spanish.gender : "";
-    if (!toFrench) {
-      const af = articleFacts({ otherPlural: spanish?.pluralOnly, otherEpicene: spanish?.epicene });
+    if (!toLearnt) {
+      const af = articleFacts({ otherPlural: spanish?.pluralOnly, otherEpicene: spanish?.epicene }, mode);
       return { ...none, pos: otherGender || spanish?.epicene ? "noun" : "", gender: otherGender, af, wordGender: french.gender };
     }
-    const af = articleFacts(french);
+    const af = articleFacts(french, mode);
     return { ...none, pos: french.gender || af & (AF_EPICENE | AF_PLURAL_ONLY) ? "noun" : "", gender: french.gender, af, wordGender: otherGender };
   } catch {
     return none; // the word is still a good choice without its article

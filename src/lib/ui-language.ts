@@ -1,9 +1,9 @@
 import type { Locale } from "../i18n";
-import { otherLang, type Mode } from "./lang";
+import { flipMode, type LearntLang, modeOf, otherLang, type Mode } from "./lang";
 
-/** The learner's language → French: the direction a new deck starts with. */
-export function defaultDeckMode(uiLocale: Locale): Mode {
-  return uiLocale === "en" ? "enfr" : "esfr";
+/** The learner's own language → the one they learn: the direction a new deck starts with. */
+export function defaultDeckMode(uiLocale: Locale, learnt: LearntLang): Mode {
+  return flipMode(modeOf(learnt, uiLocale));
 }
 
 /**

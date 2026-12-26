@@ -25,8 +25,8 @@ export default function LiveHost({ id, title, className, address, labels, someon
   const last = !!state && state.q === state.total - 1;
 
   useEffect(() => {
-    // Only the French is ever said aloud.
-    if (state?.phase === "reveal" && state.answer) void speakText(state.answer, "fr");
+    // Only the language being learnt is ever said aloud.
+    if (state?.phase === "reveal" && state.answer) void speakText(state.answer, state.learnt);
     if (state?.phase === "done" && state.top.length > 0) sfx.fanfare();
   }, [state?.phase, state?.q]);
 
@@ -67,7 +67,7 @@ export default function LiveHost({ id, title, className, address, labels, someon
           <h1 class="work-prompt" lang={state.lang}>{state.prompt}</h1>
           <div class="live-options">
             {ready <= 0 && state.options.map((option, i) => (
-              <div key={option} lang="fr" class={`live-option live-${i} ${state.phase === "reveal" ? (state.correct === i ? "is-mine" : "is-off") : ""}`}>
+              <div key={option} lang={state.learnt} class={`live-option live-${i} ${state.phase === "reveal" ? (state.correct === i ? "is-mine" : "is-off") : ""}`}>
                 <Icon name={SHAPES[i]} size={36} /> {option}
                 {state.phase === "reveal" && <strong class="ml-auto tabular-nums">{state.counts[i] ?? 0}</strong>}
               </div>

@@ -5,8 +5,9 @@
  * validation, TSV parser) so those stay unit-testable in one language.
  */
 
-import { en } from "./en";
-import { es } from "./es";
+import type { LearntLang } from "../lib/lang";
+import { en, enForEnglish } from "./en";
+import { type Changes, es, esForEnglish } from "./es";
 
 export type Dict = typeof es;
 export type Locale = "es" | "en";
@@ -16,13 +17,25 @@ export const DEFAULT_LOCALE: Locale = "es";
 export const LOCALE_COOKIE = "lang";
 
 const DICTS: Record<Locale, Dict> = { es, en };
+/** For whoever is learning English: put together when they are asked for the first time. */
+const FOR_ENGLISH: Partial<Record<Locale, Dict>> = {};
+
+function withChanges<T extends object>(texts: T, changes: Changes<T>): T {
+  const changed = Object.entries(changes).map(([key, change]) => {
+    const text = texts[key as keyof T];
+    return [key, typeof change === "string" ? change : withChanges(text as object, change as object)];
+  });
+  return { ...texts, ...Object.fromEntries(changed) };
+}
 
 export function isLocale(value: unknown): value is Locale {
   return value === "es" || value === "en";
 }
 
-export function getDict(locale: Locale): Dict {
-  return DICTS[locale] ?? es;
+/** The texts of the app. Some of them name the language being learnt (`learnt`), or greet in it. */
+export function getDict(locale: Locale, learnt: LearntLang = "fr"): Dict {
+  if (learnt === "fr") return DICTS[locale] ?? es;
+  return (FOR_ENGLISH[locale] ??= locale === "en" ? withChanges(en, enForEnglish) : withChanges(es, esForEnglish));
 }
 
 /** Fill `{name}` placeholders. Unknown placeholders are left as-is. */
@@ -67,6 +80,12 @@ type Rule = [RegExp, (m: RegExpMatchArray) => string];
 
 const ES_RULES: Rule[] = [
   [/^Not signed in\.$/, () => "No has iniciado sesión."],
+  // the language being learnt
+  [/^Choose the language you want to learn\.$/, () => "Elige qué quieres aprender."],
+  [/^Choose a language\.$/, () => "Elige un idioma."],
+  [/^That deck is for another language than the class or group\.$/, () => "Ese mazo es de otro idioma que la clase o el grupo."],
+  [/^Some of those words are for a class of another language\.$/, () => "Algunas de esas palabras son para una clase de otro idioma."],
+  [/^This class already has work in its language\. Create another class for the other language\.$/, () => "Esta clase ya tiene trabajo en su idioma. Crea otra clase para el otro idioma."],
   // profiles and shared streaks
   [/^That person is not in any of your classes or groups\.$/, () => "Esa persona no está en ninguna de tus clases o grupos."],
   [/^You do not share a streak with that person\.$/, () => "No tienes una racha compartida con esa persona."],

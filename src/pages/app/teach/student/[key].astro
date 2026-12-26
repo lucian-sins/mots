@@ -76,7 +76,7 @@ const share = (correct: number, total: number) => accuracyPercent(total > 0 ? co
         <ul class="mt-2 divide-y divide-line">
           {r.weakWords.map((w) => (
             <li class="flex items-baseline justify-between gap-3 py-2">
-              <span class="min-w-0"><strong lang="fr">{w.fr}</strong> <span class="text-ink-soft" lang={w.otherLang}>{w.other}</span></span>
+              <span class="min-w-0"><strong lang={w.learnt}>{w.fr}</strong> <span class="text-ink-soft" lang={w.otherLang}>{w.other}</span></span>
               <span class="shrink-0 text-sm text-ink-soft">{fmt(t.teach.overview.missed, { n: w.misses, total: w.answers })}</span>
             </li>
           ))}

@@ -10,7 +10,10 @@ import { CARD_SPARKS, SPARK_COLORS, burst, confetti, dealTile, shake } from "../
 import { buzz, sfx } from "../lib/sfx";
 import { FANFARE_CHORD_MS, FLIP_LAND_MS, PAIR_LAND_MS, SUMMARY_CHORD_MS, SUMMARY_TILES_MS, VERDICT_MS, WORD_AFTER_MS } from "../lib/timeline";
 import { ArticleWord } from "./ArticleWord";
-import { type ArticleMode, type Gender, type Lang } from "../lib/lang";
+import { FalseFriend } from "./FalseFriend";
+import { WordForms } from "./WordForms";
+import type { Grammar } from "../lib/grammar";
+import { type ArticleMode, type Gender, type Lang, type LearntLang, learntOf } from "../lib/lang";
 import { type Dict, fmt } from "../i18n";
 import { type PastCard, useLookBack } from "./play/look-back";
 import { SessionBar, SessionEyebrow } from "./play/SessionBar";
@@ -41,6 +44,11 @@ interface StudyCard {
   ipa: string;
   pos: string;
   af: number;
+  plural: string;
+  /** What our word list knows about the word being learnt: the past of a verb. */
+  grammar: Grammar | null;
+  falseFriend: boolean;
+  note: string;
   isNew: boolean;
   intervals: Intervals;
   /** Set on a card that comes back in this session: when it is due (Date.now()). */
@@ -104,8 +112,10 @@ function typedCorrect(typed: string, card: StudyCard): boolean {
   );
 }
 
-/** The side in French: the only one that is ever said aloud, whichever way the deck goes. */
-const frenchSide = (card: StudyCard): "text" | "answer" => (card.sourceLang === "fr" ? "text" : "answer");
+/** The language being learnt. */
+const learntIn = (card: StudyCard): LearntLang => learntOf(card.sourceLang, card.targetLang);
+/** The side in that language: the only one that is ever said aloud, whichever way the deck goes. */
+const learntSide = (card: StudyCard): "text" | "answer" => (card.sourceLang === learntIn(card) ? "text" : "answer");
 
 /** The front and the back of a card, as they are read. */
 function CardWord({ card, side, t }: { card: StudyCard; side: "text" | "answer"; t: Props["labels"] }) {
@@ -114,15 +124,15 @@ function CardWord({ card, side, t }: { card: StudyCard; side: "text" | "answer";
 }
 
 function Listen({ card, saying, t }: { card: StudyCard; saying: boolean; t: Props["labels"] }) {
-  const french = said(card, frenchSide(card));
+  const word = said(card, learntSide(card));
   return (
     <AudioButton
       base="btn-ghost btn-sm"
       class="mt-5 inline-flex items-center gap-2"
       src={card.audioUrl ?? ""}
-      text={french}
-      lang="fr"
-      word={french}
+      text={word}
+      lang={learntIn(card)}
+      word={word}
       size={18}
       active={saying}
     >
@@ -141,28 +151,62 @@ interface BackProps {
   grade?: GradeKey;
 }
 
+/** An English word with all that belongs to it, whichever side was asked: to go, its sound, ir, went and gone. */
+function EnglishWord({ card, t, saying }: Pick<BackProps, "card" | "t" | "saying">) {
+  const word = said(card, learntSide(card));
+  return (
+    <>
+      <p class="game-prompt">
+        <CardWord card={card} side={learntSide(card)} t={t} />
+      </p>
+      <p class="word-say">
+        <AudioButton src={card.audioUrl ?? ""} text={word} lang="en" word={word} active={saying} />
+        {card.ipa && <span class="font-ipa">{card.ipa}</span>}
+      </p>
+      <p class="word-means">
+        <CardWord card={card} side={learntSide(card) === "text" ? "answer" : "text"} t={t} />
+      </p>
+      <WordForms plural={card.plural} verb={card.grammar?.verb} labels={t.forms} />
+    </>
+  );
+}
+
+/**
+ * An English word that a Spanish speaker takes for another one: under its solved card, and on it (`is-inside`) where the
+ * four buttons leave no room below. The style sheet shows one of the two.
+ */
+const warningOf = (card: StudyCard, t: Props["labels"], cls = "") =>
+  learntIn(card) === "en" && card.falseFriend && card.note ? <FalseFriend class={cls} note={card.note} label={t.falseFriend} /> : null;
+
 /** The solved side of a card: in play, before it is graded, and later when it is looked at again. */
 function CardBack({ card, t, saying, typed, verdict, grade }: BackProps) {
   return (
     <div class="game-card">
       {grade && <p class={`past-grade is-${grade}`}>{t.grades[grade]}</p>}
-      <p class="game-eyebrow">
-        <CardWord card={card} side="text" t={t} />
-        {card.ipa && frenchSide(card) === "text" && <span class="ml-2 font-ipa">{card.ipa}</span>}
-      </p>
-      <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">
-        <CardWord card={card} side="answer" t={t} />
-      </p>
-      {card.ipa && frenchSide(card) === "answer" && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
-      {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
-        <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
+      {learntIn(card) === "en" ? (
+        <EnglishWord card={card} t={t} saying={saying} />
+      ) : (
+        <>
+          <p class="game-eyebrow">
+            <CardWord card={card} side="text" t={t} />
+            {card.ipa && learntSide(card) === "text" && <span class="ml-2 font-ipa">{card.ipa}</span>}
+          </p>
+          <p class="mt-3 text-center font-display text-4xl leading-tight tracking-tight text-sage-deep sm:text-5xl">
+            <CardWord card={card} side="answer" t={t} />
+          </p>
+          {card.ipa && learntSide(card) === "answer" && <p class="mt-2 font-ipa text-lg text-ink">{card.ipa}</p>}
+          {card.targetGender && sideArticle(sideOf(card, "answer"), "definite").gender !== "" && (
+            <p class={`mt-1 gender-chip g-${card.targetGender}`}>{t.gender[card.targetGender]}</p>
+          )}
+          <Listen card={card} saying={saying} t={t} />
+        </>
       )}
-      <Listen card={card} saying={saying} t={t} />
       {card.typingMode && verdict && (
         <p aria-live="polite" class={`mt-3 text-sm font-medium ${verdict === "correct" ? "text-sage-deep" : "text-terracotta-deep"}`}>
           {verdict === "correct" ? t.correct : fmt(t.youTyped, { typed: typed.slice(0, 60) })}
         </p>
       )}
+      {warningOf(card, t, "is-inside")}
     </div>
   );
 }
@@ -173,7 +217,7 @@ interface Props {
   tile?: DeckTileDeck;
   /** Where ✕ and the end-of-session buttons go (always the same place). */
   exitHref: string;
-  labels: Dict["study"] & { gender: Dict["gender"]; shuffling: string };
+  labels: Dict["study"] & Pick<Dict, "gender" | "forms"> & { shuffling: string; falseFriend: string };
   shell: Dict["shell"];
 }
 
@@ -240,7 +284,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   // The next words are fetched ahead: each is ready when it is to be said.
   useEffect(() => {
     prepare(
-      queue.slice(index, index + 3).map((next) => ({ text: said(next, frenchSide(next)), lang: "fr" as Lang, src: next.audioUrl ?? "" })),
+      queue.slice(index, index + 3).map((next) => ({ text: said(next, learntSide(next)), lang: learntIn(next), src: next.audioUrl ?? "" })),
     );
   }, [queue, index]);
 
@@ -270,9 +314,9 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
   /** The card whose word was already heard. */
   const heard = useRef("");
 
-  function sayFrench(of: StudyCard, at: number) {
+  function sayWord(of: StudyCard, at: number) {
     if (!readFx().voice) return;
-    void play(of.audioUrl ?? "", said(of, frenchSide(of)), "fr", "word", {
+    void play(of.audioUrl ?? "", said(of, learntSide(of)), learntIn(of), "word", {
       at,
       auto: true,
       onStart: () => {
@@ -282,10 +326,10 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     }).finally(() => setSaying(false));
   }
 
-  // French on the front: said as the card is dealt. (On the back it would give the answer away.)
+  // The word being learnt on the front: said as the card is dealt. (On the back it would give the answer away.)
   useEffect(() => {
     heard.current = "";
-    if (card && frenchSide(card) === "text") sayFrench(card, performance.now() + FLIP_LAND_MS + 70);
+    if (card && learntSide(card) === "text") sayWord(card, performance.now() + FLIP_LAND_MS + 70);
   }, [phase, index]);
 
   function reveal() {
@@ -316,8 +360,8 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
       react();
       turned();
     });
-    // A French front has been said already, unless the card was turned over before that.
-    if (heard.current !== card.id) sayFrench(card, sayAt);
+    // It has been said already on the front, unless the card was turned over before that.
+    if (heard.current !== card.id) sayWord(card, sayAt);
   }
 
   function grade(kind: GradeKey) {
@@ -326,7 +370,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
     save(card.id, RATING[kind], look.now() - cardShownAt.current);
     setCounts((previous) => ({ ...previous, [kind]: previous[kind] + 1 }));
     const face = (saying: boolean) => <CardBack card={card} t={t} saying={saying} typed={typed} verdict={typeVerdict} grade={kind} />;
-    setSolved((all) => [...all, { n: index + 1, ids: [card.id], face, word: { src: card.audioUrl ?? "", text: said(card, frenchSide(card)) } }]);
+    setSolved((all) => [...all, { n: index + 1, ids: [card.id], face, below: warningOf(card, t), word: { src: card.audioUrl ?? "", text: said(card, learntSide(card)), lang: learntIn(card) } }]);
     // Not known yet: back into the pile, to be asked again before the session ends (as in Anki).
     const back = comesBackIn(card.intervals[kind]);
     const rest = queue.slice(index + 1);
@@ -462,7 +506,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
               <p class="mt-4 text-center font-display text-4xl leading-tight tracking-tight sm:text-5xl">
                 <CardWord card={card} side="text" t={t} />
               </p>
-              {frenchSide(card) === "text" && listen}
+              {learntSide(card) === "text" && listen}
               {card.typingMode && (
                 <form
                   class="mt-5 w-full max-w-sm"
@@ -493,6 +537,7 @@ export default function StudySession({ deckId = "", title = "", tile, exitHref, 
             <CardBack card={card} t={t} saying={saying} typed={typed} verdict={typeVerdict} />
           )}
         </div>
+        {revealed && warningOf(card, t)}
         <div class="session-controls">
           {!revealed ? (
             <button class="btn-primary w-full" type="button" onClick={reveal}>

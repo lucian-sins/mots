@@ -10,13 +10,15 @@ export interface DirectionTile {
   hint: DirectionHintKey;
 }
 
-export type DirectionHintKey = "dirEsFrHint" | "dirFrEsHint" | "dirEnFrHint" | "dirFrEnHint";
+export type DirectionHintKey = "dirEsFrHint" | "dirFrEsHint" | "dirEnFrHint" | "dirFrEnHint" | "dirEsEnHint" | "dirEnEsHint";
 
 const ORDER: { mode: Mode; hint: DirectionHintKey }[] = [
   { mode: "esfr", hint: "dirEsFrHint" },
   { mode: "fres", hint: "dirFrEsHint" },
   { mode: "enfr", hint: "dirEnFrHint" },
   { mode: "fren", hint: "dirFrEnHint" },
+  { mode: "esen", hint: "dirEsEnHint" },
+  { mode: "enes", hint: "dirEnEsHint" },
 ];
 
 export const DIRECTION_TILES: DirectionTile[] = ORDER.map(({ mode, hint }) => ({

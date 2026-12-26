@@ -1,4 +1,4 @@
-# Mots — French ⇄ Spanish vocabulary, remembered beautifully
+# Mots — French and English vocabulary, remembered beautifully
 
 A self-hostable study app that turns vocabulary lists into review cards with
 meanings, IPA, articles and audio — powered by the FSRS algorithm. Built with
@@ -7,6 +7,9 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 
 ## Features
 
+- **Two languages to learn** — French for people who speak Spanish or English, English
+  for people who speak Spanish, and a flag at the top to go from one to the other
+  (see [Languages to learn](#languages-to-learn)).
 - **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, and an identity
   of their own: one of sixteen illustrated covers (a scene in which something
   moves, a badge and a printed paper, picked or random, drawn by
@@ -57,6 +60,29 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 - **Invite-only accounts** — emails you allow create their own password on
   first login (Argon2id). No open signup.
 
+## Languages to learn
+
+Decks, words, the level, the points and the mini readings belong to a language. The streak,
+the daily goal and the medals belong to the person.
+
+- **French** from Spanish or English (deck modes `esfr`, `fres`, `enfr`, `fren`), and
+  **English** from Spanish (`esen`, `enes`). `src/lib/lang.ts` says which language of a
+  mode is the one being learnt (`learntOf(mode)`).
+- New accounts with the Spanish interface are asked what they want to learn, unless a class
+  link has decided it. `users.learning` holds the languages, the one on screen first; the
+  flag at the top (`LearnSwitch.astro`) changes it. With the interface in English only whoever
+  learns English already sees that flag. A class or
+  a group has one language (`groups.lang`): its decks, live games, tests and chat follow it,
+  and joining one adds that language. The rules are in `src/lib/learning.ts`.
+- Names in the code: `*_fr`, `frenchGender`, `exampleFr` and the like come from the time
+  when there was only French. They mean **the word being learnt**; `*_es` is the learner's
+  own language.
+- The app only ever says the language being learnt aloud, never the learner's own
+  (`tests/french-only-audio.test.ts`).
+
+To add a language: a word list like `common-words-en.ts`, its pair in `lang.ts`, the games
+that make sense in it (`games.ts`, `grammar.ts`) and the texts that name it.
+
 ## Learning modes
 
 `/app/study` offers a **smart mix** (default) and single games: type the
@@ -64,7 +90,8 @@ translation, pick the right one, pairs, *le ou la ?*, type the article,
 dictation, fill the sentence, masculine ↔ feminine (both ways: *le père → la
 mère*, *une actrice → un acteur*), singular → plural, conjugation (présent /
 passé composé), classic flip cards, headphones mode (audio only, Media Session
-keys), survival (3 lives). A French noun typed without its article is only
+keys), survival (3 lives). English has no *le ou la ?*, no articles to type and no
+feminine; its conjugation asks for the past or the participle (*to buy → bought*). A French noun typed without its article is only
 "almost" right; the profile page has a setting for that. The smart mix follows
 a mastery ladder per card (discover → recognise → recall → produce → use),
 interleaves decks, and every answer feeds the same FSRS schedule. Practice on
@@ -93,11 +120,17 @@ request, and only ask Wiktionary for rarer words. The games on grammar
 (`grammar.ts`) ask only what this list knows. The list stays on the server
 (`common-words.ts` in `src/lib`).
 
+English has a list of its own (`src/data/common-words-en.ts`, about 6,100 entries): meanings
+in Spanish, plural, past and participle, and the British pronunciation. British and American
+spelling both count as right (`english.ts`). A British recording is taken first
+(`english-sounds.ts`), and words that look like a Spanish one and mean something else bring
+a warning (`src/data/false-friends.ts`).
+
 New cards are completed in the background (`/api/decks/:id/enrich`):
 Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
 recording), then a short Tatoeba sentence that says the translation on the card
-(everyday words have theirs in `src/data/examples-*.ts`, the others are
-searched), then — only for gaps and only if a key is configured — the AI.
+(everyday words have theirs in `src/data/examples-*.ts`, a line without a number was
+written for Mots; the others are searched), then — only for gaps and only if a key is configured — the AI.
 Wiktionary wins when sources disagree. Paste any French text on a deck page to
 turn unknown words into cards.
 
@@ -116,8 +149,8 @@ and what belongs to the French word (recording, example, plural) stays.
 
 ## Group chat, challenges and readings
 
-Each group has a chat (polled every 4 s while open). French words are
-clickable (words you do not have yet carry a very light tint); tap one to look
+Each group has a chat (polled every 4 s while open). The words of the language that the
+group learns are clickable (words you do not have yet carry a very light tint); tap one to look
 it up and add it to a deck with the message as its example. Possible
 misspellings in French messages (checked on the server against a bundled
 Dicollecte word list, no external service) get a soft red highlight; tap one

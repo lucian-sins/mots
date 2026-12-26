@@ -6,9 +6,9 @@
 import { type Card, type Deck } from "./decks";
 import { AF_VERIFIED, articleFacts, articleForms, sideArticle } from "./articles";
 import { PRONOUNS, type Person, type Tense, conjugate, withPronoun } from "./conjugate";
-import { GRAMMAR_GAMES, type Grammar, type GrammarGame, bestVerdict, grammarTasks } from "./grammar";
+import { type Grammar, type GrammarGame, bestVerdict, grammarTasks, isGrammarGame } from "./grammar";
 import { type Verdict, acceptedAnswers, gradeAnswer } from "./grading";
-import { type Gender, type Lang, MODE_LANGS } from "./lang";
+import { type Gender, type Lang, MODE_LANGS, type Mode, learntIsSource, learntLang } from "./lang";
 
 /** Games whose answer is typed text the server can grade from the card. */
 export const TYPED_GAMES: ReadonlySet<string> = new Set(["write", "write-rev", "article", "dictation", "cloze", "morph", "plural", "conjugation"]);
@@ -34,35 +34,37 @@ export function typedForms(word: string, lang: Lang, noun: boolean, gender: Gend
   });
 }
 
-/** Does this card side show an article? (the same decision as the card display) */
-export function sideShowsArticle(card: Card, word: string, lang: Lang, gender: Gender): boolean {
-  return sideArticle({ word, lang, gender, pos: card.pos, af: articleFacts(card) }).article !== "";
+/** Does this card side show an article? (the same decision as the card display; the "to" of a verb is none) */
+export function sideShowsArticle(card: Card, word: string, lang: Lang, gender: Gender, mode: Mode): boolean {
+  const { article } = sideArticle({ word, lang, gender, pos: card.pos, af: articleFacts(card, mode) });
+  return article !== "" && article !== "to";
 }
 
 function accepted(card: Card, deck: Deck, word: string, lang: Lang, gender: Gender): string[] {
-  return typedForms(word, lang, sideShowsArticle(card, word, lang, gender), gender, deck.articleMode, false, articleFacts(card));
+  return typedForms(word, lang, sideShowsArticle(card, word, lang, gender, deck.mode), gender, deck.articleMode, false, articleFacts(card, deck.mode));
 }
 
-/** A French word the dictionary says is not a noun (or a phrase): a typed article is not part of the answer. */
-export function takesNoArticle(card: Pick<Card, "pos">, lang: Lang): boolean {
-  return lang === "fr" && card.pos !== "" && card.pos !== "noun";
+/** A word being learnt that the dictionary says is not a noun (or a phrase): a typed article is not part of the answer. */
+export function takesNoArticle(card: Pick<Card, "pos">, lang: Lang, learnt: Lang): boolean {
+  return lang === learnt && card.pos !== "" && card.pos !== "noun";
 }
 
 /** Accepted answers and their language for a typed game, or null when the server cannot tell. */
 export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: string[]; lang: Lang } | null {
   const { source, target } = MODE_LANGS[deck.mode];
-  const frenchIsText = source === "fr";
-  const french = frenchIsText ? card.text : card.answer;
-  const frenchGender = frenchIsText ? card.sourceGender : card.targetGender;
+  const learnt = learntLang(deck.mode);
+  const learntIsText = learntIsSource(deck.mode);
+  const french = learntIsText ? card.text : card.answer;
+  const frenchGender = learntIsText ? card.sourceGender : card.targetGender;
   switch (game) {
     case "write":
       return { accepted: accepted(card, deck, card.answer, target, card.targetGender), lang: target };
     case "write-rev":
       return { accepted: accepted(card, deck, card.text, source, card.sourceGender), lang: source };
     case "dictation":
-      return { accepted: accepted(card, deck, french, "fr", frenchGender), lang: "fr" };
+      return { accepted: accepted(card, deck, french, learnt, frenchGender), lang: learnt };
     case "cloze":
-      return french ? { accepted: [french], lang: "fr" } : null;
+      return french ? { accepted: [french], lang: learnt } : null;
     case "conjugation": {
       // The client picks person and tense per day; any form of the verb can be right.
       const verb = french.toLowerCase();
@@ -84,28 +86,27 @@ export function acceptedFor(card: Card, deck: Deck, game: string): { accepted: s
 }
 
 /** Everything a game on grammar can have asked about this card. */
-function tasksFor(card: Card, deck: Deck, game: string, grammar: Grammar | null) {
-  const frenchIsText = MODE_LANGS[deck.mode].source === "fr";
-  const [french, frenchGender] = frenchIsText ? [card.text, card.sourceGender] : [card.answer, card.targetGender];
-  return grammarTasks(game as GrammarGame, { id: card.id, isNew: false, stability: 0, french, frenchGender, pos: card.pos, af: articleFacts(card), grammar, exampleFr: "" });
+function tasksFor(card: Card, deck: Deck, game: GrammarGame, grammar: Grammar | null) {
+  const [french, frenchGender] = learntIsSource(deck.mode) ? [card.text, card.sourceGender] : [card.answer, card.targetGender];
+  return grammarTasks(game, { id: card.id, isNew: false, stability: 0, french, frenchGender, pos: card.pos, af: articleFacts(card, deck.mode), grammar, exampleFr: "" });
 }
 
 /** Can the server tell what is right in this game for this card? */
 export function isGradeable(card: Card, deck: Deck, game: string, grammar: Grammar | null = null): boolean {
-  return GRAMMAR_GAMES.has(game) ? tasksFor(card, deck, game, grammar).length > 0 : acceptedFor(card, deck, game) !== null;
+  return isGrammarGame(game, learntLang(deck.mode)) ? tasksFor(card, deck, game, grammar).length > 0 : acceptedFor(card, deck, game) !== null;
 }
 
 /** The server's own verdict for a typed answer; null when it cannot grade this game or card. */
 export function gradeTyped(card: Card, deck: Deck, game: string, typed: string, grammar: Grammar | null = null): Verdict | null {
   if (!TYPED_GAMES.has(game)) return null;
-  if (GRAMMAR_GAMES.has(game)) {
+  if (isGrammarGame(game, learntLang(deck.mode))) {
     const tasks = tasksFor(card, deck, game, grammar);
     return tasks.length > 0 ? bestVerdict(typed.slice(0, 200), tasks) : null;
   }
   const spec = acceptedFor(card, deck, game);
   if (!spec) return null;
   // The server is lenient about articles; the client may be stricter ("Practise" mode) and that stands.
-  return gradeAnswer(typed.slice(0, 200), spec.accepted, false, spec.lang, takesNoArticle(card, spec.lang));
+  return gradeAnswer(typed.slice(0, 200), spec.accepted, false, spec.lang, takesNoArticle(card, spec.lang, learntLang(deck.mode)));
 }
 
 /** The lower of two verdicts: a client can ask for less than the server grants, never more. */

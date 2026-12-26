@@ -3,7 +3,7 @@ import { plural, translateMessage, type Dict, type Locale } from "../../i18n";
 import { refresh } from "../../lib/go";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/toast";
-import { CheckList, Pick, SelectOne, type ClassOption, type DeckOption } from "./fields";
+import { CheckList, Pick, SelectOne, decksWithClass, type ClassOption, type DeckOption } from "./fields";
 import { postTeacher } from "./post";
 
 interface Props {
@@ -16,17 +16,20 @@ interface Props {
 }
 
 /** Sets a test in one or more classes. */
-export default function NewTest({ classes, decks, labels: { t, m }, ui, locale, networkError }: Props) {
+export default function NewTest({ classes: all, decks: mine, labels: { t, m }, ui, locale, networkError }: Props) {
   const [open, setOpen] = useState(false);
   const [deckId, setDeckId] = useState("");
   const [title, setTitle] = useState("");
   const [count, setCount] = useState(10);
   const [kind, setKind] = useState<"choice" | "write">("choice");
   // With several classes none is chosen beforehand: a test in the wrong class is hard to take back.
-  const [off, setOff] = useState<string[]>(classes.length > 1 ? classes.map((c) => c.id) : []);
+  const [off, setOff] = useState<string[]>(all.length > 1 ? all.map((c) => c.id) : []);
   const [dueAt, setDueAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const decks = decksWithClass(mine, all);
+  const lang = decks.find((d) => d.id === deckId)?.lang;
+  const classes = all.filter((c) => !lang || c.lang === lang);
   const classIds = classes.filter((c) => !off.includes(c.id)).map((c) => c.id);
   const ready = !busy && !!deckId && classIds.length > 0;
 
@@ -49,7 +52,7 @@ export default function NewTest({ classes, decks, labels: { t, m }, ui, locale, 
       <button type="button" class="btn-primary" onClick={() => setOpen(true)}>{t.new}</button>
       <Sheet open={open} onClose={() => setOpen(false)} title={t.new} closeLabel={ui.close}>
         <form class="teacher-class-form" onSubmit={submit}>
-          <SelectOne label={m.deck} value={deckId} placeholder={m.chooseDeck} options={decks} onChange={setDeckId} />
+          <SelectOne label={m.deck} value={deckId} placeholder={m.chooseDeck} options={decks} names={ui.flags} onChange={setDeckId} />
           {decks.length === 0 && <p class="admin-hint">{m.noDecks}</p>}
           <label class="admin-label">
             {t.title}

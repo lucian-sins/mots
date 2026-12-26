@@ -1,11 +1,12 @@
 import { useState } from "preact/hooks";
 import { plural, translateMessage, type Dict, type Locale } from "../../i18n";
+import type { LearntLang } from "../../lib/lang";
 import { Sheet } from "../ui/Sheet";
 import { CheckList, type ClassOption } from "./fields";
 import { postTeacher } from "./post";
 
 interface Props {
-  words: { cardId: string; fr: string; other: string }[];
+  words: { cardId: string; fr: string; other: string; learnt: LearntLang }[];
   classes: ClassOption[];
   /** The name offered for the deck. */
   name: string;
@@ -15,8 +16,8 @@ interface Props {
   networkError: string;
 }
 
-/** Turns the most missed words into a deck and assigns it. */
-export default function PracticeWords({ words, classes, name: offered, labels, ui, locale, networkError }: Props) {
+/** Turns the most missed words into a deck and assigns it (a deck for each language when there are more). */
+export default function PracticeWords({ words, classes: all, name: offered, labels, ui, locale, networkError }: Props) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(offered);
   const [noWords, setNoWords] = useState<string[]>([]);
@@ -25,9 +26,12 @@ export default function PracticeWords({ words, classes, name: offered, labels, u
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
-  const cardIds = words.filter((w) => !noWords.includes(w.cardId)).map((w) => w.cardId);
-  const classIds = classes.filter((c) => !noClasses.includes(c.id)).map((c) => c.id);
-  const ready = !busy && !!name.trim() && cardIds.length > 0 && classIds.length > 0;
+  const chosen = words.filter((w) => !noWords.includes(w.cardId));
+  const cardIds = chosen.map((w) => w.cardId);
+  const classes = all.filter((c) => chosen.some((w) => w.learnt === c.lang));
+  const takers = classes.filter((c) => !noClasses.includes(c.id));
+  const classIds = takers.map((c) => c.id);
+  const ready = !busy && !!name.trim() && chosen.length > 0 && chosen.every((w) => takers.some((c) => c.lang === w.learnt));
 
   async function submit(event: Event) {
     event.preventDefault();
@@ -52,8 +56,8 @@ export default function PracticeWords({ words, classes, name: offered, labels, u
             {labels.practiceName}
             <input class="input mt-1.5" maxLength={80} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
           </label>
-          <CheckList label={labels.practiceWords} options={words.map((w) => ({ id: w.cardId, name: <><strong lang="fr">{w.fr}</strong> {w.other}</> }))} off={noWords} onChange={setNoWords} />
-          <CheckList label={labels.classes} options={classes} off={noClasses} onChange={setNoClasses} />
+          <CheckList label={labels.practiceWords} options={words.map((w) => ({ id: w.cardId, name: <><strong lang={w.learnt}>{w.fr}</strong> {w.other}</> }))} off={noWords} onChange={setNoWords} />
+          {classes.length > 0 && <CheckList label={labels.classes} options={classes} off={noClasses} onChange={setNoClasses} />}
           <label class="admin-label">
             {labels.due}
             <input class="input mt-1.5" type="date" value={dueAt} onInput={(e) => setDueAt((e.currentTarget as HTMLInputElement).value)} />

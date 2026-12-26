@@ -9,8 +9,8 @@ import { ClassRepo, type RosterRow } from "./classes";
 import { ClassTestRepo } from "./class-tests";
 import { ensureSchema, getDb } from "./db";
 import { type Card, DeckRepo, type NewCard } from "./decks";
-import type { GroupResult } from "./groups";
-import { type Mode, frenchIsSource, isMode, otherLang } from "./lang";
+import type { Group, GroupResult } from "./groups";
+import { type LearntLang, type Mode, defaultArticles, isMode, learntIsSource, learntLang, modeOf, otherLang } from "./lang";
 import { gradeOf } from "./quiz";
 import { TeacherRepo } from "./teacher";
 import { userKey } from "./user-key";
@@ -24,13 +24,13 @@ const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 // Practise the missed words
 // ---------------------------------------------------------------------------
 
-/** A card as French → the other language, whatever way round its deck was. */
-function frenchFirst(card: Card, mode: Mode): NewCard {
+/** A card with the word being learnt on the front, whatever way round its deck was. */
+function learntFirst(card: Card, mode: Mode): NewCard {
   const { id: _id, deckId: _deck, userId: _user, fsrs: _fsrs, due: _due, createdAt: _created, updatedAt: _updated, ...content } = card;
-  return frenchIsSource(mode) ? content : { ...content, text: card.answer, answer: card.text, sourceGender: card.targetGender, targetGender: card.sourceGender };
+  return learntIsSource(mode) ? content : { ...content, text: card.answer, answer: card.text, sourceGender: card.targetGender, targetGender: card.sourceGender };
 }
 
-/** One new deck with these words (one per language when the classes use both), assigned to the classes. */
+/** One new deck with these words (one for each pair of languages when there are more), assigned to the classes of its language. */
 export async function assignMissedWords(
   teacherId: string,
   input: { cardIds: unknown; name: unknown; classIds: unknown; dueAt?: string },
@@ -44,9 +44,11 @@ export async function assignMissedWords(
   const name = typeof input.name === "string" ? input.name.trim().slice(0, 80) : "";
   if (!name) return fail(400, "Deck name is required.");
   const access = new ClassAccessRepo(client);
+  const classes: Group[] = [];
   for (const id of new Set(classIds)) {
     const auth = await access.teacherClass(teacherId, id, { active: true });
     if (!auth.ok) return auth;
+    classes.push(auth.value);
   }
   const decks = new DeckRepo(client);
   // The words come from decks this teacher can see; anything else is left out.
@@ -54,25 +56,29 @@ export async function assignMissedWords(
   const sources = await decks.getDecks(teacherId, [...new Set(rows.map((row) => String(row.deck_id)))]);
   const cards = await decks.listCardsForDecks(teacherId, sources.map((deck) => deck.id));
   const wanted = new Set(ids);
-  const byLang = new Map<"es" | "en", NewCard[]>();
+  const byMode = new Map<Mode, NewCard[]>();
   for (const source of sources) {
-    const list = (cards.get(source.id) ?? []).filter((card) => wanted.has(card.id)).map((card) => frenchFirst(card, source.mode));
-    const lang = otherLang(source.mode);
-    if (list.length > 0) byLang.set(lang, [...(byLang.get(lang) ?? []), ...list]);
+    const list = (cards.get(source.id) ?? []).filter((card) => wanted.has(card.id)).map((card) => learntFirst(card, source.mode));
+    const mode = modeOf(learntLang(source.mode), otherLang(source.mode));
+    if (list.length > 0) byMode.set(mode, [...(byMode.get(mode) ?? []), ...list]);
   }
-  if (byLang.size === 0) return fail(404, "Card not found.");
+  if (byMode.size === 0) return fail(404, "Card not found.");
+  const modes = [...byMode.keys()];
+  const learners = (mode: Mode) => classes.filter((group) => group.lang === learntLang(mode)).map((group) => group.id);
+  if (modes.some((mode) => learners(mode).length === 0)) return fail(400, "Some of those words are for a class of another language.");
+  const bilingual = new Set(modes.map(learntLang)).size > 1;
 
   const deckIds: string[] = [];
   let words = 0;
-  for (const [lang, list] of byLang) {
+  for (const [mode, list] of byMode) {
     const deck = await decks.createDeck(teacherId, {
-      name: byLang.size > 1 ? `${name.slice(0, 74)} (${lang.toUpperCase()})` : name,
-      mode: lang === "en" ? "fren" : "fres",
-      articleMode: "definite",
+      name: modes.length > 1 ? `${name.slice(0, 74)} (${(bilingual ? learntLang(mode) : otherLang(mode)).toUpperCase()})` : name,
+      mode,
+      articleMode: defaultArticles(mode),
       cover: "random",
     });
     words += (await decks.addCards(teacherId, deck.id, list)).added;
-    const assigned = await access.assignDeck(teacherId, deck.id, classIds, input.dueAt ?? "");
+    const assigned = await access.assignDeck(teacherId, deck.id, learners(mode), input.dueAt ?? "");
     if (!assigned.ok) return assigned;
     deckIds.push(deck.id);
   }
@@ -95,6 +101,7 @@ export async function reuseClass(
   const row = (await client.execute({ sql: "SELECT weekly_goal FROM groups WHERE id = ?", args: [from.id] })).rows[0];
   const created = await new ClassRepo(client).createClass(teacherId, {
     name: typeof input.name === "string" ? input.name : "",
+    lang: from.lang,
     emoji: from.emoji,
     color: from.color,
     level: from.level,
@@ -209,7 +216,7 @@ export interface StudentReport {
   correct: number;
   minutes: number;
   decks: { id: string; name: string; cards: number; met: number; className: string; dueAt: string }[];
-  weakWords: { cardId: string; fr: string; other: string; otherLang: "es" | "en"; misses: number; answers: number }[];
+  weakWords: { cardId: string; fr: string; other: string; otherLang: "es" | "en"; learnt: LearntLang; misses: number; answers: number }[];
   tests: { id: string; title: string; className: string; grade: number | null; closed: boolean }[];
 }
 
@@ -270,8 +277,8 @@ export async function studentReport(teacherId: string, key: string, client: Clie
       decks: deckRows.rows.map((row) => ({ id: String(row.id), name: String(row.name), cards: Number(row.cards), met: Number(row.met), className: String(row.class_name), dueAt: String(row.due_at) })),
       weakWords: wordRows.rows.map((row) => {
         const mode: Mode = isMode(row.mode) ? row.mode : "fres";
-        const [fr, other] = frenchIsSource(mode) ? [row.text, row.answer] : [row.answer, row.text];
-        return { cardId: String(row.card_id), fr: String(fr), other: String(other), otherLang: otherLang(mode), misses: Number(row.misses), answers: Number(row.answers) };
+        const [fr, other] = learntIsSource(mode) ? [row.text, row.answer] : [row.answer, row.text];
+        return { cardId: String(row.card_id), fr: String(fr), other: String(other), otherLang: otherLang(mode), learnt: learntLang(mode), misses: Number(row.misses), answers: Number(row.answers) };
       }),
       tests: testRows.rows.map((row) => ({
         id: String(row.id),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { fmt, type Dict } from "../i18n";
-import type { GameMode } from "../lib/games";
+import { type GameMode, isPlayedIn } from "../lib/games";
+import type { LearntLang } from "../lib/lang";
 import { STUDY_SIZES, playHref } from "../lib/nav";
 import type { SheetDeck } from "../lib/study-options";
 import {
@@ -30,6 +31,8 @@ type Labels = Dict["studyMode"] & {
 };
 
 interface Props {
+  /** The language of the decks: the games on le and la are only for French. */
+  lang: LearntLang;
   /** Study tab: the chooser is the page. Otherwise a sheet opened by any `[data-study-open]` link (`data-deck` preselects a deck). */
   inline?: boolean;
   /** Decks with counts; the sheet fetches them on first open when the page did not pass them. */
@@ -49,7 +52,7 @@ const ID = "study-mode-form";
  * the deck. The choice is remembered per device. A plain GET form, so it also
  * starts a session before (or without) hydration.
  */
-export default function StudyModeSheet({ inline = false, decks: given, initialDeck = "", modeNames, labels }: Props) {
+export default function StudyModeSheet({ lang, inline = false, decks: given, initialDeck = "", modeNames, labels }: Props) {
   const [decks, setDecks] = useState<SheetDeck[] | null>(given ?? null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -85,7 +88,7 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
       setPrefs(() => ({ ...load(decks?.map((d) => d.id) ?? []), deck }));
       setOpen(true);
       if (!decks) {
-        fetch("/api/study/options")
+        fetch(`/api/study/options?lang=${lang}`)
           .then((r) => (r.ok ? r.json() : Promise.reject(new Error("options"))))
           .then((data: { decks: SheetDeck[] }) => {
             setDecks(data.decks);
@@ -200,7 +203,7 @@ export default function StudyModeSheet({ inline = false, decks: given, initialDe
             {MODE_GROUPS.filter((g) => g.key !== "recommended").map((group) => (
               <section key={group.key}>
                 <GroupTitle class="mode-group-title">{labels.groups[group.key]}</GroupTitle>
-                <div class="mode-list">{group.modes.map((m) => row(m))}</div>
+                <div class="mode-list">{group.modes.filter((m) => isPlayedIn(m, lang)).map((m) => row(m))}</div>
               </section>
             ))}
           </div>

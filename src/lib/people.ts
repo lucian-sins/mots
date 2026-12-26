@@ -9,6 +9,8 @@
 import type { Client } from "@libsql/client";
 import { avatarFor, serializeAvatar } from "./avatar";
 import { ensureSchema, getDb } from "./db";
+import type { LearntLang } from "./lang";
+import { ownLevel, parseLearning } from "./learning";
 import { isGroupTeacher } from "./roles";
 import { userKey } from "./user-key";
 
@@ -26,7 +28,8 @@ export interface Person {
   name: string;
   /** A drawn avatar in every case (avatar.ts), so a person has the same face everywhere. */
   face: string;
-  level: string;
+  /** What they learn, the language on their screen first, and the level they gave themselves in it ("" for none). */
+  langs: { lang: LearntLang; level: string }[];
   /** They share their scores. */
   open: boolean;
   /** Where both are, classes first. */
@@ -49,7 +52,7 @@ export const faceOf = (avatar: unknown, email: string): string => serializeAvata
 /** Everybody `me` shares a class or a group with, `me` too; only one of them when `only` names them. */
 async function peopleAround(me: string, client: Client, only = ""): Promise<Person[]> {
   const { rows } = await client.execute({
-    sql: `SELECT u.email, u.display_name, u.avatar, u.level, u.show_stats, u.teacher, o.role, g.id, g.name, g.kind
+    sql: `SELECT u.email, u.display_name, u.avatar, u.level, u.levels, u.learning, u.show_stats, u.teacher, o.role, g.id, g.name, g.kind
           FROM group_members m
           JOIN groups g ON g.id = m.group_id
           JOIN group_members o ON o.group_id = m.group_id
@@ -66,7 +69,7 @@ async function peopleAround(me: string, client: Client, only = ""): Promise<Pers
       key: userKey(email),
       name: nicknameOf(row.display_name),
       face: faceOf(row.avatar, email),
-      level: String(row.level ?? ""),
+      langs: parseLearning(row.learning).map((lang) => ({ lang, level: ownLevel(row, lang) })),
       open: Number(row.show_stats ?? 1) !== 0,
       places: [],
       teacher: false,

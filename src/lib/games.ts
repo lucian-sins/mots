@@ -4,9 +4,10 @@
  * recall → produce → use).
  */
 
-import { sideArticle } from "./articles";
+import { AF_LEARNS_ENGLISH, sideArticle } from "./articles";
 import { isConjugable } from "./conjugate";
 import { type Grammar, grammarTasks } from "./grammar";
+import type { LearntLang } from "./lang";
 
 export const GAME_MODES = [
   "mix",
@@ -45,6 +46,11 @@ export type CardGame =
 export function isGameMode(value: unknown): value is GameMode {
   return typeof value === "string" && (GAME_MODES as readonly string[]).includes(value);
 }
+
+/** English has no le and la, and no feminine to type. */
+const ONLY_FRENCH: ReadonlySet<string> = new Set(["gender", "article", "morph"]);
+
+export const isPlayedIn = (mode: GameMode, lang: LearntLang): boolean => lang === "fr" || !ONLY_FRENCH.has(mode);
 
 /** Recognition games never earn "Easy" and earn less XP than production games. */
 export const RECOGNITION: ReadonlySet<string> = new Set(["choice", "pairs", "gender", "discover", "flip"]);
@@ -87,7 +93,11 @@ export function findWord(sentence: string, word: string): number {
   return -1;
 }
 
+/** Is the word of this card an English one? */
+export const isEnglish = (card: Pick<PlayableCard, "af">): boolean => ((card.af ?? 0) & AF_LEARNS_ENGLISH) !== 0;
+
 export function canPlay(game: CardGame, card: PlayableCard): boolean {
+  if (isEnglish(card) && ONLY_FRENCH.has(game)) return false;
   switch (game) {
     case "gender":
       // Le or la? Only for a verified noun that shows one single-gender article (not épicène, not plural-only).
@@ -99,6 +109,7 @@ export function canPlay(game: CardGame, card: PlayableCard): boolean {
     case "plural":
       return grammarTasks(game, card).length > 0;
     case "conjugation":
+      if (isEnglish(card)) return grammarTasks(game, card).length > 0;
       return card.pos === "verb" && isConjugable(card.french) && /(er|ir|re)$/.test(card.french);
     default:
       return true;

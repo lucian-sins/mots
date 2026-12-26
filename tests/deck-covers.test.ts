@@ -221,15 +221,15 @@ describe("decks and covers", () => {
     await make(decks, "Old"); // no cover
     await decks.setArchived(ANA, a.id, true);
     // Nothing in use for Ana: the first cover comes up again, even though Ana has an archived one.
-    expect(await decks.pickCover(ANA, seq(0))).toBe("cafe-matinal");
+    expect(await decks.pickCover(ANA, "esfr", seq(0))).toBe("cafe-matinal");
     await decks.setArchived(ANA, a.id, false);
-    expect(await decks.pickCover(ANA, seq(0))).toBe("bibliotheque");
+    expect(await decks.pickCover(ANA, "esfr", seq(0))).toBe("bibliotheque");
   });
 
   it("random on edit does not count the deck itself", async () => {
     const { decks } = await setup();
     const deck = await make(decks, "A", { cover: "train" });
-    expect(await decks.pickCover(ANA, seq(0.999), deck.id)).toBe(LAST);
+    expect(await decks.pickCover(ANA, "esfr", seq(0.999), deck.id)).toBe(LAST);
     for (let i = 0; i < 8; i++) await decks.updateDeck(ANA, deck.id, { cover: RANDOM_COVER });
     expect(isCoverKey((await decks.getDeck(ANA, deck.id))?.cover)).toBe(true);
   });

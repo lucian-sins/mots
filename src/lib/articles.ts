@@ -1,6 +1,6 @@
 /** Gender-aware articles for French and Spanish (plus the/a/an for English), shown next to single words. */
 
-import { type ArticleMode, type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
+import { type ArticleMode, type Gender, type Lang, MODE_LANGS, type Mode, learntLang } from "./lang";
 
 /**
  * French: vowel or mute-h starts take l' — except words with an aspirated h, and those that start like a consonant:
@@ -273,9 +273,11 @@ export const AF_H_ASPIRE = 1;
 export const AF_PLURAL_ONLY = 2;
 export const AF_EPICENE = 4;
 export const AF_VERIFIED = 8;
-/** The same two facts of the word on the other side (las vacaciones, el/la turista): the ones above are about the French one. */
+/** The same two facts of the word on the other side (las vacaciones, el/la turista): the ones above are about the one being learnt. */
 export const AF_OTHER_PLURAL = 16;
 export const AF_OTHER_EPICENE = 32;
+/** English is the language being learnt: the facts above are of the English word, and a verb is shown with its "to". */
+export const AF_LEARNS_ENGLISH = 64;
 
 export interface ArticleFactsSource {
   hAspire?: boolean;
@@ -287,8 +289,9 @@ export interface ArticleFactsSource {
   verifiedVersion?: number;
 }
 
-export function articleFacts(card: ArticleFactsSource): number {
+export function articleFacts(card: ArticleFactsSource, mode: Mode): number {
   return (
+    (learntLang(mode) === "en" ? AF_LEARNS_ENGLISH : 0) |
     (card.hAspire ? AF_H_ASPIRE : 0) |
     (card.pluralOnly ? AF_PLURAL_ONLY : 0) |
     (card.epicene ? AF_EPICENE : 0) |
@@ -339,6 +342,9 @@ const WITHOUT_ARTICLE: Record<Lang, RegExp> = {
   en: /^\p{Lu}(?!-|\p{Lu}+$)/u,
 };
 
+/** English verbs without a "to": to can, to must are nothing. */
+const WITHOUT_TO = /^(?:can|could|may|might|must|shall|should|will|would|ought|used to|let['’]s)(?:\s|$)/i;
+
 const bareText = (text: string) => text.replace(/\s*[([{][^()[\]{}]*[)\]}]\s*/g, " ").replace(/\s+/g, " ").trim();
 
 function joinArticle(article: string, word: string): string {
@@ -353,13 +359,19 @@ function joinArticle(article: string, word: string): string {
  * result is flagged `unverified`.
  *
  * pos, h aspiré, plural and épicène come from the dictionary. Spanish: el/la/los/las including el agua.
- * English: the/a/an only for verified nouns, and only when the mode asks.
+ * English: the/a/an only for verified nouns, and only when the mode asks. Where it is the language being learnt, a verb
+ * has its "to" in that place, whatever the mode: to go.
  */
 export function sideArticle(input: SideInput, articleMode: ArticleMode = "definite"): DisplayedArticle {
   const { lang, gender, pos } = input;
   const af = input.af ?? AF_VERIFIED;
   const word = stripLeadingArticle(bareText(input.word), lang).word;
   const none = (unverified = false, pending = false): DisplayedArticle => ({ article: "", word, full: word, gender: "", unverified, pending });
+  const learnt = (af & AF_LEARNS_ENGLISH) !== 0 ? "en" : "fr";
+  if (lang === "en" && learnt === "en" && pos === "verb" && word && !WITHOUT_TO.test(word)) {
+    const bare = word.replace(/^to\s+(?=\S)/i, "");
+    return { ...none(), article: "to", word: bare, full: `to ${bare}` };
+  }
   if (articleMode === "none" || !word) return none();
   // Phrases and every non-noun: never an article, whatever gender an old row kept.
   if (pos === PHRASE_POS || (pos !== "" && pos !== "noun")) return none();
@@ -372,8 +384,8 @@ export function sideArticle(input: SideInput, articleMode: ArticleMode = "defini
   if (!checked) return none(false, true);
   if (WITHOUT_ARTICLE[lang].test(word) || keepsItsArticle(word, lang)) return none();
 
-  const plural = (af & (lang === "fr" ? AF_PLURAL_ONLY : AF_OTHER_PLURAL)) !== 0;
-  const both = (af & (lang === "fr" ? AF_EPICENE : AF_OTHER_EPICENE)) !== 0;
+  const plural = (af & (lang === learnt ? AF_PLURAL_ONLY : AF_OTHER_PLURAL)) !== 0;
+  const both = (af & (lang === learnt ? AF_EPICENE : AF_OTHER_EPICENE)) !== 0;
   const definite = articleMode === "definite";
   if (lang === "en") {
     const article = plural && !definite ? "" : articleFor(word, "en", "", articleMode); // glasses, not "a glasses"
@@ -408,7 +420,7 @@ function cardSide(card: ArticleCard, side: "text" | "answer", mode: Mode): SideI
     lang: side === "text" ? source : target,
     gender: side === "text" ? card.sourceGender : card.targetGender,
     pos: card.pos,
-    af: articleFacts(card),
+    af: articleFacts(card, mode),
   };
 }
 
@@ -448,8 +460,10 @@ export function spokenForm(
 
 /** spokenForm for a side already split out (view models of the study and game screens). */
 export function spokenSide(input: SideInput, articleMode: ArticleMode = "definite"): string {
+  // English is said without: the voice reads "go" and "dog", as the recordings do.
+  const english = input.lang === "en" && ((input.af ?? 0) & AF_LEARNS_ENGLISH) !== 0;
   const shown = sideArticle(input, articleMode === "none" ? "definite" : articleMode);
-  if (!shown.article) return shown.word;
+  if (!shown.article || english) return shown.word;
   // "le/la ministre" is said "le ministre".
   const article = shown.article.includes("/") ? shown.article.split("/")[0]! : shown.article;
   return joinArticle(article, shown.word);

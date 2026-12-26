@@ -216,7 +216,7 @@ const SECTIONS: readonly Section[] = [
   },
   {
     name: "answers",
-    sql: `SELECT t.rowid AS _row, t.card_id, t.deck_id, t.reviewed_at, t.rating, t.game_mode, t.correct, t.xp, t.duration_ms
+    sql: `SELECT t.rowid AS _row, t.card_id, t.deck_id, t.lang AS language, t.reviewed_at, t.rating, t.game_mode, t.correct, t.xp, t.duration_ms
           FROM review_logs t WHERE t.user_id = ?`,
   },
   {
@@ -226,11 +226,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     name: "readings",
-    sql: "SELECT t.rowid AS _row, t.title, t.body, t.level, t.created_at FROM readings t WHERE t.user_id = ?",
+    sql: "SELECT t.rowid AS _row, t.lang AS language, t.title, t.body, t.level, t.created_at FROM readings t WHERE t.user_id = ?",
   },
   {
     name: "groups",
-    sql: `SELECT t.rowid AS _row, g.name, g.kind, t.role, t.joined_at
+    sql: `SELECT t.rowid AS _row, g.name, g.kind, g.lang AS language, t.role, t.joined_at
           FROM group_members t JOIN groups g ON g.id = t.group_id WHERE t.user_id = ?`,
   },
   {
@@ -267,7 +267,7 @@ function toJson(row: Row, columns: string[]): string {
   for (const column of columns) {
     if (column === "_row") continue;
     const value = row[column];
-    out[column] = column === "schedule" ? parsed(value) : typeof value === "bigint" ? Number(value) : value;
+    out[column] = column === "schedule" || column === "levels" ? parsed(value) : typeof value === "bigint" ? Number(value) : value;
   }
   return JSON.stringify(out);
 }
@@ -284,7 +284,7 @@ function parsed(value: unknown): unknown {
 export async function* exportAccount(client: Client, email: string, now: Date = new Date()): AsyncGenerator<string> {
   await ensureSchema(client);
   const profile = await client.execute({
-    sql: `SELECT email, first_name, last_name, display_name AS nickname, level, avatar, ui_locale AS language, daily_goal, show_stats, sound_effects, class_emails, created_at
+    sql: `SELECT email, first_name, last_name, display_name AS nickname, level, avatar, ui_locale AS language, learning AS languages_learnt, levels, daily_goal, show_stats, sound_effects, class_emails, created_at
           FROM users WHERE email = ?`,
     args: [email],
   });

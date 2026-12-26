@@ -2,6 +2,7 @@
 import Layout from "../../layouts/Base.astro";
 import AvatarEditor from "../../components/AvatarEditor";
 import Flag from "../../components/Flag.astro";
+import { LearntTiles } from "../../components/LearntTiles";
 import { readFormData } from "../../lib/api";
 import { isSameOrigin } from "../../lib/csrf";
 import { avatarFor, serializeAvatar } from "../../lib/avatar";
@@ -19,6 +20,10 @@ import { LOCALES, LOCALE_COOKIE, getDict, isLocale, translateMessage } from "../
 import { COOKIE_SECURE } from "../../lib/config";
 import { setUserLocale } from "../../lib/prefs";
 import { NATIVE_NAMES } from "../../lib/flag";
+import { getClassAccess } from "../../lib/class-access";
+import { JOIN_COOKIE, parseJoinCode } from "../../lib/join-code";
+import { type LearntLang, isLearntLang } from "../../lib/lang";
+import { startWith, undecided } from "../../lib/learning";
 
 export const prerender = false;
 
@@ -36,6 +41,20 @@ let lastName = profile.lastName;
 let avatar = profile.avatar;
 let error = "";
 
+// What they want to learn. Whoever comes with the link of a class is not asked: the class decides. Nor is anybody whose
+// own language is English: for them there is only French.
+const joinCode = parseJoinCode(Astro.cookies.get(JOIN_COOKIE)?.value);
+let ip = "";
+try {
+  ip = Astro.clientAddress;
+} catch {
+  ip = "";
+}
+const invited = joinCode ? await getClassAccess().lookupJoin(joinCode, email, ip) : null;
+const classLang = invited?.ok && invited.value.lookup.state === "ok" ? invited.value.lookup.preview.lang : null;
+const open = (await undecided(email)) && !classLang;
+let learn: LearntLang | "" = "";
+
 if (Astro.request.method === "POST") {
   if (!isSameOrigin(Astro.request)) {
     error = "Invalid request origin. Please try again.";
@@ -45,6 +64,8 @@ if (Astro.request.method === "POST") {
     const submittedAvatar = String(form.get("avatar") ?? "");
     const switchTo = String(form.get("setLocale") ?? "");
     const skip = form.get("action") === "skip";
+    const submittedLearn = form.get("learn");
+    if (isLearntLang(submittedLearn)) learn = submittedLearn;
     firstName = String(form.get("firstName") ?? "");
     lastName = String(form.get("lastName") ?? "");
     if (!skip) nickname = submittedNickname;
@@ -61,6 +82,8 @@ if (Astro.request.method === "POST") {
         httpOnly: false,
       });
       await setUserLocale(email, switchTo);
+    } else if (open && locale === "es" && !learn) {
+      error = "Choose the language you want to learn.";
     } else {
       const result = await profiles.completeProfileStep(email, {
         firstName: form.has("firstName") ? String(form.get("firstName") ?? "") : undefined,
@@ -69,7 +92,11 @@ if (Astro.request.method === "POST") {
         avatar,
         skip,
       });
-      if (result === null) return Astro.redirect("/app", 303);
+      if (result === null) {
+        const first = classLang ?? (locale === "es" ? learn : "");
+        if (first) await startWith(email, first);
+        return Astro.redirect("/app", 303);
+      }
       error = result;
     }
   }
@@ -107,6 +134,16 @@ const avatarReady = storedAvatarHasGender(avatar);
             ))}
           </div>
         </div>
+        {open && locale === "es" && (
+          <div>
+            <h2 class="font-display text-2xl" id="welcome-learn">{t.welcome.learn}</h2>
+            <div class="mt-4">
+              <LearntTiles name="learn" value={learn} names={NATIVE_NAMES} labelledBy="welcome-learn" required />
+            </div>
+          </div>
+        )}
+        {/* Kept for whoever looks at the page in English and comes back. */}
+        {open && locale !== "es" && learn && <input type="hidden" name="learn" value={learn} />}
         <p id="welcome-error" role="alert" class="text-sm text-terracotta-deep" hidden={!errorText}>{errorText}</p>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block text-sm font-medium">

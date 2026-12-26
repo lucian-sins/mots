@@ -1,8 +1,10 @@
 /** Language, direction, gender and article-mode vocabulary shared across the app. */
 
 export type Lang = "es" | "fr" | "en";
-/** Deck directions. French is always one side; the other side is Spanish or English. */
-export type Mode = "esfr" | "fres" | "enfr" | "fren";
+/** The languages that can be learnt here: French, and English for people who speak Spanish. */
+export type LearntLang = "fr" | "en";
+/** Deck directions. One side is the language being learnt, the other one the learner's own (Spanish or English). */
+export type Mode = "esfr" | "fres" | "enfr" | "fren" | "esen" | "enes";
 export type Gender = "" | "m" | "f";
 export type ArticleMode = "none" | "definite" | "indefinite";
 
@@ -11,22 +13,45 @@ export const MODE_LANGS: Record<Mode, { source: Lang; target: Lang }> = {
   fres: { source: "fr", target: "es" },
   enfr: { source: "en", target: "fr" },
   fren: { source: "fr", target: "en" },
+  esen: { source: "es", target: "en" },
+  enes: { source: "en", target: "es" },
 };
 
-export const MODES: Mode[] = ["fres", "esfr", "fren", "enfr"];
+export const MODES: Mode[] = ["fres", "esfr", "fren", "enfr", "enes", "esen"];
 
-/** The non-French language of a deck (Spanish or English). Stored in the *_es columns. */
+export const LEARNT_LANGS: readonly LearntLang[] = ["fr", "en"];
+
+/** The language a deck teaches. English is one only next to Spanish: with French it is the learner's own. */
+export function learntLang(mode: Mode): LearntLang {
+  return mode === "esen" || mode === "enes" ? "en" : "fr";
+}
+
+/** The same for the two languages of a card. */
+export const learntOf = (one: Lang, other: Lang): LearntLang => (one === "fr" || other === "fr" ? "fr" : "en");
+
+/** The deck direction for a pair of languages, with the word being learnt on the front. English is only learnt from Spanish. */
+export function modeOf(learnt: LearntLang, other: Exclude<Lang, "fr">): Mode {
+  return learnt === "en" ? "enes" : other === "en" ? "fren" : "fres";
+}
+
+/** What a new deck shows in front of its nouns: le, la and les are half of the word; the says nothing. */
+export const defaultArticles = (mode: Mode): ArticleMode => (learntLang(mode) === "fr" ? "definite" : "none");
+
+/** SQL: the language learnt with the deck direction in `column` (the same as `learntLang`). */
+export const learntSql = (column: string): string => `CASE WHEN ${column} IN ('esen', 'enes') THEN 'en' ELSE 'fr' END`;
+
+/** The learner's own language in a deck (Spanish or English). Stored in the *_es columns; the *_fr ones hold the language being learnt. */
 export function otherLang(mode: Mode): Exclude<Lang, "fr"> {
   const { source, target } = MODE_LANGS[mode];
-  return (source === "fr" ? target : source) as Exclude<Lang, "fr">;
+  return (source === learntLang(mode) ? target : source) as Exclude<Lang, "fr">;
 }
 
-/** True when the French word is on the front of the card. */
-export function frenchIsSource(mode: Mode): boolean {
-  return MODE_LANGS[mode].source === "fr";
+/** True when the word being learnt is on the front of the card. */
+export function learntIsSource(mode: Mode): boolean {
+  return MODE_LANGS[mode].source === learntLang(mode);
 }
 
-const FLIPPED: Record<Mode, Mode> = { esfr: "fres", fres: "esfr", enfr: "fren", fren: "enfr" };
+const FLIPPED: Record<Mode, Mode> = { esfr: "fres", fres: "esfr", enfr: "fren", fren: "enfr", esen: "enes", enes: "esen" };
 
 /** The same pair of languages the other way round (Español → Français ⇄ Français → Español). */
 export function flipMode(mode: Mode): Mode {
@@ -40,12 +65,18 @@ export const MODE_LABELS: Record<Mode, string> = {
   fres: "Français → Español",
   enfr: "English → Français",
   fren: "Français → English",
+  esen: "Español → English",
+  enes: "English → Español",
 };
 
 export const ARTICLE_MODES: ArticleMode[] = ["none", "definite", "indefinite"];
 
 export function isMode(value: unknown): value is Mode {
-  return value === "esfr" || value === "fres" || value === "enfr" || value === "fren";
+  return typeof value === "string" && Object.hasOwn(MODE_LANGS, value);
+}
+
+export function isLearntLang(value: unknown): value is LearntLang {
+  return value === "fr" || value === "en";
 }
 
 export function isLang(value: unknown): value is Lang {

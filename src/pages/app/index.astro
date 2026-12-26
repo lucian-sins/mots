@@ -23,6 +23,7 @@ import { getProfiles, needsRealName, shownName } from "../../lib/profiles";
 import { getStudy } from "../../lib/study";
 import { getProgress } from "../../lib/progress";
 import { MAX_SHARED, sharedStreaks } from "../../lib/shared-streaks";
+import { activeLang, getLearning } from "../../lib/learning";
 import { loadContinueRows } from "../../lib/study-options";
 import { defaultDeckMode } from "../../lib/ui-language";
 import { userKey } from "../../lib/user-key";
@@ -30,17 +31,19 @@ import { fmt, formatDate, getDict, plural } from "../../i18n";
 
 export const prerender = false;
 
-const t = getDict(Astro.locals.locale);
-const email = Astro.locals.user?.email;
-if (!email) return Astro.redirect("/login");
+const user = Astro.locals.user;
+const email = user?.email;
+if (!user || !email) return Astro.redirect("/login");
 
-// Invitations accepted on any page load, not only at sign-in.
-await getGroups().acceptPendingInvites(email);
+// Invitations accepted on any page load, not only at sign-in. A class can teach a language they did not learn yet.
+if ((await getGroups().acceptPendingInvites(email)) > 0) user.learning = await getLearning(email);
+const lang = activeLang(user);
+const t = getDict(Astro.locals.locale, lang);
 
 const repo = getDeckRepo();
-const ownPromise = repo.listDecks(email, { includeArchived: true });
+const ownPromise = repo.listDecks(email, { includeArchived: true, lang });
 const decksPromise = ownPromise.then((own) => own.filter((d) => d.archivedAt === null));
-const sharedPromise = repo.listSharedDecks(email);
+const sharedPromise = repo.listSharedDecks(email, lang);
 const countsPromise = Promise.all([decksPromise, sharedPromise]).then(([decks, shared]) =>
   getStudy().deckCounts(email, new Date(), [
     ...decks.map((d) => d.id),
@@ -56,7 +59,7 @@ const [decks, shared, groups, profile, allOwn, counts, progress, continueRows, t
   ownPromise,
   countsPromise,
   getProgress().getTodaySummary(email, new Date(), Astro.locals.timeZone),
-  loadContinueRows(email, 1),
+  loadContinueRows(email, lang, 1),
   classTasks(email),
   classDecksOf(email),
   sharedStreaks(email),
@@ -120,7 +123,7 @@ const wordDecks = classDecks
   .map(({ id, name: deckName, mode, classes }) => ({ id, name: deckName, mode, classes }));
 const streakLabels = { p: t.people, days: t.plurals.days, someone: t.groups.someone, close: t.ui.close };
 const newDeck = {
-  defaultMode: defaultDeckMode(Astro.locals.locale),
+  defaultMode: defaultDeckMode(Astro.locals.locale, lang),
   labels: t.deckUi,
   deckLabels: t.deck,
   articleLabels: t.articles,
@@ -184,7 +187,7 @@ const newDeck = {
         title: t.dashboard.classDecks,
         all: t.dashboard.allClassDecks,
         plurals: t.plurals,
-        add: { quickAdd: t.quickAdd, lang: t.lang, cards: t.plurals.cards, close: t.ui.close },
+        add: { quickAdd: { fr: getDict(Astro.locals.locale).quickAdd, en: getDict(Astro.locals.locale, "en").quickAdd }, lang: t.lang, cards: t.plurals.cards, close: t.ui.close },
       }}
     />
   )}
@@ -200,7 +203,7 @@ const newDeck = {
   )}
 
   <ContinueList client:load compact rows={continueRows} locale={Astro.locals.locale} modeNames={t.games.modes} labels={t.studyMode} />
-  <StudySheetHost />
+  <StudySheetHost lang={lang} />
 
   <Notice extra={{ "deck-deleted": t.dashboard.deckDeleted }} />
 
@@ -209,7 +212,7 @@ const newDeck = {
     decks={decks.map(toRow)}
     shared={shared.filter((d) => !onTop.has(d.id)).map((d) => ({ ...toRow(d), studying: d.studying, ownerName: d.ownerName || t.groups.someone, groups: d.groups.map((g) => g.name).join(", ") }))}
     archived={archived.map(toRow)}
-    groups={groups.map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, teaches: teachesClass(g) }))}
+    groups={groups.filter((g) => g.lang === lang).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, teaches: teachesClass(g) }))}
     newDeck={newDeck}
     labels={{
       ui: t.ui,

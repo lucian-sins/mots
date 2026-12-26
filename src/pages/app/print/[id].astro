@@ -4,18 +4,20 @@ import AppShell from "../../../layouts/AppShell.astro";
 import { fmt, getDict } from "../../../i18n";
 import { getDeckRepo } from "../../../lib/decks";
 import { seeded } from "../../../lib/games";
+import { learntLang } from "../../../lib/lang";
 import { buildQuestions, shuffled, type Question } from "../../../lib/quiz";
 
 export const prerender = false;
 
 const locale = Astro.locals.locale;
-const t = getDict(locale);
-const l = t.teach.printing;
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const repo = getDeckRepo();
 const deck = await repo.getDeck(email, Astro.params.id ?? "");
 if (!deck) return Astro.redirect("/app?error=Deck+not+found.");
+const learnt = learntLang(deck.mode);
+const t = getDict(locale, learnt);
+const l = t.teach.printing;
 
 const KINDS = ["list", "write", "match", "choice"] as const;
 type Kind = (typeof KINDS)[number];
@@ -29,7 +31,9 @@ let n = 0;
 const random = () => seeded(`${deck.id}:${kind}:${order}:${n++}`);
 const questions = buildQuestions(await repo.listCards(email, deck.id), deck, MAX[kind], "choice", random);
 const rows: Question[] = questions ?? [];
-if (kind === "list") rows.sort((a, b) => a.answer.replace(/^(l'|les? |la |une? |des )/i, "").localeCompare(b.answer.replace(/^(l'|les? |la |une? |des )/i, ""), "fr"));
+// In the order of a dictionary: by the word, not by the article (or the "to" of a verb) before it.
+const before = learnt === "en" ? /^(the|an?|to) /i : /^(l'|les? |la |une? |des )/i;
+if (kind === "list") rows.sort((a, b) => a.answer.replace(before, "").localeCompare(b.answer.replace(before, ""), learnt));
 const right = kind === "match" ? shuffled(rows, random) : [];
 const letter = (i: number) => String.fromCharCode(97 + i);
 const help = { list: l.listHelp, write: l.writeHelp, match: l.matchHelp, choice: l.choiceHelp }[kind];
@@ -70,14 +74,14 @@ const solution = (q: Question, i: number) =>
         <p class="sheet-help">{help}</p>
       </header>
       {kind === "list" && (
-        <ul class="sheet-list">{rows.map((q) => <li><strong lang="fr">{q.answer}</strong><span lang={q.lang}>{q.prompt}</span></li>)}</ul>
+        <ul class="sheet-list">{rows.map((q) => <li><strong lang={learnt}>{q.answer}</strong><span lang={q.lang}>{q.prompt}</span></li>)}</ul>
       )}
       {kind === "write" && (
         <ol class="sheet-write">{rows.map((q) => <li><span lang={q.lang}>{q.prompt}</span><i></i></li>)}</ol>
       )}
       {kind === "match" && (
         <div class="sheet-match">
-          <ol>{rows.map((q) => <li lang="fr">{q.answer}</li>)}</ol>
+          <ol>{rows.map((q) => <li lang={learnt}>{q.answer}</li>)}</ol>
           <ol type="a">{right.map((q) => <li lang={q.lang}>{q.prompt}</li>)}</ol>
         </div>
       )}
@@ -86,7 +90,7 @@ const solution = (q: Question, i: number) =>
           {rows.map((q) => (
             <li>
               <span lang={q.lang}>{q.prompt}</span>
-              <span class="sheet-options">{q.options.map((option, i) => <span lang="fr">{letter(i)}) {option}</span>)}</span>
+              <span class="sheet-options">{q.options.map((option, i) => <span lang={learnt}>{letter(i)}) {option}</span>)}</span>
             </li>
           ))}
         </ol>

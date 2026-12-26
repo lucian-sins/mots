@@ -3,7 +3,11 @@ import { fmt, plural, translateMessage, type Dict, type Locale } from "../../i18
 import { avatarFor } from "../../lib/avatar";
 import type { AccessEntry } from "../../lib/class-access";
 import type { AddStudentsResult, ClassSummary, UserHit } from "../../lib/classes";
+import { refresh } from "../../lib/go";
+import type { LearntLang } from "../../lib/lang";
 import AvatarSvg from "../AvatarSvg";
+import { Flag } from "../Flag";
+import { LearntTiles } from "../LearntTiles";
 import { CLASS_LEVELS, MAX_WEEKLY_GOAL } from "../teacher-panel-ui";
 import { extraNickname } from "../teacher-ui";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -36,6 +40,8 @@ export interface TeacherClass extends ClassSummary {
 interface Props {
   classes: TeacherClass[];
   decks: AssignDeckOption[];
+  /** The language on screen: a new class starts with it. */
+  lang: LearntLang;
   /** Opens this sheet on arrival (the shortcuts of the overview). */
   start?: "new" | "assign";
   labels: Dict["teach"]["classes"];
@@ -49,6 +55,7 @@ interface Props {
 }
 
 interface ClassFormState {
+  lang: LearntLang;
   name: string;
   emoji: string;
   level: string;
@@ -71,7 +78,8 @@ interface AddSummary {
   blocked: string[];
 }
 
-const emptyForm = (): ClassFormState => ({
+const emptyForm = (lang: LearntLang): ClassFormState => ({
+  lang,
   name: "",
   emoji: iconSetValue(DEFAULT_CLASS_ICON),
   level: "",
@@ -82,6 +90,7 @@ const emptyForm = (): ClassFormState => ({
 });
 
 const formFromClass = (cls: TeacherClass): ClassFormState => ({
+  lang: cls.lang,
   name: cls.name,
   emoji: cls.emoji,
   level: cls.level,
@@ -112,11 +121,11 @@ function PersonName({ fullName, nickname }: { fullName: string; nickname: string
 }
 
 /** Teacher panel, Classes tab: class cards, create/edit sheet, manage students. */
-export default function TeacherClasses({ classes: initial, decks, start, labels, sharing, tools, iconLabels, ui, locale, timeZone, networkError }: Props) {
+export default function TeacherClasses({ classes: initial, decks, lang, start, labels, sharing, tools, iconLabels, ui, locale, timeZone, networkError }: Props) {
   const [classes, setClasses] = useState<TeacherClass[]>(initial);
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
-  const [form, setForm] = useState<ClassFormState>(emptyForm());
+  const [form, setForm] = useState<ClassFormState>(emptyForm(lang));
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
@@ -138,6 +147,8 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
   const active = classes.filter((cls) => !cls.archived);
   const archived = classes.filter((cls) => cls.archived);
   const visible = showArchived ? archived : active;
+  const flags = new Set(classes.map((cls) => cls.lang)).size > 1;
+  const openLang = classes.find((cls) => cls.id === openClassId)?.lang;
   const editing = sheet?.mode === "edit" ? classes.find((cls) => cls.id === sheet.id) ?? null : null;
   const sheetOpen = sheet?.mode === "create" || editing !== null;
 
@@ -154,7 +165,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
     const timer = window.setTimeout(async () => {
       const result = await postTeacher<{ users: UserHit[] }>(
         "/api/teach/students",
-        { op: "search", query: q },
+        { op: "search", query: q, lang: openLang },
         networkError,
       );
       if (cancelled) return;
@@ -171,7 +182,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, openClassId, networkError]);
+  }, [query, openClassId, openLang, networkError]);
 
   useEffect(() => {
     if (!start) return;
@@ -189,7 +200,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
   }, []);
 
   function openCreate() {
-    setForm(emptyForm());
+    setForm(emptyForm(lang));
     setFormError("");
     setSheet({ mode: "create" });
   }
@@ -253,6 +264,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
     const body = {
       op: sheet?.mode === "edit" ? "update" : "create",
       ...(sheet?.mode === "edit" ? { id: sheet.id } : {}),
+      lang: form.lang,
       name: form.name.trim(),
       emoji: form.emoji.trim(),
       level: form.level,
@@ -264,7 +276,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
     const result = await postTeacher<{ id?: string }>("/api/teach/classes", body, networkError);
     setBusy(false);
     if (!result.ok) {
-      setFormError(result.error);
+      setFormError(translateMessage(result.error, locale));
       return;
     }
     if (sheet?.mode === "edit") {
@@ -273,6 +285,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
           cls.id === sheet.id
             ? {
                 ...cls,
+                lang: body.lang,
                 name: body.name,
                 emoji: body.emoji,
                 level: body.level,
@@ -290,6 +303,8 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
       const created: TeacherClass = {
         id,
         name: body.name,
+        lang: body.lang,
+        empty: true,
         emoji: body.emoji,
         color: "",
         level: body.level,
@@ -306,6 +321,8 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
       toast(labels.created);
     }
     setSheet(null);
+    // A class of the other language puts that one on screen: the decks for it are the ones they need now.
+    if (sheet?.mode === "create" && body.lang !== lang) refresh();
   }
 
   async function archiveClass(classId: string) {
@@ -472,6 +489,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                   <div class="teacher-class-text">
                     <h2 class="teacher-class-name">
                       <a href={`/app/groups/${cls.id}`}>{cls.name}</a>
+                      {flags && <Flag lang={cls.lang} name={ui.flags[cls.lang]} />}
                     </h2>
                     <p class="facts">
                       {[cls.level, cls.schedule, cls.term, cls.archived ? labels.archivedBadge : ""].filter(Boolean).map((fact) => (
@@ -719,6 +737,14 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                 {formError}
               </p>
             )}
+            {(!editing || editing.empty) && (
+              <div>
+                <span class="admin-label" id="class-lang">{labels.lang}</span>
+                <div class="mt-1.5">
+                  <LearntTiles name="lang" value={form.lang} names={ui.flags} labelledBy="class-lang" onChange={(next) => setForm({ ...form, lang: next })} />
+                </div>
+              </div>
+            )}
             <label class="admin-label">
               {labels.name}
               <input
@@ -730,12 +756,6 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                 onInput={(event) => setForm({ ...form, name: (event.target as HTMLInputElement).value })}
               />
             </label>
-            <div class="admin-label">
-              {labels.emoji}
-              <div class="mt-1.5">
-                <IconPicker value={form.emoji} onChange={(emoji) => setForm({ ...form, emoji })} labels={iconLabels} />
-              </div>
-            </div>
             <div class="grid gap-3">
               <label class="admin-label">
                 {labels.level}
@@ -753,6 +773,12 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
                   ))}
                 </select>
               </label>
+            </div>
+            <div class="admin-label">
+              {labels.emoji}
+              <div class="mt-1.5">
+                <IconPicker value={form.emoji} onChange={(emoji) => setForm({ ...form, emoji })} labels={iconLabels} />
+              </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="admin-label">
@@ -827,7 +853,7 @@ export default function TeacherClasses({ classes: initial, decks, start, labels,
       <AssignDeckSheet
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
-        classes={active.map((cls) => ({ id: cls.id, name: cls.name, emoji: cls.emoji }))}
+        classes={active.map(({ id, name, emoji, lang }) => ({ id, name, emoji, lang }))}
         decks={decks}
         labels={labels}
         sharing={sharing}

@@ -11,6 +11,8 @@ interface SessionUser {
   isSuperuser: boolean;
   /** Has the teacher flag: the teacher tab is shown. From the database at every request. */
   teacher: boolean;
+  /** The languages they learn, the one on screen first. */
+  learning: import("./lib/lang").LearntLang[];
 }
 
 declare global {

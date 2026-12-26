@@ -19,6 +19,7 @@ interface Props {
  * A word as a speaker would say it: verified nouns with their article (coloured by gender),
  * everything else bare. When the article hides the gender (l'eau, el agua) a small "m." / "f." tag
  * says it; a noun whose gender the dictionary could not confirm gets a small "?" instead of a guess.
+ * The "to" of an English verb steps back behind the verb.
  */
 export function ArticleWord({ word, lang, gender, pos, af, mode, labels, class: cls }: Props) {
   const shown = sideArticle({ word, lang, gender, pos, af }, mode);
@@ -27,7 +28,7 @@ export function ArticleWord({ word, lang, gender, pos, af, mode, labels, class: 
   const tag: Gender = hidden && shown.gender ? shown.gender : "";
   return (
     <span class={cls} lang={lang}>
-      {shown.article ? <span class={genderClass(shown.gender)}>{shown.article}</span> : null}
+      {shown.article ? <span class={shown.article === "to" ? "verb-to" : genderClass(shown.gender)}>{shown.article}</span> : null}
       {joiner}
       {shown.word}
       {tag ? (

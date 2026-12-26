@@ -8,7 +8,8 @@ import type { Client } from "@libsql/client";
 import { ClassAccessRepo } from "./class-access";
 import { ensureSchema, getDb } from "./db";
 import { DeckRepo } from "./decks";
-import type { GroupResult } from "./groups";
+import { type GroupResult, OTHER_LANGUAGE, sameLanguage } from "./groups";
+import type { LearntLang } from "./lang";
 import { type Question, type QuizKind, asked, buildQuestions, gradeOf, parseQuestions, pointsFor, shuffled } from "./quiz";
 import { seeded } from "./games";
 import { fullNameOf } from "./real-name";
@@ -54,12 +55,13 @@ export interface TestResultRow {
 export interface TestReport extends TestSummary {
   results: TestResultRow[];
   /** Every question with how many got it right, the hardest first. */
-  items: { prompt: string; lang: "es" | "en"; answer: string; right: number; answers: number }[];
+  items: { prompt: string; lang: "es" | "en"; learnt: LearntLang; answer: string; right: number; answers: number }[];
 }
 
 export interface CorrectedAnswer {
   prompt: string;
   lang: "es" | "en";
+  learnt: LearntLang;
   answer: string;
   given: string;
   points: number;
@@ -124,9 +126,11 @@ export class ClassTestRepo {
     const classIds = Array.isArray(input.classIds) ? [...new Set(input.classIds.filter((id): id is string => typeof id === "string" && id !== ""))] : [];
     if (classIds.length === 0) return fail(400, "Choose at least one class.");
     if (classIds.length > 20) return fail(400, "You can choose at most 20 classes.");
+    const classes = [];
     for (const id of classIds) {
       const auth = await this.access.teacherClass(teacherId, id, { active: true });
       if (!auth.ok) return auth;
+      classes.push(auth.value);
     }
     const count = Number(input.count);
     if (!(TEST_SIZES as readonly number[]).includes(count)) return fail(400, "Choose how many questions.");
@@ -139,6 +143,7 @@ export class ClassTestRepo {
     const decks = new DeckRepo(this.client);
     const deck = typeof input.deckId === "string" ? await decks.getDeck(teacherId, input.deckId) : null;
     if (!deck) return fail(404, "Deck not found.");
+    if (classes.some((group) => !sameLanguage(deck.mode, group))) return fail(400, OTHER_LANGUAGE);
     const questions = buildQuestions(await decks.listCards(teacherId, deck.id), deck, count, kind);
     if (!questions) return fail(400, "That deck needs at least 4 different words.");
     const title = (typeof input.title === "string" ? input.title.trim().slice(0, MAX_TEST_TITLE) : "") || deck.name.slice(0, MAX_TEST_TITLE);
@@ -245,7 +250,7 @@ export class ClassTestRepo {
     results.sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
     const done = results.filter((r) => r.state === "done").length;
     const items = questions
-      .map(({ prompt, lang, answer }, i) => ({ prompt, lang, answer, right: right[i]!, answers: done }))
+      .map(({ prompt, lang, learnt, answer }, i) => ({ prompt, lang, learnt: learnt ?? "fr", answer, right: right[i]!, answers: done }))
       .sort((a, b) => a.right - b.right);
     return {
       ok: true,
@@ -315,8 +320,8 @@ export class ClassTestRepo {
       grade: done ? gradeOf(Number(row.points), Number(row.total)) : null,
       corrected: done
         ? order.map((i) => {
-            const { prompt, lang, answer } = questions[i]!;
-            return { prompt, lang, answer, given: answers[i]?.given ?? "", points: answers[i]?.points ?? 0 };
+            const { prompt, lang, learnt, answer } = questions[i]!;
+            return { prompt, lang, learnt: learnt ?? "fr", answer, given: answers[i]?.given ?? "", points: answers[i]?.points ?? 0 };
           })
         : [],
     };

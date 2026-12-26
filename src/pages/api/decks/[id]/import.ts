@@ -3,7 +3,7 @@ import { errorResponse, json, readBody } from "../../../../lib/api";
 import { getDeckRepo } from "../../../../lib/decks";
 import { parseDeckTsv } from "../../../../lib/tsv";
 import { getKaikki } from "../../../../lib/kaikki";
-import { otherLang } from "../../../../lib/lang";
+import { learntLang, otherLang } from "../../../../lib/lang";
 import { frenchSide, normalizeEntry, PHRASE_REFUSED, screenHeadwords } from "../../../../lib/headword";
 import { translateMessage } from "../../../../i18n";
 import { getGroups } from "../../../../lib/groups";
@@ -38,7 +38,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
   const screened = await screenHeadwords(
     parsed.rows.map((row) => normalizeEntry(row, deck.mode, { concise: true })),
     deck.mode,
-    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode)),
+    (french, other) => getKaikki().isFrenchSide(french, other, otherLang(deck.mode), learntLang(deck.mode)),
   );
   // The row number counts the rows that parsed (blank and bad lines are not rows).
   const phraseErrors = screened.refused.map((row, i) => ({

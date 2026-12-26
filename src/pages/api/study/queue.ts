@@ -4,6 +4,7 @@ import { getChallenges } from "../../../lib/challenges";
 import { commonGrammar } from "../../../lib/common-words";
 import { getDeckRepo } from "../../../lib/decks";
 import { type CardGame, type GameMode, canPlay, interleave, isGameMode } from "../../../lib/games";
+import { activeLang } from "../../../lib/learning";
 import { toPlayable as playable } from "../../../lib/study-modes";
 import { type StudyCard, getStudy } from "../../../lib/study";
 import { VERIFY_VERSION, articleFacts } from "../../../lib/articles";
@@ -25,7 +26,7 @@ const FILTERED: Partial<Record<GameMode, CardGame>> = {
 
 /**
  * GET /api/study/queue
- *   ?deck=<id>        one deck (default: every deck the user studies)
+ *   ?deck=<id>        one deck (default: every deck the user studies in the language on screen)
  *   &mode=<game>      mix (default), write, choice, pairs, gender, …
  *   &size=<n>         cards per round (5–30, default 10; flip: whole queue)
  *   &cards=<id,id>    exactly these cards ("repeat my mistakes")
@@ -48,6 +49,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   const repo = getDeckRepo();
   const study = getStudy();
+  const lang = activeLang(locals.user);
   const deck = deckId ? await repo.getDeck(email, deckId) : null;
   if (deckId && !deck) return errorResponse("Deck not found.", 404);
 
@@ -62,10 +64,11 @@ export const GET: APIRoute = async ({ request, locals }) => {
     cards = await study.practiceQueue(email, { cardIds, size: 50 });
   } else if (FILTERED[mode]) {
     const game = FILTERED[mode]!;
-    const decksById = new Map((await repo.listStudyDecks(email)).map((d) => [d.id, d]));
+    const decksById = new Map((await repo.listStudyDecks(email, lang)).map((d) => [d.id, d]));
     if (deck) decksById.set(deck.id, deck);
     cards = await study.practiceQueue(email, {
       deckId: deckId || null,
+      lang,
       size,
       filter: (card) => {
         const d = decksById.get(card.deckId);
@@ -73,10 +76,10 @@ export const GET: APIRoute = async ({ request, locals }) => {
       },
     });
   } else {
-    const queue = await study.buildQueue(email, deckId || null, new Date(), locals.timeZone);
+    const queue = await study.buildQueue(email, deckId || null, new Date(), locals.timeZone, lang);
     cards = mode === "flip" ? queue.cards : queue.cards.slice(0, mode === "pairs" ? Math.max(size, 10) : size);
     if (cards.length === 0 && practice) {
-      cards = await study.practiceQueue(email, { deckId: deckId || null, size });
+      cards = await study.practiceQueue(email, { deckId: deckId || null, lang, size });
     }
   }
 
@@ -95,7 +98,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         sourceGender: row.sourceGender,
         targetGender: row.targetGender,
         pos: row.pos,
-        af: articleFacts(row),
+        af: articleFacts(row, c.mode),
         plural: row.plural,
         femForm: row.femForm,
         grammar: commonGrammar(row, c.mode),

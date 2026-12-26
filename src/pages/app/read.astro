@@ -6,7 +6,8 @@ import { aiAvailable } from "../../lib/ai";
 import { actorFor, canManage } from "../../lib/admin";
 import { getDeckRepo } from "../../lib/decks";
 import { getReadings } from "../../lib/readings";
-import { otherLang } from "../../lib/lang";
+import { learntLang, otherLang } from "../../lib/lang";
+import { activeLang } from "../../lib/learning";
 import { fmt, formatDate, getDict } from "../../i18n";
 import { parentOf } from "../../lib/nav";
 import { isReadingFocus, isReadingLevel, readingFocusLabel, splitHighlighted } from "../../lib/reading-ui";
@@ -14,16 +15,11 @@ import { isReadingFocus, isReadingLevel, readingFocusLabel, splitHighlighted } f
 export const prerender = false;
 
 const locale = Astro.locals.locale;
-const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
 const readings = getReadings();
 const deckRepo = getDeckRepo();
-const { saved, recent } = await readings.list(email);
-const studyDecks = await deckRepo.listStudyDecks(email);
-const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length;
-const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const ai = aiAvailable();
 const canManageSettings = canManage(actorFor(email, Astro.locals.user?.role ?? "member"));
 
@@ -33,6 +29,13 @@ const deckById = new Map(deckOptions.map((deck) => [deck.id, deck]));
 // Opened from a deck (a reading was just created there): back returns to that deck.
 const fromDeck = Astro.url.searchParams.get("deck") ?? "";
 const fromDeckInfo = deckById.get(fromDeck);
+// The readings of one language: the deck's, or the one on screen.
+const lang = fromDeckInfo?.lang ?? activeLang(Astro.locals.user);
+const t = getDict(locale, lang);
+const { saved, recent } = await readings.list(email, undefined, lang);
+const studyDecks = (await deckRepo.listStudyDecks(email)).filter((d) => learntLang(d.mode) === lang);
+const englishDecks = studyDecks.filter((d) => otherLang(d.mode) === "en").length;
+const translationLang: "es" | "en" = englishDecks * 2 > studyDecks.length ? "en" : "es";
 const back = fromDeckInfo ? { tab: "decks" as const, href: `/app/decks/${fromDeck}` } : parentOf(Astro.url.pathname)!;
 const keepDeck = deckById.has(fromDeck) ? fromDeck : "";
 
@@ -82,7 +85,7 @@ const recentViews = recent;
               return (
                 <article id={`reading-${reading.id}`} class="panel reading" style={`animation-delay:${i * 60}ms`}>
                   <div class="reading-head">
-                    <h3 class="font-display text-2xl" lang="fr">{reading.title}</h3>
+                    <h3 class="font-display text-2xl" lang={reading.lang}>{reading.title}</h3>
                     <p class="facts mt-1 text-sm">
                       {deckName && <span>{deckName}</span>}
                       {focus && <span>{readingFocusLabel(t, focus)}</span>}
@@ -120,7 +123,7 @@ const recentViews = recent;
                       </li>
                     </ul>
                   )}
-                  <div class="reading-text mt-3 leading-relaxed" lang="fr">
+                  <div class="reading-text mt-3 leading-relaxed" lang={reading.lang}>
                     {reading.sentences.map((s) => (
                       <details class="sentence">
                         <summary>

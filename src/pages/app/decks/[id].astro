@@ -13,19 +13,23 @@ import AudioButton from "../../../components/AudioButton";
 import NavIcon from "../../../components/NavIcon.astro";
 import Notice from "../../../components/Notice.astro";
 import { ArticleWord } from "../../../components/ArticleWord";
+import { FalseFriend } from "../../../components/FalseFriend";
+import { WordForms } from "../../../components/WordForms";
 import { aiAvailable } from "../../../lib/ai";
 import { getReadings, MIN_STUDIED_WORDS } from "../../../lib/readings";
 import { articleFacts, sideArticle, spokenSide } from "../../../lib/articles";
+import { commonGrammar } from "../../../lib/common-words";
 import { deckColorFor, deckColorHex } from "../../../lib/deck-colors";
 import { moveTargets } from "../../../lib/card-actions";
 import { readDraft } from "../../../lib/card-edit";
 import { getDeckRepo, mayAdd, mayEdit, mayEditCard } from "../../../lib/decks";
-import { getGroups, teachesClass } from "../../../lib/groups";
-import { flipMode, MODE_LANGS, otherLang } from "../../../lib/lang";
+import { getGroups, sameLanguage, teachesClass } from "../../../lib/groups";
+import { flipMode, learntIsSource, learntLang, MODE_LANGS, otherLang } from "../../../lib/lang";
 import { offeredUiLocale } from "../../../lib/ui-language";
 import { getProfiles, shownName } from "../../../lib/profiles";
 import { getStudy } from "../../../lib/study";
 import { recordingPage } from "../../../lib/attribution";
+import { harvestLang } from "../../../lib/quickadd";
 import { fmt, formatDate, getDict, plural, translateMessage } from "../../../i18n";
 import { parentOf } from "../../../lib/nav";
 import { Icon } from "../../../components/ui/icons";
@@ -34,13 +38,15 @@ import StudySheetHost from "../../../components/StudySheetHost.astro";
 export const prerender = false;
 
 const locale = Astro.locals.locale;
-const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const deckId = Astro.params.id ?? "";
 const repo = getDeckRepo();
 const deck = await repo.getDeck(email, deckId);
 if (!deck) return Astro.redirect("/app?error=Deck+not+found.");
+/** The language this deck teaches, whichever one is on screen: the page speaks of that one. */
+const learnt = learntLang(deck.mode);
+const t = getDict(locale, learnt);
 
 const isOwner = deck.access === "owner";
 const canEdit = mayEdit(deck.access);
@@ -64,11 +70,8 @@ const audioCoverage = await repo.audioCoverage(deck.id);
 /** Offered once all cards are checked, so the list is complete. */
 const better = canEdit && pendingEnrich === 0 ? cards.filter((c) => c.better !== "") : [];
 const aiOn = aiAvailable();
-const frenchIsSource = MODE_LANGS[deck.mode].source === "fr";
-const harvestLang = MODE_LANGS[deck.mode].source === "en" ? "en" : "fr";
-const knownWords = cards.map((c) =>
-  (harvestLang === "en" ? c.text : frenchIsSource ? c.text : c.answer).toLowerCase(),
-);
+const frenchIsSource = learntIsSource(deck.mode);
+const knownWords = cards.map((c) => (harvestLang(deck.mode) === MODE_LANGS[deck.mode].source ? c.text : c.answer).toLowerCase());
 const familyOf = (c: (typeof cards)[number]) => (c.lemma || (frenchIsSource ? c.text : c.answer)).toLowerCase();
 const families = new Map<string, string[]>();
 for (const c of cards) {
@@ -106,10 +109,10 @@ const cardRows = cards.map((c) => ({
   fr: frenchIsSource ? c.text : c.answer,
   es: frenchIsSource ? c.answer : c.text,
   pos: c.pos,
-  af: articleFacts(c),
-  /** What the French word sounds like read aloud: the displayed article + noun, or the bare word. */
+  af: articleFacts(c, deck.mode),
+  /** What the word being learnt sounds like read aloud: the displayed article + noun, or the bare word. */
   say: spokenSide(
-    { word: frenchIsSource ? c.text : c.answer, lang: "fr", gender: frenchIsSource ? c.sourceGender : c.targetGender, pos: c.pos, af: articleFacts(c) },
+    { word: frenchIsSource ? c.text : c.answer, lang: learnt, gender: frenchIsSource ? c.sourceGender : c.targetGender, pos: c.pos, af: articleFacts(c, deck.mode) },
     deck.articleMode === "none" ? "definite" : deck.articleMode,
   ),
   frGender: frenchIsSource ? c.sourceGender : c.targetGender,
@@ -143,7 +146,7 @@ const readingDeck =
   aiAvailable() && deck.studying ? (await getReadings().deckOptions(email)).find((d) => d.id === deck.id) ?? null : null;
 const openAdd = Astro.url.searchParams.get("add") === "1";
 const studyTotal = deckCounts.due + deckCounts.fresh;
-const shareGroups = myGroups.map((g) => {
+const shareGroups = myGroups.filter((g) => sameLanguage(deck.mode, g)).map((g) => {
   const share = shares.find((x) => x.groupId === g.id);
   const teaches = teachesClass(g);
   return {
@@ -197,7 +200,7 @@ const toolLabels = {
 ---
 
 <AppShell title={`${deck.name} — Mots`} back={back}>
-  <StudySheetHost />
+  <StudySheetHost lang={learnt} />
   <button slot="actions" type="button" class="screen-more" data-open="menu" aria-haspopup="dialog" aria-label={t.deckUi.menu}>
     <NavIcon name="more" size={24} />
   </button>
@@ -386,7 +389,7 @@ const toolLabels = {
         { word: card.answer, lang: targetLang, gender: card.targetGender },
       ];
       const [french, translation] = frenchIsSource ? sides : [sides[1], sides[0]];
-      const words = { pos: card.pos, af: articleFacts(card), mode: deck.articleMode, labels: t.gender };
+      const words = { pos: card.pos, af: articleFacts(card, deck.mode), mode: deck.articleMode, labels: t.gender };
       const frenchGender = sideArticle({ ...french, pos: card.pos, af: words.af }).gender;
       const frSay = cardRows.find((row) => row.id === card.id)?.say ?? fr;
       const relatives = (families.get(familyOf(card)) ?? []).filter((w) => w !== fr);
@@ -395,25 +398,26 @@ const toolLabels = {
           <span data-card-name><ArticleWord {...french} {...words} /></span>
           <p class="card-sheet-other"><ArticleWord {...translation} {...words} /></p>
           <div class="card-sheet-say">
-            <AudioButton delegated src={card.audioUrl} text={frSay} lang="fr" word={frSay} labels={t.audio} size={18} />
+            <AudioButton delegated src={card.audioUrl} text={frSay} lang={learnt} word={frSay} labels={t.audio} size={18} />
             <p class="facts">
               {card.ipa && <span class="font-ipa">{card.ipa}</span>}
               {frenchGender && <span>{t.gender[frenchGender]}</span>}
-              {card.plural && <span lang="fr">{fmt(t.card.plural, { v: card.plural })}</span>}
-              {card.femForm && <span lang="fr">{fmt(t.card.femForm, { v: card.femForm })}</span>}
+              {learnt === "fr" && card.plural && <span lang="fr">{fmt(t.card.plural, { v: card.plural })}</span>}
+              {learnt === "fr" && card.femForm && <span lang="fr">{fmt(t.card.femForm, { v: card.femForm })}</span>}
             </p>
           </div>
-          {card.falseFriend && <p class="sign-line mt-3 text-sm"><Icon name="warning" size={18} /> <span><strong>{t.card.falseFriend}.</strong> {card.note}</span></p>}
+          {learnt === "en" && <WordForms plural={card.plural} verb={commonGrammar(card, deck.mode)?.verb} labels={t.forms} />}
+          {card.falseFriend && <FalseFriend note={card.note} label={t.card.falseFriend} />}
           {card.exampleFr && (
             <div class="example">
-              <p class="flex items-start gap-2" lang="fr">
-                <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang="fr" data-kind="sentence" aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
+              <p class="flex items-start gap-2" lang={learnt}>
+                <button type="button" class="audio-btn shrink-0" data-audio data-text={card.exampleFr} data-lang={learnt} data-kind="sentence" aria-label={t.card.listen}><Icon name="volume" size={18} /></button>
                 <span><em>{card.exampleFr}</em><span class="block text-xs text-ink-soft" lang={other}>{card.exampleEs}</span></span>
               </p>
             </div>
           )}
           {relatives.length > 0 && (
-            <p class="mt-2 text-xs text-ink-soft" lang="fr">{fmt(t.card.family, { words: relatives.join(", ") })}</p>
+            <p class="mt-2 text-xs text-ink-soft" lang={learnt}>{fmt(t.card.family, { words: relatives.join(", ") })}</p>
           )}
           {mine && <p class="mnemonic-line sign-line mt-2"><Icon name="bulb" size={18} /> <span>{mine.mnemonic}</span></p>}
           {others.map((m) => (
@@ -484,7 +488,7 @@ const toolLabels = {
                   )}
                   <label class="block font-medium">
                     {t.card.exampleFr}
-                    <input class="input mt-1.5" name="exampleFr" value={(card.id === editCardId ? editDraft?.exampleFr : undefined) ?? card.exampleFr} maxlength="300" lang="fr" />
+                    <input class="input mt-1.5" name="exampleFr" value={(card.id === editCardId ? editDraft?.exampleFr : undefined) ?? card.exampleFr} maxlength="300" lang={learnt} />
                   </label>
                   <label class="block font-medium">
                     {t.card.exampleEs}
@@ -492,12 +496,14 @@ const toolLabels = {
                   </label>
                   <label class="block font-medium">
                     {t.card.pluralField}
-                    <input class="input mt-1.5" name="plural" value={(card.id === editCardId ? editDraft?.plural : undefined) ?? card.plural} maxlength="80" lang="fr" />
+                    <input class="input mt-1.5" name="plural" value={(card.id === editCardId ? editDraft?.plural : undefined) ?? card.plural} maxlength="80" lang={learnt} />
                   </label>
-                  <label class="block font-medium">
-                    {t.card.femField}
-                    <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang="fr" />
-                  </label>
+                  {learnt === "fr" && (
+                    <label class="block font-medium">
+                      {t.card.femField}
+                      <input class="input mt-1.5" name="femForm" value={(card.id === editCardId ? editDraft?.femForm : undefined) ?? card.femForm} maxlength="80" lang="fr" />
+                    </label>
+                  )}
                   <label class="block font-medium sm:col-span-2">
                     {t.card.note}
                     <input class="input mt-1.5" name="note" value={(card.id === editCardId ? editDraft?.note : undefined) ?? card.note} maxlength="300" />

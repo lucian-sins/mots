@@ -1,7 +1,7 @@
 {
-  "name": "Mots — francés ⇄ español · French ⇄ Spanish",
+  "name": "Mots — francés e inglés · French and English",
   "short_name": "Mots",
-  "description": "Vocabulario francés que de verdad recuerdas: mazos, juegos y repetición espaciada. French vocabulary you actually remember: decks, games and spaced repetition.",
+  "description": "Vocabulario de francés e inglés que de verdad recuerdas: mazos, juegos y repetición espaciada. French and English vocabulary you actually remember: decks, games and spaced repetition.",
   "lang": "es",
   "start_url": "/app",
   "scope": "/",

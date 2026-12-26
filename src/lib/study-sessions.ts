@@ -9,6 +9,7 @@
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
 import { isGameMode, type GameMode } from "./games";
+import { type LearntLang, isLearntLang, learntSql } from "./lang";
 import { isStudySize } from "./nav";
 
 export const MAX_UNFINISHED = 5;
@@ -41,7 +42,12 @@ export interface StudySessionInput {
 
 export interface StudySession extends StudySessionInput {
   updatedAt: string;
+  /** The language of its cards. */
+  lang: LearntLang;
 }
+
+/** SQL: a session with the language of its first card. */
+const SESSION_SELECT = `s.*, (SELECT ${learntSql("d.mode")} FROM cards c JOIN decks d ON d.id = c.deck_id WHERE c.id = json_extract(s.card_ids, '$[0]')) AS lang`;
 
 const int = (value: unknown, max = 100_000) => Math.max(0, Math.min(max, Math.round(Number(value) || 0)));
 
@@ -137,6 +143,7 @@ export class StudySessionStore {
       stats: cleanStats(parse(row.stats)),
       startedAt: String(row.started_at),
       updatedAt: String(row.updated_at),
+      lang: isLearntLang(row.lang) ? row.lang : "fr",
     };
   }
 
@@ -144,7 +151,7 @@ export class StudySessionStore {
   async get(userId: string, id: string, now: Date = new Date()): Promise<StudySession | null> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT * FROM study_sessions WHERE id = ? AND user_id = ? AND finished_at = '' AND updated_at >= ?",
+      sql: `SELECT ${SESSION_SELECT} FROM study_sessions s WHERE id = ? AND user_id = ? AND finished_at = '' AND updated_at >= ?`,
       args: [id, userId, new Date(now.getTime() - EXPIRE_DAYS * DAY_MS).toISOString()],
     });
     return result.rows[0] ? this.toSession(result.rows[0]) : null;
@@ -154,7 +161,7 @@ export class StudySessionStore {
   async listUnfinished(userId: string, now: Date = new Date()): Promise<StudySession[]> {
     await this.schema;
     const result = await this.client.execute({
-      sql: "SELECT * FROM study_sessions WHERE user_id = ? AND finished_at = '' AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?",
+      sql: `SELECT ${SESSION_SELECT} FROM study_sessions s WHERE user_id = ? AND finished_at = '' AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?`,
       args: [userId, new Date(now.getTime() - EXPIRE_DAYS * DAY_MS).toISOString(), MAX_UNFINISHED],
     });
     return result.rows.map((row) => this.toSession(row));

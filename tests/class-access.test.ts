@@ -501,6 +501,7 @@ describe("classes versus groups for the student", () => {
     expect(mine[0]).toEqual({
       id: env.classId,
       name: "Francés A1",
+      lang: "fr",
       emoji: "img:books",
       color: "",
       level: "A1",

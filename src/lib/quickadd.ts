@@ -4,7 +4,7 @@
  */
 
 import { keepsItsArticle } from "./articles";
-import type { Gender, Lang } from "./lang";
+import { type Gender, type Lang, MODE_LANGS, type Mode, learntLang } from "./lang";
 
 export interface ParsedEntry {
   /** The word in the language the user typed in, without its article. */
@@ -72,6 +72,12 @@ function splitItems(input: string): string[] {
   if (!strongPair && /[,;]/.test(text)) return text.split(/[,;]/);
   return [text];
 }
+
+/**
+ * The language of the texts a deck takes words from: the one being learnt, or English where the front of the cards is
+ * in it.
+ */
+export const harvestLang = (mode: Mode): Lang => (MODE_LANGS[mode].source === "en" ? "en" : learntLang(mode));
 
 /**
  * Parse whatever the user typed or pasted. `typed` is the language of the

@@ -6,6 +6,7 @@ import { getProgress } from "../../lib/progress";
 import { getStudy } from "../../lib/study";
 import { LEVELS } from "../../lib/xp";
 import { fmt, formatNumber, getDict, plural } from "../../i18n";
+import { activeLang } from "../../lib/learning";
 import { parentOf } from "../../lib/nav";
 
 export const prerender = false;
@@ -13,7 +14,8 @@ export const prerender = false;
 const back = parentOf(Astro.url.pathname)!;
 
 const locale = Astro.locals.locale;
-const t = getDict(locale);
+const lang = activeLang(Astro.locals.user);
+const t = getDict(locale, lang);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const tz = Astro.locals.timeZone;
@@ -21,8 +23,8 @@ const tz = Astro.locals.timeZone;
 const now = new Date();
 const activity = getProgress().activityDays(email, now, tz);
 const [stats, progress] = await Promise.all([
-  getStudy().getStats(email, now, tz, activity),
-  getProgress().getProgress(email, now, tz, activity),
+  getStudy().getStats(email, now, tz, activity, lang),
+  getProgress().getProgress(email, now, tz, activity, lang),
 ]);
 const maxCount = Math.max(1, ...stats.activity.map((day) => day.count));
 const ratingRows = [
@@ -68,8 +70,9 @@ const words = [
   { name: t.statsPage.learning, n: progress.mastery.learning, color: "bg-gold" },
   { name: t.statsPage.fresh, n: progress.mastery.fresh, color: "bg-line" },
 ];
-// What is already theirs goes first.
-const achievements = [...progress.achievements].sort((a, b) => Number(b.done) - Number(a.done));
+// What is already theirs goes first. Whoever does not learn French has no genders to get right.
+const learnsFrench = Astro.locals.user?.learning.includes("fr");
+const achievements = progress.achievements.filter((a) => a.done || a.id !== "gender_50" || learnsFrench).sort((a, b) => Number(b.done) - Number(a.done));
 ---
 
 <AppShell title={`${t.statsPage.title} — Mots`} back={back}>
@@ -85,7 +88,7 @@ const achievements = [...progress.achievements].sort((a, b) => Number(b.done) - 
         <div class="stat-track"><div class="goal-bar" style={`width:${levelPct}%`} /></div>
         <p class="stat-note">
           {fmt(t.statsPage.xpTotal, { xp: formatNumber(progress.totalXp, locale) })}
-          {nextLevel && ` · ${fmt(t.statsPage.toNext, { n: formatNumber(nextLevel - progress.totalXp, locale), level: LEVELS[progress.level.index + 1]?.es ?? "" })}`}
+          {nextLevel && ` · ${fmt(t.statsPage.toNext, { n: formatNumber(nextLevel - progress.totalXp, locale), level: LEVELS[progress.level.index + 1]?.[lang] ?? "" })}`}
         </p>
       </div>
       <div class="stat-cell">

@@ -39,7 +39,7 @@ describe("a press has its sound", () => {
 
 describe("the switches of sound, vibration and movement", () => {
   it.each([["es", es], ["en", en]] as const)("%s: every line has its name, its explanation and its control", (_, dict) => {
-    const html = renderToString(h(FxPrefs, { labels: dict.settings }));
+    const html = renderToString(h(FxPrefs, { labels: dict.settings, french: true }));
     // Vibration only shows on phones that have it, once the browser has said so.
     expect(html.match(/role="switch"/g)).toHaveLength(3);
     expect(html.match(/role="radiogroup"/g)).toHaveLength(2);
@@ -49,6 +49,10 @@ describe("the switches of sound, vibration and movement", () => {
     expect(wanted).toHaveLength(10);
     for (const id of wanted) expect(ids).toContain(id);
     for (const key of ["fxSounds", "fxUi", "fxVolume", "fxVoice", "fxMotion", "fxArticles"] as const) expect(html).toContain(dict.settings[key]);
+    // The colours of le and la are nothing for somebody who only learns English.
+    const english = renderToString(h(FxPrefs, { labels: dict.settings, french: false }));
+    expect(english).not.toContain(dict.settings.fxArticles);
+    expect(english.match(/role="switch"/g)).toHaveLength(3);
   });
 
   it("a switch that is on is drawn on, also with its text between the box and the track", () => {

@@ -6,11 +6,11 @@ import { getClassTests } from "../../../lib/class-tests";
 
 export const prerender = false;
 
-const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const test = await getClassTests().forStudent(email, Astro.params.id ?? "");
 if (!test) return Astro.redirect("/app/classes");
+const t = getDict(Astro.locals.locale, (test.questions[0] ?? test.corrected[0])?.learnt);
 ---
 
 <AppShell title={`${test.title} — Mots`} immersive>

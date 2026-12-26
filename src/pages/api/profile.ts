@@ -1,11 +1,12 @@
 import type { APIRoute } from "astro";
 import { errorResponse, readBody, seeOther } from "../../lib/api";
 import { done, failed } from "../../lib/forms";
+import { activeLang } from "../../lib/learning";
 import { NICKNAME_ERRORS, getProfiles } from "../../lib/profiles";
 
 export const prerender = false;
 
-/** POST /api/profile  { displayName?, level?, avatar? } (avatar: JSON from the editor) */
+/** POST /api/profile  { displayName?, level?, avatar? } (avatar: JSON from the editor; the level is that of the language on screen) */
 export const POST: APIRoute = async ({ request, locals }) => {
   const email = locals.user?.email;
   if (!email) return errorResponse("Not signed in.", 401);
@@ -18,7 +19,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     displayName,
     level: pick("level"),
     avatar: pick("avatar"),
-  });
+  }, activeLang(locals.user));
   if (error && !isJson && (Object.values(NICKNAME_ERRORS) as string[]).includes(error)) {
     // Avatar and level were saved; show the nickname problem next to the field.
     const params = new URLSearchParams({ nickError: error, nick: (displayName ?? "").slice(0, 60) });

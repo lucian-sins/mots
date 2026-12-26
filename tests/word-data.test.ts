@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import commonEnglish from "../src/data/common-words-en";
 import examplesEn from "../src/data/examples-en";
+import examplesEnglish from "../src/data/examples-english";
 import examplesEs from "../src/data/examples-es";
 import { firstTranslation } from "../src/data/first-translations";
 import { nameMeant } from "../src/data/names";
@@ -37,14 +39,34 @@ describe("the example sentences", () => {
       expect(wrong(forms, (line) => saysAForm(line.split("|")[2]!, line.split("=")[0]!))).toEqual([]);
     });
   }
+
+  it("for English have the word itself in the sentence, and only ask for words and meanings of our list", () => {
+    const lines = examplesEnglish.trim().split("\n");
+    expect(lines.length).toBeGreaterThan(7_000);
+    // Without a number: written for Mots.
+    expect(wrong(lines, (line) => /^[^|=]+=[^|=]+\|\d*\|\p{Lu}[^|]*[.!?]\|[\p{Lu}¿¡][^|]*[.!?]$/u.test(line))).toEqual([]);
+    const keys = lines.map((line) => line.split("|")[0]!);
+    expect(keys).toEqual([...new Set(keys)].sort((a, b) => (a < b ? -1 : 1)));
+    expect(wrong(lines, (line) => !/[’‘«»"“”]| {2}/.test(line))).toEqual([]);
+    const words = (text: string) => ` ${normalizeForMatch(text).split(/[^\p{L}'-]+/u).filter(Boolean).join(" ")} `;
+    expect(wrong(lines, (line) => words(line.split("|")[2]!).includes(words(line.split("=")[0]!)))).toEqual([]);
+    const listed = new Set(commonEnglish.trim().split("\n").flatMap((line) => {
+      const [word, , , , es] = line.split("|") as [string, string, string, string, string];
+      return es.split(",").map((meaning) => normalizeForMatch(`${word.replace(/\*$/, "")}=${meaning.replace(/ (?:m|f|mf|mp|fp)$/, "")}`));
+    }));
+    expect(wrong(keys, (key) => listed.has(key))).toEqual([]);
+    // Nearly every meaning has one.
+    expect(listed.size - keys.length).toBeLessThan(30);
+  });
 });
 
 describe("the translations checked by hand", () => {
   const lists = [...source("first-translations.ts").matchAll(/"(\w\w):(\w\w)": `([^`]+)`/g)].map(([, from, to, text]) => ({ from: from as Lang, to: to as Lang, pairs: text!.split(",").map((pair) => pair.trim().split("=")) }));
 
-  it("are there for all four directions", () => {
-    expect(lists.map(({ from, to }) => `${from}:${to}`).sort()).toEqual(["en:fr", "es:fr", "fr:en", "fr:es"]);
-    for (const { pairs } of lists) expect(pairs.length).toBeGreaterThan(300);
+  it("are there for every direction", () => {
+    expect(lists.map(({ from, to }) => `${from}:${to}`).sort()).toEqual(["en:es", "en:fr", "es:en", "es:fr", "fr:en", "fr:es"]);
+    // English has its own list, so few of its words need one here.
+    for (const { from, to, pairs } of lists) expect(pairs.length, `${from}:${to}`).toBeGreaterThan([from, to].includes("fr") ? 300 : 10);
   });
 
   it("are pairs of words as a card stores them, each word once", () => {

@@ -155,6 +155,35 @@ describe("server and client agree", () => {
   });
 });
 
+describe("a Spanish answer without the word that has to follow it", () => {
+  const es = (typed: string, ...accepted: string[]) => gradeAnswer(typed, accepted, false, "es");
+
+  it("is right, and so is the longer one", () => {
+    expect([es("asistir", "asistir a"), es("asistir a", "asistir")]).toEqual(["correct", "correct"]);
+    expect([es("casarse", "casarse con"), es("entrar a", "entrar en"), es("debajo", "debajo de")]).toEqual(["correct", "correct", "correct"]);
+    expect([es("depender", "contar con, depender de"), es("la mayoría", "la mayoría de")]).toEqual(["correct", "correct"]);
+    expect(answerAlternatives("depender de, contar con", "es", "depender").matched).toBe("depender de");
+  });
+
+  it("may have a slip like any other", () => {
+    expect([es("casase", "casarse con"), es("casarse cn", "casarse con"), es("despues", "después de")]).toEqual(["almost", "almost", "almost"]);
+    expect(es("morir", "casarse con")).toBe("wrong");
+  });
+
+  it("is wrong where it is another word", () => {
+    for (const [typed, word] of [["dejar", "dejar de"], ["gracias", "gracias a"], ["salir", "salir con"], ["quedarse", "quedarse con"], ["algo", "algo de"], ["en casa", "en casa de"], ["volver", "volver a"], ["junto con", "junto a"]] as const) {
+      expect(es(typed, word), word).not.toBe("correct");
+      expect(es(word, typed), word).not.toBe("correct");
+    }
+    expect(es("ir a", "ir")).toBe("wrong");
+  });
+
+  it("only goes for Spanish", () => {
+    expect(gradeAnswer("avoir besoin", ["avoir besoin de"], false, "fr")).toBe("wrong");
+    expect(gradeAnswer("depend", ["depend on"], false, "en")).toBe("wrong");
+  });
+});
+
 describe("feedback alternatives", () => {
   it("names the matched alternative and up to 3 others", () => {
     const r = answerAlternatives("con, en colaboración con, en compañía de o junto con", "es", "con");

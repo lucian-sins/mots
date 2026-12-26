@@ -591,6 +591,14 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE users ADD COLUMN people_told_at TEXT NOT NULL DEFAULT ''",
   // Notifications about shared streaks.
   "ALTER TABLE push_prefs ADD COLUMN people INTEGER NOT NULL DEFAULT 1",
+  // The languages somebody learns, the one on screen first ("en,fr"; '' = French, see learning.ts), and their own level in
+  // the ones other than French ({"en":"B1"}; French stays in users.level).
+  "ALTER TABLE users ADD COLUMN learning TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN levels TEXT NOT NULL DEFAULT '{}'",
+  // The language a class or group is about, that an answer was given in, and of a mini reading. All there was is French.
+  "ALTER TABLE groups ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
+  "ALTER TABLE review_logs ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
+  "ALTER TABLE readings ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

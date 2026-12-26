@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { articleFor, articleParts, genderTag, withArticle } from "../src/lib/articles";
 import { gradeAnswer } from "../src/lib/grading";
 import { Kaikki, entryUrl, posHint, recordingScore } from "../src/lib/kaikki";
-import { MODES, frenchIsSource, isLang, isMode, otherLang, MODE_LANGS } from "../src/lib/lang";
+import { MODES, isLang, isMode, learntIsSource, otherLang, MODE_LANGS } from "../src/lib/lang";
 import { wordVariants } from "../src/lib/lingualibre";
 import { guessLanguage } from "../src/lib/french";
 import { normaliseSpoken } from "../src/lib/spoken";
@@ -18,26 +18,27 @@ import { toPlayable } from "../src/lib/study-modes";
 import type { Card } from "../src/lib/decks";
 
 describe("mode helpers", () => {
-  it("knows four modes with French on one side", () => {
-    expect([...MODES].sort()).toEqual(["enfr", "esfr", "fren", "fres"]);
+  it("knows four modes with French on one side and two with English and Spanish", () => {
+    expect([...MODES].sort()).toEqual(["enes", "enfr", "esen", "esfr", "fren", "fres"]);
     for (const mode of MODES) {
       expect(isMode(mode)).toBe(true);
       const { source, target } = MODE_LANGS[mode];
-      expect([source, target]).toContain("fr");
+      expect([source, target]).toContain(/fr/.test(mode) ? "fr" : "en");
     }
-    expect(isMode("enes")).toBe(false);
+    expect(isMode("frfr")).toBe(false);
     expect(isLang("en")).toBe(true);
   });
 
-  it("finds the other language and the French side", () => {
+  it("finds the learner's language and the side of the one being learnt", () => {
     expect(otherLang("esfr")).toBe("es");
     expect(otherLang("fres")).toBe("es");
     expect(otherLang("enfr")).toBe("en");
     expect(otherLang("fren")).toBe("en");
-    expect(frenchIsSource("fren")).toBe(true);
-    expect(frenchIsSource("fres")).toBe(true);
-    expect(frenchIsSource("enfr")).toBe(false);
-    expect(frenchIsSource("esfr")).toBe(false);
+    expect(learntIsSource("fren")).toBe(true);
+    expect(learntIsSource("fres")).toBe(true);
+    expect(learntIsSource("enfr")).toBe(false);
+    expect(learntIsSource("esfr")).toBe(false);
+    expect([otherLang("enes"), learntIsSource("enes"), otherLang("esen"), learntIsSource("esen")]).toEqual(["es", true, "es", false]);
   });
 });
 

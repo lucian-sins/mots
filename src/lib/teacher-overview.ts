@@ -8,7 +8,7 @@ import type { Client } from "@libsql/client";
 import { ClassRepo } from "./classes";
 import { getDb } from "./db";
 import type { GroupResult } from "./groups";
-import { type Mode, frenchIsSource, isMode, otherLang } from "./lang";
+import { type LearntLang, type Mode, isMode, learntIsSource, learntLang, otherLang } from "./lang";
 
 const DAY_MS = 86_400_000;
 export const INACTIVE_DAYS = 7;
@@ -48,12 +48,13 @@ export interface HardWord {
   fr: string;
   other: string;
   otherLang: "es" | "en";
+  learnt: LearntLang;
   misses: number;
   answers: number;
 }
 
 export interface TeacherOverview {
-  classes: { id: string; name: string; emoji: string }[];
+  classes: { id: string; name: string; emoji: string; lang: LearntLang }[];
   students: number;
   activeStudents: number;
   attention: AttentionRow[];
@@ -74,7 +75,7 @@ export async function teacherOverview(
   const [mine, roster] = await Promise.all([repo.listMyClasses(teacherId), repo.teacherRoster(teacherId, {}, now)]);
   if (!mine.ok) return mine;
   if (!roster.ok) return roster;
-  const classes = mine.value.filter((c) => !c.archived).map(({ id, name, emoji }) => ({ id, name, emoji }));
+  const classes = mine.value.filter((c) => !c.archived).map(({ id, name, emoji, lang }) => ({ id, name, emoji, lang }));
   const value: TeacherOverview = {
     classes,
     students: roster.value.length,
@@ -156,8 +157,8 @@ export async function teacherOverview(
   });
   value.hardWords = hard.rows.map((row) => {
     const mode: Mode = isMode(row.mode) ? row.mode : "fres";
-    const [fr, other] = frenchIsSource(mode) ? [row.text, row.answer] : [row.answer, row.text];
-    return { cardId: String(row.card_id), fr: String(fr), other: String(other), otherLang: otherLang(mode), misses: Number(row.misses), answers: Number(row.answers) };
+    const [fr, other] = learntIsSource(mode) ? [row.text, row.answer] : [row.answer, row.text];
+    return { cardId: String(row.card_id), fr: String(fr), other: String(other), otherLang: otherLang(mode), learnt: learntLang(mode), misses: Number(row.misses), answers: Number(row.answers) };
   });
   return { ok: true, value };
 }

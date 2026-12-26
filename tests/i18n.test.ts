@@ -71,8 +71,8 @@ describe("i18n dictionaries", () => {
     expect(offline).toContain("Offline");
     expect(offline).toContain('lang="en"');
     const manifest = readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8");
-    expect(manifest).toContain("French ⇄ Spanish");
-    expect(manifest).toContain("French vocabulary");
+    expect(manifest).toContain("francés e inglés");
+    expect(manifest).toContain("French and English vocabulary");
   });
 
   it("translates library messages into Spanish and leaves English alone", () => {

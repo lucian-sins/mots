@@ -16,9 +16,10 @@ import {
   getSettings,
 } from "../../lib/profiles";
 import Flag from "../../components/Flag.astro";
-import { LOCALES, getDict, translateMessage } from "../../i18n";
+import { LOCALES, fmt, getDict, translateMessage } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
 import { storedAvatarHasGender } from "../../lib/avatar-editor";
+import { activeLang } from "../../lib/learning";
 import { parentOf } from "../../lib/nav";
 import { PASSWORD_MAX_LENGTH as PASSWORD_MAX, PASSWORD_MIN_LENGTH as PASSWORD_MIN } from "../../lib/password";
 
@@ -26,10 +27,11 @@ export const prerender = false;
 
 const back = parentOf(Astro.url.pathname)!;
 
-const t = getDict(Astro.locals.locale);
+const lang = activeLang(Astro.locals.user);
+const t = getDict(Astro.locals.locale, lang);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-const profile = await getProfiles().get(email);
+const profile = await getProfiles().get(email, lang);
 const [settings, pushPrefs] = await Promise.all([getSettings(email), getPushPrefs(email)]);
 // Nickname problem from /api/profile (avatar and level were still saved).
 const knownNickErrors: string[] = Object.values(NICKNAME_ERRORS);
@@ -96,7 +98,7 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
           {nickError && <span id="nick-error" role="alert" class="mt-1.5 block text-sm font-normal text-terracotta-deep">{nickError}</span>}
         </label>
         <label class="block text-sm font-medium">
-          {t.profile.level}
+          {Astro.locals.user!.learning.length > 1 ? fmt(t.profile.levelIn, { lang: t.lang[lang] }) : t.profile.level}
           <select class="input mt-1.5" name="level">
             <option value="" selected={profile.level === ""}>{t.profile.levelNone}</option>
             {LEVELS.map((level) => <option value={level} selected={profile.level === level}>{level}</option>)}
@@ -128,7 +130,7 @@ const avatarReady = storedAvatarHasGender(profile.avatar);
     <section class="mt-6 panel" id="sound">
       <h2 class="font-display text-2xl">{t.settings.fxTitle}</h2>
       <p class="mt-1 text-sm text-ink-soft">{t.settings.fxIntro}</p>
-      <FxPrefs client:load labels={t.settings} />
+      <FxPrefs client:load labels={t.settings} french={Astro.locals.user!.learning.includes("fr")} />
     </section>
     <section class="mt-6 panel" id="notifications">
       <h2 class="font-display text-2xl">{t.push.title}</h2>

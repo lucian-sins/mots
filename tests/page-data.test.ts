@@ -125,15 +125,17 @@ describe("continue rows on home (#4)", () => {
     vi.doMock("../src/lib/decks", () => ({ getDeckRepo: () => ({ getDeck }) }));
     vi.doMock("../src/lib/study-sessions", () => ({
       getStudySessions: () => ({
-        listUnfinished: async () => [{ id: "s1", deckIds: ["gone"] }, { id: "s2", deckIds: ["d2"] }, { id: "s3", deckIds: ["d3"] }],
+        listUnfinished: async () => [{ id: "s1", lang: "fr", deckIds: ["gone"] }, { id: "e1", lang: "en", deckIds: ["d1"] }, { id: "s2", lang: "fr", deckIds: ["d2"] }, { id: "s3", lang: "fr", deckIds: ["d3"] }],
       }),
     }));
     const { loadContinueRows } = await import("../src/lib/study-options");
-    const one = await loadContinueRows("a@example.com", 1);
+    const one = await loadContinueRows("a@example.com", "fr", 1);
     expect(one.map((r) => r.session.id)).toEqual(["s2"]);
     expect(getDeck).toHaveBeenCalledTimes(2);
-    const all = await loadContinueRows("a@example.com");
+    const all = await loadContinueRows("a@example.com", "fr");
     expect(all.map((r) => r.session.id)).toEqual(["s2", "s3"]);
+    // Only the rounds of the language on screen.
+    expect((await loadContinueRows("a@example.com", "en")).map((r) => r.session.id)).toEqual(["e1"]);
     vi.doUnmock("../src/lib/decks");
     vi.doUnmock("../src/lib/study-sessions");
   });

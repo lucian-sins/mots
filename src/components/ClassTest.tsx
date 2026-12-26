@@ -117,7 +117,7 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
             <li key={i} class="flex items-start gap-3 py-3">
               <span class={`work-mark ${c.points === 1 ? "is-right" : c.points > 0 ? "is-half" : "is-wrong"}`} aria-hidden="true">{c.points === 1 ? <Icon name="check" size={16} /> : c.points > 0 ? "½" : <Icon name="close" size={16} />}</span>
               <span class="min-w-0">
-                <span class="block"><span lang={c.lang}>{c.prompt}</span> → <strong lang="fr">{c.answer}</strong></span>
+                <span class="block"><span lang={c.lang}>{c.prompt}</span> → <strong lang={c.learnt}>{c.answer}</strong></span>
                 {c.points < 1 && <span class="block text-sm text-ink-soft">{fmt(labels.testYours, { given: c.given || labels.testEmpty })}{c.points > 0 ? ` · ${labels.testHalf}` : ""}</span>}
               </span>
             </li>
@@ -162,7 +162,7 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
           <input
             ref={field}
             class="input work-input"
-            lang="fr"
+            lang={question.learnt}
             value={answers[at]}
             maxLength={200}
             placeholder={labels.testPlaceholder}
@@ -176,7 +176,7 @@ export default function ClassTest({ test: initial, labels, ui, locale, networkEr
         ) : (
           <div class="work-options" role="radiogroup" aria-label={labels.testAsk}>
             {question.options.map((option) => (
-              <button type="button" key={option} role="radio" aria-checked={answers[at] === option} class="work-option" lang="fr" onClick={() => answer(option)}>{option}</button>
+              <button type="button" key={option} role="radio" aria-checked={answers[at] === option} class="work-option" lang={question.learnt} onClick={() => answer(option)}>{option}</button>
             ))}
           </div>
         )}

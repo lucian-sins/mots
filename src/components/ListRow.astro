@@ -4,16 +4,20 @@
  * top from 768px. The whole row links to `href`; the `action` slot (a form
  * button) replaces the chevron and sits above the link. Used by Decks and Grupos.
  */
+import Flag from "./Flag.astro";
 import NavIcon from "./NavIcon.astro";
 import { DeckTile, type DeckTileDeck } from "./DeckTile";
+import type { LearntLang } from "../lib/lang";
 
 interface Props {
   href: string;
   tile: DeckTileDeck;
   pinned?: boolean;
+  /** The flag beside the name, with its accessible name. */
+  flag?: { lang: LearntLang; name: string };
 }
 
-const { href, tile, pinned = false } = Astro.props;
+const { href, tile, pinned = false, flag } = Astro.props;
 const hasAction = Astro.slots.has("action");
 ---
 
@@ -21,7 +25,7 @@ const hasAction = Astro.slots.has("action");
   <a href={href} class="deck-row-link">
     <DeckTile deck={tile} size={48} pinned={pinned} />
     <span class="deck-row-text">
-      <span class="deck-row-name">{tile.name}</span>
+      <span class="deck-row-name">{tile.name}{flag && <Flag lang={flag.lang} name={flag.name} />}</span>
       <slot />
     </span>
   </a>

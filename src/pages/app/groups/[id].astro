@@ -17,7 +17,7 @@ import GroupDeckCard from "../../../components/GroupDeckCard.astro";
 import { accuracyPercent, extraNickname, progressPercent, todayInTimeZone } from "../../../components/teacher-ui";
 import { getChallenges } from "../../../lib/challenges";
 import { getProgress } from "../../../lib/progress";
-import { type Mode, MODE_LANGS, isMode, otherLang } from "../../../lib/lang";
+import { type Mode, isMode, learntIsSource, learntLang, otherLang } from "../../../lib/lang";
 import { getDeckRepo, mayAdd } from "../../../lib/decks";
 import { getGroups, teachesClass } from "../../../lib/groups";
 import { getTeacher, MAX_ANNOUNCEMENT_LENGTH } from "../../../lib/teacher";
@@ -28,18 +28,18 @@ import { parentOf } from "../../../lib/nav";
 export const prerender = false;
 
 const locale = Astro.locals.locale;
-const t = getDict(locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const groupId = Astro.params.id ?? "";
 const repo = getGroups();
 const group = await repo.getGroup(email, groupId);
 if (!group) return Astro.redirect("/app/groups?error=Group+not+found.");
+const t = getDict(locale, group.lang);
 
 const teacherRepo = getTeacher();
 const deckRepo = getDeckRepo();
 // `group` is passed on so the helpers do not look it up again.
-const [members, invites, decks, activity, myDecks, announcements, progressResult, studyDecks, sharedWithMe, ranking, challenges] =
+const [members, invites, decks, activity, allMyDecks, announcements, progressResult, allStudyDecks, allSharedWithMe, ranking, challenges] =
   await Promise.all([
     repo.listMembers(email, groupId, group),
     repo.listInvites(email, groupId, group),
@@ -53,6 +53,11 @@ const [members, invites, decks, activity, myDecks, announcements, progressResult
     getProgress().groupRanking(group.id),
     getChallenges().list(email, group.id, 5, group),
   ]);
+// My decks of the language of this group: the others have no place here.
+const fits = (deck: { mode: Mode }) => learntLang(deck.mode) === group.lang;
+const myDecks = allMyDecks.filter(fits);
+const studyDecks = allStudyDecks.filter(fits);
+const sharedWithMe = allSharedWithMe.filter(fits);
 const classProgress = progressResult && progressResult.ok ? progressResult.value : null;
 // A column nobody fills is not drawn.
 const anyLevel = !!classProgress?.members.some((member) => member.markers.level);
@@ -71,11 +76,11 @@ const wordsByDeck = await deckRepo.cardWordsForDecks([...studyDecks.map((d) => d
 const chatWordsOf = (deckIdList: { id: string; mode: Mode }[]) => {
   const words = new Set<string>();
   for (const d of deckIdList) {
-    const frenchIsText = MODE_LANGS[d.mode].source === "fr";
+    const learntIsText = learntIsSource(d.mode);
     const other = otherLang(d.mode);
     for (const c of wordsByDeck.get(d.id) ?? []) {
-      words.add((frenchIsText ? c.text : c.answer).toLowerCase());
-      if (other === "en") words.add((frenchIsText ? c.answer : c.text).toLowerCase());
+      words.add((learntIsText ? c.text : c.answer).toLowerCase());
+      if (other === "en") words.add((learntIsText ? c.answer : c.text).toLowerCase());
     }
   }
   return [...words];
@@ -293,6 +298,7 @@ function activityText(kind: string, name: string, detail: string): string {
           client:load
           groupId={group.id}
           groupName={group.name}
+          learnt={group.lang}
           latestDeckMode={latestDeck?.mode}
           me={myKey}
           canModerate={canManage}

@@ -5,7 +5,7 @@ import { isList, parseEntries } from "../lib/quickadd";
 import { sideArticle } from "../lib/articles";
 import { Flag } from "./Flag";
 import { Icon } from "./ui/icons";
-import { type Gender, type Lang, type Mode, MODE_LANGS, otherLang } from "../lib/lang";
+import { type Gender, type Lang, type Mode, MODE_LANGS, flipMode, learntLang, modeOf, otherLang } from "../lib/lang";
 
 interface Props {
   deckId: string;
@@ -43,24 +43,27 @@ interface Row {
   status: Status;
 }
 
+/** The language somebody types in, kept for the next time (apart for each language they learn). */
 const LANG_KEY = "mots.quickadd.lang";
 let nextId = 1;
 
 export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlurals }: Props) {
-  const [typed, setTyped] = useState<Lang>(() => (mode === "enfr" ? "en" : "fr"));
+  const learnt = learntLang(mode);
+  const key = learnt === "fr" ? LANG_KEY : `${LANG_KEY}.${learnt}`;
+  const [typed, setTyped] = useState<Lang>(() => (mode === "enfr" ? "en" : learnt));
   const [text, setText] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
-  // The deck's non-French language (Spanish or English).
-  const second: Lang = otherLang(mode);
-  const other: Lang = typed === "fr" ? second : "fr";
+  // The learner's own language in this deck (Spanish or English).
+  const second = otherLang(mode);
+  const other: Lang = typed === learnt ? second : learnt;
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(LANG_KEY);
-      if (saved === "fr" || saved === second) setTyped(saved);
+      const saved = localStorage.getItem(key);
+      if (saved === learnt || saved === second) setTyped(saved);
     } catch {
       /* storage unavailable */
     }
@@ -70,7 +73,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
     setTyped(lang);
     setRows([]);
     try {
-      localStorage.setItem(LANG_KEY, lang);
+      localStorage.setItem(key, lang);
     } catch {
       /* ignore */
     }
@@ -82,8 +85,8 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
 
   async function lookUp(row: Row, lang: Lang) {
     // Looking up "chat" from French uses the fr→es direction, and vice versa.
-    const english = second === "en";
-    const lookupMode: Mode = lang === "fr" ? (english ? "fren" : "fres") : english ? "enfr" : "esfr";
+    const fromLearnt = modeOf(learnt, second);
+    const lookupMode: Mode = lang === learnt ? fromLearnt : flipMode(fromLearnt);
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",
@@ -203,7 +206,7 @@ export default function QuickAdd({ deckId, mode, labels: t, langNames, cardPlura
         <div class="typing-in">
           <span id="typing-in">{t.typingIn}</span>
           <div class="segmented segmented-compact" role="radiogroup" aria-labelledby="typing-in">
-            {(["fr", second] as Lang[]).map((lang) => (
+            {([learnt, second] as Lang[]).map((lang) => (
               <button type="button" role="radio" aria-checked={typed === lang} class="segmented-item" onClick={() => chooseLang(lang)}>
                 <Flag lang={lang} size={20} />
                 {langNames[lang]}

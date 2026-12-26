@@ -11,6 +11,8 @@
  * P1 will add decks, cards, review_logs and cache tables.
  */
 
+import type { LearntLang } from "./lang";
+
 export type Role = "member" | "admin";
 
 export interface UserRecord {
@@ -41,6 +43,8 @@ export interface SessionRecord {
   role?: Role;
   /** The teacher flag at lookup time: shows the teacher tab (every teacher page and route checks it again). */
   teacher?: boolean;
+  /** The languages they learn, the one on screen first (set by getSession). */
+  learning?: LearntLang[];
 }
 
 /** Key for a login rate-limit window: one counter per email per 15-minute window. */

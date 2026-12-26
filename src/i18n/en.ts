@@ -1,7 +1,12 @@
-import type { es } from "./es";
+import type { Changes, es } from "./es";
 
 /** English UI strings. Must have exactly the same shape as `es`. */
 export const en: typeof es = {
+  learning: {
+    choose: "Language you are learning",
+    upToDate: "Up to date",
+    start: "Start",
+  },
   meta: {
     tagline: "French vocabulary you actually remember.",
   },
@@ -47,6 +52,12 @@ export const en: typeof es = {
     tagM: "m.",
     tagF: "f.",
     unverified: "Article not verified yet",
+  },
+  /** What a card says about an English word (see WordForms). */
+  forms: {
+    plural: "Plural",
+    past: "Past",
+    participle: "Participle",
   },
   articles: {
     none: "No articles",
@@ -129,6 +140,7 @@ export const en: typeof es = {
     name: "Display name",
     namePlaceholder: "How others should see you",
     level: "Language level",
+    levelIn: "{lang} level",
     levelNone: "Not set",
     save: "Save profile",
     saved: "Profile saved.",
@@ -154,7 +166,8 @@ export const en: typeof es = {
     skip: "Skip",
     skipHelp: "If you skip, we keep this avatar and a nickname taken from your email. Your first and last name are always saved.",
     namesRequired: "They are the only required step.",
-    speak: "I speak:",
+    speak: "What language do you speak?",
+    learn: "What do you want to learn?",
   },
   uiLangOffer: {
     message: "Your deck is for English speakers. Switch the interface to English?",
@@ -600,6 +613,8 @@ export const en: typeof es = {
     makeFeminine: "Now in the feminine",
     makeMasculine: "Now in the masculine",
     makePlural: "Now in the plural",
+    typePast: "Type the past",
+    typeParticiple: "Type the participle",
     articleDefinite: "Which article? le, la, l’ or les",
     articleIndefinite: "Which article? un or une",
     conjugate: "Conjugate",
@@ -1355,6 +1370,8 @@ export const en: typeof es = {
     dirFrEsHint: "You see French, you answer in Spanish",
     dirEnFrHint: "You see English, you answer in French",
     dirFrEnHint: "You see French, you answer in English",
+    dirEsEnHint: "You see Spanish, you answer in English",
+    dirEnEsHint: "You see English, you answer in Spanish",
     iconColor: "Icon and colour",
     preview: "Preview",
     emojiStrip: "Suggested icons",
@@ -1928,7 +1945,7 @@ export const en: typeof es = {
       kind: "Type",
       choice: "Choose",
       write: "Write",
-      kindHint: "Choose: four options. Write: they type the word in French; a small slip is worth half a point.",
+      kindHint: "Choose: four options. Write: they type the word; a small slip is worth half a point.",
       rules: "Each student has one attempt and sees the grade and the corrections at the end.",
       create: "Set the test",
       created: { one: "Test set in {n} class.", other: "Test set in {n} classes." },
@@ -2060,6 +2077,7 @@ export const en: typeof es = {
       studentCount: { one: "{n} student", other: "{n} students" },
       weeklyGoal: "{n} reviews per student and week",
       noGoal: "No weekly goal",
+      lang: "Language",
       name: "Name",
       emoji: "Icon",
       level: "Level",
@@ -2253,4 +2271,34 @@ export const en: typeof es = {
       emptyClasses: "—",
     },
   },
+};
+
+/** The texts of `en` that are others for whoever is learning English: see getDict. */
+export const enForEnglish: Changes<typeof es> = {
+  articles: {
+    definite: "Definite — the · el/la",
+    indefinite: "Indefinite — a/an · un/una",
+  },
+  groups: { intro: "Study with other people: share decks, chat in English and see how the group is doing." },
+  speech: { noVoiceFr: "There is no English voice on this device. Install an English voice in your system settings." },
+  card: { exampleFr: "Example sentence (English)" },
+  games: {
+    modes: {
+      plural: { hint: "See child, type children" },
+      conjugation: { name: "Verbs", hint: "Type the past or the participle" },
+    },
+    noCardsHint: "Try another game or add more words.",
+  },
+  settings: { fxVoice: "Say the word in English" },
+  dashboard: { hello: "Hello," },
+  deckUi: { namePlaceholder: "Unit 1 — Greetings" },
+  statsPage: { achievementNames: { level_3: "Traveller level" } },
+  quickAdd: { hint: "You can also paste a list, or pairs like “the cat = el gato”." },
+  classWork: {
+    testIntroWrite: "Write each word in English.",
+    testIntroChoice: "Choose the English word.",
+    testAsk: "How do you say it in English?",
+    testPlaceholder: "In English",
+  },
+  teach: { printing: { writeHelp: "Write in English:" } },
 };

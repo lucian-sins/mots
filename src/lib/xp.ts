@@ -1,5 +1,7 @@
 /** Experience points, levels and the streak freeze. */
 
+import type { LearntLang } from "./lang";
+
 export type Verdict = "correct" | "almost" | "gender" | "wrong";
 
 /** XP for one answer. Production games are worth more; a combo adds a bonus. */
@@ -33,22 +35,23 @@ export function gradeFor(verdict: Verdict, durationMs: number, recognition: bool
   return 3;
 }
 
+/** The levels of each language have their names in that language. */
 export const LEVELS = [
-  { xp: 0, es: "Débutant", en: "Débutant" },
-  { xp: 300, es: "Curieux", en: "Curieux" },
-  { xp: 1000, es: "Voyageur", en: "Voyageur" },
-  { xp: 2500, es: "Bavard", en: "Bavard" },
-  { xp: 5000, es: "Flâneur", en: "Flâneur" },
-  { xp: 9000, es: "Parisien", en: "Parisien" },
-  { xp: 15000, es: "Académicien", en: "Académicien" },
+  { xp: 0, fr: "Débutant", en: "Beginner" },
+  { xp: 300, fr: "Curieux", en: "Curious" },
+  { xp: 1000, fr: "Voyageur", en: "Traveller" },
+  { xp: 2500, fr: "Bavard", en: "Chatterbox" },
+  { xp: 5000, fr: "Flâneur", en: "Explorer" },
+  { xp: 9000, fr: "Parisien", en: "Londoner" },
+  { xp: 15000, fr: "Académicien", en: "Scholar" },
 ] as const;
 
-export function levelFor(totalXp: number): { index: number; name: string; floor: number; next: number | null } {
+export function levelFor(totalXp: number, lang: LearntLang = "fr"): { index: number; name: string; floor: number; next: number | null } {
   let index = 0;
   for (let i = 0; i < LEVELS.length; i++) if (totalXp >= LEVELS[i].xp) index = i;
   return {
     index,
-    name: LEVELS[index].es,
+    name: LEVELS[index][lang],
     floor: LEVELS[index].xp,
     next: index + 1 < LEVELS.length ? LEVELS[index + 1].xp : null,
   };

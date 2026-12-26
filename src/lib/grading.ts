@@ -8,6 +8,7 @@
  */
 
 import { keepsItsArticle } from "./articles";
+import { americanToo, british } from "./english";
 import type { Lang } from "./lang";
 
 export type Verdict = "correct" | "almost" | "gender" | "wrong";
@@ -85,6 +86,16 @@ function withoutArticle(text: string, lang?: string): string {
 /** An English verb is the same with its "to" and without: to wash, wash. Not so "to the left". */
 const withoutTo = (text: string, lang?: string) => (lang === "en" ? text.replace(/^to (?!(?:the|an?|my|your) )(?=\S)/, "") : text);
 
+/** British and American spelling are the same answer: colour, color. */
+const likeBritish = (text: string, lang?: string) => (lang === "en" ? british(text) : text);
+
+/** Without its last word it is something else: dejar de, dejar. */
+const NEEDS_ITS_END =
+  /^(?:algo de|más de|menos de|nada de|de acuerdo con|en casa de|en cuanto a|frente a|gracias a|junto (?:a|con)|(?:acabar|dejar|hablar|ser|tratar) de|(?:dar|ponerse|saber|volver) a|(?:contar|dar|meterse|quedarse|salir) con)$/;
+
+/** Spanish without the word that has to follow: casarse con, casarse; debajo de, debajo. Either one is right. */
+export const openEnd = (text: string): string => (NEEDS_ITS_END.test(text) ? text : text.replace(/^(.{3,}) (?:a|de|con|en|por)$/, "$1"));
+
 /** Les deux (both) is not deux (two): the article of such an expression belongs to the answer. */
 const isExpression = (text: string, lang?: string) => (lang === "fr" || lang === "es" || lang === "en") && keepsItsArticle(text, lang satisfies Lang);
 
@@ -118,8 +129,8 @@ function articleGender(article: string): "m" | "f" | "" {
  * With `requireArticle`, the right word without its article is only "almost".
  */
 export function gradeAnswer(typed: string, accepted: string[], requireArticle = false, lang?: string, noArticle = false): Verdict {
-  const normal = (text: string) => withoutTo(normalizeAnswer(text), lang);
-  const t = normal(typed);
+  const normal = (text: string) => likeBritish(withoutTo(normalizeAnswer(text), lang), lang);
+  let t = normal(typed);
   if (!t) return "wrong";
   // A word that takes no article (dans, avec, un verbe): the right word with a typed article is only "almost".
   if (noArticle && articleOf(t, lang) && !accepted.some((answer) => isExpression(normal(answer), lang))) {
@@ -128,6 +139,11 @@ export function gradeAnswer(typed: string, accepted: string[], requireArticle = 
   }
   // Any listed alternative is enough; the whole gloss typed out in full is fine too.
   const options = [...new Set(accepted.flatMap((answer) => [...acceptedAnswers(answer, lang), answer]).map(normal).filter(Boolean))];
+  if (lang === "en") options.push(...options.map(americanToo).filter(Boolean)); // tyre, tire
+  if (lang === "es") {
+    options.push(...options.map(openEnd));
+    if (!options.includes(t) && options.includes(openEnd(t))) t = openEnd(t);
+  }
   const typedBare = withoutArticle(t, lang);
   const typedArticle = articleOf(t, lang);
 

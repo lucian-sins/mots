@@ -4,6 +4,7 @@ import ClassTasks from "../../../components/ClassTasks.astro";
 import { classTasks } from "../../../lib/class-tasks";
 import Notice from "../../../components/Notice.astro";
 import { DeckTile } from "../../../components/DeckTile";
+import Flag from "../../../components/Flag.astro";
 import { Icon } from "../../../components/ui/icons";
 import { DEFAULT_CLASS_ICON, iconSetValue } from "../../../lib/icon-set";
 import { listStudentClasses } from "../../../lib/student-classes";
@@ -17,6 +18,7 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
 const [classes, tasks] = await Promise.all([listStudentClasses(email), classTasks(email)]);
+const flags = new Set(classes.map((item) => item.lang)).size > 1;
 ---
 
 <AppShell title={`${t.classes.title} — Mots`} tab="classes">
@@ -55,7 +57,7 @@ const [classes, tasks] = await Promise.all([listStudentClasses(email), classTask
                     size={56}
                   />
                   <span class="class-card-heading">
-                    <span class="class-card-title">{item.name}</span>
+                    <span class="class-card-title">{item.name}{flags && <Flag lang={item.lang} name={t.ui.flags[item.lang]} />}</span>
                     <span class="facts">
                       {[item.level, item.schedule, item.term].filter(Boolean).map((fact) => <span>{fact}</span>)}
                     </span>

@@ -3,7 +3,7 @@ import { errorResponse, json, readBody, seeOther, str } from "../../../lib/api";
 import { normalizeDeckIdentity } from "../../../lib/deck-colors";
 import { RANDOM_COVER, parseCoverChoice } from "../../../lib/deck-covers";
 import { getDeckRepo } from "../../../lib/decks";
-import { isArticleMode, isMode } from "../../../lib/lang";
+import { defaultArticles, isArticleMode, isMode } from "../../../lib/lang";
 import { normalizeCell } from "../../../lib/tsv";
 
 export const prerender = false;
@@ -20,10 +20,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const { isJson, data } = await readBody(request);
   const name = normalizeCell(str(data.name)).slice(0, 80);
   const mode = data.mode;
-  const articleMode = data.articleMode ?? data.article_mode ?? "definite";
 
   if (!name) return errorResponse("Deck name is required.", 400);
   if (!isMode(mode)) return errorResponse("Choose a valid direction.", 400);
+  const articleMode = data.articleMode ?? data.article_mode ?? defaultArticles(mode);
   if (!isArticleMode(articleMode)) return errorResponse("Choose a valid article mode.", 400);
 
   const identity = normalizeDeckIdentity({

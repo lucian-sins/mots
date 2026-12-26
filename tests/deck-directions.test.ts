@@ -11,9 +11,9 @@ import { DeckRepo } from "../src/lib/decks";
 import { MODE_LANGS, MODES } from "../src/lib/lang";
 
 describe("new-deck direction tiles", () => {
-  it("has the four French directions with their flags and labels", () => {
+  it("has the four French directions and the two English ones with their flags and labels", () => {
     expect(DIRECTION_TILES.map((d) => d.mode).sort()).toEqual([...MODES].sort());
-    expect(DIRECTION_TILES.map((d) => d.mode)).toEqual(["esfr", "fres", "enfr", "fren"]);
+    expect(DIRECTION_TILES.map((d) => d.mode)).toEqual(["esfr", "fres", "enfr", "fren", "esen", "enes"]);
     for (const tile of DIRECTION_TILES) {
       expect({ from: tile.from, to: tile.to }).toEqual({
         from: MODE_LANGS[tile.mode].source,
@@ -25,6 +25,7 @@ describe("new-deck direction tiles", () => {
     }
     expect(DIRECTION_TILES.find((d) => d.mode === "fren")).toMatchObject({ from: "fr", to: "en" });
     expect(DIRECTION_TILES.find((d) => d.mode === "enfr")).toMatchObject({ from: "en", to: "fr" });
+    expect(DIRECTION_TILES.find((d) => d.mode === "esen")).toMatchObject({ from: "es", to: "en" });
   });
 
   it("flips a direction to the other way round within the same pair of languages", () => {
@@ -32,6 +33,7 @@ describe("new-deck direction tiles", () => {
     expect(flipMode("fres")).toBe("esfr");
     expect(flipMode("enfr")).toBe("fren");
     expect(flipMode("fren")).toBe("enfr");
+    expect(flipMode("esen")).toBe("enes");
     for (const mode of MODES) expect(flipMode(flipMode(mode))).toBe(mode);
     expect(directionOf("esfr")).toMatchObject({ from: "es", to: "fr" });
   });

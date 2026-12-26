@@ -465,6 +465,7 @@ export function CardTable({ table, pile = 0, look, children }: TableProps) {
           <div key={card.n} class="card-layer is-past" {...layer(back)}>
             <div class="game-stage">
               <div class="card-place">{card.face(look.saying && back === view)}</div>
+              {card.below}
               <div class="session-controls session-controls-row">
                 <button type="button" class="btn-ghost" onClick={look.back} disabled={back >= earlier.length}>
                   <Icon name="arrow-left" size={20} /> {look.labels.previous}

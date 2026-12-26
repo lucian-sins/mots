@@ -1,6 +1,6 @@
 /**
  * Questions made from the words of a deck, for the class tests and the live class game: the prompt is
- * the learner's own language and the answer is always French. A question carries its answer, so it
+ * the learner's own language and the answer is always in the one they learn. A question carries its answer, so it
  * stays on the server; `asked` is the part a student may see.
  */
 
@@ -9,7 +9,7 @@ import { articleFacts, sideArticle } from "./articles";
 import type { Card, Deck } from "./decks";
 import { foldForSearch } from "./fold";
 import { gradeAnswer } from "./grading";
-import { frenchIsSource, otherLang } from "./lang";
+import { type LearntLang, learntIsSource, learntLang, otherLang } from "./lang";
 
 export type QuizKind = "choice" | "write";
 
@@ -17,13 +17,15 @@ export interface Question {
   cardId: string;
   prompt: string;
   lang: "es" | "en";
-  /** The French answer as shown ("la maison"). */
+  /** The language of the answer; tests made before there was a second one do not say it: French. */
+  learnt?: LearntLang;
+  /** The answer as shown ("la maison"). */
   answer: string;
   /** What is accepted when it is typed. */
   accepted: string[];
   /** A verb, an adverb…: a typed article is a mistake. */
   noArticle: boolean;
-  /** The French options, the answer among them (empty when it is typed). */
+  /** The options, the answer among them (empty when it is typed). */
   options: string[];
 }
 
@@ -42,14 +44,15 @@ export function shuffled<T>(items: readonly T[], random: () => number = Math.ran
 
 /** Up to `count` questions, or null when the deck has too few different words. */
 export function buildQuestions(cards: readonly Card[], deck: Deck, count: number, kind: QuizKind, random: () => number = Math.random): Question[] | null {
-  const frFirst = frenchIsSource(deck.mode);
+  const frFirst = learntIsSource(deck.mode);
   const lang = otherLang(deck.mode);
+  const learnt = learntLang(deck.mode);
   const words = cards.flatMap((card) => {
     const word = frFirst ? card.text : card.answer;
     const prompt = (frFirst ? card.answer : card.text).trim();
     if (!word.trim() || !prompt) return [];
-    const mode = deck.articleMode === "none" ? "definite" : deck.articleMode;
-    const answer = sideArticle({ word, lang: "fr", gender: frFirst ? card.sourceGender : card.targetGender, pos: card.pos, af: articleFacts(card) }, mode).full || word;
+    const mode = learnt === "fr" && deck.articleMode === "none" ? "definite" : deck.articleMode;
+    const answer = sideArticle({ word, lang: learnt, gender: frFirst ? card.sourceGender : card.targetGender, pos: card.pos, af: articleFacts(card, deck.mode) }, mode).full || word;
     const accepted = [answer, ...(acceptedFor(card, deck, frFirst ? "write-rev" : "write")?.accepted ?? [word])];
     return [{ card, prompt, answer, accepted, asks: foldForSearch(prompt), says: foldForSearch(answer) }];
   });
@@ -72,17 +75,17 @@ export function buildQuestions(cards: readonly Card[], deck: Deck, count: number
         const wrong = others.filter((word) => !seen.has(word.says) && seen.add(word.says)).slice(0, OPTIONS - 1);
         options = shuffled([answer, ...wrong.map((word) => word.answer)], random);
       }
-      return { cardId: card.id, prompt, lang, answer, accepted: [...new Set(same.flatMap((word) => word.accepted))], noArticle: takesNoArticle(card, "fr"), options };
+      return { cardId: card.id, prompt, lang, learnt, answer, accepted: [...new Set(same.flatMap((word) => word.accepted))], noArticle: takesNoArticle(card, learnt, learnt), options };
     });
 }
 
 /** What a student sees of a question. */
-export const asked = ({ prompt, lang, options }: Question) => ({ prompt, lang, options });
+export const asked = ({ prompt, lang, learnt = "fr", options }: Question) => ({ prompt, lang, learnt, options });
 
 /** 1 for a right answer, half a point for a small slip (an accent, a letter, the article), else 0. */
 export function pointsFor(question: Question, given: string): number {
   if (question.options.length > 0) return given === question.answer ? 1 : 0;
-  const verdict = gradeAnswer(given.slice(0, 200), question.accepted, false, "fr", question.noArticle);
+  const verdict = gradeAnswer(given.slice(0, 200), question.accepted, false, question.learnt ?? "fr", question.noArticle);
   return verdict === "correct" ? 1 : verdict === "wrong" ? 0 : 0.5;
 }
 

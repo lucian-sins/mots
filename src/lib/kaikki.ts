@@ -19,6 +19,8 @@
  *     (written in English), plus English translations from fr.wiktionary.
  *   enfr (English → French): glosses of the English entry in fr.wiktionary
  *     (written in French), plus French translations from en.wiktionary.
+ *   esen (Spanish → English) and enes (English → Spanish), for people who learn English: in the same
+ *     way with the Spanish and the English edition. The English word comes with its British sound.
  *
  * Results are cached in the SQL `cache` table (30 days for hits, 7 for misses).
  */
@@ -28,9 +30,13 @@ import { ensureSchema, getDb } from "./db";
 import { firstTranslation, listedAs, readBackwards } from "../data/first-translations";
 import { isOddForm, isRarelyNoun, meantAsNoun, singularsOf, usualGender } from "../data/nouns";
 import { AF_EPICENE, AF_H_ASPIRE, AF_OTHER_EPICENE, AF_OTHER_PLURAL, AF_PLURAL_ONLY, AF_VERIFIED, isSingleWord, keepsItsArticle, mainWord, stripLeadingArticle } from "./articles";
+import { englishEntries, englishPlural } from "./common-english";
+import { asBritish } from "./english";
+import { type EnglishSounds, englishRecording, englishSounds } from "./english-sounds";
+import { spanishPlural } from "./plurals";
 import { singleFlight } from "./single-flight";
 import { foldForSearch } from "./fold";
-import { type Gender, type Lang, type Mode, MODE_LANGS } from "./lang";
+import { type Gender, type Lang, type LearntLang, type Mode, MODE_LANGS, learntOf } from "./lang";
 import { nameMeant } from "../data/names";
 import { commonDetails, commonEntries, commonLookup } from "./common-words";
 import { sameLetters, withAccents, wordRank } from "./word-rank";
@@ -126,6 +132,10 @@ export interface SlimRecord {
   /** Native recordings (Wikimedia Commons / Lingua Libre), mp3 preferred. */
   audio: string[];
   translations: SlimTranslation[];
+  /** Only of an English word in its own dictionary: how it sounds for those who learn it… */
+  british?: EnglishSounds;
+  /** …and whether it goes without a or an, and without a plural: advice, scissors. */
+  mass?: boolean;
 }
 
 function strArray(value: unknown): string[] {
@@ -159,8 +169,12 @@ function marksAspiratedH(record: Record<string, unknown>): boolean {
   return texts.some((text) => ASPIRATED_H.test(text));
 }
 
-/** Keep only what the app uses, so cached entries stay small. */
-export function slimRecord(record: Record<string, unknown>): SlimRecord {
+/** "advice (uncountable)", "scissors (plural only)": what the English dictionary puts behind a noun. */
+const isMass = (record: Record<string, unknown>) =>
+  (Array.isArray(record.head_templates) ? record.head_templates : []).some((raw) => /\((?:(?:usually|chiefly|mostly|generally) )?uncountable|\bplural only|\b(?:normally|usually) plural\b/.test(String(asRecord(raw)?.expansion ?? "")));
+
+/** Keep only what the app uses, so cached entries stay small. `english`: a word of the English dictionary about English. */
+export function slimRecord(record: Record<string, unknown>, english = false): SlimRecord {
   const senses: SlimSense[] = [];
   for (const rawSense of Array.isArray(record.senses) ? record.senses : []) {
     const sense = asRecord(rawSense);
@@ -245,6 +259,7 @@ export function slimRecord(record: Record<string, unknown>): SlimRecord {
     ipa,
     audio: audio.slice(0, 3),
     translations,
+    ...(english ? { british: englishSounds(record), ...(isMass(record) ? { mass: true } : {}) } : {}),
   };
 }
 
@@ -446,6 +461,9 @@ export function normalizeIpa(raw: string): string {
   return ipa ? `[${ipa}]` : "";
 }
 
+/** How our own lists write a pronunciation: [ʃa] in French, and /kæt/ in English, as its learner's dictionaries do. */
+const ownIpa = (ipa: string, learnt: LearntLang) => (learnt === "en" && ipa ? `/${ipa}/` : normalizeIpa(ipa));
+
 function normalizeKey(text: string): string {
   return text.normalize("NFC").toLowerCase().split(/\s+/).filter(Boolean).join(" ");
 }
@@ -607,6 +625,7 @@ function onlyForm(sense: SlimSense): boolean {
 }
 
 const PLURAL_OF = /^(?:(?:masculin )?pluriels? d|forma del (?:masculino )?plural d|plural of )/i;
+const isPluralForm = (sense: SlimSense) => onlyForm(sense) && PLURAL_OF.test(glossOf(sense));
 /** "Forma del femenino singular de panadero", "Féminin pluriel de vecino". */
 const FEMININE_OF = /^(?:f[ée]minin (?:singulier |pluriel )?d|forma del femenino (?:singular |plural )?d)/i;
 
@@ -886,13 +905,12 @@ export function nounFacts(term: string, lang: Lang, own: SlimRecord[], foreign: 
     // The French edition marks perra as a plural, and the Spanish one has its plural, perras.
     (record) => has(record, "plural-only") || (has(record, "plural") && !has(record, "singular", "invariable") && (here.includes(record) || !here.some(hasPlural))),
   );
-  const isPlural = (sense: SlimSense) => onlyForm(sense) && PLURAL_OF.test(glossOf(sense));
-  const pluralForm = forms.find(isPlural);
+  const pluralForm = forms.find(isPluralForm);
   // The Spanish edition does not mark them: "gafas" is the plural of gafa too, and has no plural of its own.
   const unmarkedPlural = lang === "es" && !all.some((record) => has(record, "singular", "invariable") || hasPlural(record));
   // With amigos, amis are friends, and not the language of that name. Devoirs has "homework" next to "plural of devoir".
   const ofAnother =
-    pluralForm !== undefined && (all.length === 0 || meant.some(({ senses }) => senses.some(isPlural)) || (lang === "fr" && !some({ listed, glossed }) && /s$/.test(meaning)));
+    pluralForm !== undefined && (all.length === 0 || meant.some(({ senses }) => senses.some(isPluralForm)) || (lang === "fr" && !some({ listed, glossed }) && /s$/.test(meaning)));
   return {
     gender,
     epicene: genders.length === 0 && !usual && all.some((record) => genderOf(record) === "both"),
@@ -905,13 +923,15 @@ export function nounFacts(term: string, lang: Lang, own: SlimRecord[], foreign: 
 
 /** Forms no card shows, even if a table has them: "y z’" for y. */
 const UNUSUAL_FORM = ["obsolete", "rare", "familiar"];
+/** Nor these for those who learn English: childer, oxes. */
+const WRONG_IN_ENGLISH = [...UNUSUAL_FORM, "nonstandard", "archaic", "dialectal", "dated", "proscribed", "misspelling"];
 
 /**
  * The plural or the feminine of a word, from the table of its forms: the one that shares its gender or number (elle:
  * elles, not ils; ceux: celles, not celle). "" for a word that is one already, and for what is no spelling: some tables
  * have the phonetics between the forms.
  */
-function formOf(wanted: "plural" | "feminine", term: string, forms: SlimRecord["forms"]): string {
+function formOf(wanted: "plural" | "feminine", term: string, forms: SlimRecord["forms"], unusual: readonly string[] = UNUSUAL_FORM): string {
   const only = (tags: readonly string[], tag: string, other: string) => tags.includes(tag) && !tags.includes(other);
   const isTerm = (form: string) => termKey(form) === termKey(term);
   const own = forms.filter(({ form }) => isTerm(form)).flatMap(({ tags }) => tags);
@@ -924,7 +944,7 @@ function formOf(wanted: "plural" | "feminine", term: string, forms: SlimRecord["
       !isTerm(form) &&
       /^[\p{L}\p{M}'’ -]+$/u.test(form) &&
       /\s/.test(form) === /\s/.test(term) &&
-      !UNUSUAL_FORM.some((tag) => tags.includes(tag)) &&
+      !unusual.some((tag) => tags.includes(tag)) &&
       only(tags, "plural", "singular") === (wanted === "plural" || plural) &&
       only(tags, "feminine", "masculine") === (wanted === "feminine" || feminine) &&
       !isOddForm(form),
@@ -968,6 +988,8 @@ export interface WordDetails extends WordInfo {
   lemma: string;
   /** The pages with the recordings did not load. */
   unheard?: boolean;
+  /** An English word that is said in two ways (close, use): a recording from elsewhere may be the other one. */
+  twoWays?: boolean;
 }
 
 /** The recording that says the word most surely; "" when the pages have none. */
@@ -1106,7 +1128,8 @@ export class Kaikki {
     word: string,
   ): Promise<SlimRecord[]> {
     const url = entryUrl(editionLang, entryLang, word);
-    const key = `kaikki3:${url}`;
+    const english = editionLang === "en" && entryLang === "en";
+    const key = `${english ? "kaikki4" : "kaikki3"}:${url}`;
     const cached = await this.cacheGet(key);
     if (cached !== null) return cached;
 
@@ -1117,7 +1140,7 @@ export class Kaikki {
         await this.cacheSet(key, [], MISS_TTL);
         return [];
       }
-      const records = parseJsonl(body).map(slimRecord);
+      const records = parseJsonl(body).map((record) => slimRecord(record, english));
       await this.cacheSet(key, records, records.length > 0 ? HIT_TTL : MISS_TTL);
       return records;
     });
@@ -1301,7 +1324,7 @@ export class Kaikki {
       for (const record of await this.entries(edition, src, word)) {
         for (const sense of record.senses) {
           const base = sense.formOf[0];
-          if (base && base !== word && record.pos !== "verb" && onlyForm(sense) && PLURAL_OF.test(glossOf(sense))) bases.add(base);
+          if (base && base !== word && record.pos !== "verb" && isPluralForm(sense)) bases.add(base);
         }
       }
     }
@@ -1407,12 +1430,25 @@ export class Kaikki {
     // Gafas is a word of its own; zapatos, and huesos with only a rare meaning, have those of their singular.
     if (!options.some(listed)) {
       for (const base of await this.singulars(word, src, tgt)) {
+        const learnt = learntOf(src, tgt);
         const plural = async (term: string) => {
           // In English only nouns have one: petits is small, and portes is doors.
-          if (tgt === "en" && (await this.details(base, src, "", tgt, term)).pos !== "noun") return term;
-          return (await this.details(term, tgt, "noun", src, base)).plural || (/[sxz]$/i.test(term) ? term : "");
+          if (tgt === "en" && (this.ownDetails(base, src, "", tgt, term) ?? (await this.details(base, src, "", tgt, term))).pos !== "noun") return term;
+          const own = this.ownDetails(term, tgt, "noun", src, base);
+          // Our lists have the plurals of the words being learnt, and only of those.
+          if (own && tgt !== learnt && tgt !== "fr") return own.pos !== "noun" && own.pos !== "adj" ? "" : tgt === "es" ? spanishPlural(term) : englishPlural(term);
+          const one = own ?? (await this.details(term, tgt, "noun", src, base));
+          // Consejos is advice.
+          return one.plural || (/[sxz]$/i.test(term) || (one.pluralOnly && learnt === "en") ? term : "");
         };
-        await add(this.through(word, base, src, tgt, plural, "plural"));
+        const ours = this.ownAnswer(base, mode)?.meanings;
+        // Then nobody needs what is doubtful: flores is no menstruation.
+        if (ours) options.splice(0, options.length, ...options.filter(({ score }) => score === CHECKED_BY_HAND));
+        await add(
+          ours
+            ? Promise.all(ours.map(async (meaning, place) => ({ score: CHECKED_BY_HAND - 1 - place / 10, listed: false, meaning: { ...meaning, context: "", term: await plural(meaning.term) } })))
+            : this.through(word, base, src, tgt, plural, "plural"),
+        );
       }
       for (const base of await this.feminineBases(word, src, tgt, true)) {
         await add(this.through(word, base, src, tgt, (term) => this.feminine(term, tgt, true), "fem. plural"));
@@ -1431,6 +1467,9 @@ export class Kaikki {
   /** What a person can choose from: each translation once and spelled right, the likeliest first. */
   private async offered(said: Ranked[], src: Lang, tgt: Lang): Promise<Ranked[]> {
     const unique = new Map<string, Ranked>();
+    const learnt = learntOf(src, tgt);
+    // A learner sees the British word, and may write the other one.
+    if (learnt === "en" && tgt === "en") for (const { meaning } of said) meaning.term = asBritish(meaning.term);
     for (const { meaning, score } of said) {
       const right = score === CHECKED_BY_HAND ? undefined : said.find((other) => isSlipOf(meaning.term, other.meaning.term, tgt));
       if (right) meaning.term = right.meaning.term;
@@ -1446,7 +1485,7 @@ export class Kaikki {
     const kind = ({ meaning }: Ranked) => (COARSE[tgt].test(meaning.term) ? 2 : INTIMATE[tgt].test(meaning.term) ? 1 : 0);
     const list = all.filter((option) => kind(option) <= kind(all[0]!)).slice(0, MAX_OPTIONS);
     // What the French side of a card cannot be (see isFrenchSide) is no answer: "mesure de masse", "personne qui aide".
-    const fits = await Promise.all(list.map(({ meaning, listed }) => tgt !== "fr" || listed || isSingleWord(meaning.term) || this.tried(this.hasEntries(meaning.term, "fr", src), false)));
+    const fits = await Promise.all(list.map(({ meaning, listed }) => tgt !== learnt || listed || isSingleWord(meaning.term) || this.tried(this.hasEntries(meaning.term, tgt, src), false)));
     return list.filter((_, index) => fits[index]);
   }
 
@@ -1527,6 +1566,7 @@ export class Kaikki {
 
   /** Records of the word (native edition first), and the one part of speech they are read as. */
   private async chosenEntries(term: string, lang: Lang, hint: PosHint, other: Lang, meaning: string): Promise<ChosenEntries> {
+    const learnt = learntOf(lang, other);
     const [own, foreign] = await Promise.all([this.entries(lang, lang, term), this.entries(other, lang, term)]);
     const records = [...own, ...foreign];
     // An entry that only says "plural of dan" is not the word itself (dans is a preposition), unless there is no other.
@@ -1535,9 +1575,9 @@ export class Kaikki {
     const isPlural = hint === "noun" && lang !== "fr" && !kindsIn(words).includes("noun") && kindsIn(records).includes("noun");
     const lemmas = words.length > 0 && !isPlural ? words : records.filter((record) => !isLetterName(record));
     // Devoir with "deber" is the verb, unless somebody said it is the noun (le devoir).
-    hint ||= meaning ? (lang === "fr" ? posHint("", meaning, other) : posHint("", term, lang)) : "";
-    const byHand = lang === "fr" ? meantAsNoun(term, meaning) : meantAsNoun(meaning, term);
-    const known = byHand?.[lang === "fr" ? "fr" : "other"] || (await this.nominalGender(term, lang, hint, lemmas, meaning));
+    hint ||= meaning ? (lang === learnt ? posHint("", meaning, other) : posHint("", term, lang)) : "";
+    const byHand = learnt === "en" ? undefined : lang === "fr" ? meantAsNoun(term, meaning) : meantAsNoun(meaning, term);
+    const known = byHand?.[lang === "fr" ? "fr" : "other"] || (await this.nominalGender(term, lang, hint, lemmas, meaning, learnt));
     // La barra de pan, las patatas fritas: a Spanish expression has the gender and the number of its first noun.
     const head = lang === "es" && hint === "noun" && !known && /\s/.test(term) ? (await this.chosenEntries(term.split(/\s/)[0]!, lang, hint, other, "")).facts : null;
     const isNoun = head?.gender ? true : byHand ? lang === "es" || lemmas.length === 0 || kindsIn(lemmas).includes("noun") : known !== "";
@@ -1560,33 +1600,47 @@ export class Kaikki {
         Object.assign(facts, { gender: gender === "mf" ? "" : gender || facts.gender, epicene: gender === "mf", pluralOnly: known.endsWith("p") });
       }
     }
-    const ipa = [...lemmas.filter((record) => record.pos === pos), ...lemmas].flatMap((record) => record.ipa.map(normalizeIpa)).find(Boolean) ?? "";
+    const ofKind = lemmas.filter((record) => record.pos === pos);
+    if (lang === "en" && learnt === "en") {
+      // To bow is /baʊ/, and the bow of a violin /bəʊ/: the meaning tells.
+      const meant = meaning ? ofKind.filter((record) => translatesAs(record, meaning, other)) : [];
+      const mass = (meant.length > 0 ? meant : ofKind.slice(0, 1)).some((record) => record.mass);
+      // With pies, feet are those of foot: no word of its own, and never "a feet".
+      const plural = ({ senses }: SlimRecord) => senses.some(isPluralForm);
+      const several = records.some((record) => record.pos === "noun" && plural(record)) && (ofKind.every(plural) || (meant.length > 0 ? meant.some(plural) : /s$/.test(meaning)));
+      const said = [...meant, ...ofKind, ...lemmas, ...records].map((record) => record.british?.ipa).find(Boolean) ?? "";
+      return { records, lemmas, pos, facts: pos === "noun" && (mass || several) ? { gender: "", epicene: false, pluralOnly: true, hAspire: false, pluralOf: "" } : null, ipa: said };
+    }
+    const ipa = [...ofKind, ...lemmas].flatMap((record) => record.ipa.map(normalizeIpa)).find(Boolean) ?? "";
     return { records, lemmas, pos, facts, ipa };
   }
 
   /**
    * The dictionaries have asesino only as an adjective, but with le meurtrier it is a noun: el asesino. Its ending tells
-   * the gender when the French noun has the same one; "" for all other words.
+   * the gender when the French noun has the same one, or the English word is a noun too; "" for all other words.
    */
-  private async nominalGender(term: string, lang: Lang, hint: PosHint, lemmas: SlimRecord[], french: string): Promise<Gender> {
+  private async nominalGender(term: string, lang: Lang, hint: PosHint, lemmas: SlimRecord[], meaning: string, learnt: LearntLang): Promise<Gender> {
     const ending: Gender = /or?$/.test(term) ? "m" : term.endsWith("a") ? "f" : "";
-    if (lang !== "es" || hint !== "noun" || !french || !ending) return "";
+    if (lang !== "es" || hint !== "noun" || !meaning || !ending) return "";
     if (kindsIn(lemmas).includes("noun") || !lemmas.some((record) => ADJECTIVE_POS.has(record.pos))) return "";
-    return (await this.chosenEntries(french, "fr", "noun", lang, term)).facts?.gender === ending ? ending : "";
+    const { pos, facts } = await this.chosenEntries(meaning, learnt, "noun", lang, term);
+    return (learnt === "en" ? pos === "noun" : facts?.gender === ending) ? ending : "";
   }
 
   /** Gender (only when the chosen part of speech is a noun) and IPA of a single word, for its `meaning` when it is known. */
   async wordInfo(term: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordInfo> {
+    const learnt = learntOf(lang, other);
     const own = this.ownDetails(term, lang, hint, other, meaning);
-    // The list only has the pronunciation of the French word.
-    if (own) return { gender: own.gender, af: own.af, ipa: own.ipa ? normalizeIpa(own.ipa) : await this.tried(this.chosenEntries(term, lang, hint, other, "").then(({ ipa }) => ipa), "") };
+    // The lists only have the pronunciation of the word being learnt.
+    if (own) return { gender: own.gender, af: own.af, ipa: own.ipa ? ownIpa(own.ipa, learnt) : await this.tried(this.chosenEntries(term, lang, hint, other, "").then(({ ipa }) => ipa), "") };
     let kind: string = hint;
-    // The Spanish word is a noun when the French one is: el placer with le plaisir, and segunda with deuxième is none.
-    if (!hint && lang === "es" && other === "fr" && meaning) kind = (await this.chosenEntries(mainWord(meaning, "fr"), "fr", "", lang, mainWord(term, lang))).pos;
+    // The Spanish word is a noun when the other one is: el placer with le plaisir, and segunda with deuxième is none.
+    if (!hint && lang === "es" && meaning) kind = (await this.chosenEntries(mainWord(meaning, other), other, "", lang, mainWord(term, lang))).pos;
     const { facts, ipa } = await this.chosenEntries(term, lang, kind === "noun" ? "noun" : hint, other, mainWord(meaning, other));
     if (kind && kind !== "noun") return { gender: "", ipa };
-    if (!facts || !(facts.gender || facts.epicene || facts.pluralOnly)) return { gender: facts?.gender ?? "", ipa };
-    const [plural, both] = lang === "fr" ? [AF_PLURAL_ONLY, AF_EPICENE] : [AF_OTHER_PLURAL, AF_OTHER_EPICENE];
+    // An English word is shown bare wherever it is looked up.
+    if (!facts || lang === "en" || !(facts.gender || facts.epicene || facts.pluralOnly)) return { gender: facts?.gender ?? "", ipa };
+    const [plural, both] = lang === learnt ? [AF_PLURAL_ONLY, AF_EPICENE] : [AF_OTHER_PLURAL, AF_OTHER_EPICENE];
     const af = AF_VERIFIED | (facts.hAspire ? AF_H_ASPIRE : 0) | (facts.pluralOnly ? plural : 0) | (facts.epicene ? both : 0);
     return { gender: facts.gender, ipa, af };
   }
@@ -1599,13 +1653,21 @@ export class Kaikki {
   async details(rawTerm: string, lang: Lang, hint: PosHint = "", other: Lang = lang === "fr" ? "es" : "fr", meaning = ""): Promise<WordDetails> {
     const term = bareTerm(lang === "en" ? bareEnglish(rawTerm) : rawTerm);
     const own = this.ownDetails(term, lang, hint, other, meaning);
+    const learnt = learntOf(lang, other);
+    const recording = (pages: SlimRecord[], pos: string, said: string) => {
+      if (lang !== "en" || learnt !== "en") return { audioUrl: bestRecording(pages, term, lang) };
+      const ways = new Set(this.ownList ? englishEntries(term).map((entry) => entry.ipa) : []);
+      const { url, usual } = englishRecording(pages, pos, said, ways.size > 1);
+      return { audioUrl: url, ...(usual ? {} : { twoWays: true }) };
+    };
     if (own) {
       // Only its recording is on their pages, and the word is right without it.
       const pages = await this.tried<SlimRecord[] | null>(Promise.all([this.entries(lang, lang, term), this.entries(other, lang, term)]).then((found) => found.flat()), null);
-      return { ...own, ipa: normalizeIpa(own.ipa), audioUrl: bestRecording(pages ?? [], term, lang), lemma: "", ...(pages ? {} : { unheard: true }) };
+      const said = ownIpa(own.ipa, learnt);
+      return { ...own, ipa: said, ...recording(pages ?? [], own.pos, said), lemma: "", ...(pages ? {} : { unheard: true }) };
     }
     const { records, lemmas, pos, facts, ipa } = await this.chosenEntries(term, lang, hint, other, mainWord(meaning, other));
-    const out: WordDetails = { gender: facts?.gender ?? "", ipa, pos, plural: "", femForm: "", audioUrl: bestRecording(records, term, lang), lemma: "" };
+    const out: WordDetails = { gender: facts?.gender ?? "", ipa, pos, plural: "", femForm: "", ...recording(records, pos, ipa), lemma: "" };
     if (facts) Object.assign(out, { epicene: facts.epicene, pluralOnly: facts.pluralOnly, hAspire: facts.hAspire });
     for (const record of lemmas) {
       if (record.pos !== pos) continue;
@@ -1615,7 +1677,8 @@ export class Kaikki {
       // Verb tables tag conjugations as "plural" (nous comprenons): only nouns and adjectives have a plural form.
       if (pos === "verb") continue;
       // French words in s, x or z stay as they are: autobi and fulus are jokes about autobus and fils.
-      if (!(lang === "fr" && /^[^\s-]+[sxz]$/.test(term))) out.plural ||= formOf("plural", term, record.forms);
+      const none = lang === "fr" ? /^[^\s-]+[sxz]$/.test(term) : lang === learnt && facts?.pluralOnly === true;
+      if (!none) out.plural ||= formOf("plural", term, record.forms, lang === learnt && lang === "en" ? WRONG_IN_ENGLISH : UNUSUAL_FORM);
       if (lang !== "en") out.femForm ||= formOf("feminine", term, record.forms);
     }
     return out;
@@ -1627,10 +1690,10 @@ export class Kaikki {
   }
 
   /** All forms of one word, itself first: comer → como, comiendo…; quedarse → quedo, as in "me quedo". */
-  async forms(term: string, lang: Lang): Promise<string[]> {
+  async forms(term: string, lang: Lang, learnt: LearntLang = "fr"): Promise<string[]> {
     const word = bareTerm(term).toLowerCase();
     const verb = lang === "es" ? word.replace(/(?<=[aeií]r)se$/, "") : word;
-    const records = await Promise.all([...new Set([word, verb])].flatMap((asked) => [this.entries(lang, lang, asked), this.entries("fr", lang, asked)]));
+    const records = await Promise.all([...new Set([word, verb])].flatMap((asked) => [this.entries(lang, lang, asked), this.entries(learnt, lang, asked)]));
     const forms = records.flat().flatMap((record) => record.forms.map(({ form }) => form.toLowerCase().split(/\s+/).pop()!));
     return [...new Set([word, ...forms.filter((form) => form.length > 1)])];
   }
@@ -1643,20 +1706,21 @@ export class Kaikki {
   /**
    * Can several words be the French side of a card? A headword of the dictionary can (pomme de terre), a verb with its
    * pronoun, what was checked by hand (il pleut), and what is listed as the translation of the `word` on the other side
-   * (conmigo: avec moi, tonight: ce soir).
+   * (conmigo: avec moi, tonight: ce soir). The same for the English side of a card for people who learn English.
    */
-  async isFrenchSide(french: string, word: string, other: Lang): Promise<boolean> {
-    if (this.ownList && commonEntries(french).length > 0) return true;
-    if (firstTranslation(french, "fr", other) || (await this.hasHeadword(french, "fr", other))) return true;
+  async isFrenchSide(typed: string, word: string, other: Lang, learnt: LearntLang = "fr"): Promise<boolean> {
+    const french = learnt === "en" ? bareEnglish(typed) : typed;
+    if (this.ownList && (learnt === "en" ? englishEntries(french) : commonEntries(french)).length > 0) return true;
+    if (firstTranslation(french, learnt, other) || (await this.hasHeadword(french, learnt, other))) return true;
     // Se préparer has no page of its own.
-    const verb = withoutPronoun(french, "fr");
+    const verb = withoutPronoun(french, learnt);
     if (verb && (await this.entries("fr", "fr", verb)).some((record) => record.pos === "verb")) return true;
     const main = mainWord(word, other);
     const asked = other === "en" ? bareEnglish(main) : main;
     const wanted = termKey(french);
     if (!asked || !wanted) return false;
-    if ([main, asked].some((said) => termKey(firstTranslation(said, other, "fr") ?? "") === wanted)) return true;
-    return tableMentions(await this.entries(other, other, asked), "fr").some(({ term, place }) => !place.explains && termKey(term) === wanted);
+    if ([main, asked].some((said) => termKey(firstTranslation(said, other, learnt) ?? "") === wanted)) return true;
+    return tableMentions(await this.entries(other, other, asked), learnt).some(({ term, place }) => !place.explains && termKey(term) === wanted);
   }
 
   /** Does the candidate lead back to the word in the dictionary (the back-translation check)? */
@@ -1836,19 +1900,26 @@ export class Kaikki {
   /** What our own list answers. Turkey is a country and no bird: a name is only in it with its capital. */
   private ownAnswer(typed: string, mode: Mode, loose = false): LookupResult | null {
     if (!this.ownList) return null;
-    const { source: src } = MODE_LANGS[mode];
-    const name = nameMeant(typed, src);
+    const { source: src, target: tgt } = MODE_LANGS[mode];
+    const name = this.nameFor(typed, src, tgt);
     const found = commonLookup(name || typed, mode, loose);
     if (!found || (name && found.word === found.word.toLowerCase())) return null;
     const { word, gender, af, ipa } = found;
     const meanings = found.meanings.map((meaning) => ({ ...meaning, source: `${src}.mots translation`, verified: true }));
-    return { word, source: { gender, af, ipa: normalizeIpa(ipa) }, meanings, ...(word === typed ? {} : { correctedFrom: typed }) };
+    return { word, source: { gender, af, ipa: ownIpa(ipa, learntOf(src, tgt)) }, meanings, ...(word === typed ? {} : { correctedFrom: typed }) };
+  }
+
+  /** The name that was typed (see nameMeant). For those who learn English, polish and turkey are words of our own list. */
+  private nameFor(typed: string, src: Lang, tgt: Lang): string {
+    const name = nameMeant(typed, src);
+    const word = this.ownList && name !== typed && src === "en" && learntOf(src, tgt) === "en" ? englishEntries(typed)[0]?.word : undefined;
+    return word === typed ? "" : name;
   }
 
   private async lookupCached(typed: string, mode: Mode): Promise<LookupResult> {
     // The whole result is cached by (direction, typed word) and identical lookups that are still
     // running share one run, so repeating a lookup costs one read instead of dozens of requests.
-    const key = `lookup2:${mode}:${typed}`;
+    const key = `lookup3:${mode}:${typed}`;
     const cached = await this.cacheGetJson<LookupResult>(key);
     if (cached) return cached;
     const running = this.inFlight.get(key);
@@ -1873,7 +1944,8 @@ export class Kaikki {
     const verb = src === "en" && !/^to \p{Lu}/u.test(typed) ? /^to\s+(\p{L}.*)$/iu.exec(typed)?.[1]?.toLowerCase() : undefined;
     const translated = verb ? await this.asVerb(verb, src, tgt) : [];
     if (translated.length > 0) {
-      const result = await this.lookupExact(`to ${verb}`, mode, translated);
+      // Who learns English has the bare verb on the card.
+      const result = await this.lookupExact(learntOf(src, tgt) === "en" ? verb! : `to ${verb}`, mode, translated);
       return result.word === typed ? result : { ...result, correctedFrom: typed };
     }
     if (verb && isSingleWord(verb)) {
@@ -1895,7 +1967,7 @@ export class Kaikki {
       // Nothing either way: an expression stays as it was typed, for its translation to be written by hand.
       return result.meanings.length > 0 || !kept ? { ...result, correctedFrom: typed } : { ...result, word: typed };
     }
-    const name = nameMeant(typed, src);
+    const name = this.nameFor(typed, src, tgt);
     let result: LookupResult | null = null;
     // Phones write a capital at the start of a line: Chat is chat, and Pierre a stone. Not so TV.
     if (!name && !listed && typed !== small && (typed.length === 1 || typed !== typed.toUpperCase()) && (wordRank(small, src) > 0 || firstTranslation(small, src, tgt) !== undefined)) {

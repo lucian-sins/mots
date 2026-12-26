@@ -9,6 +9,7 @@
  */
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { LearntLang } from "../../lib/lang";
 import { earlierCards, stopwatch } from "../../lib/look-back";
 import { motionMode, readFx } from "../../lib/motion";
 import { buzz } from "../../lib/sfx";
@@ -23,8 +24,10 @@ export interface PastCard {
   ids: readonly string[];
   /** Its solved side, a `.game-card`; `saying` while its word is heard. */
   face: (saying: boolean) => ComponentChildren;
-  /** The French word, said when the card is back on the table. */
-  word?: { src: string; text: string };
+  /** What lies under the card: a warning. */
+  below?: ComponentChildren;
+  /** The word being learnt, said when the card is back on the table. */
+  word?: { src: string; text: string; lang: LearntLang };
 }
 
 interface Session {
@@ -101,7 +104,7 @@ export function useLookBack({ table, solved, asked, closed, busy = false, onward
 
   function say(card: PastCard, at: number) {
     if (!card.word || !readFx().voice) return stopSpeaking();
-    void play(card.word.src, card.word.text, "fr", "word", { at, auto: true, onStart: () => setSaying(true) }).finally(() => setSaying(false));
+    void play(card.word.src, card.word.text, card.word.lang, "word", { at, auto: true, onStart: () => setSaying(true) }).finally(() => setSaying(false));
   }
 
   /** Look at the card that lies `to` cards before the one in play; `held`: a finger has brought it here. */

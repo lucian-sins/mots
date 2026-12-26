@@ -21,8 +21,9 @@ their authors. This list is also mirrored on the in-app About page.
 
 - **Tatoeba** — example sentences © Tatoeba contributors, CC BY 2.0 FR,
   from [tatoeba.org](https://tatoeba.org), with the punctuation adapted. A selection
-  comes with the app (`src/data/examples-es.ts`, `src/data/examples-en.ts`): each line
-  has the number of its sentence, and `https://tatoeba.org/sentences/show/<number>`
+  comes with the app (`src/data/examples-es.ts`, `src/data/examples-en.ts`,
+  `src/data/examples-english.ts`): each line has the number of its sentence (one without a
+  number was written for Mots), and `https://tatoeba.org/sentences/show/<number>`
   says who wrote it. For other words the app asks the Tatoeba API and caches the answer.
 - **FrequencyWords** — how often a word is used, by Hermit Dave
   ([FrequencyWords](https://github.com/hermitdave/FrequencyWords), from the subtitles of

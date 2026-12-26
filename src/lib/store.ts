@@ -6,6 +6,7 @@
 
 import type { Client } from "@libsql/client";
 import { ensureSchema, getDb } from "./db";
+import { parseLearning } from "./learning";
 import type { SessionRecord, UserRecord } from "./schema";
 
 export interface AuthStore {
@@ -110,7 +111,7 @@ export class SqlAuthStore implements AuthStore {
     await this.ready();
     const result = await this.client.execute({
       // LEFT JOIN: the profile-step flag rides on the lookup the middleware already does.
-      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at, u.role, u.blocked_at, u.teacher
+      sql: `SELECT s.token_hash, s.user_id, s.created_at, s.expires_at, u.profile_done_at, u.role, u.blocked_at, u.teacher, u.learning
             FROM sessions s LEFT JOIN users u ON u.email = s.user_id
             WHERE s.token_hash = ?`,
       args: [tokenHash],
@@ -125,6 +126,7 @@ export class SqlAuthStore implements AuthStore {
       profileDone: row.profile_done_at != null && String(row.profile_done_at) !== "",
       role: row.role === "admin" ? "admin" : "member",
       teacher: Number(row.teacher ?? 0) === 1,
+      learning: parseLearning(row.learning),
     };
     // An expired session, or one of a blocked account, is rejected (and forgotten).
     const blocked = row.blocked_at != null && String(row.blocked_at) !== "";

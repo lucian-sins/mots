@@ -7,27 +7,17 @@
 
 import list from "../data/common-words";
 import { firstTranslation } from "../data/first-translations";
-import { AF_EPICENE, AF_OTHER_EPICENE, AF_OTHER_PLURAL, AF_PLURAL_ONLY, AF_VERIFIED, hasAspiratedH, keepsItsArticle, stripLeadingArticle, withArticle } from "./articles";
+import { hasAspiratedH, keepsItsArticle, stripLeadingArticle, withArticle } from "./articles";
+import { englishDetails, englishGrammar, englishLookup } from "./common-english";
 import type { Card } from "./decks";
 import { foldForSearch } from "./fold";
 import type { Grammar } from "./grammar";
 import { acceptedAnswers } from "./grading";
-import { type Gender, type Lang, MODE_LANGS, type Mode } from "./lang";
+import { type Lang, MODE_LANGS, type Mode, learntLang } from "./lang";
+import { type CommonAnswer, type CommonDetails, type CommonMeaning, type Noun, type Said, commonFacts, formsOf, keyOf, meaningsOf, nounOf, plain, push } from "./word-list";
 import { wordRank } from "./word-rank";
 
 type OtherLang = Exclude<Lang, "fr">;
-
-interface Noun {
-  gender: Gender;
-  /** One form for both genders: un/une élève. */
-  epicene: boolean;
-  /** Only used in the plural: les vacances. */
-  pluralOnly: boolean;
-}
-
-export interface CommonMeaning extends Noun {
-  term: string;
-}
 
 export interface CommonWord extends Noun {
   word: string;
@@ -48,40 +38,14 @@ const KINDS: Record<string, string> = {
   a: "adj", v: "verb", d: "adv", p: "prep", c: "conj", r: "pron", i: "intj", n: "num", t: "det", e: "verb",
 };
 
-const nounOf = (mark: string): Noun => {
-  const gender = mark.replace("p", "");
-  return { gender: gender === "m" || gender === "f" ? gender : "", epicene: gender === "mf", pluralOnly: mark.endsWith("p") };
-};
-
-const plain = (word: string) => word.normalize("NFC").replace(/['`´]/g, "’").replace(/\s+/g, " ").trim();
-const keyOf = (term: string) => plain(term).toLowerCase();
-
-/** "maximums,(maxima)": the forms to learn, and in brackets those that are right too. */
-function formsOf(field: string): [string[], string[]] {
-  const forms = field ? field.split(",") : [];
-  return [forms.filter((form) => !form.startsWith("(")), forms.filter((form) => form.startsWith("(")).map((form) => form.slice(1, -1))];
-}
-
-interface Said {
-  entry: CommonWord;
-  /** The place of the meaning in its entry: 0 for the usual one. */
-  place: number;
-}
-
 interface Words {
   french: Map<string, CommonWord[]>;
   /** The words with these letters when accents do not count. */
   letters: Map<string, string[]>;
-  said: Record<OtherLang, Map<string, Said[]>>;
+  said: Record<OtherLang, Map<string, Said<CommonWord>[]>>;
 }
 
 let words: Words | undefined;
-
-function push<T>(map: Map<string, T[]>, key: string, value: T): void {
-  const values = map.get(key);
-  if (values) values.push(value);
-  else map.set(key, [value]);
-}
 
 function all(): Words {
   if (words) return words;
@@ -90,15 +54,11 @@ function all(): Words {
     const [word = "", kind = "", plural = "", partner = "", ipa = "", es = "", en = ""] = line.split("|");
     const pos = KINDS[kind] ?? "noun";
     const noun = pos === "noun" ? nounOf(kind) : nounOf("");
-    const spanish = es.split(",").map((said) => {
-      const [, term = said, mark = ""] = (pos === "noun" && /^(.+) (mf|mp|fp|m|f)$/.exec(said)) || [];
-      return { term, ...nounOf(mark) };
-    });
     const [[one = ""], otherPlurals] = formsOf(plural);
     const [partners, otherPartners] = formsOf(partner);
     const entry: CommonWord = {
       word, pos, ...noun, plural: one, partners, otherPlurals, otherPartners, ipa,
-      es: spanish, en: en.split(",").map((term) => ({ term, ...nounOf("") })),
+      es: meaningsOf(es, pos === "noun"), en: meaningsOf(en, false),
     };
     if (!words.french.has(word)) push(words.letters, foldForSearch(word), word);
     push(words.french, word, entry);
@@ -132,36 +92,18 @@ function commonMeaning(term: string, french: string, other: OtherLang, wanted = 
   return entry && meaning && { entry, meaning };
 }
 
-/** The article facts of a noun, as in WordInfo: none for all other words. */
-function commonFacts(noun: Noun, side: "fr" | "other"): number | undefined {
-  if (!noun.gender && !noun.epicene && !noun.pluralOnly) return undefined;
-  const [plural, both] = side === "fr" ? [AF_PLURAL_ONLY, AF_EPICENE] : [AF_OTHER_PLURAL, AF_OTHER_EPICENE];
-  return AF_VERIFIED | (noun.pluralOnly ? plural : 0) | (noun.epicene ? both : 0);
-}
-
-export interface CommonDetails extends Noun {
-  pos: string;
-  hAspire: boolean;
-  /** "" also when it is the word itself: le bras. */
-  plural: string;
-  /** The feminine of an adjective or of a noun: "" for a word that is feminine itself. */
-  femForm: string;
-  /** Only of the French word. */
-  ipa: string;
-  af?: number;
-}
-
 /**
  * The grammar of a word on a card, in the language `lang`, when the list has that word with the `meaning` on the other
  * side. Undefined for all others, which are for the dictionary.
  */
 export function commonDetails(term: string, lang: Lang, wanted: string, other: Lang, meaning: string): CommonDetails | undefined {
+  if (lang !== "fr" && other !== "fr") return englishDetails(term, lang, wanted, meaning);
   if (lang === "fr") {
     const entry = other === "fr" ? undefined : commonEntry(term, meaning, other, wanted);
     if (!entry) return undefined;
     const { word, pos, gender, epicene, pluralOnly, ipa } = entry;
     const femForm = gender === "f" ? "" : (entry.partners[0] ?? "");
-    return { pos, gender, epicene, pluralOnly, hAspire: hasAspiratedH(word), plural: entry.plural === word ? "" : entry.plural, femForm: femForm === word ? "" : femForm, ipa, af: commonFacts(entry, "fr") };
+    return { pos, gender, epicene, pluralOnly, hAspire: hasAspiratedH(word), plural: entry.plural === word ? "" : entry.plural, femForm: femForm === word ? "" : femForm, ipa, af: commonFacts(entry, "learnt") };
   }
   const found = other === "fr" ? commonMeaning(term, meaning, lang, wanted) : undefined;
   if (!found) return undefined;
@@ -170,10 +112,11 @@ export function commonDetails(term: string, lang: Lang, wanted: string, other: L
 }
 
 /**
- * What the games on grammar can ask about the French word of a card. The entry is the one with the meaning on the card,
- * or the only one that is the same kind of word with the same gender; null when there is none.
+ * What the games on grammar can ask about the word being learnt on a card. The entry is the one with the meaning on the
+ * card, or the only one that is the same kind of word with the same gender; null when there is none.
  */
 export function commonGrammar(card: Pick<Card, "text" | "answer" | "pos" | "sourceGender" | "targetGender">, mode: Mode): Grammar | null {
+  if (learntLang(mode) === "en") return englishGrammar(card, mode);
   const { source, target } = MODE_LANGS[mode];
   const [french, said, gender] = source === "fr" ? [card.text, card.answer, card.sourceGender] : [card.answer, card.text, card.targetGender];
   const other = (source === "fr" ? target : source) as OtherLang;
@@ -184,16 +127,6 @@ export function commonGrammar(card: Pick<Card, "text" | "answer" | "pos" | "sour
   if (!entry || (card.pos !== "" && (card.pos === "noun") !== (entry.pos === "noun"))) return null;
   const { partners, plural, otherPartners, otherPlurals } = entry;
   return { word: entry.word, noun: entry.pos === "noun", gender: entry.gender, partners, plural, otherPartners, otherPlurals };
-}
-
-export interface CommonAnswer {
-  /** The word as the list writes it: école for ecole and l'école. */
-  word: string;
-  gender: Gender;
-  af?: number;
-  ipa: string;
-  /** What each one means, and for a word that is two words, which one it is (la livre). */
-  meanings: { term: string; context: string }[];
 }
 
 /** How much more frequent the word with accents has to be than the one that was typed (ca: ça). */
@@ -235,10 +168,10 @@ function fromFrench(typed: string, other: OtherLang): CommonAnswer | null {
     const context = entries.length > 1 && entry.pos === "noun" && entry.gender && !entry.pluralOnly ? withArticle(entry.word, "fr", entry.gender, "definite") : "";
     for (const { term } of entry[other]) if (!meanings.has(term)) meanings.set(term, context);
   }
-  return { word, gender: first.gender, af: commonFacts(first, "fr"), ipa: first.ipa, meanings: [...meanings].map(([term, context]) => ({ term, context })) };
+  return { word, gender: first.gender, af: commonFacts(first, "learnt"), ipa: first.ipa, meanings: [...meanings].map(([term, context]) => ({ term, context })) };
 }
 
-const place = ({ entry, place }: Said) => [place, wordRank(entry.word, "fr") || 20_000] as const;
+const place = ({ entry, place }: Said<CommonWord>) => [place, wordRank(entry.word, "fr") || 20_000] as const;
 
 /** The French words whose translation this is: those that usually mean it first, the most frequent of them before the others. */
 function toFrench(typed: string, lang: OtherLang, loose: boolean): CommonAnswer | null {
@@ -272,7 +205,7 @@ export function commonLookup(typed: string, mode: Mode, loose = false): CommonAn
   const { source, target } = MODE_LANGS[mode];
   const text = plain(typed);
   if (!text) return null;
-  const answer = source === "fr" ? fromFrench(text, target as OtherLang) : toFrench(text, source, loose);
+  const answer = learntLang(mode) === "en" ? englishLookup(text, source, loose) : source === "fr" ? fromFrench(text, target as OtherLang) : toFrench(text, source, loose);
   // The apostrophe stays as it was typed: aujourd'hui.
   return answer && !/’/.test(typed) ? { ...answer, word: answer.word.replace(/’/g, "'") } : answer;
 }

@@ -3,7 +3,7 @@ import { errorResponse, json, readBody, seeOther, str } from "../../../../lib/ap
 import { editFailureUrl } from "../../../../lib/card-edit";
 import { type Card, type CardPatch, DuplicateCardError, getDeckRepo, refusedChange } from "../../../../lib/decks";
 import { verifyEdited } from "../../../../lib/enrich";
-import { MODE_LANGS, otherLang, parseGender } from "../../../../lib/lang";
+import { learntLang, otherLang, parseGender } from "../../../../lib/lang";
 import { getKaikki } from "../../../../lib/kaikki";
 import { frenchSide, normalizeEntry, phraseRefusal, screenHeadwords } from "../../../../lib/headword";
 import { translateMessage } from "../../../../i18n";
@@ -56,14 +56,14 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     patch.ipa = normalizeCell(str(data.ipa)).slice(0, 160);
   }
 
-  // The French side stays one dictionary headword.
+  // The word being learnt stays one dictionary headword.
   const deck = await repo.getDeck(email, card.deckId);
   if (deck && (patch.text !== undefined || patch.answer !== undefined)) {
     const probe = normalizeEntry({ text: patch.text ?? card.text, answer: patch.answer ?? card.answer }, deck.mode);
-    const french = MODE_LANGS[deck.mode].source === "fr" ? probe.text : probe.answer;
-    const { refused } = await screenHeadwords([probe], deck.mode, (words, other) => getKaikki().isFrenchSide(words, other, otherLang(deck.mode)));
+    const french = frenchSide(probe, deck.mode);
+    const { refused } = await screenHeadwords([probe], deck.mode, (words, other) => getKaikki().isFrenchSide(words, other, otherLang(deck.mode), learntLang(deck.mode)));
     // Only a word the user changed is checked: an old phrase card can still have its other fields edited.
-    const changed = french !== (MODE_LANGS[deck.mode].source === "fr" ? card.text : card.answer);
+    const changed = french !== frenchSide(card, deck.mode);
     if (refused.length > 0 && changed) return fail(translateMessage(phraseRefusal([french]), locals.locale), 422);
   }
   let updated: Card | null;
@@ -74,7 +74,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
     throw error;
   }
   if (!updated) return fail(refusedChange(deck?.access ?? null), 403);
-  // Another translation of the same French word: its articles are looked up before the page comes back.
+  // Another translation of the same word being learnt: its articles are looked up before the page comes back.
   const sameFrench = deck !== null && frenchSide(updated, deck.mode) === frenchSide(card, deck.mode);
   if (sameFrench && updated.verifiedVersion < card.verifiedVersion) await verifyEdited(repo, email, updated);
   if (isJson) return json({ ok: true });

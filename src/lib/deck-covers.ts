@@ -11,6 +11,7 @@
  */
 
 import { DRAWN } from "./drawn.ts";
+import type { LearntLang } from "./lang.ts";
 
 export const COVER_KEYS = [
   "cafe-matinal",
@@ -52,6 +53,9 @@ export const COVER_NAMES: Record<CoverKey, string> = {
   moulin: "Le Moulin",
   montgolfiere: "En Montgolfière",
 };
+
+/** France at first sight: a deck of another language never gets one of these by chance. */
+const FRENCH_SCENES: ReadonlySet<CoverKey> = new Set(["fenetre", "bouquinistes", "montmartre", "boulangerie", "montgolfiere"]);
 
 /** The picker's "choose for me" value. It is never stored: the server turns it into a key. */
 export const RANDOM_COVER = "random";
@@ -111,11 +115,12 @@ export function parseCoverChoice(input: unknown): CoverChoice {
  * Pick uniformly among the covers used least by `inUse` (one entry per deck, ''
  * and unknown keys ignored), so every cover is used once before any repeats. `rng` returns [0, 1); inject it in tests.
  */
-export function pickLeastUsedCover(inUse: readonly string[], rng: () => number = Math.random): CoverKey {
-  const counts = new Map<CoverKey, number>(COVER_KEYS.map((key) => [key, 0]));
-  for (const key of inUse) if (isCoverKey(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+export function pickLeastUsedCover(inUse: readonly string[], rng: () => number = Math.random, lang: LearntLang = "fr"): CoverKey {
+  const scenes = lang === "fr" ? COVER_KEYS : COVER_KEYS.filter((key) => !FRENCH_SCENES.has(key));
+  const counts = new Map<CoverKey, number>(scenes.map((key) => [key, 0]));
+  for (const key of inUse) if (isCoverKey(key) && counts.has(key)) counts.set(key, counts.get(key)! + 1);
   const least = Math.min(...counts.values());
-  const pool = COVER_KEYS.filter((key) => counts.get(key) === least);
+  const pool = scenes.filter((key) => counts.get(key) === least);
   const index = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)));
   return pool[index];
 }

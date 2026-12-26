@@ -5,13 +5,15 @@ import StudySession from "../../../components/StudySession";
 import { getChallenges } from "../../../lib/challenges";
 import { getDeckRepo } from "../../../lib/decks";
 import { isGameMode } from "../../../lib/games";
+import { getGroups } from "../../../lib/groups";
+import { learntLang } from "../../../lib/lang";
+import { activeLang } from "../../../lib/learning";
 import { sessionExitHref } from "../../../lib/nav";
 import { getDict } from "../../../i18n";
 import { getStudySessions } from "../../../lib/study-sessions";
 
 export const prerender = false;
 
-const t = getDict(Astro.locals.locale);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 const params = Astro.url.searchParams;
@@ -27,13 +29,15 @@ const resume = saved && mode !== "flip" ? { id: saved.id, cardIds: saved.cardIds
 const cardIds = params.get("cards") ?? "";
 const challengeId = params.get("challenge") ?? "";
 
-let title = t.games.modes[mode].name;
+let lang = saved?.lang ?? activeLang(Astro.locals.user);
+let title = "";
 let tile: { id: string; name: string; emoji: string; color: string; cover: string } | undefined;
 let challengeGroupId = "";
 if (deckId) {
   const deck = await getDeckRepo().getDeck(email, deckId);
   if (!deck) return Astro.redirect("/app/study");
   title = deck.name;
+  lang = learntLang(deck.mode);
   tile = { id: deck.id, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover };
 }
 if (challengeId) {
@@ -41,7 +45,10 @@ if (challengeId) {
   if (!challenge) return Astro.redirect("/app/groups");
   title = challenge.title;
   challengeGroupId = challenge.groupId;
+  lang = (await getGroups().getGroup(email, challenge.groupId))?.lang ?? lang;
 }
+const t = getDict(Astro.locals.locale, lang);
+title ||= t.games.modes[mode].name;
 // ✕ and the end-of-round buttons go to the same place: the picker with this deck selected (a challenge: its group).
 const exitHref = sessionExitHref({ deckId, challengeGroupId });
 ---
@@ -49,7 +56,7 @@ const exitHref = sessionExitHref({ deckId, challengeGroupId });
 <AppShell title={`${t.games.modes[mode].name} — Mots`} immersive>
   <h1 class="sr-only">{title}</h1>
   {mode === "flip" ? (
-    <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender, shuffling: t.games.shuffling }} shell={t.shell} />
+    <StudySession client:load deckId={deckId} title={title} tile={tile} exitHref={exitHref} labels={{ ...t.study, gender: t.gender, forms: t.forms, falseFriend: t.card.falseFriend, shuffling: t.games.shuffling }} shell={t.shell} />
   ) : (
     <Round
       client:load
@@ -62,7 +69,7 @@ const exitHref = sessionExitHref({ deckId, challengeGroupId });
       title={title}
       tile={tile}
       exitHref={exitHref}
-      labels={{ ...t.games, gender: t.gender }}
+      labels={{ ...t.games, gender: t.gender, forms: t.forms, falseFriend: t.card.falseFriend }}
       shell={t.shell}
     />
   )}

@@ -17,6 +17,8 @@ import { teacherDesk } from "../../../lib/teacher-mail";
 import { userKey } from "../../../lib/user-key";
 import NewTest from "../../../components/teacher/NewTest";
 import { fmt, formatDate, getDict, plural } from "../../../i18n";
+import { type LearntLang, learntLang } from "../../../lib/lang";
+import { activeLang } from "../../../lib/learning";
 
 export const prerender = false;
 
@@ -43,13 +45,15 @@ const [desk, tests, wordDecks] = await Promise.all([
 // Decks with enough words for a test or a live game.
 const quizDecks =
   tab === "tests" || overview?.ok
-    ? (await Promise.all([getDeckRepo().listDecks(email), getDeckRepo().listSharedDecks(email)])).flat().filter((d) => d.cardCount >= MIN_QUIZ_WORDS).map(({ id, name }) => ({ id, name }))
+    ? (await Promise.all([getDeckRepo().listDecks(email), getDeckRepo().listSharedDecks(email)])).flat().filter((d) => d.cardCount >= MIN_QUIZ_WORDS).map(({ id, name, mode }) => ({ id, name, lang: learntLang(mode) }))
     : [];
 const filters = parseRosterFilters(Astro.url.searchParams);
 
 let classCards: {
   id: string;
   name: string;
+  lang: LearntLang;
+  empty: boolean;
   emoji: string;
   color: string;
   level: string;
@@ -72,11 +76,11 @@ let classCards: {
 }[] = [];
 let rosterRows: RosterRow[] = [];
 let allTags: string[] = [];
-let teacherDecks: { id: string; name: string; emoji: string }[] = [];
+let teacherDecks: { id: string; name: string; emoji: string; lang: LearntLang }[] = [];
 
 if (tab === "classes") {
   const decksResult = await getDeckRepo().listDecks(email);
-  teacherDecks = decksResult.map((deck) => ({ id: deck.id, name: deck.name, emoji: deck.emoji ?? "" }));
+  teacherDecks = decksResult.map((deck) => ({ id: deck.id, name: deck.name, emoji: deck.emoji ?? "", lang: learntLang(deck.mode) }));
   classCards = await Promise.all(
     myClasses.map(async (cls) => {
       const members = await getGroups().listMembers(email, cls.id);
@@ -153,7 +157,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
           {tests.length === 0 && <p class="font-display text-xl">{t.teach.tests.empty}</p>}
           <p class="text-ink-soft">{t.teach.tests.intro}</p>
           {activeClasses.length > 0 && (
-            <NewTest client:load classes={activeClasses.map(({ id, name }) => ({ id, name }))} decks={quizDecks} labels={{ t: t.teach.tests, m: t.teach.tools }} ui={t.ui} locale={locale} networkError={t.common.networkError} />
+            <NewTest client:load classes={activeClasses.map(({ id, name, lang }) => ({ id, name, lang }))} decks={quizDecks} labels={{ t: t.teach.tests, m: t.teach.tools }} ui={t.ui} locale={locale} networkError={t.common.networkError} />
           )}
         </div>
         {tests.length > 0 && (
@@ -184,6 +188,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
           client:load
           classes={classCards}
           decks={teacherDecks}
+          lang={activeLang(Astro.locals.user)}
           start={start === "new" || start === "assign" ? start : undefined}
           labels={t.teach.classes}
           sharing={t.sharing}

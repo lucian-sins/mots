@@ -15,6 +15,7 @@ import AnnouncementBanner from "../components/AnnouncementBanner.astro";
 import Avatar from "../components/Avatar.astro";
 import Logo from "../components/Logo.astro";
 import LangSwitch from "../components/LangSwitch.astro";
+import LearnSwitch from "../components/LearnSwitch.astro";
 import NavIcon from "../components/NavIcon.astro";
 import ScreenBar from "../components/ScreenBar.astro";
 import TabBar from "../components/TabBar.astro";
@@ -24,6 +25,7 @@ import { desktopTabs, type DesktopTabKey, type ShellTabKey } from "../lib/class-
 import { actorFor, canManage } from "../lib/admin";
 import { getAppSettings } from "../lib/app-settings";
 import { getProfiles, shownName } from "../lib/profiles";
+import { getProgress } from "../lib/progress";
 
 interface Props {
   title: string;
@@ -49,7 +51,13 @@ const email = Astro.locals.user?.email ?? "";
 const showBar = mode === "root" || mode === "depth";
 const profilePromise = showBar && email ? getProfiles().get(email) : Promise.resolve(null);
 const settingsPromise = showBar ? getAppSettings() : Promise.resolve(null);
-const [profile, appSettings] = await Promise.all([profilePromise, settingsPromise]);
+// English is for people who speak Spanish: with the interface in English only whoever learns it already sees the flag.
+const learning = Astro.locals.user?.learning ?? ["fr"];
+const switches = showBar && email !== "" && (Astro.locals.locale === "es" || learning.join() !== "fr");
+const [profile, appSettings, due] = await Promise.all([profilePromise, settingsPromise, switches ? getProgress().dueByLang(email) : null]);
+// These pages are there in every language; a deck or a group is not.
+const here = Astro.url.pathname;
+const afterSwitch = tab || ["/app/stats", "/app/profile", "/app/read"].includes(here) ? here : "/app";
 const name = profile ? shownName(profile.displayName, email) : "";
 const announcement = appSettings ? appSettings.announcement : "";
 const navMeta: Record<DesktopTabKey, { href: string; label: string }> = {
@@ -82,6 +90,7 @@ const menu = [
               <span class="app-brand-name">Mots</span>
             </a>
             {tab === "me" && <span class="app-bar-title phone-only">{t.shell.me}</span>}
+            {due && <LearnSwitch due={due} back={afterSwitch} />}
             <nav class="app-nav" aria-label={t.shell.primaryNav}>
               {desktopLinks.map((link) => (
                 <a

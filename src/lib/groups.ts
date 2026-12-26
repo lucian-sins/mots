@@ -13,6 +13,8 @@ import { ensureSchema, getDb } from "./db";
 import { type DeckColorKey, isDeckColor } from "./deck-colors";
 import { type CoverKey, isCoverKey } from "./deck-covers";
 import { DEFAULT_GROUP_ICON, iconSetValue, sanitizeGroupIcon } from "./icon-set";
+import { type LearntLang, isLearntLang, isMode, learntLang } from "./lang";
+import { learnWithGroup, levelSql } from "./learning";
 import { isEmail, normalizeEmail } from "./validate";
 import { inviteAllowlistRemovable, removalBlock } from "./member-rules";
 import { isGroupTeacher } from "./roles";
@@ -39,6 +41,8 @@ export interface Group {
   iAmTeacher: boolean;
   /** 'class' for a teacher's class, 'group' for an ordinary group. */
   kind: "group" | "class";
+  /** The language it is about: its decks, tests, games, ranking and chat are in that one. */
+  lang: LearntLang;
   /** Class metadata (empty / 0 for ordinary groups). */
   level: string;
   schedule: string;
@@ -55,6 +59,7 @@ export interface Member {
   joinedAt: string;
   displayName: string;
   avatar: string;
+  /** Their own level (A1–C2) in the language of the group. */
   level: string;
   /** Carries the global teacher flag (for a badge), whatever their role in this group. */
   teacher: boolean;
@@ -120,6 +125,12 @@ export function isSharePermission(value: unknown): value is SharePermission {
   return value === "view" || value === "edit";
 }
 
+/** The refusal of a deck where another language is learnt. */
+export const OTHER_LANGUAGE = "That deck is for another language than the class or group.";
+
+/** Is this deck for the language of the group? */
+export const sameLanguage = (mode: unknown, group: Pick<Group, "lang">): boolean => isMode(mode) && learntLang(mode) === group.lang;
+
 /** An active class this person teaches: what they share there goes into the practice of the students. */
 export const teachesClass = (group: Group): boolean => group.kind === "class" && group.iAmTeacher && group.archivedAt === "";
 
@@ -137,6 +148,7 @@ function toGroup(row: Row): Group {
     memberCount: Number(row.member_count ?? 0),
     deckCount: Number(row.deck_count ?? 0),
     kind: row.kind === "class" ? "class" : "group",
+    lang: isLearntLang(row.lang) ? row.lang : "fr",
     level: String(row.level ?? ""),
     schedule: String(row.schedule ?? ""),
     term: String(row.term ?? ""),
@@ -147,7 +159,7 @@ function toGroup(row: Row): Group {
 }
 
 const GROUP_SELECT = `g.id, g.name, g.emoji, g.color, g.owner_id, g.created_at, m.role,
-  g.kind, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at,
+  g.kind, g.lang, g.level, g.schedule, g.term, g.description, g.weekly_goal, g.archived_at,
   COALESCE((SELECT t.teacher FROM users t WHERE t.email = m.user_id), 0) AS my_teacher,
   (SELECT COUNT(*) FROM group_members x WHERE x.group_id = g.id) AS member_count,
   (SELECT COUNT(*) FROM deck_shares s WHERE s.group_id = g.id) AS deck_count`;
@@ -198,7 +210,7 @@ export class GroupRepo {
 
   async createGroup(
     userId: string,
-    input: { name: string; emoji?: string },
+    input: { name: string; emoji?: string; lang?: LearntLang },
   ): Promise<GroupResult<Group>> {
     await this.schema;
     const name = input.name.trim().slice(0, 60);
@@ -212,9 +224,9 @@ export class GroupRepo {
     const [created] = await this.client.batch(
       [
         {
-          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at) SELECT ?, ?, ?, '', ?, ?
+          sql: `INSERT INTO groups (id, name, emoji, color, owner_id, created_at, lang) SELECT ?, ?, ?, '', ?, ?, ?
                 WHERE (SELECT COUNT(*) FROM group_members WHERE user_id = ?) < ?`,
-          args: [id, name, emoji, userId, now, userId, MAX_GROUPS_PER_USER],
+          args: [id, name, emoji, userId, now, input.lang ?? "fr", userId, MAX_GROUPS_PER_USER],
         },
         {
           sql: `INSERT INTO group_members (group_id, user_id, role, joined_at)
@@ -312,9 +324,9 @@ export class GroupRepo {
     const result = await this.client.execute({
       sql: `SELECT m.user_id, m.role, m.joined_at, COALESCE(u.first_name, '') AS first_name, COALESCE(u.last_name, '') AS last_name,
                    COALESCE(u.display_name, '') AS display_name,
-                   COALESCE(u.avatar, '') AS avatar, COALESCE(u.level, '') AS level,
+                   COALESCE(u.avatar, '') AS avatar, ${levelSql("g.lang")} AS level,
                    COALESCE(u.teacher, 0) AS teacher
-            FROM group_members m LEFT JOIN users u ON u.email = m.user_id
+            FROM group_members m JOIN groups g ON g.id = m.group_id LEFT JOIN users u ON u.email = m.user_id
             WHERE m.group_id = ?
             ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
                      display_name COLLATE NOCASE`,
@@ -429,6 +441,7 @@ export class GroupRepo {
     if (user.rows.length > 0) {
       const joined = await this.client.execute(cappedMemberInsert(groupId, email, now));
       if (joined.rowsAffected === 0) return fail(400, fullError);
+      await learnWithGroup(groupId, [email], false, this.client);
       await this.addActivity(groupId, email, "member_joined");
       return { ok: true, value: { joined: true } };
     }
@@ -492,7 +505,9 @@ export class GroupRepo {
         ],
         "write",
       );
-      if (joined.rowsAffected > 0) await this.addActivity(groupId, email, "member_joined");
+      if (joined.rowsAffected === 0) continue;
+      await learnWithGroup(groupId, [email], false, this.client);
+      await this.addActivity(groupId, email, "member_joined");
     }
     return invites.rows.length;
   }
@@ -671,10 +686,11 @@ export class GroupRepo {
     const group = await this.getGroup(userId, groupId);
     if (!group) return fail(404, "Group not found.");
     const deck = await this.client.execute({
-      sql: "SELECT name FROM decks WHERE id = ? AND user_id = ?",
+      sql: "SELECT name, mode FROM decks WHERE id = ? AND user_id = ?",
       args: [deckId, userId],
     });
     if (!deck.rows[0]) return fail(403, "Only the deck owner can share it.");
+    if (!sameLanguage(deck.rows[0].mode, group)) return fail(400, OTHER_LANGUAGE);
     const now = new Date().toISOString();
     const existing = await this.client.execute({
       sql: "SELECT 1 FROM deck_shares WHERE deck_id = ? AND group_id = ?",

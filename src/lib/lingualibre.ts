@@ -11,6 +11,7 @@
  */
 
 import { cacheGet, cacheSet } from "./cache";
+import { BRITISH_SPEAKERS, saysInEnglish } from "./english-sounds";
 import { singleFlight } from "./single-flight";
 import type { Lang } from "./lang";
 
@@ -79,7 +80,9 @@ export function saysAnother(url: string, word: string, lang: Lang): boolean {
     // keep the raw name
   }
   const said = parseLinguaLibreName(name.replace(/(\.(?:wav|ogg|oga|mp3|flac|opus|webm))+$/i, "$1"))?.word;
-  return said !== undefined && wordMatch(said, word) === 0 && !soundsLike(word, said, lang);
+  if (said === undefined) return false;
+  // English ones may be in the other spelling, or tell which of two words they say: colour, use2.
+  return lang === "en" ? !saysInEnglish(url, word) : wordMatch(said, word) === 0 && !soundsLike(word, said, lang);
 }
 
 export interface LinguaLibreHints {
@@ -141,7 +144,7 @@ interface Candidate {
 }
 
 /**
- * Pick the best file for `word`: an exact word match first (exact spelling, then case),
+ * Pick the best file for `word`: an exact word match first (exact spelling, then case), in English a British voice,
  * then the speaker with the most recordings (`speakerCounts`), then the name.
  */
 export function pickCandidate(
@@ -167,9 +170,11 @@ export function pickCandidate(
       credit: [parsed.speaker, file.license].filter(Boolean).join(" · "),
     });
   }
+  const british = ({ speaker }: Candidate) => Number(lang === "en" && BRITISH_SPEAKERS.includes(speaker));
   candidates.sort(
     (a, b) =>
       b.score - a.score ||
+      british(b) - british(a) ||
       (speakerCounts[b.speaker] ?? 0) - (speakerCounts[a.speaker] ?? 0) ||
       a.title.localeCompare(b.title),
   );
@@ -249,9 +254,9 @@ async function searchFiles(word: string, lang: Lang, fetcher: Fetcher): Promise<
  * The search ranks long titles ("chat noir", "chat de gouttière") among the plain word, so a
  * miss is double-checked by asking for the exact file name of the busiest speakers.
  */
-async function probeSpeakers(word: string, lang: Lang, speakers: string[], fetcher: Fetcher) {
+async function probeSpeakers(word: string, lang: Lang, speakers: readonly string[], fetcher: Fetcher) {
   const own = LL[lang];
-  const names = speakers.map((speaker) => `File:LL-${own.qid} (${own.iso})-${speaker}-${word.toLowerCase()}.wav`);
+  const names = speakers.map((speaker) => `File:LL-${own.qid} (${own.iso})-${speaker}-${word}.wav`);
   if (names.length === 0) return [];
   const params = new URLSearchParams({
     action: "query",
@@ -320,7 +325,8 @@ async function searchLinguaLibre(
   let failed = 0;
   let answered = 0;
   for (const variant of wordVariants(word, lang, hints)) {
-    const key = `ll:${iso}:${variant.toLowerCase()}`;
+    // Of English, the ones kept before were from anywhere.
+    const key = `${lang === "en" ? "ll2" : "ll"}:${iso}:${variant.toLowerCase()}`;
     const cached = await get<Recording | { none: true }>(key).catch(() => null);
     if (cached && "url" in cached && !saysAnother(cached.url, variant, lang)) return cached;
     if (cached && "none" in cached) {
@@ -329,6 +335,15 @@ async function searchLinguaLibre(
     }
     let files: Awaited<ReturnType<typeof searchFiles>>;
     try {
+      if (lang === "en") {
+        // English is said by people from everywhere: first those with a British voice are asked, by the name of the file.
+        const here = pickCandidate(await probeSpeakers(variant, lang, BRITISH_SPEAKERS, fetcher), variant, lang);
+        if (here) {
+          await set(key, here, HIT_TTL).catch(() => undefined);
+          return here;
+        }
+        if (pause) await sleep(pause);
+      }
       files = await searchFiles(variant, lang, fetcher);
     } catch {
       failed++;
@@ -349,7 +364,7 @@ async function searchLinguaLibre(
         .map(([speaker]) => speaker);
       try {
         if (pause) await sleep(pause);
-        found = pickCandidate(await probeSpeakers(variant, lang, top, fetcher), variant, lang, counts);
+        found = pickCandidate(await probeSpeakers(variant.toLowerCase(), lang, top, fetcher), variant, lang, counts);
       } catch {
         confirmed = false; // the search answered, the second chance did not: do not remember a miss
       }

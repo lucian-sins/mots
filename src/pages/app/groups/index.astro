@@ -5,16 +5,18 @@ import Notice from "../../../components/Notice.astro";
 import IconPickerField from "../../../components/IconPickerField.astro";
 import { DEFAULT_GROUP_ICON, iconSetValue } from "../../../lib/icon-set";
 import { getGroups } from "../../../lib/groups";
+import { activeLang } from "../../../lib/learning";
 import { getDict, plural } from "../../../i18n";
 
 export const prerender = false;
 
-const t = getDict(Astro.locals.locale);
+const t = getDict(Astro.locals.locale, activeLang(Astro.locals.user));
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 // Only ordinary groups here; classes live on /app/classes.
 const groups = await getGroups().listGroups(email, { kind: "group" });
+const flags = new Set(groups.map((group) => group.lang)).size > 1;
 ---
 
 <AppShell title={`${t.groups.title} — Mots`} tab="groups">
@@ -34,7 +36,7 @@ const groups = await getGroups().listGroups(email, { kind: "group" });
     ) : (
       <div class="deck-list">
         {groups.map((group) => (
-          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }}>
+          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }} flag={flags ? { lang: group.lang, name: t.ui.flags[group.lang] } : undefined}>
             <span class="facts text-sm">
               <span>{plural(t.groups.members, group.memberCount)}</span>
               <span>{plural(t.groups.decks, group.deckCount)}</span>

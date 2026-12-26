@@ -2,6 +2,7 @@
 
 import { commonGrammar } from "./common-words";
 import { getDeckRepo } from "./decks";
+import type { LearntLang } from "./lang";
 import { getStudy } from "./study";
 import { type Eligible, eligibleCounts } from "./study-modes";
 import { type StudySession, getStudySessions } from "./study-sessions";
@@ -17,9 +18,9 @@ export interface SheetDeck {
   eligible: Eligible;
 }
 
-export async function loadStudyOptions(email: string): Promise<SheetDeck[]> {
+export async function loadStudyOptions(email: string, lang: LearntLang): Promise<SheetDeck[]> {
   const repo = getDeckRepo();
-  const decks = await repo.listStudyDecks(email);
+  const decks = await repo.listStudyDecks(email, lang);
   // Counts and cards for every deck in two queries (the decks come from a visibility-checked query).
   const [counts, cardsByDeck] = await Promise.all([
     getStudy().deckCounts(email, new Date(), decks.map((d) => d.id)),
@@ -47,12 +48,12 @@ export interface ContinueRow {
 }
 
 /**
- * The user's unfinished sessions with their deck (a deck deleted meanwhile drops its sessions from the list).
+ * The user's unfinished sessions in a language with their deck (a deck deleted meanwhile drops its sessions from the list).
  * With `limit`, decks are only looked up until that many rows are found (the home page shows one).
  */
-export async function loadContinueRows(email: string, limit?: number): Promise<ContinueRow[]> {
+export async function loadContinueRows(email: string, lang: LearntLang, limit?: number): Promise<ContinueRow[]> {
   const repo = getDeckRepo();
-  const sessions = await getStudySessions().listUnfinished(email);
+  const sessions = (await getStudySessions().listUnfinished(email)).filter((session) => session.lang === lang);
   if (limit !== undefined) {
     const rows: ContinueRow[] = [];
     for (const session of sessions) {

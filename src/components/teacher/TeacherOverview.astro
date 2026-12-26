@@ -2,7 +2,7 @@
 /** First screen of the teacher tab: quick actions, who needs attention, deadlines and the hardest words. */
 import AddToClass from "../AddToClass";
 import Avatar from "../Avatar.astro";
-import { fmt, formatDate, plural, type Dict, type Locale } from "../../i18n";
+import { fmt, formatDate, getDict, plural, type Dict, type Locale } from "../../i18n";
 import type { WordDeck } from "../../lib/class-decks";
 import type { TeacherOverview } from "../../lib/teacher-overview";
 import { MAX_ANNOUNCEMENT_LENGTH } from "../../lib/teacher";
@@ -27,7 +27,7 @@ interface Props {
 const { data, desk, decks, wordDecks, locale, timeZone, t } = Astro.props;
 const l = t.teach.overview;
 const m = t.teach.tools;
-const classes = data.classes.map(({ id, name }) => ({ id, name }));
+const classes = data.classes.map(({ id, name, lang }) => ({ id, name, lang }));
 const shared = { ui: t.ui, locale, networkError: t.common.networkError };
 const why = (s: TeacherOverview["attention"][number]) =>
   s.reason === "never"
@@ -53,7 +53,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
       </p>
       <div class:list={["teach-actions", { "has-words": wordDecks.length > 0 }]}>
         <a class="btn-primary" href="/app/teach?tab=classes&do=assign">{t.teach.classes.assignDeck}</a>
-        <AddToClass client:load plain decks={wordDecks} labels={{ quickAdd: t.quickAdd, lang: t.lang, cards: t.plurals.cards, close: t.ui.close }} />
+        <AddToClass client:load plain decks={wordDecks} labels={{ quickAdd: { fr: getDict(locale).quickAdd, en: getDict(locale, "en").quickAdd }, lang: t.lang, cards: t.plurals.cards, close: t.ui.close }} />
         <LiveStart client:load classes={classes} decks={decks} labels={{ l: t.teach.live, m }} {...shared} />
         <TeacherMessage client:load classes={classes} desk={desk} maxLength={MAX_ANNOUNCEMENT_LENGTH} labels={{ o: l, m }} timeZone={timeZone} {...shared} />
       </div>
@@ -123,7 +123,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
               {data.hardWords.map((w) => (
                 <li class="flex items-baseline justify-between gap-3 border-b border-line py-2">
                   <span class="min-w-0">
-                    <strong lang="fr">{w.fr}</strong> <span class="text-ink-soft" lang={w.otherLang}>{w.other}</span>
+                    <strong lang={w.learnt}>{w.fr}</strong> <span class="text-ink-soft" lang={w.otherLang}>{w.other}</span>
                   </span>
                   <span class="shrink-0 text-sm text-ink-soft">{fmt(l.missed, { n: w.misses, total: w.answers })}</span>
                 </li>
@@ -133,7 +133,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
           {data.hardWords.length > 0 && (
             <PracticeWords
               client:visible
-              words={data.hardWords.map(({ cardId, fr, other }) => ({ cardId, fr, other }))}
+              words={data.hardWords.map(({ cardId, fr, other, learnt }) => ({ cardId, fr, other, learnt }))}
               classes={classes}
               name={`${m.practiceDefault} · ${formatDate(new Date().toISOString(), locale, timeZone)}`}
               labels={m}

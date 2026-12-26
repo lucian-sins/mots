@@ -16,6 +16,7 @@
 import type { Client, InStatement, Row } from "@libsql/client";
 import { VERIFY_VERSION, mainWord, stripLeadingArticle } from "./articles";
 import { normalizeEntry } from "./headword";
+import { falseFriend } from "./false-friends";
 import { foldForSearch } from "./fold";
 import { ensureSchema, getDb } from "./db";
 import type { BulkResult } from "./bulk";
@@ -27,9 +28,11 @@ import {
   type ArticleMode,
   type Gender,
   type Lang,
+  type LearntLang,
   MODE_LANGS,
   type Mode,
-  frenchIsSource,
+  learntIsSource,
+  learntLang,
   isArticleMode,
   isMode,
 } from "./lang";
@@ -230,6 +233,8 @@ function toAccess(value: unknown): DeckAccess {
   return value === "owner" || value === "edit" || value === "add" ? value : "view";
 }
 
+const ofLang = <T extends { mode: Mode }>(decks: T[], lang?: LearntLang): T[] => (lang ? decks.filter((deck) => learntLang(deck.mode) === lang) : decks);
+
 function toDeck(row: Row): Deck {
   const access = toAccess(row.access ?? "owner");
   const own = access === "owner";
@@ -377,7 +382,7 @@ export class DeckRepo {
    */
   async listDecks(
     userId: string,
-    options: { includeArchived?: boolean; rng?: () => number } = {},
+    options: { includeArchived?: boolean; rng?: () => number; /** Only the decks of this language. */ lang?: LearntLang } = {},
   ): Promise<DeckSummary[]> {
     await this.schema;
     const result = await this.client.execute({
@@ -391,7 +396,7 @@ export class DeckRepo {
     });
     const decks = result.rows.map((row) => ({ ...toDeck(row), cardCount: Number(row.card_count ?? 0) }));
     if (decks.some((deck) => deck.cover === "")) await this.backfillCovers(userId, decks, options.rng);
-    return decks;
+    return ofLang(decks, options.lang);
   }
 
   /**
@@ -404,7 +409,7 @@ export class DeckRepo {
     const assigned: { deck: DeckSummary; cover: CoverKey }[] = [];
     // Oldest first, so the order is stable and the newest decks get the leftovers.
     for (const deck of decks.filter((d) => d.cover === "").sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      const cover = pickLeastUsedCover(inUse, rng);
+      const cover = pickLeastUsedCover(inUse, rng, learntLang(deck.mode));
       if (!deck.archivedAt) inUse.push(cover);
       assigned.push({ deck, cover });
     }
@@ -423,7 +428,7 @@ export class DeckRepo {
   }
 
   /** Decks other people shared with the user's groups. */
-  async listSharedDecks(userId: string): Promise<SharedDeckSummary[]> {
+  async listSharedDecks(userId: string, lang?: LearntLang): Promise<SharedDeckSummary[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT ${DECK_SELECT}, ${ACCESS_SQL} AS access,
@@ -443,7 +448,7 @@ export class DeckRepo {
             ORDER BY d.updated_at DESC`,
       args: [userId, userId, userId, userId, userId, userId, userId],
     });
-    return result.rows.map((row) => {
+    const decks = result.rows.map((row) => {
       let groups: { id: string; name: string }[] = [];
       try {
         groups = JSON.parse(String(row.groups_json ?? "[]"));
@@ -457,14 +462,16 @@ export class DeckRepo {
         groups,
       };
     });
+    return ofLang(decks, lang);
   }
 
   /**
    * Decks the user studies: those of their classes first (class-decks.ts), then
    * their own (not archived) and the shared decks they chose to study. The owner
    * archiving a deck does not stop the people it is shared with from studying it.
+   * With `lang` only those of that language.
    */
-  async listStudyDecks(userId: string): Promise<Deck[]> {
+  async listStudyDecks(userId: string, lang?: LearntLang): Promise<Deck[]> {
     await this.schema;
     const result = await this.client.execute({
       sql: `SELECT ${DECK_SELECT}, ${ACCESS_SQL} AS access
@@ -475,7 +482,7 @@ export class DeckRepo {
             ORDER BY ${CLASS_DECK_SQL} DESC, d.created_at DESC`,
       args: Array.from({ length: 9 }, () => userId),
     });
-    return result.rows.map(toDeck);
+    return ofLang(result.rows.map(toDeck), lang);
   }
 
   /** A deck the user can see (own or shared with one of their groups). */
@@ -512,7 +519,7 @@ export class DeckRepo {
     await this.schema;
     const now = new Date().toISOString();
     const identity = normalizeDeckIdentity(input).value;
-    const cover = input.cover === RANDOM_COVER ? await this.pickCover(userId, rng) : isCoverKey(input.cover) ? input.cover : "";
+    const cover = input.cover === RANDOM_COVER ? await this.pickCover(userId, input.mode, rng) : isCoverKey(input.cover) ? input.cover : "";
     const deck: Deck = {
       id: crypto.randomUUID(),
       userId,
@@ -562,13 +569,13 @@ export class DeckRepo {
    * non-archived decks use least, so every cover is used once before any repeats.
    * `excludeDeckId` leaves one deck out of the count (the one being re-rolled).
    */
-  async pickCover(userId: string, rng: () => number = Math.random, excludeDeckId = ""): Promise<CoverKey> {
+  async pickCover(userId: string, mode: Mode, rng: () => number = Math.random, excludeDeckId = ""): Promise<CoverKey> {
     await this.schema;
     const result = await this.client.execute({
       sql: "SELECT cover FROM decks WHERE user_id = ? AND archived_at IS NULL AND cover != '' AND id != ?",
       args: [userId, excludeDeckId],
     });
-    return pickLeastUsedCover(result.rows.map((row) => String(row.cover)), rng);
+    return pickLeastUsedCover(result.rows.map((row) => String(row.cover)), rng, learntLang(mode));
   }
 
   /**
@@ -597,7 +604,7 @@ export class DeckRepo {
     }
     // Identity fields are validated here too; an invalid emoji keeps the current one.
     const identity = normalizeDeckIdentity(patch).value;
-    const cover = patch.cover === RANDOM_COVER ? await this.pickCover(userId, Math.random, deckId) : isCoverKey(patch.cover) ? patch.cover : deck.cover;
+    const cover = patch.cover === RANDOM_COVER ? await this.pickCover(userId, deck.mode, Math.random, deckId) : isCoverKey(patch.cover) ? patch.cover : deck.cover;
     const update = {
       sql: `UPDATE decks
             SET name = ?, article_mode = ?, new_per_day = ?, reviews_per_day = ?,
@@ -969,8 +976,8 @@ export class DeckRepo {
     };
     const textChanged = patch.text !== undefined && patch.text !== existing.text;
     const answerChanged = patch.answer !== undefined && patch.answer !== existing.answer;
-    // The French word's audio and word data no longer describe the new spelling.
-    const frenchChanged = frenchIsSource(deck.mode) ? textChanged : answerChanged;
+    // The audio and word data of the word being learnt no longer describe the new spelling.
+    const frenchChanged = learntIsSource(deck.mode) ? textChanged : answerChanged;
     if (frenchChanged) {
       // The word changed: everything the dictionary said about the old one is void.
       updated.verifiedVersion = 0;
@@ -991,15 +998,20 @@ export class DeckRepo {
       updated.pos = typed(patch.pos, existing.pos);
       updated.lemma = typed(patch.lemma, existing.lemma);
       updated.family = typed(patch.family, existing.family);
+      // The warning of a false friend was about the old word.
+      if (updated.note !== "" && updated.note === falseFriend(learntIsSource(deck.mode) ? existing.text : existing.answer)) {
+        updated.note = "";
+        updated.falseFriend = false;
+      }
       // The French word's own gender (front gender in fr→es decks, answer gender otherwise).
-      if (frenchIsSource(deck.mode)) {
+      if (learntIsSource(deck.mode)) {
         updated.sourceGender = patch.sourceGender !== undefined && patch.sourceGender !== existing.sourceGender ? patch.sourceGender : "";
       } else {
         updated.targetGender = patch.targetGender !== undefined && patch.targetGender !== existing.targetGender ? patch.targetGender : "";
       }
     }
     // The Spanish word was edited: its recording belongs to the old spelling (the background retry finds a new one).
-    const spanishChanged = frenchIsSource(deck.mode) ? answerChanged : textChanged;
+    const spanishChanged = learntIsSource(deck.mode) ? answerChanged : textChanged;
     if (spanishChanged) {
       updated.audioUrlEs = patch.audioUrlEs ?? "";
       updated.audioCreditEs = patch.audioCreditEs ?? "";
@@ -1009,7 +1021,7 @@ export class DeckRepo {
     // again, and until then only what this very edit says about the genders counts. A second translation
     // written behind the first one changes nothing.
     const { source, target } = MODE_LANGS[deck.mode];
-    const main = (card: Card) => (source === "fr" ? mainWord(card.answer, target) : mainWord(card.text, source)).toLowerCase();
+    const main = (card: Card) => (learntIsSource(deck.mode) ? mainWord(card.answer, target) : mainWord(card.text, source)).toLowerCase();
     const meaningChanged = main(updated) !== main(existing);
     if (meaningChanged) {
       const said = (side: "text" | "answer", key: "sourceGender" | "targetGender", lang: Lang): Gender =>

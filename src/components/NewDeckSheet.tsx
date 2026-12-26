@@ -1,4 +1,4 @@
-import type { Mode } from "../lib/lang";
+import { type ArticleMode, type Mode, defaultArticles } from "../lib/lang";
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
 import { go } from "../lib/go";
@@ -12,7 +12,7 @@ interface Props {
   deckLabels: Dict["deck"];
   articleLabels: Dict["articles"];
   closeLabel: string;
-  /** The learner's language → French (the picker offers that pair and its flip). */
+  /** The learner's own language → the one they learn (the picker offers that pair and its flip). */
   defaultMode: Mode;
   /** "ghost" = the + Nuevo button; "primary" = the empty-state call to action. */
   variant?: "ghost" | "primary";
@@ -37,7 +37,7 @@ export default function NewDeckSheet({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<Mode>(defaultMode);
-  const [articleMode, setArticleMode] = useState("definite");
+  const [articleMode, setArticleMode] = useState<ArticleMode>(defaultArticles(defaultMode));
   const [newPerDay, setNewPerDay] = useState("");
   const [reviewsPerDay, setReviewsPerDay] = useState("");
   const [typingMode, setTypingMode] = useState(false);
@@ -106,7 +106,7 @@ export default function NewDeckSheet({
             <div class="more-options-body">
               <label class="block text-sm font-medium">
                 {articlesLabel}
-                <select class="input mt-1.5" value={articleMode} onChange={(event) => setArticleMode((event.currentTarget as HTMLSelectElement).value)}>
+                <select class="input mt-1.5" value={articleMode} onChange={(event) => setArticleMode((event.currentTarget as HTMLSelectElement).value as ArticleMode)}>
                   {DECK_ARTICLES.map((m) => (
                     <option key={m} value={m}>{articleLabels[m]}</option>
                   ))}

@@ -9,6 +9,7 @@ import { fmt, formatNumber, getDict, plural } from "../../i18n";
 import { actorFor, canManage } from "../../lib/admin";
 import { LOCALES } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
+import { activeLang } from "../../lib/learning";
 import { getProfiles, getSettings, needsRealName, shownName } from "../../lib/profiles";
 import { getProgress } from "../../lib/progress";
 
@@ -21,7 +22,7 @@ if (!email) return Astro.redirect("/login");
 const [profile, settings, progress] = await Promise.all([
   getProfiles().get(email),
   getSettings(email),
-  getProgress().getProgress(email, new Date(), Astro.locals.timeZone),
+  getProgress().getProgress(email, new Date(), Astro.locals.timeZone, undefined, activeLang(Astro.locals.user)),
 ]);
 const name = shownName(profile.displayName, email);
 const actor = actorFor(email, Astro.locals.user?.role ?? "member");

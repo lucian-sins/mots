@@ -2,12 +2,19 @@
 /** One closed "¿Cómo quieres estudiar?" sheet per page; any `<a data-study-open data-deck="…" href="/app/study…">` opens it. */
 import StudyModeSheet from "./StudyModeSheet";
 import { getDict } from "../i18n";
+import type { LearntLang } from "../lib/lang";
 
-const t = getDict(Astro.locals.locale);
+interface Props {
+  lang: LearntLang;
+}
+
+const { lang } = Astro.props;
+const t = getDict(Astro.locals.locale, lang);
 ---
 
 <StudyModeSheet
   client:load
+  lang={lang}
   modeNames={t.games.modes}
   labels={{
     ...t.studyMode,

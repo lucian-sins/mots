@@ -6,7 +6,7 @@ import { VERIFY_VERSION } from "../src/lib/articles";
 import type { Card } from "../src/lib/decks";
 import { type Enricher, buildEnrichment } from "../src/lib/enrich";
 import { Kaikki, entryUrl } from "../src/lib/kaikki";
-import type { Mode } from "../src/lib/lang";
+import type { Lang, Mode } from "../src/lib/lang";
 import { translationOptions } from "../src/lib/translations";
 
 const lines = list.trim().split("\n").map((line) => line.split("|"));
@@ -112,6 +112,23 @@ describe("looking up a common word", () => {
     }
     expect(commonLookup("turkey", "enfr")?.meanings[0]?.term).toBe("dinde");
     expect(commonLookup("May", "enfr")?.meanings[0]?.term).toBe("mai");
+  });
+
+  it("answers a plural with the plural of what its word means", async () => {
+    const plural = (lang: Lang, word: string, of: string) => ({
+      [entryUrl(lang, lang, word)]: JSON.stringify({ word, lang_code: lang, pos: "noun", senses: [{ glosses: [{ fr: `Pluriel de ${of}.`, es: `Forma del plural de ${of}.`, en: `plural of ${of}` }[lang]], form_of: [{ word: of }], tags: ["form-of"] }] }),
+    });
+    const { kaikki } = dictionary({
+      ...plural("fr", "fleurs", "fleur"), ...plural("fr", "enfants", "enfant"), ...plural("fr", "maisons", "maison"),
+      ...plural("es", "flores", "flor"), ...plural("es", "casas", "casa"), ...plural("en", "houses", "house"),
+    });
+    const said = async (typed: string, mode: Mode) => (await kaikki.lookup(typed, mode)).meanings.map(({ term }) => term);
+    expect(await said("fleurs", "fres")).toEqual(["flores"]);
+    expect((await said("enfants", "fres"))[0]).toBe("niños");
+    expect((await said("maisons", "fren"))[0]).toBe("houses");
+    expect((await said("flores", "esfr"))[0]).toBe("fleurs");
+    expect((await said("casas", "esfr"))[0]).toBe("maisons");
+    expect((await said("houses", "enfr"))[0]).toBe("maisons");
   });
 
   it("only gives what it is less sure of when there is nobody else to ask", async () => {

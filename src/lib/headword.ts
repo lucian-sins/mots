@@ -5,7 +5,7 @@
  */
 
 import { isSingleWord, stripLeadingArticle } from "./articles";
-import { type Gender, MODE_LANGS, type Mode } from "./lang";
+import { type Gender, MODE_LANGS, type Mode, learntIsSource, learntLang } from "./lang";
 
 export interface EntryInput {
   text: string;
@@ -30,6 +30,9 @@ const CONCISE_MAX_WORDS = 4;
 const CONCISE_PART_WORDS = 2;
 const CONCISE_MAX_PARTS = 3;
 
+/** "to go" is the word go: its "to" is shown, not stored. Not the one of "to the left". */
+const INFINITIVE = /^to (?!(?:the|an?|my|your|and) )(?=\S)/i;
+
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 /**
@@ -52,9 +55,9 @@ export function conciseAnswer(answer: string): { answer: string; gloss: string }
 
 /**
  * The card as it is stored: no leading article on either side (it only becomes a gender hint for
- * a side that has none), and a short answer on the non-French side (the longer gloss moves to the
- * note when that is empty). `frenchOnly` skips the concise-answer step (used for copies/edits). `bare` takes off the
- * article of what looks like an expression too.
+ * a side that has none), no "to" of an English verb being learnt, and a short answer on the side of the learner's own
+ * language (the longer gloss moves to the note when that is empty). `frenchOnly` skips the concise-answer step (used for
+ * copies/edits). `bare` takes off the article of what looks like an expression too.
  */
 export function normalizeEntry<T extends EntryInput>(input: T, mode: Mode, opts: { concise?: boolean; bare?: boolean } = {}): T {
   const { source, target } = MODE_LANGS[mode];
@@ -63,8 +66,12 @@ export function normalizeEntry<T extends EntryInput>(input: T, mode: Mode, opts:
   const out: T = { ...input, text: text.word, answer: answer.word };
   if (text.stripped && !input.sourceGender && source !== "en") out.sourceGender = text.gender;
   if (answer.stripped && !input.targetGender && target !== "en") out.targetGender = answer.gender;
+  const otherIsTarget = learntIsSource(mode);
+  if (learntLang(mode) === "en") {
+    if (otherIsTarget) out.text = out.text.replace(INFINITIVE, "");
+    else out.answer = out.answer.replace(INFINITIVE, "");
+  }
   if (opts.concise) {
-    const otherIsTarget = source === "fr";
     const side = otherIsTarget ? out.answer : out.text;
     const short = conciseAnswer(side);
     if (short.gloss) {
@@ -76,16 +83,16 @@ export function normalizeEntry<T extends EntryInput>(input: T, mode: Mode, opts:
   return out;
 }
 
-/** The French side of a card, bare (the dictionary headword the card is about). */
+/** The word being learnt on a card, bare (the dictionary headword the card is about). */
 export function frenchSide(input: EntryInput, mode: Mode): string {
-  return MODE_LANGS[mode].source === "fr" ? input.text : input.answer;
+  return learntIsSource(mode) ? input.text : input.answer;
 }
 
-/** The other side: the Spanish or English of the card. */
-const otherSide = (input: EntryInput, mode: Mode) => (MODE_LANGS[mode].source === "fr" ? input.answer : input.text);
+/** The other side: the card in the learner's own language. */
+const otherSide = (input: EntryInput, mode: Mode) => (learntIsSource(mode) ? input.answer : input.text);
 
 /**
- * Split entries into those that may be added and those refused as phrases. A French side that is
+ * Split entries into those that may be added and those refused as phrases. A word being learnt that is
  * one word is fine; several words only count when `allowed` says that the dictionary has them as a
  * headword (pomme de terre, tout à fait) or as the translation of the other side (avec moi: conmigo).
  * What only looked like an expression with its article ("Le Chat = El Gato") is the word without it.

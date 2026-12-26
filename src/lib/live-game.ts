@@ -8,7 +8,8 @@ import type { Client, Row } from "@libsql/client";
 import { ClassAccessRepo } from "./class-access";
 import { ensureSchema, getDb } from "./db";
 import { DeckRepo } from "./decks";
-import type { GroupResult } from "./groups";
+import { type GroupResult, OTHER_LANGUAGE, sameLanguage } from "./groups";
+import type { LearntLang } from "./lang";
 import { buildQuestions, parseQuestions } from "./quiz";
 
 export const GAME_SIZES = [5, 10, 15] as const;
@@ -42,6 +43,8 @@ export interface LiveState {
   leftMs: number;
   prompt: string;
   lang: "es" | "en";
+  /** The language of the options and the answer. */
+  learnt: LearntLang;
   options: string[];
   players: number;
   answered: number;
@@ -84,6 +87,7 @@ export class LiveGameRepo {
     const decks = new DeckRepo(this.client);
     const deck = typeof input.deckId === "string" ? await decks.getDeck(teacherId, input.deckId) : null;
     if (!deck) return fail(404, "Deck not found.");
+    if (!sameLanguage(deck.mode, auth.value)) return fail(400, OTHER_LANGUAGE);
     const questions = buildQuestions(await decks.listCards(teacherId, deck.id), deck, count, "choice");
     if (!questions) return fail(400, "That deck needs at least 4 different words.");
     const id = crypto.randomUUID();
@@ -189,6 +193,7 @@ export class LiveGameRepo {
         leftMs: phase === "question" ? Math.max(0, Number(row.ends_at) - now) : 0,
         prompt: question?.prompt ?? "",
         lang: question?.lang ?? "es",
+        learnt: question?.learnt ?? "fr",
         options: question?.options ?? [],
         players: table.length,
         answered: answers!.rows.length,

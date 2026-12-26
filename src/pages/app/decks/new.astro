@@ -4,15 +4,18 @@ import AppShell from "../../../layouts/AppShell.astro";
 import DeckDirection from "../../../components/DeckDirection.astro";
 import Notice from "../../../components/Notice.astro";
 import { getDict } from "../../../i18n";
+import { defaultArticles } from "../../../lib/lang";
+import { activeLang } from "../../../lib/learning";
 import { parentOf } from "../../../lib/nav";
 import { defaultDeckMode } from "../../../lib/ui-language";
 
 export const prerender = false;
 
-const t = getDict(Astro.locals.locale);
+const lang = activeLang(Astro.locals.user);
+const t = getDict(Astro.locals.locale, lang);
 const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
-const defaultMode = defaultDeckMode(Astro.locals.locale);
+const defaultMode = defaultDeckMode(Astro.locals.locale, lang);
 const back = parentOf(Astro.url.pathname)!;
 ---
 
@@ -28,7 +31,7 @@ const back = parentOf(Astro.url.pathname)!;
     <label class="block text-sm font-medium">
       {t.dashboard.articles}
       <select class="input mt-1.5" name="articleMode">
-        {(["definite", "indefinite", "none"] as const).map((m) => <option value={m}>{t.articles[m]}</option>)}
+        {(["definite", "indefinite", "none"] as const).map((m) => <option value={m} selected={m === defaultArticles(defaultMode)}>{t.articles[m]}</option>)}
       </select>
     </label>
     <button class="btn-primary w-full" type="submit">{t.deckUi.createDeck}</button>

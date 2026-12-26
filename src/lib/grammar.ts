@@ -1,15 +1,26 @@
 /**
- * The games on grammar: the article of a French noun, the word of the other gender, the plural. What is right comes from
- * our own word list, which only the server reads (commonGrammar in common-words.ts), and for the article from the checked
- * facts of the card. Here is how it is asked, and what a typed answer is worth; the games and the server both use it.
+ * The games on grammar: the article of a French noun, the word of the other gender, the plural; the past and the
+ * participle of an English verb. What is right comes from our own word list, which only the server reads (commonGrammar
+ * in common-words.ts), and for the article from the checked facts of the card. Here is how it is asked, and what a typed
+ * answer is worth; the games and the server both use it.
  */
 
-import { AF_EPICENE, AF_PLURAL_ONLY, AF_VERIFIED, sideArticle } from "./articles";
+import { AF_EPICENE, AF_LEARNS_ENGLISH, AF_PLURAL_ONLY, AF_VERIFIED, sideArticle } from "./articles";
+import { americanToo, british } from "./english";
 import type { PlayableCard } from "./games";
 import { type Verdict, levenshtein, normalizeAnswer, stripAccents } from "./grading";
-import type { ArticleMode, Gender } from "./lang";
+import type { ArticleMode, Gender, LearntLang } from "./lang";
 
-/** What the word list knows about the French word of a card. */
+/** The past and the participle of an English verb: was and were, been. None that it does not have: must. */
+export interface VerbForms {
+  past: string[];
+  participle: string[];
+  /** Right as well, but not the forms to learn: learned. */
+  otherPast: string[];
+  otherParticiple: string[];
+}
+
+/** What the word list knows about the word being learnt on a card. */
 export interface Grammar {
   word: string;
   /** Only nouns have an article: belle, quelle. */
@@ -23,10 +34,15 @@ export interface Grammar {
   /** Right as well, but not shown: la professeur, maxima. */
   otherPartners: string[];
   otherPlurals: string[];
+  /** Only of an English verb. */
+  verb?: VerbForms;
 }
 
-export type GrammarGame = "article" | "morph" | "plural";
-export const GRAMMAR_GAMES: ReadonlySet<string> = new Set<GrammarGame>(["article", "morph", "plural"]);
+export type GrammarGame = "article" | "morph" | "plural" | "conjugation";
+const GRAMMAR_GAMES: ReadonlySet<string> = new Set<GrammarGame>(["article", "morph", "plural"]);
+
+/** Is this game one of those here? The French verbs have rules of their own (conjugate.ts). */
+export const isGrammarGame = (game: string, lang: LearntLang): game is GrammarGame => GRAMMAR_GAMES.has(game) || (game === "conjugation" && lang === "en");
 
 interface Right {
   /** "" in the article game, where the word is there already. */
@@ -36,10 +52,11 @@ interface Right {
 }
 
 export interface GrammarTask {
-  ask: "definite" | "indefinite" | "feminine" | "masculine" | "plural";
+  ask: "definite" | "indefinite" | "feminine" | "masculine" | "plural" | "past" | "participle";
+  lang: LearntLang;
   /** The word that is asked about. */
   word: string;
-  /** What is seen: le cheval, ____ école. */
+  /** What is seen: le cheval, ____ école, to buy. */
   prompt: string;
   /** The answer as it is shown (le garçon · le fils) and said. */
   solution: string;
@@ -47,6 +64,8 @@ export interface GrammarTask {
   rights: Right[];
   /** The gender of the answer; "" for a plural, or when both are right. */
   gender: Gender;
+  /** The other forms of an English verb, which are no slips of the right one: drank, for drunk. */
+  mistakes?: string[];
 }
 
 export interface GrammarVerdict {
@@ -75,16 +94,17 @@ function noun(word: string, gender: Gender, indefinite: boolean): Right {
 
 function task(ask: GrammarTask["ask"], word: string, prompt: string, shown: Right[], others: Right[] = [], gender: Gender = ""): GrammarTask {
   const full = shown.map((right) => join(right.articles[0] ?? "", right.word));
-  return { ask, word, prompt, solution: full.join(" · "), said: full.join(", "), rights: [...shown, ...others], gender };
+  return { ask, lang: "fr", word, prompt, solution: full.join(" · "), said: full.join(", "), rights: [...shown, ...others], gender };
 }
+
+const withoutArticle = (word: string): Right => ({ word, articles: [] });
 
 /** The same question both ways where one card is both: beau, belle; un élève, une élève. */
 function otherGender({ word, noun: isNoun, gender, partners, otherPartners }: Grammar): GrammarTask[] {
   if (!isNoun) {
-    const bare = (one: string): Right => ({ word: one, articles: [] });
     const [feminine] = partners;
     if (!feminine || feminine === word) return [];
-    return [task("feminine", word, word, partners.map(bare), otherPartners.map(bare)), task("masculine", feminine, feminine, [bare(word)])];
+    return [task("feminine", word, word, partners.map(withoutArticle), otherPartners.map(withoutArticle)), task("masculine", feminine, feminine, [withoutArticle(word)])];
   }
   const towards = (to: "m" | "f", shown: string[], others: string[]) => {
     const from = to === "m" ? "f" : "m";
@@ -104,6 +124,23 @@ function plural({ word, noun: isNoun, gender, plural: many, otherPlurals }: Gram
   return [task("plural", word, join(article, word), [right(many)], otherPlurals.map(right))];
 }
 
+/** English nouns have no article to learn: child, children. */
+const englishPlural = ({ word, noun: isNoun, plural: many, otherPlurals }: Grammar): GrammarTask[] =>
+  isNoun && many ? [{ ...task("plural", word, word, [withoutArticle(many)], otherPlurals.map(withoutArticle)), lang: "en" }] : [];
+
+/** To buy: bought. The past and the participle, each of them a question. */
+function englishForms({ word, verb }: Grammar): GrammarTask[] {
+  if (!verb) return [];
+  const { past, participle, otherPast, otherParticiple } = verb;
+  const all = [word, ...past, ...participle, ...otherPast, ...otherParticiple];
+  const prompt = sideArticle({ word, lang: "en", gender: "", pos: "verb", af: AF_VERIFIED | AF_LEARNS_ENGLISH }).full;
+  const ask = (which: "past" | "participle", shown: string[], others: string[]): GrammarTask[] =>
+    shown.length > 0
+      ? [{ ...task(which, word, prompt, shown.map(withoutArticle), others.map(withoutArticle)), lang: "en", mistakes: all.filter((one) => ![...shown, ...others].includes(one)) }]
+      : [];
+  return [...ask("past", past, otherPast), ...ask("participle", participle, otherParticiple)];
+}
+
 function article(card: PlayableCard): GrammarTask[] {
   const tasks: GrammarTask[] = [];
   const plurals = ((card.af ?? AF_VERIFIED) & AF_PLURAL_ONLY) !== 0;
@@ -114,16 +151,18 @@ function article(card: PlayableCard): GrammarTask[] {
     if (!wanted || wanted.includes("/") || wanted === "des" || /[,;/|]/.test(word)) continue;
     const other = sideArticle(side, mode === "definite" ? "indefinite" : "definite").article.split("/");
     const full = join(wanted, word);
-    tasks.push({ ask: mode, word, prompt: `${GAP} ${word}`, solution: full, said: full, rights: [{ word: "", articles: [wanted, ...other] }], gender: plurals ? "" : card.frenchGender });
+    tasks.push({ ask: mode, lang: "fr", word, prompt: `${GAP} ${word}`, solution: full, said: full, rights: [{ word: "", articles: [wanted, ...other] }], gender: plurals ? "" : card.frenchGender });
   }
   return tasks;
 }
 
 /** What a game on grammar can ask about a card; nothing when there is no checked answer. */
 export function grammarTasks(game: GrammarGame, card: PlayableCard): GrammarTask[] {
-  if (game === "article") return article(card);
+  const english = ((card.af ?? 0) & AF_LEARNS_ENGLISH) !== 0;
+  if (game === "article") return english ? [] : article(card);
   if (!card.grammar) return [];
-  return game === "morph" ? otherGender(card.grammar) : plural(card.grammar);
+  if (english) return game === "plural" ? englishPlural(card.grammar) : game === "conjugation" ? englishForms(card.grammar) : [];
+  return game === "morph" ? otherGender(card.grammar) : game === "plural" ? plural(card.grammar) : [];
 }
 
 /**
@@ -149,10 +188,34 @@ function gradeArticle(typed: string, { rights, gender }: GrammarTask): GrammarVe
   return { verdict: "wrong", ...(said && gender ? { errorKind: "gender" as const } : {}) };
 }
 
+/** The children, to have gone, she bought: what may stand before an English form. */
+const BEFORE_FORM: Partial<Record<GrammarTask["ask"], RegExp>> = {
+  plural: /^the\s+(?=\S)/,
+  past: /^(?:i|you|he|she|it|we|they)\s+(?=\S)/,
+  participle: /^(?:(?:i|you|he|she|it|we|they|to)\s+)?(?:have|has|had)\s+(?=\S)/,
+};
+
+/** Childs, knifes, buyed, stoped: made by the rule, where there is another one. */
+const byTheRule = (typed: string, word: string): boolean =>
+  [word, word.replace(/[ey]$/, ""), word + word.slice(-1)].some((stem) => typed.startsWith(stem) && /^i?e?[sd]$/.test(typed.slice(stem.length)));
+
+function gradeEnglish(typed: string, { ask, word, rights, mistakes = [] }: GrammarTask): GrammarVerdict {
+  const same = (one: string) => british(normalizeAnswer(one));
+  const right = rights.map((one) => same(one.word));
+  // Had breakfast is the form itself, and not breakfast after a had.
+  const whole = same(typed);
+  const said = right.includes(whole) ? whole : same(typed.replace(BEFORE_FORM[ask] ?? /^$/, ""));
+  // Was, were: one of them is enough, and so are both.
+  if (right.includes(said) || said.split(/[\s/·]+/).every((one) => right.includes(one)) || rights.some((one) => said === americanToo(one.word))) return { verdict: "correct" };
+  if (byTheRule(said, same(word)) || mistakes.some((one) => same(one) === said)) return { verdict: "wrong" };
+  return { verdict: right.some((one) => closeness(said, one) !== "") ? "almost" : "wrong" };
+}
+
 /** What a typed answer is worth. With `strict` a noun without its article is only almost right. */
 export function gradeGrammar(answer: string, task: GrammarTask, strict = false): GrammarVerdict {
   const typed = normalizeAnswer(answer);
   if (!typed) return { verdict: "wrong" };
+  if (task.lang === "en") return gradeEnglish(typed, task);
   if (task.ask === "definite" || task.ask === "indefinite") return gradeArticle(typed, task);
   const found = TYPED_ARTICLE.exec(typed);
   const [said, bare] = [found?.[1] ?? found?.[2] ?? "", typed.slice(found?.[0].length ?? 0)];

@@ -11,7 +11,7 @@ export const prerender = false;
 /** Fields present in the body, typed loosely: the library validates them (400 on bad). */
 function classFields(data: Record<string, unknown>): Partial<ClassInput> {
   const out: Record<string, unknown> = {};
-  for (const key of ["name", "emoji", "color", "level", "schedule", "term", "description", "weeklyGoal"]) {
+  for (const key of ["name", "lang", "emoji", "color", "level", "schedule", "term", "description", "weeklyGoal"]) {
     if (data[key] !== undefined) out[key] = data[key];
   }
   return out as Partial<ClassInput>;
@@ -19,8 +19,8 @@ function classFields(data: Record<string, unknown>): Partial<ClassInput> {
 
 /**
  * POST /api/teach/classes (JSON, teachers only; origin + session are checked by the middleware)
- *   { op: "create", name, emoji?, color?, level, schedule, term, description, weeklyGoal } → { ok, id }
- *   { op: "update", id, ...any of the fields above }
+ *   { op: "create", name, lang?, emoji?, color?, level, schedule, term, description, weeklyGoal } → { ok, id }   (lang "fr" | "en")
+ *   { op: "update", id, ...any of the fields above }   (lang only while the class has no decks, tests or games)
  *   { op: "archive" | "unarchive", id }
  *
  * Join links (one per class; the code is in the link, shown as XXXX-XXXX):
@@ -55,6 +55,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       term: f.term as string,
       description: f.description as string,
       weeklyGoal: f.weeklyGoal as number,
+      ...(f.lang !== undefined ? { lang: f.lang } : {}),
       ...(f.emoji !== undefined ? { emoji: f.emoji } : {}),
       ...(f.color !== undefined ? { color: f.color } : {}),
     });

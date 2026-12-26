@@ -7,7 +7,7 @@
 
 import { type CardGame, type GameMode, type PlayableCard, canPlay } from "./games";
 import type { Grammar } from "./grammar";
-import { type Mode, frenchIsSource } from "./lang";
+import { type Mode, learntIsSource } from "./lang";
 import { articleFacts } from "./articles";
 import type { Card, Deck } from "./decks";
 
@@ -20,9 +20,9 @@ export const EMPTY_ELIGIBLE: Eligible = { gender: 0, article: 0, cloze: 0, morph
 /** Reads our own word list, which only the server has (commonGrammar in common-words.ts). */
 export type GrammarOf = (card: Card, mode: Mode) => Grammar | null;
 
-/** A deck card as the games see it (French side depends on the deck direction). */
+/** A deck card as the games see it (the side of the word being learnt depends on the deck direction). */
 export function toPlayable(card: Card, mode: Mode, grammarOf: GrammarOf): PlayableCard {
-  const frenchIsText = frenchIsSource(mode);
+  const frenchIsText = learntIsSource(mode);
   return {
     id: card.id,
     isNew: !card.fsrs,
@@ -30,7 +30,7 @@ export function toPlayable(card: Card, mode: Mode, grammarOf: GrammarOf): Playab
     frenchGender: frenchIsText ? card.sourceGender : card.targetGender,
     french: frenchIsText ? card.text : card.answer,
     pos: card.pos,
-    af: articleFacts(card),
+    af: articleFacts(card, mode),
     grammar: grammarOf(card, mode),
     exampleFr: card.exampleFr,
   };
