@@ -116,10 +116,11 @@ describe("completing an English card", () => {
     expect(await repo.updateCard(USER, before.id, { text: "shop", answer: "tienda" })).toMatchObject({ note: "La de la esquina." });
   });
 
-  it("French cards have none of it", async () => {
-    const { repo, deck, card } = await deckWith("fres", [{ text: "embarrassé", answer: "avergonzado" }]);
+  it("a French card gets the French warning, not the English one", async () => {
+    const { repo, deck, card } = await deckWith("fres", [{ text: "embarrassé", answer: "avergonzado" }, { text: "library", answer: "biblioteca" }]);
     await enrichDeck(deck, 10, repo, enricher());
-    expect(await card("embarrassé")).toMatchObject({ falseFriend: false, note: "" });
+    expect(await card("embarrassé")).toMatchObject({ falseFriend: true, note: "No es «embarazada». Eso se dice «enceinte»." });
+    expect(await card("library")).toMatchObject({ falseFriend: false, note: "" });
   });
 });
 

@@ -1,12 +1,13 @@
 /** The warning of a word that the learner takes for another one: embarrassed is not embarazada, and esquisito not exquisito. */
 
-import { FALSE_FRIENDS, FALSE_FRIENDS_PT_EN, FALSE_FRIENDS_PT_ES } from "../data/false-friends";
+import { FALSE_FRIENDS, FALSE_FRIENDS_FR_EN, FALSE_FRIENDS_FR_ES, FALSE_FRIENDS_PT_EN, FALSE_FRIENDS_PT_ES } from "../data/false-friends";
 import { asBritish } from "./english";
 import type { LearntLang, OwnLang } from "./lang";
 import { brazilian } from "./portuguese";
 
-/** By the language being learnt and the learner's own. (Those of French come from the AI.) */
+/** By the language being learnt and the learner's own. (For French the AI may know more.) */
 const LISTS: Partial<Record<LearntLang, Partial<Record<OwnLang, string>>>> = {
+  fr: { es: FALSE_FRIENDS_FR_ES, en: FALSE_FRIENDS_FR_EN },
   en: { es: FALSE_FRIENDS },
   pt: { es: FALSE_FRIENDS_PT_ES, en: FALSE_FRIENDS_PT_EN },
 };
@@ -39,5 +40,5 @@ export function falseFriend(word: string, learnt: LearntLang, own: OwnLang): str
     notes.set(learnt + own, known);
   }
   const asked = word.trim().toLowerCase();
-  return known.get(learnt === "en" ? asBritish(asked) : brazilian(asked)) ?? "";
+  return known.get(learnt === "en" ? asBritish(asked) : learnt === "pt" ? brazilian(asked) : asked) ?? "";
 }

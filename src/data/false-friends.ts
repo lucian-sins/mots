@@ -651,3 +651,193 @@ ultimamente|ultimately|no fim das contas
 vaga|vague|vago
 vila|villa|mansão
 `;
+
+/** The same for French: `french|the Spanish word it looks like|how that one is said in French`. */
+export const FALSE_FRIENDS_FR_ES = `
+accorder|acordarse|se souvenir
+amasser|amasar|pétrir
+attendre|atender (a un cliente)|servir
+bâtir|batir|battre
+bonbon|bombón|chocolat
+cadre|cuadro|tableau
+carte|carta (que se envía)|lettre
+cave|cueva|grotte
+chambre|cámara (de fotos)|appareil photo
+cigare|cigarrillo|cigarette
+cintre|cinta|ruban
+collège|colegio (de primaria)|école
+commode|cómodo|confortable
+compromis|compromiso (una obligación)|engagement
+constipé|constipado|enrhumé
+contester|contestar|répondre
+costume|costumbre|habitude
+course|curso|cours
+créer|creer|croire
+crier|criar|élever
+date|dato|donnée
+débile|débil|faible
+depuis|después|après
+discuter|discutir (pelearse)|se disputer
+dos|dos|deux
+embarrassé|embarazada|enceinte
+embrasser|abrazar|serrer dans ses bras
+enfermer|enfermar|tomber malade
+entendre|entender|comprendre
+équipage|equipaje|bagages
+étage|etapa|étape
+exprimer|exprimir|presser
+facteur|factura|facture
+fermer|firmar|signer
+gâteau|gato|chat
+gros|grueso|épais
+jubilation|jubilación|retraite
+large|largo|long
+lettre|letra (de una canción)|paroles
+lever|llevar|porter/emporter
+manche|mancha|tache
+marcher|marcharse|partir
+messe|mesa|table
+nombre|nombre|nom/prénom
+notice|noticia|nouvelle
+nouvelle|novela|roman
+ombre|hombre|homme
+partie|partido (de fútbol)|match
+pastel|pastel (una tarta)|gâteau
+pâte|pata|patte
+plat|plato (el que se pone en la mesa)|assiette
+pourtant|por tanto|donc
+quitter|quitar|enlever
+rare|raro|bizarre/étrange
+repasser|repasar|réviser
+rester|restar|soustraire
+robe|robo|vol
+roman|romano|romain
+sable|sable (la espada)|sabre
+salade|salada|salée
+sale|sala|salle
+salir|salir|sortir
+sembler|sembrar|semer
+sol|sol|soleil
+subir|subir|monter
+succès|suceso|événement
+tapis|tapiz|tapisserie
+tenir|tener|avoir
+timbre|timbre (de la puerta)|sonnette
+tirer|tirar (a la basura)|jeter
+user|usar|utiliser
+vague|vago (que no trabaja)|paresseux
+vase|vaso|verre
+vélo|velo|voile
+veste|vestido|robe
+vide|vida|vie
+`;
+
+/** …and `french|the English word it looks like|how that one is said in French`. */
+export const FALSE_FRIENDS_FR_EN = `
+actuel|actual|réel/vrai
+actuellement|actually|en fait
+agenda|agenda (of a meeting)|ordre du jour
+attendre|attend|assister à
+avertissement|advertisement|publicité
+balance|balance|équilibre
+blesser|bless|bénir
+bras|bra|soutien-gorge
+but|but|mais
+car|car|voiture
+caution|caution|prudence
+cave|cave|grotte
+chair|chair|chaise
+chance|chance (an opportunity)|occasion
+chandelier|chandelier|lustre
+coin|coin|pièce
+collège|college|université
+comédien|comedian|humoriste
+comment|comment|commentaire
+compréhensif|comprehensive|complet
+conducteur|conductor (of an orchestra)|chef d’orchestre
+confidence|confidence|confiance
+corps|corpse|cadavre
+course|course|cours
+court|court (of law)|tribunal
+crayon|crayon|crayon de couleur
+déception|deception|tromperie
+décevoir|deceive|tromper
+délai|delay|retard
+demander|demand|exiger
+dent|dent|bosse
+éditeur|editor|rédacteur
+embrasser|embrace|serrer dans ses bras
+entrée|entrée (the main course in the US)|plat principal
+éventuellement|eventually|finalement
+évidence|evidence|preuve
+fabrique|fabric|tissu
+formidable|formidable (frightening)|redoutable
+four|four|quatre
+front|front|avant
+génial|genial|cordial
+gentil|gentle|doux
+grappe|grape|raisin
+grave|grave (in a cemetery)|tombe
+gros|gross|dégoûtant
+habit|habit|habitude
+hasard|hazard|danger
+inhabité|inhabited|habité
+injure|injury|blessure
+isolation|isolation|isolement
+issue|issue|problème/question
+journée|journey|voyage
+large|large|grand
+lecture|lecture|conférence/cours
+librairie|library|bibliothèque
+licence|licence (to drive)|permis
+location|location|endroit/lieu
+lunatique|lunatic|fou
+luxure|luxury|luxe
+magasin|magazine|magazine/revue
+main|main|principal
+médecin|medicine|médicament
+monnaie|money|argent
+nouvelle|novel|roman
+or|or|ou
+pain|pain|douleur
+pamphlet|pamphlet|brochure
+passer|pass (an exam)|réussir
+patron|patron (a customer)|client
+pétrole|petrol|essence
+photographe|photograph|photo
+phrase|phrase|expression
+physicien|physician|médecin
+plat|plate|assiette
+pour|pour|verser
+préservatif|preservative|conservateur
+prétendre|pretend|faire semblant
+procès|process|processus
+propre|proper|correct
+prune|prune (a dried one)|pruneau
+quitter|quit (smoking)|arrêter
+raisin|raisin|raisin sec
+ressentir|resent|en vouloir à
+rester|rest|se reposer
+résumé|résumé (for a job)|CV
+résumer|resume|reprendre
+retirer|retire|prendre sa retraite
+réunion|reunion|retrouvailles
+robe|robe (for after a bath)|peignoir
+roman|Roman|romain
+rude|rude|impoli
+sale|sale|vente/soldes
+sensible|sensible|raisonnable
+sentence|sentence (of words)|phrase
+son|son|fils
+stage|stage|scène
+store|store|magasin
+supporter|support (a person)|soutenir
+surnom|surname|nom de famille
+sympathique|sympathetic|compatissant
+tentative|tentative|provisoire
+tissu|tissue (for your nose)|mouchoir
+travailler|travel|voyager
+user|use|utiliser
+versatile|versatile|polyvalent
+veste|vest|gilet/maillot de corps
+`;

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import list from "../src/data/common-words-pt";
 import readyEn from "../src/data/examples-pt-en";
 import readyEs from "../src/data/examples-pt-es";
-import { FALSE_FRIENDS_PT_EN, FALSE_FRIENDS_PT_ES } from "../src/data/false-friends";
+import { FALSE_FRIENDS_FR_EN, FALSE_FRIENDS_FR_ES, FALSE_FRIENDS_PT_EN, FALSE_FRIENDS_PT_ES } from "../src/data/false-friends";
 import { getDict } from "../src/i18n";
 
 const cached = new Map<string, unknown>();
@@ -259,14 +259,15 @@ describe("false friends", () => {
     expect(falseFriend("esquisito", "pt", "es")).toBe("No es «exquisito». Eso se dice «delicioso».");
     expect(falseFriend("puxar", "pt", "en")).toBe("It is not “push”. That is “empurrar”.");
     expect(falseFriend("parente", "pt", "en")).toBe("It is not “parent”. That is “pai” or “mãe”.");
-    expect([falseFriend("casa", "pt", "es"), falseFriend("avocat", "fr", "es"), falseFriend("esquisito", "en", "es")]).toEqual(["", "", ""]);
-    for (const [rows, own] of [[FALSE_FRIENDS_PT_ES, "es"], [FALSE_FRIENDS_PT_EN, "en"]] as const) {
+    expect(falseFriend("embarrassé", "fr", "es")).toBe("No es «embarazada». Eso se dice «enceinte».");
+    expect([falseFriend("casa", "pt", "es"), falseFriend("chat", "fr", "es"), falseFriend("esquisito", "en", "es")]).toEqual(["", "", ""]);
+    for (const [rows, learnt, own] of [[FALSE_FRIENDS_PT_ES, "pt", "es"], [FALSE_FRIENDS_PT_EN, "pt", "en"], [FALSE_FRIENDS_FR_ES, "fr", "es"], [FALSE_FRIENDS_FR_EN, "fr", "en"]] as const) {
       const words = rows.trim().split("\n").map((row) => row.split("|"));
       expect(new Set(words.map(([word]) => word)).size).toBe(words.length);
       for (const [word = "", look = ""] of words) {
-        expect(falseFriend(word, "pt", own), word).toMatch(/^[\p{Lu}«“].+[.]$/u);
+        expect(falseFriend(word, learnt, own), word).toMatch(/^[\p{Lu}«“].+[.]$/u);
         // The word they think of is never said to be itself the answer.
-        if (!look.startsWith("=")) expect(falseFriend(word, "pt", own), word).toMatch(own === "es" ? /^No es «.+». ?|^No es «.+» \(.+\)\./ : /^It is not “.+”/);
+        if (!look.startsWith("=")) expect(falseFriend(word, learnt, own), word).toMatch(own === "es" ? /^No es «.+». ?|^No es «.+» \(.+\)\./ : /^It is not “.+”/);
       }
     }
   });

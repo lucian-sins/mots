@@ -24,7 +24,7 @@ export interface AudioStateInput {
   hasVoice: boolean;
 }
 
-/** Mirrors the playback chain in speech.ts: routing in voice-source.ts: a recording only serves one bare word. */
+/** Mirrors the playback chain in speech.ts: routing in voice-source.ts: a recording serves one bare word, or the expression it is named after. */
 export function audioState({ src = "", text, lang, kind = "word", hasVoice }: AudioStateInput): AudioState {
   const parts = normaliseSpoken(text, lang, { sentence: kind === "sentence" });
   if (parts.length === 0) return "none";

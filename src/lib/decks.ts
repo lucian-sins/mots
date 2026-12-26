@@ -167,6 +167,8 @@ export interface NewCard {
   epicene?: boolean;
   otherPlural?: boolean;
   otherEpicene?: boolean;
+  /** For cards that come complete (kiosk.ts): when their word data was put together. Others are completed later. */
+  enrichedAt?: string;
 }
 
 export interface DeckPatch {
@@ -513,14 +515,18 @@ export class DeckRepo {
       color?: string;
       /** A cover key, "random" (the user's least-used one) or ''/unknown = none. */
       cover?: string;
+      /** With "random": covers that suit this deck. The first one that the user has on no other deck is taken. */
+      fitting?: readonly CoverKey[];
       description?: string;
+      /** The deck of the kiosk this one comes from (kiosk.ts). */
+      kiosk?: string;
     },
     rng: () => number = Math.random,
   ): Promise<Deck> {
     await this.schema;
     const now = new Date().toISOString();
     const identity = normalizeDeckIdentity(input).value;
-    const cover = input.cover === RANDOM_COVER ? await this.pickCover(userId, input.mode, rng) : isCoverKey(input.cover) ? input.cover : "";
+    const cover = input.cover === RANDOM_COVER ? await this.pickCover(userId, input.mode, rng, "", input.fitting) : isCoverKey(input.cover) ? input.cover : "";
     const deck: Deck = {
       id: crypto.randomUUID(),
       userId,
@@ -543,8 +549,8 @@ export class DeckRepo {
     };
     await this.client.execute({
       sql: `INSERT INTO decks (id, user_id, name, mode, article_mode, new_per_day,
-              reviews_per_day, typing_mode, emoji, color, cover, description, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              reviews_per_day, typing_mode, emoji, color, cover, description, kiosk, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         deck.id,
         deck.userId,
@@ -558,6 +564,7 @@ export class DeckRepo {
         deck.color,
         deck.cover,
         deck.description,
+        input.kiosk ?? "",
         now,
         now,
       ],
@@ -565,18 +572,27 @@ export class DeckRepo {
     return deck;
   }
 
+  /** The user's own decks that come from the kiosk (kiosk.ts), the oldest last: of two of the same, the first one counts. */
+  async kioskDecks(userId: string): Promise<{ id: string; kiosk: string; mode: Mode }[]> {
+    await this.schema;
+    const result = await this.client.execute({ sql: "SELECT id, kiosk, mode FROM decks WHERE user_id = ? AND kiosk != '' ORDER BY created_at DESC", args: [userId] });
+    return result.rows.flatMap((row) => (isMode(row.mode) ? [{ id: String(row.id), kiosk: String(row.kiosk), mode: row.mode }] : []));
+  }
+
   /**
    * The cover for a new (or re-rolled) deck: uniformly among the covers the user's own
    * non-archived decks use least, so every cover is used once before any repeats.
-   * `excludeDeckId` leaves one deck out of the count (the one being re-rolled).
+   * `excludeDeckId` leaves one deck out of the count (the one being re-rolled). A `fitting` one that is
+   * on no other deck comes before all others.
    */
-  async pickCover(userId: string, mode: Mode, rng: () => number = Math.random, excludeDeckId = ""): Promise<CoverKey> {
+  async pickCover(userId: string, mode: Mode, rng: () => number = Math.random, excludeDeckId = "", fitting: readonly CoverKey[] = []): Promise<CoverKey> {
     await this.schema;
     const result = await this.client.execute({
       sql: "SELECT cover FROM decks WHERE user_id = ? AND archived_at IS NULL AND cover != '' AND id != ?",
       args: [userId, excludeDeckId],
     });
-    return pickLeastUsedCover(result.rows.map((row) => String(row.cover)), rng, learntLang(mode));
+    const inUse = result.rows.map((row) => String(row.cover));
+    return fitting.find((cover) => !inUse.includes(cover)) ?? pickLeastUsedCover(inUse, rng, learntLang(mode));
   }
 
   /**
@@ -739,7 +755,7 @@ export class DeckRepo {
     });
     // `source` was just read with access checked: its cards need no second check.
     const cards = (await this.listCardsForDecks(userId, [deckId])).get(deckId) ?? [];
-    await this.addCards(userId, copy.id, cards.map((card) => ({ ...card })));
+    await this.addCards(userId, copy.id, cards.map((card) => ({ ...card })), { inOrder: true });
     return copy;
   }
 
@@ -873,6 +889,8 @@ export class DeckRepo {
     userId: string,
     deckId: string,
     inputs: NewCard[],
+    /** Keep the order of the list (days of the week). Otherwise words added together are listed from A to Z. */
+    { inOrder = false }: { inOrder?: boolean } = {},
   ): Promise<{ added: number; skipped: number; ids: string[]; results: (string | null)[] }> {
     await this.schema;
     if (inputs.length === 0) return { added: 0, skipped: 0, ids: [], results: [] };
@@ -880,7 +898,10 @@ export class DeckRepo {
     if (!deck || !mayAdd(deck.access)) {
       return { added: 0, skipped: inputs.length, ids: [], results: inputs.map(() => null) };
     }
-    const now = new Date().toISOString();
+    const time = Date.now();
+    const now = new Date(time).toISOString();
+    // A deck lists its newest card first: each word is a moment older than the one before it.
+    const createdAt = (index: number) => (inOrder ? new Date(time - index).toISOString() : now);
     const ids = inputs.map(() => crypto.randomUUID());
     // Whatever the way in (quick add, lookup, chat, import, copy), the stored word has no article:
     // a leading one only becomes the gender hint that the dictionary check confirms later.
@@ -890,8 +911,8 @@ export class DeckRepo {
               (id, deck_id, user_id, text, answer, source_gender, target_gender, ipa,
                pos, lemma, family, fem_form, plural, audio_url, audio_url_es, audio_credit, audio_credit_es,
                audio_checked_at, example_fr, example_es, false_friend, note, verified_version, h_aspire, plural_only, epicene,
-               other_plural, other_epicene, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               other_plural, other_epicene, enriched_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         ids[index],
         deckId,
@@ -921,7 +942,8 @@ export class DeckRepo {
         input.epicene ? 1 : 0,
         input.otherPlural ? 1 : 0,
         input.otherEpicene ? 1 : 0,
-        now,
+        input.enrichedAt ?? "",
+        createdAt(index),
         now,
       ],
     }));

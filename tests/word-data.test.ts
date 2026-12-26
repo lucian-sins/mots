@@ -18,10 +18,11 @@ const wrong = (lines: string[], isRight: (line: string) => boolean) => lines.fil
 
 describe("the example sentences", () => {
   for (const [name, text] of [["Spanish", examplesEs], ["English", examplesEn]] as const) {
-    it(`have the French word in the sentence, a number and one line each (${name})`, () => {
+    it(`have the French word in the sentence and one line each (${name})`, () => {
       const lines = text.trim().split("\n");
       expect(lines.length).toBeGreaterThan(3_000);
-      expect(wrong(lines, (line) => /^[^|=]+=[^|=]+\|\d+\|[^|]+[.!?]\|[^|]+[.!?]$/u.test(line))).toEqual([]);
+      // Without a number: written for Mots.
+      expect(wrong(lines, (line) => /^[^|=]+=[^|=]+\|\d*\|[^|]+[.!?]\|[^|]+[.!?]$/u.test(line))).toEqual([]);
       const keys = lines.map((line) => line.split("|")[0]!);
       expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
       expect(wrong(keys, (key) => key === normalizeForMatch(key))).toEqual([]);

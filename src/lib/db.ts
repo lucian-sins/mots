@@ -599,6 +599,8 @@ const COLUMN_MIGRATIONS: readonly string[] = [
   "ALTER TABLE groups ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
   "ALTER TABLE review_logs ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
   "ALTER TABLE readings ADD COLUMN lang TEXT NOT NULL DEFAULT 'fr'",
+  // The ready-made deck this one was taken from (kiosk.ts); '' = made by hand.
+  "ALTER TABLE decks ADD COLUMN kiosk TEXT NOT NULL DEFAULT ''",
 ];
 
 /** Indexes that reference migrated columns must be created after the ALTERs. */

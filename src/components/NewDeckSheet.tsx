@@ -14,9 +14,9 @@ interface Props {
   closeLabel: string;
   /** The learner's own language → the one they learn (the picker offers that pair and its flip). */
   defaultMode: Mode;
-  /** "ghost" = the + Nuevo button; "primary" = the empty-state call to action. */
-  variant?: "ghost" | "primary";
   openLabel: string;
+  /** The way to the kiosk, under the form. */
+  readyLabel: string;
   articlesLabel: string;
 }
 
@@ -30,8 +30,8 @@ export default function NewDeckSheet({
   articleLabels,
   closeLabel,
   defaultMode,
-  variant = "ghost",
   openLabel,
+  readyLabel,
   articlesLabel,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -73,7 +73,7 @@ export default function NewDeckSheet({
     <>
       <a
         href="/app/decks/new"
-        class={variant === "primary" ? "btn-primary" : "btn-ghost btn-plus"}
+        class="btn-ghost btn-plus"
         onClick={(event) => {
           event.preventDefault();
           setOpen(true);
@@ -132,6 +132,7 @@ export default function NewDeckSheet({
 
           {error && <p class="notice notice-error" role="alert">{error}</p>}
           <button class="btn-primary w-full" type="submit" disabled={saving}>{t.createDeck}</button>
+          <a href="/app/kiosk" class="btn-quiet">{readyLabel}<Icon name="chevron" size={18} /></a>
         </form>
       </Sheet>
     </>

@@ -23,7 +23,7 @@ export const TAB_ROOTS: Record<TabKey, string> = {
 
 export interface Parent {
   /** The tab the parent screen is the root of (its label names the back link). */
-  tab: TabKey | "classes" | "teach";
+  tab: TabKey | "classes" | "teach" | "kiosk";
   /** Where `‹ Parent` goes. */
   href: string;
 }
@@ -39,12 +39,13 @@ function trimSlash(pathname: string): string {
 
 /**
  * The parent of a depth-2 screen, or null for a root / unknown page.
- *  deck, somebody's profile → Decks · group → Grupos · stats/read/profile/about → Tú ·
+ *  deck, somebody's profile, kiosk → Decks · a deck of the kiosk → the kiosk · group → Grupos · stats/read/profile/about → Tú ·
  *  session → Estudiar (a challenge session → its group, when `groupId` is known).
  */
 export function parentOf(pathname: string, opts: { challengeGroupId?: string } = {}): Parent | null {
   const path = trimSlash(pathname);
-  if (/^\/app\/(decks|people)\/[^/]+$/.test(path)) return ROOT_PARENT("decks");
+  if (/^\/app\/(decks|people)\/[^/]+$/.test(path) || path === "/app/kiosk") return ROOT_PARENT("decks");
+  if (/^\/app\/kiosk\/[^/]+$/.test(path)) return { tab: "kiosk", href: "/app/kiosk" };
   if (/^\/app\/groups\/[^/]+$/.test(path)) return ROOT_PARENT("groups");
   if (ME_CHILDREN.has(path)) return ROOT_PARENT("me");
   if (path === "/app/study/play") {
@@ -58,7 +59,8 @@ export function parentOf(pathname: string, opts: { challengeGroupId?: string } =
 export function tabFor(pathname: string, opts: { challengeGroupId?: string } = {}): TabKey | null {
   const path = trimSlash(pathname);
   for (const tab of TABS) if (tab.href === path) return tab.key;
-  return (parentOf(path, opts)?.tab as TabKey | undefined) ?? null;
+  const above = parentOf(path, opts);
+  return above?.tab === "kiosk" ? "decks" : ((above?.tab as TabKey | undefined) ?? null);
 }
 
 // -- the study entry points -------------------------------------------------------

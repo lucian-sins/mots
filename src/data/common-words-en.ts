@@ -111,6 +111,7 @@ Africa|u||ˈæfrɪkə|África f
 African|a||ˈæfrɪkən|africano
 after|p||ˈɑːftə|después de
 after|c||ˈɑːftə|después de que
+after all|d||ˈɑːftə ɔːl|al fin y al cabo,después de todo
 afternoon|n|afternoons|ˌɑːftəˈnuːn|tarde f
 afterwards|d||ˈɑːftəwədz|después
 again|d||əˈɡen|otra vez,de nuevo
@@ -272,6 +273,7 @@ artificial|a||ˌɑːtɪˈfɪʃəl|artificial
 artist|n|artists|ˈɑːtɪst|artista mf
 artistic|a||ɑːˈtɪstɪk|artístico
 as|c||æz|como
+as for|p||əz fə|en cuanto a
 as soon as|c||əz suːn əz|en cuanto
 as well|d||əz wel|también
 ash|n|ashes|æʃ|ceniza f
@@ -311,6 +313,7 @@ athlete|n|athletes|ˈæθliːt|atleta mf
 athletics|u||æθˈletɪks|atletismo m
 Atlantic|a||ətˈlæntɪk|atlántico
 atmosphere|n|atmospheres|ˈætməsfɪə|atmósfera f,ambiente m
+atom|n|atoms|ˈætəm|átomo m
 attach|v|attached|əˈtætʃ|adjuntar,sujetar
 attachment|n|attachments|əˈtætʃmənt|archivo adjunto m
 attack|v|attacked|əˈtæk|atacar
@@ -364,6 +367,7 @@ backpack|n|backpacks|ˈbækpæk|mochila f
 backwards|d||ˈbækwədz|hacia atrás
 bacon|u||ˈbeɪkən|beicon m
 bacteria|np||bækˈtɪəriə|bacterias fp
+bacterium|n|bacteria|bækˈtɪəriəm|bacteria f
 bad|a||bæd|malo
 badge|n|badges|bædʒ|insignia f,placa f
 badger|n|badgers|ˈbædʒə|tejón m
@@ -388,7 +392,9 @@ bandage|n|bandages|ˈbændɪdʒ|venda f
 bandit|n|bandits|ˈbændɪt|bandido m
 bank|n|banks|bæŋk|banco m
 bank account|n|bank accounts|bæŋk əˈkaʊnt|cuenta bancaria f
+bank holiday|n|bank holidays|bæŋk ˈhɒlɪdeɪ|día festivo m,puente m
 banknote|n|banknotes|ˈbæŋknəʊt|billete m
+bankruptcy|n|bankruptcies|ˈbæŋkrʌptsi|quiebra f,bancarrota f
 bar|n|bars|bɑː|bar m,barra f
 barbecue|n|barbecues|ˈbɑːbɪkjuː|barbacoa f
 barber|n|barbers|ˈbɑːbə|barbero m
@@ -485,6 +491,7 @@ bill|n|bills|bɪl|cuenta f,factura f
 billion|m||ˈbɪljən|mil millones
 bin|n|bins|bɪn|cubo de basura m,papelera f
 bind|v|bound|baɪnd|atar
+biography|n|biographies|baɪˈɒɡrəfi|biografía f
 biological|a||ˌbaɪəˈlɒdʒɪkəl|biológico
 biology|u||baɪˈɒlədʒi|biología f
 bird|n|birds|bɜːd|pájaro m,ave f
@@ -510,6 +517,7 @@ blast|n|blasts|blɑːst|explosión f
 bleed|v|bled|bliːd|sangrar
 bless|v|blessed|bles|bendecir
 blind|a||blaɪnd|ciego
+blister|n|blisters|ˈblɪstə|ampolla f
 block|n|blocks|blɒk|bloque m,manzana f
 block|v|blocked|blɒk|bloquear
 blog|n|blogs|blɒɡ|blog m
@@ -696,6 +704,7 @@ camera|n|cameras|ˈkæmərə|cámara f
 camp|n|camps|kæmp|campamento m
 camp|v|camped|kæmp|acampar
 campaign|n|campaigns|kæmˈpeɪn|campaña f
+campfire|n|campfires|ˈkæmpfaɪə|hoguera f,fogata f
 camping|u||ˈkæmpɪŋ|camping m,acampada f
 campsite|n|campsites|ˈkæmpsaɪt|camping m
 campus|n|campuses|ˈkæmpəs|campus m
@@ -711,6 +720,7 @@ candle|n|candles|ˈkændəl|vela f
 candy*|n|candies|ˈkændi|caramelo m,dulces mp
 canoe|n|canoes|kəˈnuː|canoa f
 canteen|n|canteens|kænˈtiːn|comedor m
+canvas|n|canvases|ˈkænvəs|lienzo m,lona f
 canyon|n|canyons|ˈkænjən|cañón m
 cap|n|caps|kæp|gorra f
 capable|a||ˈkeɪpəbəl|capaz
@@ -776,6 +786,7 @@ cellar|n|cellars|ˈselə|sótano m,bodega f
 cello|n|cellos|ˈtʃeləʊ|violonchelo m
 cellphone*|n|cellphones|ˈselfəʊn|móvil m
 cemetery|n|cemeteries|ˈsemətri|cementerio m
+censorship|u||ˈsensəʃɪp|censura f
 cent|n|cents|sent|céntimo m,centavo m
 central|a||ˈsentrəl|central
 central heating|u||ˈsentrəl ˈhiːtɪŋ|calefacción central f
@@ -800,7 +811,7 @@ chance|n|chances|tʃɑːns|oportunidad f,posibilidad f
 change|v|changed|tʃeɪndʒ|cambiar
 change|n|changes|tʃeɪndʒ|cambio m
 changing room|n|changing rooms|ˈtʃeɪndʒɪŋ ruːm|probador m,vestuario m
-channel|n|channels|ˈtʃænəl|canal m
+channel|n|channels|ˈtʃænəl|canal m,cadena f
 chapel|n|chapels|ˈtʃæpəl|capilla f
 chapter|n|chapters|ˈtʃæptə|capítulo m
 character|n|characters|ˈkærɪktə|personaje m,carácter m
@@ -912,6 +923,7 @@ cliff|n|cliffs|klɪf|acantilado m
 climate|n|climates|ˈklaɪmət|clima m
 climate change|u||ˈklaɪmət tʃeɪndʒ|cambio climático m
 climb|v|climbed|klaɪm|escalar,subir
+climb|n|climbs|klaɪm|subida f,escalada f
 climber|n|climbers|ˈklaɪmə|escalador m
 climbing|u||ˈklaɪmɪŋ|escalada f
 cling|v|clung|klɪŋ|aferrarse
@@ -1000,11 +1012,11 @@ comparison|n|comparisons|kəmˈpærɪsən|comparación f
 compass|n|compasses|ˈkʌmpəs|brújula f
 compassion|u||kəmˈpæʃən|compasión f
 compete|v|competed|kəmˈpiːt|competir
-competition|n|competitions|ˌkɒmpəˈtɪʃən|concurso m,competición f
+competition|n|competitions|ˌkɒmpəˈtɪʃən|concurso m,competición f,competencia f
 competitive|a||kəmˈpetɪtɪv|competitivo
 competitor|n|competitors|kəmˈpetɪtə|competidor m
 complain|v|complained|kəmˈpleɪn|quejarse
-complaint|n|complaints|kəmˈpleɪnt|queja f
+complaint|n|complaints|kəmˈpleɪnt|queja f,denuncia f
 complete|a||kəmˈpliːt|completo
 complete|v|completed|kəmˈpliːt|completar
 completely|d||kəmˈpliːtli|completamente
@@ -1067,6 +1079,7 @@ construction|n|constructions|kənˈstrʌkʃən|construcción f
 consult|v|consulted|kənˈsʌlt|consultar
 consume|v|consumed|kənˈsjuːm|consumir
 consumer|n|consumers|kənˈsjuːmə|consumidor m
+consumption|u||kənˈsʌmpʃən|consumo m
 contact|v|contacted|ˈkɒntækt|ponerse en contacto con
 contact|n|contacts|ˈkɒntækt|contacto m
 contact lens|n|contact lenses|ˈkɒntækt lenz|lentilla f
@@ -1336,6 +1349,7 @@ depressed|a||dɪˈprest|deprimido
 depressing|a||dɪˈpresɪŋ|deprimente
 depression|u||dɪˈpreʃən|depresión f
 depth|n|depths|depθ|profundidad f
+descent|n|descents|dɪˈsent|descenso m,bajada f
 describe|v|described|dɪˈskraɪb|describir
 description|n|descriptions|dɪˈskrɪpʃən|descripción f
 desert|n|deserts|ˈdezət|desierto m
@@ -1369,6 +1383,7 @@ devote|v|devoted|dɪˈvəʊt|dedicar
 dew|u||djuː|rocío m
 diabetes|u||ˌdaɪəˈbiːtiːz|diabetes f
 diabetic|a||ˌdaɪəˈbetɪk|diabético
+diagnosis|n|diagnoses|ˌdaɪəɡˈnəʊsɪs|diagnóstico m
 diagram|n|diagrams|ˈdaɪəɡræm|diagrama m
 dial|v|dialled|ˈdaɪəl|marcar
 dialogue|n|dialogues|ˈdaɪəlɒɡ|diálogo m
@@ -1507,6 +1522,7 @@ drink|n|drinks|drɪŋk|bebida f
 drinking water|u||ˈdrɪŋkɪŋ ˈwɔːtə|agua potable f
 drive|v|drove;driven|draɪv|conducir
 driver|n|drivers|ˈdraɪvə|conductor m
+driver's license*|n|driver's licenses|ˈdraɪvəz ˈlaɪsəns|carné de conducir m,licencia de conducir f
 driving licence|n|driving licences|ˈdraɪvɪŋ ˈlaɪsəns|carné de conducir m
 drop|v|dropped|drɒp|dejar caer,caerse
 drop|n|drops|drɒp|gota f
@@ -1593,7 +1609,7 @@ elbow|n|elbows|ˈelbəʊ|codo m
 elder|a||ˈeldə|mayor
 elderly|a||ˈeldəli|mayor,anciano
 elect|v|elected|ɪˈlekt|elegir
-election|n|elections|ɪˈlekʃən|elecciones fp
+election|n|elections|ɪˈlekʃən|elecciones fp,elección f
 electric|a||ɪˈlektrɪk|eléctrico
 electrical|a||ɪˈlektrɪkəl|eléctrico
 electrician|n|electricians|ɪˌlekˈtrɪʃən|electricista mf
@@ -1621,6 +1637,7 @@ emergency|n|emergencies|ɪˈmɜːdʒənsi|emergencia f,urgencia f
 emigrate|v|emigrated|ˈemɪɡreɪt|emigrar
 emotion|n|emotions|ɪˈməʊʃən|emoción f
 emotional|a||ɪˈməʊʃənəl|emocional
+empathy|u||ˈempəθi|empatía f
 emperor|n|emperors|ˈempərə|emperador m
 emphasis|n|emphases|ˈemfəsɪs|énfasis m
 emphasise|v|emphasised|ˈemfəsaɪz|enfatizar,destacar
@@ -1669,6 +1686,7 @@ enthusiastic|a||ɪnˌθjuːziˈæstɪk|entusiasta
 entire|a||ɪnˈtaɪə|entero
 entirely|d||ɪnˈtaɪəli|completamente
 entrance|n|entrances|ˈentrəns|entrada f
+entrepreneur|n|entrepreneurs|ˌɒntrəprəˈnɜː|emprendedor m,empresario m
 entry|n|entries|ˈentri|entrada f
 envelope|n|envelopes|ˈenvələʊp|sobre m
 envious|a||ˈenviəs|envidioso
@@ -1713,7 +1731,7 @@ everyday|a||ˈevrideɪ|cotidiano
 everyone|r||ˈevriwʌn|todo el mundo,todos
 everything|r||ˈevriθɪŋ|todo
 everywhere|d||ˈevriweə|en todas partes
-evidence|u||ˈevɪdəns|pruebas fp
+evidence|u||ˈevɪdəns|pruebas fp,prueba f
 evident|a||ˈevɪdənt|evidente
 evil|a||ˈiːvəl|malvado
 evil|u||ˈiːvəl|mal m
@@ -1808,6 +1826,7 @@ fairy tale|n|fairy tales|ˈfeəri teɪl|cuento de hadas m
 faith|u||feɪθ|fe f
 faithful|a||ˈfeɪθfəl|fiel
 fake|a||feɪk|falso
+fake news|u||feɪk njuːz|bulo m,noticias falsas fp
 fall|v|fell;fallen|fɔːl|caer,caerse
 fall|n|falls|fɔːl|caída f,otoño m
 fall asleep|v|fell asleep;fallen asleep|fɔːl əˈsliːp|dormirse,quedarse dormido
@@ -2074,6 +2093,7 @@ fried egg|n|fried eggs|fraɪd eɡ|huevo frito m
 friend|n|friends|frend|amigo m
 friendly|a||ˈfrendli|simpático,amable
 friendship|n|friendships|ˈfrendʃɪp|amistad f
+fries*|np||fraɪz|patatas fritas fp
 frighten|v|frightened|ˈfraɪtən|asustar
 frightened|a||ˈfraɪtənd|asustado
 frightening|a||ˈfraɪtənɪŋ|espantoso,aterrador
@@ -2136,6 +2156,7 @@ gather|v|gathered|ˈɡæðə|reunir,recoger
 gay|a||ɡeɪ|gay
 gear|n|gears|ɡɪə|marcha f,equipo m
 gender|n|genders|ˈdʒendə|género m
+gene|n|genes|dʒiːn|gen m
 general|a||ˈdʒenrəl|general
 general|n|generals|ˈdʒenrəl|general mf
 generally|d||ˈdʒenrəli|generalmente,por lo general
@@ -2417,6 +2438,7 @@ heat|u||hiːt|calor m
 heat|v|heated|hiːt|calentar
 heater|n|heaters|ˈhiːtə|calefactor m,estufa f
 heating|u||ˈhiːtɪŋ|calefacción f
+heatwave|n|heatwaves|ˈhiːtweɪv|ola de calor f
 heaven|u||ˈhevən|cielo m
 heavily|d||ˈhevɪli|mucho
 heavy|a||ˈhevi|pesado
@@ -2574,6 +2596,7 @@ husband|n|husbands|ˈhʌzbənd|marido m,esposo m
 hut|n|huts|hʌt|cabaña f
 hygiene|u||ˈhaɪdʒiːn|higiene f
 hypocrite|n|hypocrites|ˈhɪpəkrɪt|hipócrita mf
+hypothesis|n|hypotheses|haɪˈpɒθəsɪs|hipótesis f
 hysterical|a||hɪˈsterɪkəl|histérico
 I|r||aɪ|yo
 ice|u||aɪs|hielo m
@@ -2639,6 +2662,7 @@ in front of|p||ɪn frʌnt əv|delante de
 in general|d||ɪn ˈdʒenrəl|en general
 in love|a||ɪn lʌv|enamorado
 in order to|c||ɪn ˈɔːdə tə|para
+in short|d||ɪn ʃɔːt|en resumen
 in the end|d||ɪn ðə end|al final
 in time|d||ɪn taɪm|a tiempo
 inappropriate|a||ˌɪnəˈprəʊpriət|inapropiado,inadecuado
@@ -2756,6 +2780,7 @@ investment|n|investments|ɪnˈvestmənt|inversión f
 invisible|a||ɪnˈvɪzəbəl|invisible
 invitation|n|invitations|ˌɪnvɪˈteɪʃən|invitación f
 invite|v|invited|ɪnˈvaɪt|invitar
+invoice|n|invoices|ˈɪnvɔɪs|factura f
 involve|v|involved|ɪnˈvɒlv|implicar
 Iran|u||ɪˈrɑːn|Irán m
 Iraq|u||ɪˈrɑːk|Irak m
@@ -2914,6 +2939,7 @@ last name*|n|last names|lɑːst neɪm|apellido m
 last night|d||lɑːst naɪt|anoche
 last week|d||lɑːst wiːk|la semana pasada
 last year|d||lɑːst jɪə|el año pasado
+lastly|d||ˈlɑːstli|por último,finalmente
 late|d||leɪt|tarde
 late|a||leɪt|tardío
 lately|d||ˈleɪtli|últimamente
@@ -3169,6 +3195,7 @@ massage|n|massages|ˈmæsɑːʒ|masaje m
 massive|a||ˈmæsɪv|enorme
 master|n|masters|ˈmɑːstə|maestro m,amo m
 master|v|mastered|ˈmɑːstə|dominar
+masterpiece|n|masterpieces|ˈmɑːstəpiːs|obra maestra f
 match|n|matches|mætʃ|partido m,cerilla f
 match|v|matched|mætʃ|combinar con,emparejar
 mate|n|mates|meɪt|amigo m,colega mf
@@ -3225,6 +3252,7 @@ menu|n|menus|ˈmenjuː|menú m,carta f
 merchant|n|merchants|ˈmɜːtʃənt|comerciante mf
 mercy|u||ˈmɜːsi|piedad f
 mere|a||mɪə|mero,simple
+merger|n|mergers|ˈmɜːdʒə|fusión f
 merry|a||ˈmeri|alegre
 Merry Christmas|i||ˈmeri ˈkrɪsməs|Feliz Navidad
 mess|n|messes|mes|desorden m,lío m
@@ -3334,6 +3362,7 @@ mosquito|n|mosquitoes,(mosquitos)|məˈskiːtəʊ|mosquito m
 most|t||məʊst|la mayoría de
 most|d||məʊst|más
 mostly|d||ˈməʊstli|principalmente,sobre todo
+motel|n|motels|məʊˈtel|motel m
 moth|n|moths|mɒθ|polilla f
 mother|n|mothers|ˈmʌðə|madre f
 mother tongue|n|mother tongues|ˈmʌðə tʌŋ|lengua materna f
@@ -3409,10 +3438,12 @@ nanny|n|nannies|ˈnæni|niñera f
 nap|n|naps|næp|siesta f
 napkin|n|napkins|ˈnæpkɪn|servilleta f
 nappy|n|nappies|ˈnæpi|pañal m
+narrator|n|narrators|nəˈreɪtə|narrador m
 narrow|a||ˈnærəʊ|estrecho
 nasty|a||ˈnɑːsti|desagradable,horrible
 nation|n|nations|ˈneɪʃən|nación f
 national|a||ˈnæʃənəl|nacional
+national park|n|national parks|ˈnæʃənəl pɑːk|parque nacional m
 nationality|n|nationalities|ˌnæʃəˈnæləti|nacionalidad f
 native|a||ˈneɪtɪv|nativo
 native speaker|n|native speakers|ˈneɪtɪv ˈspiːkə|hablante nativo m
@@ -3439,6 +3470,7 @@ needle|n|needles|ˈniːdəl|aguja f
 negative|a||ˈneɡətɪv|negativo
 neglect|v|neglected|nɪˈɡlekt|descuidar
 negotiate|v|negotiated|nəˈɡəʊʃieɪt|negociar
+negotiation|n|negotiations|nɪˌɡəʊʃiˈeɪʃən|negociación f
 neighbour|n|neighbours|ˈneɪbə|vecino m
 neighbourhood|n|neighbourhoods|ˈneɪbəhʊd|barrio m
 neither|d||ˈnaɪðə|tampoco
@@ -3458,13 +3490,14 @@ New Year|u||njuː jɪə|Año Nuevo m
 New Year's Eve|u||njuː jɪəz iːv|Nochevieja f
 New York|u||njuː jɔːk|Nueva York f
 newborn|a||ˈnjuːbɔːn|recién nacido
-news|u||njuːz|noticias fp
+news|u||njuːz|noticias fp,noticia f
 newsagent's|n||ˈnjuːzeɪdʒənts|quiosco m
 newspaper|n|newspapers|ˈnjuːspeɪpə|periódico m
 next|a||nekst|próximo,siguiente
 next|d||nekst|después
 next to|p||nekst tə|al lado de,junto a
 nice|a||naɪs|simpático,agradable,bonito
+nice to meet you|i||naɪs tə miːt juː|encantado,mucho gusto
 nickname|n|nicknames|ˈnɪkneɪm|apodo m,mote m
 niece|n|nieces|niːs|sobrina f
 night|n|nights|naɪt|noche f
@@ -3573,7 +3606,7 @@ often|d||ˈɒfən|a menudo
 oh|i||əʊ|oh
 oil|u||ɔɪl|aceite m,petróleo m
 oil painting|n|oil paintings|ɔɪl ˈpeɪntɪŋ|óleo m
-OK|a||ˌəʊˈkeɪ|bien
+OK|a||ˌəʊˈkeɪ|bien,vale
 okay|a||ˌəʊˈkeɪ|bien
 old|a||əʊld|viejo,antiguo
 old age|u||əʊld eɪdʒ|vejez f
@@ -3935,6 +3968,7 @@ poet|n|poets|ˈpəʊɪt|poeta mf
 poetry|u||ˈpəʊɪtri|poesía f
 point|n|points|pɔɪnt|punto m
 point|v|pointed|pɔɪnt|señalar
+point of view|n|points of view|pɔɪnt əv vjuː|punto de vista m
 pointless|a||ˈpɔɪntləs|inútil,sin sentido
 poison|n|poisons|ˈpɔɪzən|veneno m
 poisonous|a||ˈpɔɪzənəs|venenoso
@@ -4083,6 +4117,7 @@ professional|a||prəˈfeʃənəl|profesional
 professor|n|professors|prəˈfesə|catedrático m
 profile|n|profiles|ˈprəʊfaɪl|perfil m
 profit|n|profits|ˈprɒfɪt|beneficio m,ganancia f
+profitable|a||ˈprɒfɪtəbəl|rentable
 program|n|programs|ˈprəʊɡræm|programa m
 programme|n|programmes|ˈprəʊɡræm|programa m
 programmer|n|programmers|ˈprəʊɡræmə|programador m
@@ -4126,6 +4161,7 @@ public transport|u||ˈpʌblɪk ˈtrænspɔːt|transporte público m
 publicity|u||pʌbˈlɪsəti|publicidad f
 publish|v|published|ˈpʌblɪʃ|publicar
 publisher|n|publishers|ˈpʌblɪʃə|editorial f
+publishing house|n|publishing houses|ˈpʌblɪʃɪŋ haʊs|editorial f
 pudding|n|puddings|ˈpʊdɪŋ|postre m,pudin m
 puddle|n|puddles|ˈpʌdəl|charco m
 pull|v|pulled|pʊl|tirar de
@@ -4529,7 +4565,7 @@ saint|n|saints|seɪnt|santo m
 salad|n|salads|ˈsæləd|ensalada f
 salary|n|salaries|ˈsæləri|sueldo m,salario m
 sale|n|sales|seɪl|venta f
-sales|np||seɪlz|rebajas fp
+sales|np||seɪlz|rebajas fp,ventas fp
 sales assistant|n|sales assistants|seɪlz əˈsɪstənt|dependiente m
 salesman|n|salesmen|ˈseɪlzmən|vendedor m
 salesperson|n|salespeople,(salespersons)|ˈseɪlzpɜːsən|vendedor m
@@ -4659,7 +4695,7 @@ sense of humour|n||sens əv ˈhjuːmə|sentido del humor m
 sensible|a||ˈsensəbəl|sensato
 sensitive|a||ˈsensɪtɪv|sensible
 sensor|n|sensors|ˈsensə|sensor m
-sentence|n|sentences|ˈsentəns|frase f,oración f
+sentence|n|sentences|ˈsentəns|frase f,oración f,condena f,sentencia f
 separate|v|separated|ˈsepəreɪt|separar,separarse
 separate|a||ˈseprət|separado
 separated|a||ˈsepəreɪtɪd|separado
@@ -4703,6 +4739,7 @@ shampoo|n|shampoos|ʃæmˈpuː|champú m
 shape|n|shapes|ʃeɪp|forma f
 share|v|shared|ʃeə|compartir
 share|n|shares|ʃeə|parte f,acción f
+shareholder|n|shareholders|ˈʃeəhəʊldə|accionista mf
 shark|n|sharks|ʃɑːk|tiburón m
 sharp|a||ʃɑːp|afilado
 sharpen|v|sharpened|ˈʃɑːpən|afilar,sacar punta a
@@ -5117,6 +5154,7 @@ stink|v|stank;stunk|stɪŋk|apestar
 stir|v|stirred|stɜː|remover
 stitch|n|stitches|stɪtʃ|punto m,puntada f
 stock|n|stocks|stɒk|existencias fp
+stock market|n|stock markets|stɒk ˈmɑːkɪt|bolsa f,bolsa de valores f
 stocking|n|stockings|ˈstɒkɪŋ|media f
 stomach|n|stomachs|ˈstʌmək|estómago m
 stomach ache|n|stomach aches|ˈstʌmək eɪk|dolor de estómago m
@@ -5124,6 +5162,7 @@ stone|n|stones|stəʊn|piedra f
 stool|n|stools|stuːl|taburete m
 stop|v|stopped|stɒp|parar,dejar de
 stop|n|stops|stɒp|parada f
+stopover|n|stopovers|ˈstɒpəʊvə|escala f
 storage|u||ˈstɔːrɪdʒ|almacenamiento m
 store|n|stores|stɔː|tienda f,almacén m
 store|v|stored|stɔː|almacenar,guardar
@@ -5183,6 +5222,8 @@ stylish|a||ˈstaɪlɪʃ|elegante
 subject|n|subjects|ˈsʌbdʒɪkt|asignatura f,tema m
 submarine|n|submarines|ˌsʌbməˈriːn|submarino m
 submit|v|submitted|səbˈmɪt|entregar,presentar
+subscription|n|subscriptions|səbˈskrɪpʃən|suscripción f,abono m
+subsidy|n|subsidies|ˈsʌbsɪdi|subvención f,subsidio m
 substance|n|substances|ˈsʌbstəns|sustancia f
 subtitle|n|subtitles|ˈsʌbtaɪtəl|subtítulo m
 subtle|a||ˈsʌtəl|sutil
@@ -5266,6 +5307,7 @@ suspect|v|suspected|səˈspekt|sospechar
 suspect|n|suspects|ˈsʌspekt|sospechoso m
 suspicion|n|suspicions|səˈspɪʃən|sospecha f
 suspicious|a||səˈspɪʃəs|sospechoso,desconfiado
+sustainable|a||səˈsteɪnəbəl|sostenible
 swallow|v|swallowed|ˈswɒləʊ|tragar
 swallow|n|swallows|ˈswɒləʊ|golondrina f
 swamp|n|swamps|swɒmp|pantano m
@@ -5374,6 +5416,7 @@ teenager|n|teenagers|ˈtiːneɪdʒə|adolescente mf
 telephone|n|telephones|ˈtelɪfəʊn|teléfono m
 telescope|n|telescopes|ˈtelɪskəʊp|telescopio m
 television|n|televisions|ˈtelɪvɪʒən|televisión f,televisor m
+teleworking|u||ˈtelɪwɜːkɪŋ|teletrabajo m
 tell|v|told|tel|decir,contar
 tell off|v|told off|tel ɒf|regañar
 temper|n|tempers|ˈtempə|genio m
@@ -5423,6 +5466,7 @@ thanks to|p||θæŋks tə|gracias a
 Thanksgiving|u||θæŋksˈɡɪvɪŋ|Día de Acción de Gracias m
 that|t||ðæt|ese,aquel
 that|c||ðæt|que
+that is|d||ðæt ɪz|es decir,o sea
 that's why|c||ðæts waɪ|por eso
 the|t||ðə|el,la
 theatre|n|theatres|ˈθɪətə|teatro m
@@ -5517,6 +5561,7 @@ together|d||təˈɡeðə|juntos
 toilet|n|toilets|ˈtɔɪlət|servicio m,váter m
 toilet paper|u||ˈtɔɪlət ˈpeɪpə|papel higiénico m
 toilets|np||ˈtɔɪləts|servicios mp,aseos mp
+tolerance|u||ˈtɒlərəns|tolerancia f
 tolerant|a||ˈtɒlərənt|tolerante
 tolerate|v|tolerated|ˈtɒləreɪt|tolerar
 tomato|n|tomatoes|təˈmɑːtəʊ|tomate m
@@ -6108,6 +6153,7 @@ yoga|u||ˈjəʊɡə|yoga m
 yoghurt|n|yoghurts|ˈjɒɡət|yogur m
 yolk|n|yolks|jəʊk|yema f
 you|r||juː|tú
+you're welcome|i||jɔː ˈwelkəm|de nada
 young|a||jʌŋ|joven
 young people|np||jʌŋ ˈpiːpəl|jóvenes mp
 your|t||jɔː|tu

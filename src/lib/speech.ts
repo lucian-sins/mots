@@ -274,7 +274,7 @@ function playElement(src: string, { at, onStart, onFail }: FileOptions): Promise
   });
 }
 
-/** A native recording says one bare word: no article, no second word. */
+/** A native recording says one bare word, or the expression it is named after: never without its article. */
 const recordingSource: Source = (req) => (recordingServes(req) ? playFile(req.src, req) : "skip");
 
 /** Last resort when no voice exists: the recording of the headword, even without its article. */

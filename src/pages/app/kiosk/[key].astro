@@ -1,0 +1,65 @@
+---
+/** A deck of the kiosk before it is taken: all its words, as they will be on the cards. */
+import AppShell from "../../../layouts/AppShell.astro";
+import { ArticleWord } from "../../../components/ArticleWord";
+import AudioButton from "../../../components/AudioButton";
+import { getDict } from "../../../i18n";
+import { articleFacts, spokenSide } from "../../../lib/articles";
+import { type Card, getDeckRepo } from "../../../lib/decks";
+import { kioskCards, kioskDeck, kioskMode, speaks, takenFromKiosk } from "../../../lib/kiosk";
+import { kioskIconSrc } from "../../../lib/kiosk-shelf";
+import { defaultArticles } from "../../../lib/lang";
+import { activeLang } from "../../../lib/learning";
+import { parentOf } from "../../../lib/nav";
+
+export const prerender = false;
+
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const locale = Astro.locals.locale;
+const lang = activeLang(Astro.locals.user);
+const t = getDict(locale, lang);
+const own = speaks(lang, locale);
+const deck = kioskDeck(lang, own, Astro.params.key ?? "");
+if (!deck) return Astro.redirect("/app/kiosk");
+const mode = kioskMode(lang, own);
+const articles = defaultArticles(mode);
+const [cards, taken] = await Promise.all([kioskCards(deck, mode), takenFromKiosk(getDeckRepo(), email, lang, own)]);
+const mine = taken.get(deck.key);
+const words = cards.map((card) => {
+  const side = { word: card.answer, lang, gender: card.targetGender ?? "", pos: card.pos ?? "", af: articleFacts(card as Card, mode) };
+  return { ...side, meaning: card.text, audio: card.audioUrl ?? "", say: spokenSide(side, articles === "none" ? "definite" : articles) };
+});
+const title = deck.titles[locale];
+---
+
+<AppShell title={`${title} — Mots`} back={{ ...parentOf(Astro.url.pathname)!, href: `/app/kiosk?level=${deck.level}` }} width="3xl">
+  <div class="kiosk-open">
+    <img src={kioskIconSrc(deck.key)} width="96" height="96" alt="" />
+    <div>
+      <h1>{title}</h1>
+      <p>{t.kiosk.levels[deck.level]}</p>
+    </div>
+    {mine ? (
+      <a href={`/app/decks/${mine}`} class="btn-primary">{t.kiosk.openMine}</a>
+    ) : (
+      <form method="post" action="/api/kiosk" data-busy-label={t.kiosk.taking}>
+        <input type="hidden" name="key" value={deck.key} />
+        <button class="btn-primary" type="submit">{t.kiosk.takeThis}</button>
+      </form>
+    )}
+  </div>
+  <ul class="card-rows">
+    {words.map((word) => (
+      <li class="card-row">
+        <div class="card-row-main">
+          <span class="card-row-words">
+            <ArticleWord class="card-row-fr" word={word.word} lang={lang} gender={word.gender} pos={word.pos} af={word.af} mode={articles} labels={t.gender} />
+            <span class={`card-row-${own}`} lang={own}>{word.meaning}</span>
+          </span>
+        </div>
+        <AudioButton delegated class="card-row-audio" src={word.audio} text={word.say} lang={lang} word={word.say} labels={t.audio} size={22} />
+      </li>
+    ))}
+  </ul>
+</AppShell>

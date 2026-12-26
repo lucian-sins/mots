@@ -18,6 +18,8 @@ describe("parent map", () => {
   it("maps depth-2 screens to their parent tab", () => {
     expect(parentOf("/app/decks/abc")).toEqual({ tab: "decks", href: "/app" });
     expect(parentOf("/app/people/abc")).toEqual({ tab: "decks", href: "/app" });
+    expect(parentOf("/app/kiosk")).toEqual({ tab: "decks", href: "/app" });
+    expect(parentOf("/app/kiosk/travel")).toEqual({ tab: "kiosk", href: "/app/kiosk" });
     expect(parentOf("/app/groups/g1")).toEqual({ tab: "groups", href: "/app/groups" });
     expect(parentOf("/app/stats")).toEqual({ tab: "me", href: "/app/me" });
     expect(parentOf("/app/read")).toEqual({ tab: "me", href: "/app/me" });
@@ -40,6 +42,7 @@ describe("parent map", () => {
     expect(tabFor("/app")).toBe("decks");
     expect(tabFor("/app/me")).toBe("me");
     expect(tabFor("/app/decks/x")).toBe("decks");
+    expect(tabFor("/app/kiosk/travel")).toBe("decks");
     expect(tabFor("/app/stats")).toBe("me");
     expect(tabFor("/app/welcome")).toBeNull();
   });

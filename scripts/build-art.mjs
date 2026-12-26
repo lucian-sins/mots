@@ -4,6 +4,7 @@
 //   decks/papers/<key>.svg                                 the pattern behind a deck on wide screens
 //   decks/life/<key>-<part>.svg                            what moves in each scene (src/lib/scene-life.ts)
 //   icons/set/<key>.webp                                   the icons for groups, classes and decks
+//   icons/kiosk/<key>.webp, stand-<language>.webp          the ready-made decks of the kiosk and the stand itself
 //   favicon.svg, icon-*.png, apple-touch-icon.png          the logo (src/lib/logo.ts)
 //
 // Usage: node scripts/build-art.mjs
@@ -18,6 +19,7 @@ import { logoMark } from "../src/lib/logo.ts";
 import { allParts, SCENE_LIFE } from "../src/lib/scene-life.ts";
 import { BADGES } from "./art/badges.mjs";
 import { ICONS } from "./art/icons.mjs";
+import { KIOSKS, KIOSK_ICONS } from "./art/kiosk.mjs";
 import { resetIds, svg } from "./art/kit.mjs";
 import { LIFE } from "./art/life.mjs";
 import { PAPERS } from "./art/papers.mjs";
@@ -42,6 +44,7 @@ const badges = folder("decks", "badges");
 const papers = folder("decks", "papers");
 const life = folder("decks", "life");
 const icons = folder("icons", "set");
+const kiosk = folder("icons", "kiosk");
 
 /** Every drawing of a scene that moves, with the place in the picture it is drawn at (its first box). */
 const moving = (key) => new Map(allParts(SCENE_LIFE[key]).filter((part) => part.art).reverse().map((part) => [part.art, part.box]));
@@ -60,6 +63,8 @@ for (const key of COVER_KEYS) {
   }
 }
 for (const key of ICON_SET_KEYS) await raster(draw(ICONS, key, 64, 64), 64, 160).webp({ lossless: true, effort: 6 }).toFile(join(icons, `${key}.webp`));
+for (const key of Object.keys(KIOSK_ICONS)) await raster(draw(KIOSK_ICONS, key, 64, 64), 64, 192).webp({ lossless: true, effort: 6 }).toFile(join(kiosk, `${key}.webp`));
+for (const lang of Object.keys(KIOSKS)) await raster(draw(KIOSKS, lang, 120, 104), 120, 360).webp({ lossless: true, effort: 6 }).toFile(join(kiosk, `stand-${lang}.webp`));
 
 // The logo. The tab icon lies on whatever colour the browser has; the app icons lie on the app's paper.
 const PAPER = "#faf7f1";

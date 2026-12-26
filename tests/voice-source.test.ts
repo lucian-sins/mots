@@ -8,6 +8,8 @@ import { buildSsml, getOrCreateAudio, handleAudioRequest, prepareText, synthesiz
 import { isBareWord, voiceSource, type VoiceItem } from "../src/lib/voice-source";
 
 const REC = "https://upload.wikimedia.org/wikipedia/commons/a/a5/Fr-chat.ogg";
+const PHRASE = "https://upload.wikimedia.org/wikipedia/commons/e/ee/LL-Q150_%28fra%29-LoquaxFR-bonne_nuit.wav";
+const PLEASE = "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a5/Fr-s%27il_vous_pla%C3%AEt.ogg/Fr-s%27il_vous_pla%C3%AEt.ogg.mp3";
 const KEY = "test-secret-key-0123456789abcdef";
 const ENV = { AZURE_SPEECH_KEY: KEY, AZURE_SPEECH_REGION: "westeurope" };
 const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 1, 2, 3]);
@@ -31,6 +33,12 @@ describe("voiceSource routing table", () => {
     ["c'est is not a bare word", { text: "c'est", lang: "fr", src: REC }, true, "azure"],
     ["feminine form with recording of masculine", { text: "belle", lang: "fr", src: REC }, true, "recording"],
     ["alternatives le/la", { text: "le/la chat", lang: "fr", src: REC }, true, "azure"],
+    ["expression with a recording of exactly these words", { text: "bonne nuit", lang: "fr", src: PHRASE }, true, "recording"],
+    ["the same with a capital and a full stop", { text: "Bonne nuit.", lang: "fr", src: PHRASE }, false, "recording"],
+    ["expression with an apostrophe and accents, transcoded file", { text: "s’il vous plaît", lang: "fr", src: PLEASE }, true, "recording"],
+    ["expression with a recording of something else", { text: "bonne journée", lang: "fr", src: PHRASE }, true, "azure"],
+    ["expression longer than what was recorded", { text: "une bonne nuit", lang: "fr", src: PHRASE }, false, "browser"],
+    ["expression shorter than what was recorded", { text: "nuit bonne", lang: "fr", src: PHRASE }, false, "browser"],
     ["example sentence", { text: "Le chat dort.", lang: "fr", kind: "sentence" }, true, "azure"],
     ["sentence even with a src", { text: "chat", lang: "fr", kind: "sentence", src: REC }, true, "azure"],
     ["cloze sentence, Azure off", { text: "Je mange une pomme.", lang: "fr", kind: "sentence" }, false, "browser"],

@@ -1,0 +1,37 @@
+---
+/** The kiosk: ready-made decks for the language on screen, in three levels (src/lib/kiosk.ts). */
+import AppShell from "../../../layouts/AppShell.astro";
+import Kiosk from "../../../components/Kiosk";
+import Notice from "../../../components/Notice.astro";
+import { getDict } from "../../../i18n";
+import { getDeckRepo } from "../../../lib/decks";
+import { kioskDecks, speaks, takenFromKiosk } from "../../../lib/kiosk";
+import { isKioskLevel, kioskStandSrc, startLevel } from "../../../lib/kiosk-shelf";
+import { activeLang } from "../../../lib/learning";
+import { parentOf } from "../../../lib/nav";
+import { getProfiles } from "../../../lib/profiles";
+
+export const prerender = false;
+
+const email = Astro.locals.user?.email;
+if (!email) return Astro.redirect("/login");
+const locale = Astro.locals.locale;
+const lang = activeLang(Astro.locals.user);
+const t = getDict(locale, lang);
+const own = speaks(lang, locale);
+const [taken, { level }] = await Promise.all([takenFromKiosk(getDeckRepo(), email, lang, own), getProfiles().get(email, lang)]);
+const asked = Astro.url.searchParams.get("level");
+const decks = kioskDecks(lang, own).map(({ key, level, titles }) => ({ key, level, title: titles[locale], id: taken.get(key) ?? "" }));
+---
+
+<AppShell title={`${t.kiosk.title} — Mots`} back={parentOf(Astro.url.pathname)!}>
+  <div class="kiosk-head">
+    <div>
+      <h1>{t.kiosk.title}</h1>
+      <p>{t.kiosk.intro}</p>
+    </div>
+    <img src={kioskStandSrc(lang)} width="120" height="104" alt="" />
+  </div>
+  <Notice />
+  <Kiosk client:load decks={decks} start={isKioskLevel(asked) ? asked : startLevel(level)} labels={t.kiosk} />
+</AppShell>

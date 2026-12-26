@@ -4,7 +4,8 @@ import { fmt, plural, type Dict } from "../i18n";
 import type { BulkResult } from "../lib/bulk";
 import { deckActionBlock, pinMode, sortDecks, type DeckAction } from "../lib/deck-list";
 import { isCoverKey } from "../lib/deck-covers";
-import type { Mode } from "../lib/lang";
+import { kioskStandSrc } from "../lib/kiosk-shelf";
+import { type Mode, learntLang } from "../lib/lang";
 import { DeckCard } from "./DeckCard";
 import { DeckShareMany, type ShareTarget } from "./DeckShareMany";
 import NewDeckSheet from "./NewDeckSheet";
@@ -48,7 +49,7 @@ interface Props {
     deckUi: Dict["deckUi"];
     sharing: Dict["sharing"];
     plurals: Dict["plurals"];
-    shell: Dict["shell"];
+    kiosk: Dict["kiosk"];
     yourDecks: string;
     createDeck: string;
     askTeacher: string;
@@ -61,7 +62,8 @@ const BULK_URL = "/api/decks/bulk";
 const Chevron = () => <span class="deck-row-go"><Icon name="chevron" /></span>;
 
 export default function DeckList({ decks, shared, archived, groups, newDeck, labels }: Props) {
-  const { ui, b, deckUi, sharing, plurals, shell } = labels;
+  const { ui, b, deckUi, sharing, plurals, kiosk } = labels;
+  const stand = kioskStandSrc(learntLang(newDeck.defaultMode));
   const [own, setOwn] = useState(() => sortDecks(decks));
   const [arch, setArch] = useState(archived);
   const [view, setView] = useState<"main" | "archived">("main");
@@ -301,12 +303,17 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
         <>
           {own.length > 0 ? (
             <>
-              <div class="section-head">
+              <div class="section-head has-kiosk">
                 <h2 class="section-title">{labels.yourDecks}</h2>
                 <span class="section-tools">
                   {selectButton}
                   <NewDeckSheet {...newDeck} />
                 </span>
+                <a href="/app/kiosk" class="kiosk-link">
+                  <img src={stand} width={120} height={104} alt="" />
+                  <span><strong>{kiosk.title}</strong><span>{kiosk.hint}</span></span>
+                  <Icon name="chevron" />
+                </a>
               </div>
               {list(own, false)}
             </>
@@ -317,9 +324,10 @@ export default function DeckList({ decks, shared, archived, groups, newDeck, lab
                 {shared.length > 0 ? selectButton : null}
               </div>
               <div class="empty-card">
-                <p class="font-display text-2xl">{deckUi.emptyTitle}</p>
-                <p class="text-ink-soft">{shell.firstDeckHint}</p>
-                <NewDeckSheet {...newDeck} variant="primary" openLabel={labels.createDeck} />
+                <img src={stand} width={120} height={104} alt="" />
+                <p class="font-display text-2xl">{kiosk.first}</p>
+                <a href="/app/kiosk" class="btn-primary">{kiosk.visit}</a>
+                <NewDeckSheet {...newDeck} openLabel={labels.createDeck} />
                 {labels.hasGroups ? <p class="text-sm text-ink-soft">{labels.askTeacher}</p> : null}
               </div>
             </>

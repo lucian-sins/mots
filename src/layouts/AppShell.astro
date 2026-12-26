@@ -44,7 +44,7 @@ interface Props {
 const t = getDict(Astro.locals.locale);
 const { title, description, tab, back, backLabel, immersive = false, barTitle, width = "5xl", mainClass } = Astro.props;
 const mode = immersive ? "immersive" : tab ? "root" : back ? "depth" : "bare";
-const activeTab: TabKey | ShellTabKey | null = tab ?? back?.tab ?? null;
+const activeTab: TabKey | ShellTabKey | null = tab ?? (back?.tab === "kiosk" ? "decks" : back?.tab) ?? null;
 const smallTitle = barTitle ?? (backLabel ? "" : title.replace(/ — Mots$/, ""));
 
 const email = Astro.locals.user?.email ?? "";
@@ -55,7 +55,7 @@ const switches = showBar && email !== "";
 const [profile, appSettings, due] = await Promise.all([profilePromise, settingsPromise, switches ? getProgress().dueByLang(email) : null]);
 // These pages are there in every language; a deck or a group is not.
 const here = Astro.url.pathname;
-const afterSwitch = tab || ["/app/stats", "/app/profile", "/app/read"].includes(here) ? here : "/app";
+const afterSwitch = tab || ["/app/stats", "/app/profile", "/app/read", "/app/kiosk"].includes(here) ? here : "/app";
 const name = profile ? shownName(profile.displayName, email) : "";
 const announcement = appSettings ? appSettings.announcement : "";
 const navMeta: Record<DesktopTabKey, { href: string; label: string }> = {

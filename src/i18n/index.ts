@@ -121,6 +121,7 @@ const ES_RULES: Rule[] = [
   [/^Wiktionary lookup failed: (.*)$/, (m) => `La búsqueda en Wiktionary falló: ${m[1]}`],
   [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
   [/^Deck not found\.$/, () => "Mazo no encontrado."],
+  [/^That deck is not in the kiosk\.$/, () => "Ese mazo no está en el quiosco."],
   [/^Card not found\.$/, () => "Tarjeta no encontrada."],
   [/^Reading not found\.$/, () => "Lectura no encontrada."],
   [/^Deck name is required\.$/, () => "El nombre del mazo es obligatorio."],

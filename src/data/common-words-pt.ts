@@ -26,6 +26,7 @@ a cavalo|d|||a kaˈva.lu|a caballo|on horseback
 a fim de|p|||a ˈfĩ d͡ʒi|a fin de|in order to
 a gente|r|||a ˈʒẽ.t͡ʃi|nosotros|we
 a maioria de|t|||a maj.oˈɾi.ɐ d͡ʒi|la mayoría de|most of
+a menos que|c|||a ˈmẽ.nus ki|a menos que|unless
 a não ser que|c|||a ˈnɐ̃w̃ ˈseʁ ki|a menos que|unless
 à noite|d|||a ˈnoj.t͡ʃi|por la noche|at night,in the evening
 a partir de|p|||a paʁˈt͡ʃiʁ d͡ʒi|a partir de|from
@@ -95,7 +96,7 @@ acalmar|v|||a.kawˈmaʁ|calmar|calm,calm down
 acalmar-se|v|||a.kawˈmaʁ.si|calmarse|calm down
 acampamento|m|acampamentos||a.kɐ̃.paˈmẽ.tu|campamento m|camp
 acampar|v|||a.kɐ̃ˈpaʁ|acampar|camp
-ação|f|ações||aˈsɐ̃w̃|acción f|action
+ação|f|ações||aˈsɐ̃w̃|acción f|action,share
 ação judicial|f|ações judiciais||aˈsɐ̃w̃ ʒu.d͡ʒi.siˈaw|demanda judicial f|lawsuit
 acarajé|m|acarajés||a.ka.ɾaˈʒɛ|buñuelo de frijoles m|bean fritter
 acariciar|v|||a.ka.ɾi.siˈaʁ|acariciar|stroke
@@ -118,6 +119,7 @@ acesso|m|acessos||aˈsɛ.su|acceso m|access
 acessório|m|acessórios||a.seˈsɔ.ɾju|accesorio m|accessory
 achados e perdidos|mp|||aˈʃa.dus i peʁˈd͡ʒi.dus|objetos perdidos mp|lost property,lost and found
 achar|v|||aˈʃaʁ|creer,encontrar|think,find
+achatado|a|achatados|achatada|a.ʃaˈta.du|achatado,chato|flattened,flat
 acidental|a|acidentais|acidental|a.si.dẽˈtaw|accidental|accidental
 acidentalmente|d|||a.si.dẽˌtawˈmẽ.t͡ʃi|sin querer,por accidente|accidentally
 acidente|m|acidentes||a.siˈdẽ.t͡ʃi|accidente m|accident
@@ -283,6 +285,7 @@ ajudar|v|||a.ʒuˈdaʁ|ayudar|help
 ajustar|v|||a.ʒusˈtaʁ|ajustar|adjust
 ajuste|m|ajustes||aˈʒus.t͡ʃi|ajuste m|adjustment
 ala|f|alas||ˈa.lɐ|ala f|wing
+alargar|v|||a.laʁˈɡaʁ|ensanchar,ampliar|widen,broaden
 alarme|m|alarmes||aˈlaʁ.mi|alarma f|alarm
 albergue|m|albergues||awˈbɛʁ.ɡi|albergue m,albergue juvenil m|hostel,youth hostel
 álbum|m|álbuns||ˈaw.bũ|álbum m|album
@@ -349,6 +352,7 @@ almofada|f|almofadas||aw.moˈfa.dɐ|cojín m,almohadón m|cushion
 almôndega|f|almôndegas||awˈmõ.de.ɡɐ|albóndiga f|meatball
 alô|i|||aˈlo|diga,hola|hello
 alojamento|m|alojamentos||a.lo.ʒaˈmẽ.tu|alojamiento m|accommodation
+alongar|v|||a.lõˈɡaʁ|alargar,estirar|lengthen,stretch
 alpinismo|m|||aw.piˈniz.mu|alpinismo m|mountaineering
 alpinista|mf|alpinistas||aw.piˈnis.tɐ|alpinista mf|mountaineer,climber
 altar|m|altares||awˈtaʁ|altar m|altar
@@ -499,7 +503,7 @@ aos|p|||aws|a los|to the
 aos poucos|d|||aws ˈpow.kus|poco a poco|little by little,gradually
 apagador|m|apagadores||a.pa.ɡaˈdoʁ|borrador m|board rubber
 apagão|m|apagões||a.paˈɡɐ̃w̃|apagón m|power cut,blackout
-apagar|v|||a.paˈɡaʁ|apagar,borrar|turn off,erase,put out
+apagar|v|||a.paˈɡaʁ|apagar,borrar|turn off,erase,put out,delete
 apaixonado|a|apaixonados|apaixonada|a.paj.ʃoˈna.du|enamorado,apasionado|in love,passionate
 apaixonante|a|apaixonantes|apaixonante|a.paj.ʃoˈnɐ̃.t͡ʃi|apasionante|exciting
 apaixonar-se|v|||a.paj.ʃoˈnaʁ.si|enamorarse|fall in love
@@ -530,6 +534,7 @@ apimentado|a|apimentados|apimentada|a.pi.mẽˈta.du|picante|spicy
 apito|m|apitos||aˈpi.tu|silbato m|whistle
 aplaudir|v|||a.plawˈd͡ʒiʁ|aplaudir|applaud
 aplauso|m|aplausos||aˈplaw.zu|aplauso m|applause
+aplicação|f|aplicações||a.pli.kaˈsɐ̃w̃|aplicación f,inversión f|application,investment
 aplicar|v|||a.pliˈkaʁ|aplicar|apply
 aplicativo|m|aplicativos||a.pli.kaˈt͡ʃi.vu|aplicación f|app
 apodrecer|v|||a.po.dɾeˈseʁ|pudrirse|rot
@@ -537,6 +542,7 @@ apoiar|v|||a.pojˈaʁ|apoyar|support
 apoiar-se|v|||a.pojˈaʁ.si|apoyarse|lean
 apoio|m|apoios||aˈpoj.u|apoyo m|support
 apontador|m|apontadores||a.põ.taˈdoʁ|sacapuntas m|pencil sharpener,sharpener
+apontamento|m|apontamentos||a.põ.taˈmẽ.tu|apunte m,anotación f|note
 apontar|v|||a.põˈtaʁ|señalar,apuntar,sacar punta|point,aim,sharpen
 após|p|||aˈpɔs|tras,después de|after
 aposentado|a|aposentados|aposentada|a.po.zẽˈta.du|jubilado|retired
@@ -726,6 +732,7 @@ ata|f|atas||ˈa.tɐ|acta f|minutes
 atacadista|mf|atacadistas||a.ta.kaˈd͡ʒis.tɐ|mayorista mf|wholesaler
 atacante|mf|atacantes||a.taˈkɐ̃.t͡ʃi|delantero m,atacante mf|striker,attacker
 atacar|v|||a.taˈkaʁ|atacar|attack
+atadura|f|ataduras||a.taˈdu.ɾɐ|venda f,vendaje m|bandage
 atalho|m|atalhos||aˈta.ʎu|atajo m|shortcut
 ataque|m|ataques||aˈta.ki|ataque m|attack
 até|p|||aˈtɛ|hasta|until,up to
@@ -927,6 +934,7 @@ baronesa|f|baronesas|barão|ba.ɾoˈne.zɐ|baronesa f|baroness
 barra|f|barras||ˈba.ʁɐ|barra f|bar
 barraca|f|barracas||baˈʁa.kɐ|tienda de campaña f,puesto m|tent,stall
 barraca de camping|f|barracas de camping||baˈʁa.kɐ d͡ʒi ˈkɐ̃.pĩ|tienda de campaña f|tent
+barraco|m|barracos||baˈʁa.ku|chabola f|shack
 barragem|f|barragens||baˈʁa.ʒẽj̃|presa f|dam
 barreira|f|barreiras||baˈʁej.ɾɐ|barrera f|barrier
 barriga|f|barrigas||baˈʁi.ɡɐ|barriga f|belly
@@ -941,6 +949,7 @@ básico|a|básicos|básica|ˈba.zi.ku|básico|basic
 basquete|m|||basˈkɛ.t͡ʃi|baloncesto m|basketball
 bastante|d|||basˈtɐ̃.t͡ʃi|bastante,mucho|quite,a lot,fairly,rather
 bastante|t|||basˈtɐ̃.t͡ʃi|bastante|quite a lot of
+bastão|m|bastões||basˈtɐ̃w̃|bastón m|stick,pole
 bastão de caminhada|m|bastões de caminhada||basˈtɐ̃w̃ d͡ʒi ka.mĩˈɲa.dɐ|bastón de senderismo m|walking pole
 bastar|v|||basˈtaʁ|bastar|be enough
 bastardo|m|bastardos|bastarda|basˈtaʁ.du|bastardo m|bastard
@@ -962,6 +971,7 @@ bateria|f|baterias||ba.teˈɾi.ɐ|batería f|battery,drums
 baterista|mf|bateristas||ba.teˈɾis.tɐ|batería mf|drummer
 batida|f|batidas||baˈt͡ʃi.dɐ|choque m,golpe m|crash,beat
 batida policial|f|batidas policiais||baˈt͡ʃi.dɐ po.li.siˈaw|redada f|raid
+batimento|m|batimentos||ba.t͡ʃiˈmẽ.tu|latido m|beat,heartbeat
 batimento cardíaco|m|batimentos cardíacos||ba.t͡ʃiˈmẽ.tu kaʁˈd͡ʒi.a.ku|latido m|heartbeat
 batizado|m|batizados||ba.t͡ʃiˈza.du|bautizo m|christening
 batom|m|batons||baˈtõ|pintalabios m|lipstick
@@ -972,6 +982,7 @@ bebê|m|bebês||beˈbe|bebé m|baby
 bebedouro|m|bebedouros||be.beˈdow.ɾu|fuente f|drinking fountain
 beber|v|||beˈbeʁ|beber|drink
 bebida|f|bebidas||beˈbi.dɐ|bebida f|drink
+bebida destilada|f|bebidas destiladas||beˈbi.dɐ des.t͡ʃiˈla.dɐ|licor m,bebida destilada f|spirit,liquor
 beco|m|becos||ˈbe.ku|callejón m|alley
 bege|a|bege,(beges)|bege|ˈbɛ.ʒi|beige,beis|beige
 beija-flor|m|beija-flores||ˌbej.ʒɐˈfloʁ|colibrí m|hummingbird
@@ -1004,6 +1015,7 @@ berimbau|m|berimbaus||be.ɾĩˈbaw|berimbau m|berimbau
 berinjela|f|berinjelas||be.ɾĩˈʒɛ.lɐ|berenjena f|aubergine,eggplant
 Berlim|f|||beʁˈlĩ|Berlín m|Berlin
 bermuda|f|bermudas||beʁˈmu.dɐ|bermudas fp|shorts
+berro|m|berros||ˈbɛ.ʁu|grito m,berrido m|shout,yell
 besouro|m|besouros||biˈzow.ɾu|escarabajo m|beetle
 best-seller|m|best-sellers||ˌbɛs.t͡ʃiˈsɛ.leʁ|superventas m|bestseller
 besta|f|bestas||ˈbes.tɐ|bestia f|beast
@@ -1079,6 +1091,7 @@ boliviano|a|bolivianos|boliviana|bo.li.viˈɐ̃.nu|boliviano|Bolivian
 bolo|m|bolos||ˈbo.lu|tarta f,pastel m,torta f|cake
 bolsa|f|bolsas||ˈbow.sɐ|bolso m,bolsa f|bag,handbag
 bolsa de estudos|f|bolsas de estudos||ˈbow.sɐ d͡ʒi isˈtu.dus|beca f|scholarship
+bolsa de valores|f|bolsas de valores||ˈbow.sɐ d͡ʒi vaˈlo.ɾis|bolsa f,bolsa de valores f|stock market,stock exchange
 bolso|m|bolsos||ˈbow.su|bolsillo m|pocket
 bom|a|bons|boa|ˈbõ|bueno|good
 bom apetite|i|||ˈbõ a.peˈt͡ʃi.t͡ʃi|buen provecho|enjoy your meal
@@ -1088,6 +1101,7 @@ bom senso|m|||ˈbõ ˈsẽ.su|sentido común m|common sense
 bomba|f|bombas||ˈbõ.bɐ|bomba f|bomb,pump
 bomba atômica|f|bombas atômicas||ˈbõ.bɐ aˈtõ.mi.kɐ|bomba atómica f|atomic bomb
 bombardear|v|||bõ.baʁ.d͡ʒiˈaʁ|bombardear|bomb
+bombardeiro|m|bombardeiros||bõ.baʁˈdej.ɾu|bombardero m|bomber
 bombeira|f|bombeiras|bombeiro|bõˈbej.ɾɐ|bombera f|firefighter
 bombeiro|m|bombeiros|bombeira|bõˈbej.ɾu|bombero m|firefighter,fireman
 bombom|m|bombons||bõˈbõ|bombón m|chocolate
@@ -1185,6 +1199,7 @@ cabeçada|f|cabeçadas||ka.beˈsa.dɐ|cabezazo m|header
 cabeleireira|f|cabeleireiras|cabeleireiro|ka.be.lejˈɾej.ɾɐ|peluquera f|hairdresser
 cabeleireiro|m|cabeleireiros|cabeleireira|ka.be.lejˈɾej.ɾu|peluquero m|hairdresser
 cabelo|m|cabelos||kaˈbe.lu|pelo m,cabello m|hair
+cabelo branco|m|cabelos brancos||kaˈbe.lu ˈbɾɐ̃.ku|cana f|grey hair,white hair
 caber|v|||kaˈbeʁ|caber|fit
 cabide|m|cabides||kaˈbi.d͡ʒi|percha f|hanger
 cabideiro|m|cabideiros||ka.biˈdej.ɾu|perchero m|coat stand
@@ -1202,6 +1217,7 @@ cachaça|f|cachaças||kaˈʃa.sɐ|cachaza f|cachaça
 cacheado|a|cacheados|cacheada|ka.ʃeˈa.du|rizado|curly
 cachecol|m|cachecóis||ka.ʃeˈkɔw|bufanda f|scarf
 cachimbo|m|cachimbos||kaˈʃĩ.bu|pipa f|pipe
+cacho|m|cachos||ˈka.ʃu|rizo m,racimo m|curl,bunch
 cachoeira|f|cachoeiras||ka.ʃuˈej.ɾɐ|cascada f|waterfall
 cachorra|f|cachorras|cachorro|kaˈʃo.ʁɐ|perra f|dog
 cachorrinho|m|cachorrinhos||ka.ʃoˈʁĩ.ɲu|perrito m,cachorro m|puppy
@@ -1241,6 +1257,7 @@ calar|v|||kaˈlaʁ|callar|silence
 calar a boca|e|||kaˈlaʁ a ˈbo.kɐ|callarse|shut up,keep quiet
 calça|f|calças||ˈkaw.sɐ|pantalones mp,pantalón m|trousers,pants
 calçada|f|calçadas||kawˈsa.dɐ|acera f,vereda f,banqueta f|pavement,sidewalk
+calçadão|m|calçadões||kaw.saˈdɐ̃w̃|paseo marítimo m|promenade,boardwalk
 calçado|m|calçados||kawˈsa.du|calzado m|footwear
 calcanhar|m|calcanhares||kaw.kɐ̃ˈɲaʁ|talón m|heel
 calção|m|calções||kawˈsɐ̃w̃|bañador m,pantalón corto m|swimming trunks,shorts
@@ -1270,6 +1287,7 @@ câmara|f|câmaras||ˈkɐ̃.ma.ɾɐ|cámara f|chamber
 camarada|mf|camaradas||ka.maˈɾa.dɐ|camarada mf|comrade,mate
 camarão|m|camarões||ka.maˈɾɐ̃w̃|gamba f,camarón m|prawn,shrimp
 camareira|f|camareiras||ka.maˈɾej.ɾɐ|camarera de piso f|chambermaid
+camarote|m|camarotes||ka.maˈɾɔ.t͡ʃi|camarote m,palco m|cabin,box
 câmbio|m|câmbios||ˈkɐ̃.bju|cambio m|exchange rate,gearbox
 câmbio automático|m|||ˈkɐ̃.bju aw.toˈma.t͡ʃi.ku|cambio automático m|automatic gearbox
 camelo|m|camelos||kaˈme.lu|camello m|camel
@@ -1294,15 +1312,16 @@ campeã|f|campeãs|campeão|kɐ̃.piˈɐ̃|campeona f|champion
 campeão|m|campeões|campeã|kɐ̃.piˈɐ̃w̃|campeón m|champion
 campeonato|m|campeonatos||kɐ̃.pi.oˈna.tu|campeonato m|championship
 camping|m|campings||ˈkɐ̃.pĩ|camping m|campsite
-campo|m|campos||ˈkɐ̃.pu|campo m|countryside,field
+campo|m|campos||ˈkɐ̃.pu|campo m|countryside,field,pitch
 campo de futebol|m|campos de futebol||ˈkɐ̃.pu d͡ʒi fu.t͡ʃiˈbɔw|campo de fútbol m|football pitch
 camponês|m|camponeses|camponesa|kɐ̃.poˈnes|campesino m|peasant
 camponesa|f|camponesas|camponês|kɐ̃.poˈne.zɐ|campesina f|peasant
 campus|m|campus||ˈkɐ̃.pus|campus m|campus
 camundongo|m|camundongos||ka.mũˈdõ.ɡu|ratón m|mouse
+cana|f|canas||ˈkɐ̃.nɐ|caña f|cane,sugar cane
 Canadá|m|||ka.naˈda|Canadá m|Canada
 canadense|a|canadenses|canadense|ka.naˈdẽ.si|canadiense|Canadian
-canal|m|canais||kaˈnaw|canal m|channel,canal
+canal|m|canais||kaˈnaw|canal m,cadena f|channel,canal
 canário|m|canários||kaˈna.ɾju|canario m|canary
 canção|f|canções||kɐ̃ˈsɐ̃w̃|canción f|song
 cancelamento|m|cancelamentos||kɐ̃.se.laˈmẽ.tu|cancelación f|cancellation
@@ -1311,10 +1330,12 @@ câncer|m|||ˈkɐ̃.seʁ|cáncer m|cancer
 candidata|f|candidatas|candidato|kɐ̃.d͡ʒiˈda.tɐ|candidata f|candidate
 candidatar-se|v|||kɐ̃.d͡ʒi.daˈtaʁ.si|presentarse,postularse|apply,run
 candidato|m|candidatos|candidata|kɐ̃.d͡ʒiˈda.tu|candidato m|candidate
+candidatura|f|candidaturas||kɐ̃.d͡ʒi.daˈtu.ɾɐ|candidatura f,solicitud f|application,candidacy
 caneca|f|canecas||kaˈnɛ.kɐ|taza f|mug
 canela|f|canelas||kaˈnɛ.lɐ|canela f,espinilla f|cinnamon,shin
 caneta|f|canetas||kaˈne.tɐ|bolígrafo m,lapicera f,lapicero m,birome f|pen
 canetinha|f|canetinhas||ka.neˈt͡ʃĩ.ɲɐ|rotulador m|felt-tip pen
+canga|f|cangas||ˈkɐ̃.ɡɐ|pareo m|sarong
 canguru|m|cangurus||kɐ̃.ɡuˈɾu|canguro m|kangaroo
 canhão|m|canhões||kɐ̃ˈɲɐ̃w̃|cañón m|cannon
 canhoto|a|canhotos|canhota|kɐ̃ˈɲo.tu|zurdo|left-handed
@@ -1442,6 +1463,7 @@ caso contrário|d|||ˈka.zu kõˈtɾa.ɾju|de lo contrario|otherwise
 caspa|f|||ˈkas.pɐ|caspa f|dandruff
 cassino|m|cassinos||kaˈsĩ.nu|casino m|casino
 castanha|f|castanhas||kasˈtɐ̃.ɲɐ|castaña f|chestnut
+castanha de caju|f|castanhas de caju||kasˈtɐ̃.ɲɐ d͡ʒi kaˈʒu|anacardo m|cashew nut,cashew
 castanha-do-pará|f|castanhas-do-pará||kasˌtɐ̃.ɲɐ.du.paˈɾa|nuez de Brasil f|Brazil nut
 castanho|a|castanhos|castanha|kasˈtɐ̃.ɲu|castaño,marrón|brown
 castelo|m|castelos||kasˈtɛ.lu|castillo m|castle
@@ -1450,6 +1472,7 @@ castigar|v|||kas.t͡ʃiˈɡaʁ|castigar|punish
 castigo|m|castigos||kasˈt͡ʃi.ɡu|castigo m|punishment
 castor|m|castores||kasˈtoʁ|castor m|beaver
 casual|a|casuais|casual|ka.zuˈaw|informal,casual|casual
+casualidade|f|casualidades||ka.zu.a.liˈda.d͡ʒi|casualidad f|chance,coincidence
 catálogo|m|catálogos||kaˈta.lo.ɡu|catálogo m|catalogue
 catapora|f|||ka.taˈpɔ.ɾɐ|varicela f|chickenpox
 catarata|f|cataratas||ka.taˈɾa.tɐ|catarata f|waterfall
@@ -1599,7 +1622,7 @@ chupar|v|||ʃuˈpaʁ|chupar|suck
 chupeta|f|chupetas||ʃuˈpe.tɐ|chupete m|dummy,pacifier
 churrascaria|f|churrascarias||ʃu.ʁas.kaˈɾi.ɐ|asador m,restaurante de carne m|steakhouse
 churrasco|m|churrascos||ʃuˈʁas.ku|barbacoa f|barbecue
-chutar|v|||ʃuˈtaʁ|chutar,dar una patada|kick
+chutar|v|||ʃuˈtaʁ|chutar,dar una patada|kick,shoot
 chute|m|chutes||ˈʃu.t͡ʃi|patada f,chute m|kick
 chuteira|f|chuteiras||ʃuˈtej.ɾɐ|bota de fútbol f|football boot
 chuva|f|chuvas||ˈʃu.vɐ|lluvia f|rain
@@ -1633,6 +1656,7 @@ cinco|n|||ˈsĩ.ku|cinco|five
 cineasta|mf|cineastas||si.neˈas.tɐ|cineasta mf|film-maker
 cinema|m|cinemas||siˈnẽ.mɐ|cine m|cinema,movie theater
 cinquenta|n|||sĩˈkwẽ.tɐ|cincuenta|fifty
+cinta|f|cintas||ˈsĩ.tɐ|faja f,correa f|girdle,strap
 cinto|m|cintos||ˈsĩ.tu|cinturón m|belt
 cinto de segurança|m|cintos de segurança||ˈsĩ.tu d͡ʒi si.ɡuˈɾɐ̃.sɐ|cinturón de seguridad m|seat belt
 cintura|f|cinturas||sĩˈtu.ɾɐ|cintura f|waist
@@ -1680,6 +1704,7 @@ clube|m|clubes||ˈklu.bi|club m|club
 coador|m|coadores||ku.aˈdoʁ|colador m|strainer
 coala|m|coalas||koˈa.lɐ|koala m|koala
 coalhada|f|coalhadas||ku.aˈʎa.dɐ|cuajada f|curd
+coar|v|||kuˈaʁ|colar|strain,filter
 cobertor|m|cobertores||ko.beʁˈtoʁ|manta f,frazada f,cobija f|blanket
 cobertura|f|coberturas||ko.beʁˈtu.ɾɐ|ático m,cobertura f|penthouse,topping
 cobra|f|cobras||ˈkɔ.bɾɐ|serpiente f,culebra f|snake
@@ -1791,6 +1816,7 @@ comercial|a|comerciais|comercial|ko.meʁ.siˈaw|comercial|commercial
 comercial|m|comerciais||ko.meʁ.siˈaw|anuncio m|commercial,advert
 comerciante|mf|comerciantes||ko.meʁ.siˈɐ̃.t͡ʃi|comerciante mf|shopkeeper,trader,merchant
 comércio|m|comércios||koˈmɛʁ.sju|comercio m|trade,commerce
+cometa|m|cometas||koˈme.tɐ|cometa m|comet
 cometer|v|||ko.meˈteʁ|cometer|commit,make
 cometer um erro|e|||ko.meˈteʁ ũ ˈe.ʁu|cometer un error|make a mistake
 comício|m|comícios||koˈmi.sju|mitin m|rally
@@ -1822,6 +1848,7 @@ compartilhar|v|||kõ.paʁ.t͡ʃiˈʎaʁ|compartir|share
 compasso|m|compassos||kõˈpa.su|compás m|compass
 compatível|a|compatíveis|compatível|kõ.paˈt͡ʃi.vew|compatible|compatible
 compensar|v|||kõ.pẽˈsaʁ|compensar|compensate
+competência|f|competências||kõ.peˈtẽ.sjɐ|competencia f,capacidad f|competence,skill
 competente|a|competentes|competente|kõ.peˈtẽ.t͡ʃi|competente|competent
 competição|f|competições||kõ.pe.t͡ʃiˈsɐ̃w̃|competición f|competition
 competidor|m|competidores|competidora|kõ.pe.t͡ʃiˈdoʁ|competidor m|competitor
@@ -1880,6 +1907,7 @@ concreto|a|concretos|concreta|kõˈkɾɛ.tu|concreto|concrete
 concreto|m|||kõˈkɾɛ.tu|hormigón m|concrete
 concurso|m|concursos||kõˈkuʁ.su|concurso m|competition,contest
 conde|m|condes|condessa|ˈkõ.d͡ʒi|conde m|count
+condenação|f|condenações||kõ.de.naˈsɐ̃w̃|condena f|sentence,conviction
 condenar|v|||kõ.deˈnaʁ|condenar|condemn,sentence
 condessa|f|condessas|conde|kõˈde.sɐ|condesa f|countess
 condição|f|condições||kõ.d͡ʒiˈsɐ̃w̃|condición f|condition
@@ -1893,6 +1921,7 @@ confeitaria|f|confeitarias||kõ.fej.taˈɾi.ɐ|pastelería f|cake shop,pastry sh
 conferência|f|conferências||kõ.feˈɾẽ.sjɐ|conferencia f|conference
 conferir|v|||kõ.fiˈɾiʁ|comprobar|check
 confessar|v|||kõ.feˈsaʁ|confesar|confess,admit
+confete|m|confetes||kõˈfɛ.t͡ʃi|confeti m|confetti
 confiança|f|confianças||kõ.fiˈɐ̃.sɐ|confianza f|trust,confidence
 confiante|a|confiantes|confiante|kõ.fiˈɐ̃.t͡ʃi|seguro de sí mismo|confident
 confiar|v|||kõ.fiˈaʁ|confiar|trust
@@ -1939,6 +1968,7 @@ consertar|v|||kõ.seʁˈtaʁ|arreglar,reparar|fix,repair,mend
 conserto|m|consertos||kõˈseʁ.tu|reparación f,arreglo m|repair
 conservação|f|||kõ.seʁ.vaˈsɐ̃w̃|conservación f|conservation
 conservador|a|conservadores|conservadora|kõ.seʁ.vaˈdoʁ|conservador|conservative
+conservante|m|conservantes||kõ.seʁˈvɐ̃.t͡ʃi|conservante m|preservative
 conservar|v|||kõ.seʁˈvaʁ|conservar|keep,preserve
 consideração|f|considerações||kõ.si.de.ɾaˈsɐ̃w̃|consideración f|consideration
 considerar|v|||kõ.si.deˈɾaʁ|considerar|consider
@@ -1952,6 +1982,7 @@ conspiração|f|conspirações||kõs.pi.ɾaˈsɐ̃w̃|conspiración f|conspiracy
 constante|a|constantes|constante|kõsˈtɐ̃.t͡ʃi|constante|constant
 constantemente|d|||kõsˌtɐ̃.t͡ʃiˈmẽ.t͡ʃi|constantemente|constantly
 constatar|v|||kõs.taˈtaʁ|constatar|observe
+constipado|a|constipados|constipada|kõs.t͡ʃiˈpa.du|estreñido|constipated
 constituição|f|constituições||kõs.t͡ʃi.tu.iˈsɐ̃w̃|constitución f|constitution
 constrangedor|a|constrangedores|constrangedora|kõs.tɾɐ̃.ʒeˈdoʁ|incómodo,embarazoso|embarrassing
 construção|f|construções||kõs.tɾuˈsɐ̃w̃|construcción f|construction
@@ -2034,6 +2065,7 @@ copa do mundo|f|copas do mundo||ˈkɔ.pɐ du ˈmũ.du|mundial m|World Cup
 cópia|f|cópias||ˈkɔ.pjɐ|copia f|copy
 copiar|v|||ko.piˈaʁ|copiar|copy
 copo|m|copos||ˈkɔ.pu|vaso m|glass,cup
+copo d’água|m|copos d’água||ˈkɔ.pu ˈda.ɡwɐ|vaso de agua m|glass of water
 coqueiro|m|coqueiros||koˈkej.ɾu|cocotero m|coconut tree
 coquetel|m|coquetéis||ko.keˈtɛw|cóctel m|cocktail
 cor|f|cores||ˈkoʁ|color m|colour
@@ -2047,6 +2079,7 @@ corar|v|||koˈɾaʁ|sonrojarse|blush
 corda|f|cordas||ˈkɔʁ.dɐ|cuerda f|rope,string
 cordão|m|cordões||koʁˈdɐ̃w̃|cordón m|cord
 cordeiro|m|cordeiros||koʁˈdej.ɾu|cordero m|lamb
+cordial|a|cordiais|cordial|koʁ.d͡ʒiˈaw|cordial|cordial
 cordilheira|f|cordilheiras||koʁ.d͡ʒiˈʎej.ɾɐ|cordillera f|mountain range
 coreano|a|coreanos|coreana|ko.ɾeˈɐ̃.nu|coreano|Korean
 Coreia|f|||koˈɾɛj.ɐ|Corea f|Korea
@@ -2238,7 +2271,9 @@ dançarino|m|dançarinos|dançarina|dɐ̃.saˈɾĩ.nu|bailarín m|dancer
 danificar|v|||da.ni.fiˈkaʁ|dañar|damage
 dano|m|danos||ˈdɐ̃.nu|daño m|damage
 daquela|p|||daˈkɛ.lɐ|de aquella,de esa|of that,from that
+daquelas|p|||daˈkɛ.lɐs|de aquellas,de esas|of those,from those
 daquele|p|||daˈke.li|de aquel,de ese|of that,from that
+daqueles|p|||daˈke.lis|de aquellos,de esos|of those,from those
 daqui|d|||daˈki|de aquí|from here
 daqui a pouco|d|||daˈki a ˈpow.ku|dentro de poco,en un rato,dentro de un rato|soon,in a while,in a little while
 daquilo|p|||daˈki.lu|de aquello,de eso|of that
@@ -2259,6 +2294,7 @@ dardo|m|dardos||ˈdaʁ.du|dardo m|dart
 das|p|||das|de las|of the,from the
 data|f|datas||ˈda.tɐ|fecha f|date
 data de nascimento|f|datas de nascimento||ˈda.tɐ d͡ʒi na.siˈmẽ.tu|fecha de nacimiento f|date of birth
+datar|v|||daˈtaʁ|fechar,datar|date
 de|p|||d͡ʒi|de|of,from
 de acordo|i|||d͡ʒi aˈkoʁ.du|de acuerdo|agreed
 de acordo com|p|||d͡ʒi aˈkoʁ.du kõ|según,de acuerdo con|according to
@@ -2433,7 +2469,7 @@ desculpa|f|desculpas||desˈkuw.pɐ|disculpa f,excusa f|excuse,apology
 desculpa|i|||desˈkuw.pɐ|perdón,lo siento|sorry
 desculpar|v|||des.kuwˈpaʁ|disculpar,perdonar|excuse,forgive
 desculpar-se|v|||des.kuwˈpaʁ.si|disculparse|apologise
-desculpe|i|||desˈkuw.pi|perdone,disculpe|sorry,excuse me
+desculpe|i|||desˈkuw.pi|perdone,disculpe,perdón|sorry,excuse me
 desde|p|||ˈdejz.d͡ʒi|desde|since,from
 desde que|c|||ˈdez.d͡ʒi ki|desde que,siempre que|since,as long as,provided that
 desejar|v|||de.zeˈʒaʁ|desear|wish
@@ -2462,6 +2498,7 @@ desfiladeiro|m|desfiladeiros||des.fi.laˈdej.ɾu|desfiladero m|gorge
 desfilar|v|||des.fiˈlaʁ|desfilar|parade
 desfile|m|desfiles||desˈfi.li|desfile m|parade
 desfrutar|v|||des.fɾuˈtaʁ|disfrutar|enjoy
+desgosto|m|desgostos||dezˈɡos.tu|disgusto m,pena f|sorrow,heartbreak
 desgraça|f|desgraças||dezˈɡɾa.sɐ|desgracia f|misfortune
 desidratação|f|||de.zi.dɾa.taˈsɐ̃w̃|deshidratación f|dehydration
 design|m|||deˈzaj.ni|diseño m|design
@@ -2479,6 +2516,7 @@ desmaiar|v|||dez.majˈaʁ|desmayarse|faint
 desmatamento|m|||dez.ma.taˈmẽ.tu|deforestación f|deforestation
 desnecessário|a|desnecessários|desnecessária|dez.ne.seˈsa.ɾju|innecesario|unnecessary
 desobedecer|v|||de.zo.be.deˈseʁ|desobedecer|disobey
+desocupar|v|||d͡ʒi.zo.kuˈpaʁ|desalojar,desocupar|vacate
 desodorante|m|desodorantes||de.zo.doˈɾɐ̃.t͡ʃi|desodorante m|deodorant
 desonesto|a|desonestos|desonesta|de.zoˈnɛs.tu|deshonesto|dishonest
 desordem|f|desordens||deˈzɔʁ.dẽj̃|desorden m|disorder
@@ -2495,11 +2533,14 @@ despir-se|v|||desˈpiʁ.si|desvestirse,desnudarse|undress
 desprezar|v|||des.pɾeˈzaʁ|despreciar|despise
 desprezo|m|||desˈpɾe.zu|desprecio m|contempt
 dessa|p|||ˈdɛ.sɐ|de esa,de esta|of that,from that
+dessas|p|||ˈdɛ.sɐs|de esas,de estas|of those,of these
 desse|p|||ˈde.si|de ese,de este|of that,from that
+desses|p|||ˈde.sis|de esos,de estos|of those,of these
 desta|p|||ˈdɛs.tɐ|de esta|of this,from this
 destacar|v|||des.taˈkaʁ|destacar|highlight
 destaque|m|destaques||desˈta.ki|lo más destacado m|highlight
 deste|p|||ˈdes.t͡ʃi|de este|of this,from this
+destinatário|m|destinatários|destinatária|des.t͡ʃi.naˈta.ɾju|destinatario m|recipient,addressee
 destino|m|destinos||desˈt͡ʃĩ.nu|destino m|destination,fate,destiny
 destrancar|v|||des.tɾɐ̃ˈkaʁ|abrir con llave|unlock
 destro|a|destros|destra|ˈdɛs.tɾu|diestro|right-handed
@@ -2757,7 +2798,7 @@ ecossistema|m|ecossistemas||ˌɛ.ko.sisˈtẽ.mɐ|ecosistema m|ecosystem
 edição|f|edições||e.d͡ʒiˈsɐ̃w̃|edición f|edition
 edifício|m|edifícios||e.d͡ʒiˈfi.sju|edificio m|building
 editor|m|editores|editora|e.d͡ʒiˈtoʁ|editor m|editor
-editora|f|editoras||e.d͡ʒiˈto.ɾɐ|editorial f|publisher
+editora|f|editoras||e.d͡ʒiˈto.ɾɐ|editorial f|publisher,publishing house
 edredom|m|edredons||e.dɾeˈdõ|edredón m|duvet,quilt
 educação|f|||e.du.kaˈsɐ̃w̃|educación f|education,manners
 educação física|f|||e.du.kaˈsɐ̃w̃ ˈfi.zi.kɐ|educación física f|PE,physical education
@@ -2770,6 +2811,7 @@ efeito colateral|m|efeitos colaterais||eˈfej.tu ko.la.teˈɾaw|efecto secundari
 efeito especial|m|efeitos especiais||eˈfej.tu is.pe.siˈaw|efecto especial m|special effect
 efeito estufa|m|||eˈfej.tu isˈtu.fɐ|efecto invernadero m|greenhouse effect
 efetivamente|d|||e.feˌt͡ʃi.vaˈmẽ.t͡ʃi|efectivamente|indeed
+efetivo|a|efetivos|efetiva|e.feˈt͡ʃi.vu|efectivo,eficaz|effective
 eficaz|a|eficazes|eficaz|e.fiˈkas|eficaz|effective
 eficiente|a|eficientes|eficiente|e.fi.siˈẽ.t͡ʃi|eficiente|efficient
 egípcio|a|egípcios|egípcia|eˈʒip.sju|egipcio|Egyptian
@@ -2852,13 +2894,16 @@ embaixadora|f|embaixadoras|embaixador|ẽ.baj.ʃaˈdo.ɾɐ|embajadora f|ambassad
 embaixo|d|||ẽˈbaj.ʃu|abajo,debajo|below,downstairs
 embaixo de|p|||ẽˈbaj.ʃu d͡ʒi|debajo de|under,beneath
 embalagem|f|embalagens||ẽ.baˈla.ʒẽj̃|envase m,envoltorio m|packaging
+embaraçado|a|embaraçados|embaraçada|ẽ.ba.ɾaˈsa.du|enredado,avergonzado|tangled,embarrassed
 embaraçar|v|||ẽ.ba.ɾaˈsaʁ|enredar|tangle
+embaraço|m|embaraços||ẽ.baˈɾa.su|vergüenza f,bochorno m|embarrassment
 embarcar|v|||ẽ.baʁˈkaʁ|embarcar|board
 embargo|m|embargos||ẽˈbaʁ.ɡu|embargo m|embargo
 embarque|m|embarques||ẽˈbaʁ.ki|embarque m|boarding
 embora|c|||ẽˈbɔ.ɾɐ|aunque|although,though,even though
 emboscada|f|emboscadas||ẽ.bosˈka.dɐ|emboscada f|ambush
 embreagem|f|embreagens||ẽ.bɾeˈa.ʒẽj̃|embrague m|clutch
+embriagado|a|embriagados|embriagada|ẽ.bɾi.aˈɡa.du|ebrio,embriagado|drunk,intoxicated
 embrulhar|v|||ẽ.bɾuˈʎaʁ|envolver|wrap
 emergência|f|emergências||e.meʁˈʒẽ.sjɐ|emergencia f,urgencia f|emergency
 emigrar|v|||e.miˈɡɾaʁ|emigrar|emigrate
@@ -2871,6 +2916,7 @@ emocionar|v|||e.mo.si.oˈnaʁ|emocionar|move
 empada|f|empadas||ẽˈpa.dɐ|empanadilla f|small pie
 empatar|v|||ẽ.paˈtaʁ|empatar|draw
 empate|m|empates||ẽˈpa.t͡ʃi|empate m|draw
+empatia|f|||ẽ.paˈt͡ʃi.ɐ|empatía f|empathy
 empoeirado|a|empoeirados|empoeirada|ẽ.po.ejˈɾa.du|polvoriento|dusty
 empolgado|a|empolgados|empolgada|ẽ.powˈɡa.du|entusiasmado|excited
 empolgante|a|empolgantes|empolgante|ẽ.powˈɡɐ̃.t͡ʃi|emocionante|exciting
@@ -2940,20 +2986,24 @@ engatinhar|v|||ẽ.ɡa.t͡ʃĩˈɲaʁ|gatear|crawl
 engenharia|f|engenharias||ẽ.ʒẽ.ɲaˈɾi.ɐ|ingeniería f|engineering
 engenheira|f|engenheiras|engenheiro|ẽ.ʒẽˈɲej.ɾɐ|ingeniera f|engineer
 engenheiro|m|engenheiros|engenheira|ẽ.ʒẽˈɲej.ɾu|ingeniero m|engineer
+engenho|m|engenhos||ẽˈʒẽ.ɲu|ingenio m|ingenuity,mill
+engenhosidade|f|||ẽ.ʒe.ɲo.ziˈda.d͡ʒi|ingenio m|ingenuity
 engenhoso|a|engenhosos|engenhosa|ẽ.ʒẽˈɲo.zu|ingenioso|ingenious,witty
 engolir|v|||ẽ.ɡuˈliʁ|tragar|swallow
 engordar|v|||ẽ.ɡoʁˈdaʁ|engordar|put on weight
+engordurado|a|engordurados|engordurada|ẽ.ɡoʁ.duˈɾa.du|grasiento|greasy
 engraçado|a|engraçados|engraçada|ẽ.ɡɾaˈsa.du|gracioso,divertido|funny,amusing
 engravidar|v|||ẽ.ɡɾa.viˈdaʁ|quedarse embarazada|get pregnant
 enguiçar|v|||ẽ.ɡiˈsaʁ|averiarse|break down
 enigma|m|enigmas||eˈni.ɡi.mɐ|enigma m|enigma
 enjoado|a|enjoados|enjoada|ẽ.ʒoˈa.du|mareado|sick,nauseous
+enjoar|v|||ẽ.ʒoˈaʁ|marear,cansar|make sick,get sick of
 enjoo|m|enjoos||ẽˈʒo.u|náuseas fp,mareo m|nausea,seasickness
 enlameado|a|enlameados|enlameada|ẽ.la.meˈa.du|embarrado|muddy
 enlatado|a|enlatados|enlatada|ẽ.laˈta.du|enlatado,en lata|tinned
 enlouquecer|v|||ẽ.low.keˈseʁ|volverse loco,enloquecer|go crazy
 enorme|a|enormes|enorme|eˈnɔʁ.mi|enorme|huge,enormous,massive
-enquanto|c|||ẽˈkwɐ̃.tu|mientras|while
+enquanto|c|||ẽˈkwɐ̃.tu|mientras,mientras que|while,whereas
 enquanto isso|d|||ẽˈkwɐ̃.tu ˈi.su|mientras tanto|meanwhile
 enquanto que|c|||ẽˈkwɐ̃.tu ki|mientras que|whereas
 enredo|m|enredos||ẽˈʁe.du|trama f,argumento m|plot
@@ -3167,6 +3217,7 @@ esportivo|a|esportivos|esportiva|is.poʁˈt͡ʃi.vu|deportivo|sports,sporty
 esposa|f|esposas|esposo|isˈpo.zɐ|esposa f,mujer f|wife
 esposo|m|esposos|esposa|isˈpo.zu|esposo m,marido m|husband
 espremedor|m|espremedores||is.pɾe.meˈdoʁ|exprimidor m|juicer
+espremer|v|||is.pɾeˈmeʁ|exprimir|squeeze
 espuma|f|espumas||isˈpũ.mɐ|espuma f|foam
 esquadrão|m|esquadrões||is.kwaˈdɾɐ̃w̃|escuadrón m|squad
 esquadro|m|esquadros||isˈkwa.dɾu|escuadra f|set square
@@ -3208,6 +3259,7 @@ estado civil|m|estados civis||isˈta.du siˈviw|estado civil m|marital status
 estado de direito|m|||isˈta.du d͡ʒi d͡ʒiˈɾej.tu|estado de derecho m|rule of law
 Estados Unidos|mp|||isˈta.duz uˈni.dus|Estados Unidos mp,EE. UU. mp|United States,USA
 estadual|a|estaduais|estadual|is.ta.duˈaw|estatal|state
+estafa|f|estafas||isˈta.fɐ|agotamiento m|exhaustion
 estagiária|f|estagiárias|estagiário|is.ta.ʒiˈa.ɾjɐ|becaria f|intern,trainee
 estagiário|m|estagiários|estagiária|is.ta.ʒiˈa.ɾju|becario m|intern,trainee
 estágio|m|estágios||isˈta.ʒju|prácticas fp,etapa f|internship,stage
@@ -3249,6 +3301,7 @@ estilo de vida|m|estilos de vida||isˈt͡ʃi.lu d͡ʒi ˈvi.dɐ|estilo de vida m
 estimar|v|||is.t͡ʃiˈmaʁ|estimar|estimate
 estimulante|a|estimulantes|estimulante|is.t͡ʃi.muˈlɐ̃.t͡ʃi|estimulante|stimulating
 estimular|v|||is.t͡ʃi.muˈlaʁ|estimular|stimulate,encourage
+estofado|a|estofados|estofada|is.toˈfa.du|tapizado,acolchado|upholstered,padded
 estojo|m|estojos||isˈto.ʒu|estuche m|pencil case
 estômago|m|estômagos||isˈtõ.ma.ɡu|estómago m|stomach
 estoque|m|estoques||isˈtɔ.ki|existencias fp|stock
@@ -3277,6 +3330,7 @@ estrutura|f|estruturas||is.tɾuˈtu.ɾɐ|estructura f|structure
 estudante|mf|estudantes||is.tuˈdɐ̃.t͡ʃi|estudiante mf|student
 estudar|v|||is.tuˈdaʁ|estudiar|study
 estúdio|m|estúdios||isˈtu.d͡ʒju|estudio m|studio
+estudioso|a|estudiosos|estudiosa|is.tu.d͡ʒiˈo.zu|estudioso|studious
 estudo|m|estudos||isˈtu.du|estudio m|study
 estudo de caso|m|estudos de caso||isˈtu.du d͡ʒi ˈka.zu|estudio de caso m|case study
 estudos|mp|||isˈtu.dus|estudios m|studies
@@ -3299,6 +3353,7 @@ Europa|f|||ewˈɾɔ.pɐ|Europa f|Europe
 europeu|a|europeus|europeia|ew.ɾoˈpew|europeo|European
 evacuar|v|||e.va.kuˈaʁ|evacuar|evacuate
 evento|m|eventos||eˈvẽ.tu|evento m,acontecimiento m|event
+eventual|a|eventuais|eventual|e.vẽ.tuˈaw|eventual,posible|possible,occasional
 eventualmente|d|||e.vẽ.tuˌawˈmẽ.t͡ʃi|ocasionalmente|occasionally
 evidência|f|evidências||e.viˈdẽ.sjɐ|evidencia f,prueba f|evidence
 evidente|a|evidentes|evidente|e.viˈdẽ.t͡ʃi|evidente|evident,obvious
@@ -3323,6 +3378,7 @@ excelente|a|excelentes|excelente|e.seˈlẽ.t͡ʃi|excelente|excellent
 excepcional|a|excepcionais|excepcional|e.sep.si.oˈnaw|excepcional|exceptional,outstanding
 excesso|m|excessos||eˈsɛ.su|exceso m|excess
 exceto|p|||eˈsɛ.tu|excepto,salvo|except
+excitado|a|excitados|excitada|e.siˈta.du|excitado|excited,aroused
 excitante|a|excitantes|excitante|e.siˈtɐ̃.t͡ʃi|excitante|exciting
 excluir|v|||isˈklujʁ|excluir,eliminar|exclude,delete
 exclusivo|a|exclusivos|exclusiva|is.kluˈzi.vu|exclusivo|exclusive
@@ -3373,6 +3429,7 @@ expressão|f|expressões||is.pɾeˈsɐ̃w̃|expresión f|expression,phrase
 expressão idiomática|f|expressões idiomáticas||is.pɾeˈsɐ̃w̃ i.d͡ʒi.oˈma.t͡ʃi.kɐ|modismo m|idiom
 expressar|v|||is.pɾeˈsaʁ|expresar|express
 expressar-se|v|||is.pɾeˈsaʁ.si|expresarse|express yourself
+exprimir|v|||is.pɾiˈmiʁ|expresar|express
 expulsar|v|||is.puwˈsaʁ|expulsar|expel,throw out
 extensão|f|extensões||is.tẽˈsɐ̃w̃|extensión f|extension
 exterior|a|exteriores|exterior|is.te.ɾiˈoʁ|exterior|outer
@@ -3513,7 +3570,8 @@ feder|v|||feˈdeʁ|apestar|stink
 federação|f|federações||fe.de.ɾaˈsɐ̃w̃|federación f|federation
 federal|a|federais|federal|fe.deˈɾaw|federal|federal
 fedorento|a|fedorentos|fedorenta|fe.doˈɾẽ.tu|apestoso,maloliente|smelly,stinky
-feijão|m|feijões||fejˈʒɐ̃w̃|frijol m,judía f,poroto m,frejol m|beans,bean
+feedback|m|feedbacks||ˌfid͡ʒˈbɛ.ki|comentarios mp,opinión f|feedback
+feijão|m|feijões||fejˈʒɐ̃w̃|judía f,alubia f,frijol m,poroto m,frejol m|beans,bean
 feijoada|f|feijoadas||fej.ʒuˈa.dɐ|guiso de frijoles negros m|black bean stew
 feio|a|feios|feia|ˈfej.u|feo|ugly
 feira|f|feiras||ˈfej.ɾɐ|mercado m,feria f|market,fair
@@ -3636,6 +3694,7 @@ flauta doce|f|flautas doces||ˈflaw.tɐ ˈdo.si|flauta dulce f|recorder
 flecha|f|flechas||ˈflɛ.ʃɐ|flecha f|arrow
 flertar|v|||fleʁˈtaʁ|ligar,coquetear|flirt
 flexível|a|flexíveis|flexível|flekˈsi.vew|flexible|flexible
+floco|m|flocos||ˈflɔ.ku|copo m|flake
 floco de neve|m|flocos de neve||ˈflɔ.ku d͡ʒi ˈnɛ.vi|copo de nieve m|snowflake
 flor|f|flores||ˈfloʁ|flor f|flower
 flora|f|floras||ˈflɔ.ɾɐ|flora f|flora
@@ -3660,7 +3719,7 @@ fogão|m|fogões||foˈɡɐ̃w̃|cocina f|cooker,stove
 fogareiro|m|fogareiros||fo.ɡaˈɾej.ɾu|hornillo m|camping stove
 fogo|m|||ˈfo.ɡu|fuego m|fire
 fogos de artifício|mp|||ˈfɔ.ɡus d͡ʒi aʁ.t͡ʃiˈfi.sju|fuegos artificiales mp|fireworks
-fogueira|f|fogueiras||foˈɡej.ɾɐ|hoguera f|bonfire
+fogueira|f|fogueiras||foˈɡej.ɾɐ|hoguera f|bonfire,campfire
 foguete|m|foguetes||foˈɡe.t͡ʃi|cohete m|rocket
 folclore|m|||fowˈklɔ.ɾi|folclore m|folklore
 fôlego|m|fôlegos||ˈfo.le.ɡu|aliento m|breath
@@ -3768,6 +3827,7 @@ fugitivo|m|fugitivos|fugitiva|fu.ʒiˈt͡ʃi.vu|fugitivo m|fugitive
 fumaça|f|fumaças||fuˈma.sɐ|humo m|smoke
 fumante|mf|fumantes||fuˈmɐ̃.t͡ʃi|fumador m|smoker
 fumar|v|||fuˈmaʁ|fumar|smoke
+fumo|m|fumos||ˈfũ.mu|tabaco m,humo m|tobacco,smoke
 função|f|funções||fũˈsɐ̃w̃|función f|function,role
 funcionar|v|||fũ.si.oˈnaʁ|funcionar|work
 funcionária|f|funcionárias|funcionário|fũ.si.oˈna.ɾjɐ|empleada f|employee
@@ -3802,6 +3862,7 @@ gafanhoto|m|gafanhotos||ɡa.fɐ̃ˈɲo.tu|saltamontes m|grasshopper
 gaguejar|v|||ɡa.ɡeˈʒaʁ|tartamudear|stammer,stutter
 gaiola|f|gaiolas||ɡajˈɔ.lɐ|jaula f|cage
 gaita|f|gaitas||ˈɡaj.tɐ|armónica f|harmonica
+gaita de foles|f|gaitas de foles||ˈɡaj.tɐ d͡ʒi ˈfɔ.lis|gaita f|bagpipes
 gaivota|f|gaivotas||ɡajˈvɔ.tɐ|gaviota f|seagull
 galáxia|f|galáxias||ɡaˈlak.sjɐ|galaxia f|galaxy
 galera|f|galeras||ɡaˈlɛ.ɾɐ|gente f,peña f|guys,crowd
@@ -3838,6 +3899,7 @@ garoto|m|garotos|garota|ɡaˈɾo.tu|chico m,muchacho m|boy
 garra|f|garras||ˈɡa.ʁɐ|garra f|claw
 garrafa|f|garrafas||ɡaˈʁa.fɐ|botella f|bottle
 garrafa térmica|f|garrafas térmicas||ɡaˈʁa.fɐ ˈtɛʁ.mi.kɐ|termo m|flask
+garrafão|m|garrafões||ɡa.ʁaˈfɐ̃w̃|garrafa f,garrafón m|demijohn,large bottle
 gás|m|gases||ˈɡas|gas m|gas
 gasolina|f|||ɡa.zuˈlĩ.nɐ|gasolina f,nafta f|petrol,gasoline,gas
 gasoso|a|gasosos|gasosa|ɡaˈzo.zu|gaseoso|fizzy
@@ -3995,6 +4057,7 @@ grisalho|a|grisalhos|grisalha|ɡɾiˈza.ʎu|canoso|grey-haired
 gritar|v|||ɡɾiˈtaʁ|gritar|shout,scream,yell
 grito|m|gritos||ˈɡɾi.tu|grito m|shout,scream
 grosseiro|a|grosseiros|grosseira|ɡɾoˈsej.ɾu|grosero|rude
+grosseria|f|grosserias||ɡɾo.seˈɾi.ɐ|grosería f|rude remark,rudeness
 grosso|a|grossos|grossa|ˈɡɾo.su|grueso,grosero|thick,rude
 grudar|v|||ɡɾuˈdaʁ|pegar|stick
 grudento|a|grudentos|grudenta|ɡɾuˈdẽ.tu|pegajoso|sticky
@@ -4005,7 +4068,7 @@ guarda|mf|guardas||ˈɡwaʁ.dɐ|guardia mf|guard
 guarda-chuva|m|guarda-chuvas||ˈɡwaʁ.dɐ ˈʃu.vɐ|paraguas m|umbrella
 guarda-costas|mf|guarda-costas||ˈɡwaʁ.dɐ ˈkɔs.tɐs|guardaespaldas mf|bodyguard
 guarda-roupa|m|guarda-roupas||ˈɡwaʁ.dɐ ˈʁow.pɐ|armario m|wardrobe,closet
-guarda-sol|m|guarda-sóis||ˌɡwaʁ.dɐˈsɔw|sombrilla f|parasol
+guarda-sol|m|guarda-sóis||ˌɡwaʁ.dɐˈsɔw|sombrilla f|parasol,beach umbrella
 guardanapo|m|guardanapos||ɡwaʁ.daˈna.pu|servilleta f|napkin
 guardar|v|||ɡwaʁˈdaʁ|guardar|keep,put away
 guardião|m|guardiões,(guardiães)|guardiã|ɡwaʁ.d͡ʒiˈɐ̃w̃|guardián m|guardian
@@ -4097,6 +4160,7 @@ hora do almoço|f|horas do almoço||ˈɔ.ɾɐ du awˈmo.su|hora de comer f|lunch
 hora do recreio|f|horas do recreio||ˈɔ.ɾɐ du ʁeˈkɾej.u|hora del recreo f|playtime
 hora do rush|f|horas do rush||ˈɔ.ɾɐ du ˈʁɐʃ|hora punta f|rush hour
 hora extra|f|horas extras||ˈɔ.ɾɐ ˈes.tɾɐ|hora extra f|overtime
+hora marcada|f|horas marcadas||ˈɔ.ɾɐ maʁˈka.dɐ|cita f|appointment
 horário|m|horários||oˈɾa.ɾju|horario m|timetable,schedule
 horizontal|a|horizontais|horizontal|o.ɾi.zõˈtaw|horizontal|horizontal
 horizonte|m|horizontes||o.ɾiˈzõ.t͡ʃi|horizonte m|horizon
@@ -4265,6 +4329,7 @@ inesquecível|a|inesquecíveis|inesquecível|i.nes.keˈsi.vew|inolvidable|unforg
 inevitável|a|inevitáveis|inevitável|i.ne.viˈta.vew|inevitable|inevitable
 infância|f|infâncias||ĩˈfɐ̃.sjɐ|infancia f|childhood
 infantil|a|infantis|infantil|ĩ.fɐ̃ˈt͡ʃiw|infantil|children’s,childish
+infarto|m|infartos||ĩˈfaʁ.tu|infarto m|heart attack
 infecção|f|infecções||ĩ.fekˈsɐ̃w̃|infección f|infection
 infectar|v|||ĩ.fekˈtaʁ|infectar|infect
 infeliz|a|infelizes|infeliz|ĩ.feˈlis|infeliz|unhappy
@@ -4284,6 +4349,7 @@ informar|v|||ĩ.foʁˈmaʁ|informar|inform
 informática|f|||ĩ.foʁˈma.t͡ʃi.kɐ|informática f|computing,IT,computer science
 infração|f|infrações||ĩ.fɾaˈsɐ̃w̃|infracción f|offence
 infraestrutura|f|infraestruturas||ĩ.fɾa.es.tɾuˈtu.ɾɐ|infraestructura f|infrastructure
+ingenuidade|f|||ĩ.ʒe.nujˈda.d͡ʒi|ingenuidad f|naivety
 ingênuo|a|ingênuos|ingênua|ĩˈʒẽ.nu|ingenuo|naive
 Inglaterra|f|||ĩ.ɡlaˈtɛ.ʁɐ|Inglaterra f|England
 inglês|a|ingleses|inglesa|ĩˈɡles|inglés|English
@@ -4299,6 +4365,7 @@ início|m|inícios||iˈni.sju|inicio m,principio m|beginning,start
 inimiga|f|inimigas|inimigo|i.niˈmi.ɡɐ|enemiga f|enemy
 inimigo|m|inimigos|inimiga|i.niˈmi.ɡu|enemigo m|enemy
 injeção|f|injeções||ĩ.ʒeˈsɐ̃w̃|inyección f|injection
+injúria|f|injúrias||ĩˈʒu.ɾjɐ|injuria f,insulto m|insult
 injustiça|f|injustiças||ĩ.ʒusˈt͡ʃi.sɐ|injusticia f|injustice
 injusto|a|injustos|injusta|ĩˈʒus.tu|injusto|unfair
 inocência|f|||i.noˈsẽ.sjɐ|inocencia f|innocence
@@ -4336,6 +4403,7 @@ instituição|f|instituições||ĩs.t͡ʃi.tu.iˈsɐ̃w̃|institución f|institu
 instituição de caridade|f|instituições de caridade||ĩs.t͡ʃi.tu.iˈsɐ̃w̃ d͡ʒi ka.ɾiˈda.d͡ʒi|organización benéfica f|charity
 instituto|m|institutos||ĩs.t͡ʃiˈtu.tu|instituto m|institute
 instrução|f|instruções||ĩs.tɾuˈsɐ̃w̃|instrucción f|instruction
+instruído|a|instruídos|instruída|ĩs.tɾuˈi.du|culto,instruido|educated,well-educated
 instrumento|m|instrumentos||ĩs.tɾuˈmẽ.tu|instrumento m|instrument
 instrumento de corda|m|instrumentos de corda||ĩs.tɾuˈmẽ.tu d͡ʒi ˈkɔʁ.dɐ|instrumento de cuerda m|string instrument
 instrumento musical|m|instrumentos musicais||ĩs.tɾuˈmẽ.tu mu.ziˈkaw|instrumento musical m|musical instrument
@@ -4385,6 +4453,7 @@ intimidade|f|intimidades||ĩ.t͡ʃi.miˈda.d͡ʒi|intimidad f|intimacy
 intimidar|v|||ĩ.t͡ʃi.miˈdaʁ|intimidar|intimidate
 íntimo|a|íntimos|íntima|ˈĩ.t͡ʃi.mu|íntimo|intimate,close
 intoxicação alimentar|f|intoxicações alimentares||ĩ.tok.si.kaˈsɐ̃w̃ a.li.mẽˈtaʁ|intoxicación alimentaria f|food poisoning
+intoxicado|a|intoxicados|intoxicada|ĩ.tok.siˈka.du|intoxicado|poisoned
 introdução|f|introduções||ĩ.tɾo.duˈsɐ̃w̃|introducción f|introduction
 introduzir|v|||ĩ.tɾo.duˈziʁ|introducir|introduce,insert
 intuição|f|intuições||ĩ.tu.iˈsɐ̃w̃|intuición f|intuition
@@ -4559,6 +4628,7 @@ ladeira|f|ladeiras||laˈdej.ɾɐ|cuesta f,pendiente f|slope,hill
 lado|m|lados||ˈla.du|lado m|side
 ladra|f|ladras|ladrão|ˈla.dɾɐ|ladrona f|thief
 ladrão|m|ladrões|ladra|laˈdɾɐ̃w̃|ladrón m|thief,burglar
+ladrilho|m|ladrilhos||laˈdɾi.ʎu|baldosa f,azulejo m|tile
 lagarta|f|lagartas||laˈɡaʁ.tɐ|oruga f|caterpillar
 lagartixa|f|lagartixas||la.ɡaʁˈt͡ʃi.ʃɐ|lagartija f|gecko
 lagarto|m|lagartos||laˈɡaʁ.tu|lagarto m|lizard
@@ -4566,6 +4636,7 @@ lago|m|lagos||ˈla.ɡu|lago m|lake
 lagoa|f|lagoas||laˈɡo.ɐ|laguna f,estanque m|lagoon,pond
 lagosta|f|lagostas||laˈɡos.tɐ|langosta f|lobster
 lágrima|f|lágrimas||ˈla.ɡɾi.mɐ|lágrima f|tear
+laje|f|lajes||ˈla.ʒi|losa f|slab
 lama|f|||ˈlɐ̃.mɐ|barro m,lodo m|mud
 lamber|v|||lɐ̃ˈbeʁ|lamer|lick
 lamentar|v|||la.mẽˈtaʁ|lamentar|regret,be sorry
@@ -4624,6 +4695,7 @@ legging|f|leggings||ˈlɛ.ɡĩ|mallas fp,leggings mp|leggings
 legislação|f|legislações||le.ʒiz.laˈsɐ̃w̃|legislación f|legislation
 legítimo|a|legítimos|legítima|leˈʒi.t͡ʃi.mu|legítimo|legitimate
 legume|m|legumes||leˈɡũ.mi|verdura f,hortaliza f|vegetable
+leguminosa|f|leguminosas||le.ɡu.miˈnɔ.zɐ|legumbre f|legume,pulse
 lei|f|leis||ˈlej|ley f|law
 leilão|m|leilões||lejˈlɐ̃w̃|subasta f|auction
 leitão|m|leitões||lejˈtɐ̃w̃|cochinillo m|suckling pig
@@ -4722,7 +4794,7 @@ linguiça|f|linguiças||lĩˈɡwi.sɐ|salchicha f,chorizo m|sausage
 linha|f|linhas||ˈlĩ.ɲɐ|línea f|line
 linha de trem|f|linhas de trem||ˈlĩ.ɲɐ d͡ʒi ˈtɾẽj̃|línea de ferrocarril f|railway line
 link|m|links||ˈlĩ.ki|enlace m|link
-liquidação|f|liquidações||li.ki.daˈsɐ̃w̃|rebajas fp,liquidación f|sale
+liquidação|f|liquidações||li.ki.daˈsɐ̃w̃|rebajas fp,liquidación f|sale,sales
 liquidificador|m|liquidificadores||li.ki.d͡ʒi.fi.kaˈdoʁ|licuadora f,batidora f|blender
 líquido|m|líquidos||ˈli.ki.du|líquido m|liquid
 líquido|a|líquidos|líquida|ˈli.ki.du|líquido|liquid
@@ -4753,6 +4825,7 @@ lixo|m|||ˈli.ʃu|basura f|rubbish,trash,garbage
 loba|f|lobas|lobo|ˈlo.bɐ|loba f|wolf
 lobisomem|m|lobisomens||lo.biˈzõ.mẽj̃|hombre lobo m|werewolf
 lobo|m|lobos|loba|ˈlo.bu|lobo m|wolf
+locação|f|locações||lo.kaˈsɐ̃w̃|alquiler m|rental,lease
 local|m|locais||loˈkaw|lugar m,sitio m|place
 local|a|locais|local|loˈkaw|local|local
 localização|f|localizações||lo.ka.li.zaˈsɐ̃w̃|ubicación f,localización f|location
@@ -4780,6 +4853,7 @@ longo prazo|m|||ˈlõ.ɡu ˈpɾa.zu|largo plazo m|long term
 lontra|f|lontras||ˈlõ.tɾɐ|nutria f|otter
 lorde|m|lordes||ˈlɔʁ.d͡ʒi|lord m|lord
 lotado|a|lotados|lotada|loˈta.du|lleno,abarrotado|packed,full
+lote|m|lotes||ˈlɔ.t͡ʃi|lote m,parcela f|plot,batch,lot
 loteria|f|loterias||lo.teˈɾi.ɐ|lotería f|lottery
 louça|f|louças||ˈlow.sɐ|vajilla f,platos mp|crockery,dishes
 louça suja|f|||ˈlow.sɐ ˈsu.ʒɐ|platos sucios mp|dirty dishes,washing-up
@@ -4789,6 +4863,7 @@ louro|m|louros||ˈlow.ɾu|laurel m|bay leaf
 lousa|f|lousas||ˈlow.zɐ|pizarra f,pizarrón m|board
 lua|f|luas||ˈlu.ɐ|luna f|moon
 lua de mel|f|luas de mel||ˈlu.ɐ d͡ʒi ˈmɛw|luna de miel f|honeymoon
+lucrativo|a|lucrativos|lucrativa|lu.kɾaˈt͡ʃi.vu|rentable,lucrativo|profitable,lucrative
 lucro|m|lucros||ˈlu.kɾu|beneficio m,ganancia f|profit
 lucros|mp|||ˈlu.kɾus|beneficios mp|profits
 lugar|m|lugares||luˈɡaʁ|lugar m,sitio m|place,seat
@@ -4806,6 +4881,7 @@ luto|m|lutos||ˈlu.tu|luto m|mourning
 luva|f|luvas||ˈlu.vɐ|guante m|glove
 luxo|m|luxos||ˈlu.ʃu|lujo m|luxury
 luxuoso|a|luxuosos|luxuosa|lu.ʃuˈo.zu|lujoso|luxurious
+luxúria|f|||luˈʃu.ɾjɐ|lujuria f|lust
 luz|f|luzes||ˈlus|luz f|light
 luz do dia|f|||ˈlus du ˈd͡ʒi.ɐ|luz del día f|daylight
 luz do sol|f|||ˈlus du ˈsɔw|luz del sol f|sunlight
@@ -4827,6 +4903,7 @@ macio|a|macios|macia|maˈsi.u|suave,blando|soft
 maconha|f|||maˈkõ.ɲɐ|marihuana f|marijuana
 madeira|f|madeiras||maˈdej.ɾɐ|madera f|wood
 madrasta|f|madrastas||maˈdɾas.tɐ|madrastra f|stepmother
+madre|f|madres||ˈma.dɾi|monja f,madre superiora f|nun,mother superior
 Madri|f|||maˈdɾi|Madrid m|Madrid
 madrinha|f|madrinhas||maˈdɾĩ.ɲɐ|madrina f|godmother
 madrugada|f|madrugadas||ma.dɾuˈɡa.dɐ|madrugada f|early morning
@@ -4881,6 +4958,7 @@ mancada|f|mancadas||mɐ̃ˈka.dɐ|metedura de pata f|blunder
 mancha|f|manchas||ˈmɐ̃.ʃɐ|mancha f|stain
 manchar|v|||mɐ̃ˈʃaʁ|manchar|stain
 manchete|f|manchetes||mɐ̃ˈʃɛ.t͡ʃi|titular m|headline
+manco|a|mancos|manca|ˈmɐ̃.ku|cojo|lame
 mandão|a|mandões|mandona|mɐ̃ˈdɐ̃w̃|mandón|bossy
 mandar|v|||mɐ̃ˈdaʁ|mandar,enviar|send,order
 mandar mensagem|e|||mɐ̃ˈdaʁ mẽˈsa.ʒẽj̃|enviar un mensaje a,mandar un mensaje|text,send a message
@@ -5023,6 +5101,7 @@ meio período|m|||ˈmej.u peˈɾiw.du|media jornada f|part-time
 meio período|d|||ˈmej.u peˈɾiw.du|a tiempo parcial|part-time
 meio-dia|m|meios-dias||ˌmej.uˈd͡ʒi.ɐ|mediodía m|midday,noon
 meio-irmão|m|meios-irmãos|meia-irmã|ˈmej.u iʁˈmɐ̃w̃|hermanastro m,medio hermano m|half-brother
+meio-termo|m|meio-termos||ˌmej.uˈteʁ.mu|término medio m|compromise,middle ground
 mel|m|||ˈmɛw|miel f|honey
 melancia|f|melancias||me.lɐ̃ˈsi.ɐ|sandía f|watermelon
 melão|m|melões||meˈlɐ̃w̃|melón m|melon
@@ -5228,6 +5307,7 @@ mosquiteiro|m|mosquiteiros||mos.kiˈtej.ɾu|mosquitera f|mosquito net
 mosquito|m|mosquitos||mosˈki.tu|mosquito m|mosquito
 mostarda|f|mostardas||mosˈtaʁ.dɐ|mostaza f|mustard
 mosteiro|m|mosteiros||mosˈtej.ɾu|monasterio m|monastery
+mostrador|m|mostradores||mos.tɾaˈdoʁ|esfera f,pantalla f|dial,display
 mostrar|v|||mosˈtɾaʁ|mostrar,enseñar|show
 motel|m|motéis||moˈtɛw|motel m|motel
 motivação|f|motivações||mo.t͡ʃi.vaˈsɐ̃w̃|motivación f|motivation
@@ -5235,6 +5315,7 @@ motivar|v|||mo.t͡ʃiˈvaʁ|motivar|motivate
 motivo|m|motivos||moˈt͡ʃi.vu|motivo m|reason
 moto|f|motos||ˈmɔ.tu|moto f|motorbike
 motocicleta|f|motocicletas||mo.to.siˈklɛ.tɐ|motocicleta f|motorcycle
+motociclista|mf|motociclistas||mo.to.siˈklis.tɐ|motociclista mf,motorista mf|motorcyclist
 motoqueiro|m|motoqueiros|motoqueira|mo.toˈkej.ɾu|motorista m,motociclista m|motorcyclist,biker
 motor|m|motores||moˈtoʁ|motor m|engine,motor
 motorista|mf|motoristas||mo.toˈɾis.tɐ|conductor m,chófer m|driver,chauffeur
@@ -5326,7 +5407,9 @@ não gostar de|e|||ˈnɐ̃w̃ ɡosˈtaʁ d͡ʒi|no gustar|dislike
 não mais|d|||ˈnɐ̃w̃ ˈmajs|ya no|no longer,any more
 não ver a hora de|e|||ˈnɐ̃w̃ ˈveʁ a ˈɔ.ɾɐ d͡ʒi|tener muchas ganas de|look forward to
 naquela|p|||naˈkɛ.lɐ|en aquella,en esa|in that,on that
+naquelas|p|||naˈkɛ.lɐs|en aquellas,en esas|in those,on those
 naquele|p|||naˈke.li|en aquel,en ese|in that,on that
+naqueles|p|||naˈke.lis|en aquellos,en esos|in those,on those
 nariz|m|narizes||naˈɾis|nariz f|nose
 narrador|m|narradores|narradora|na.ʁaˈdoʁ|narrador m|narrator
 narradora|f|narradoras|narrador|na.ʁaˈdo.ɾɐ|narradora f|narrator
@@ -5379,7 +5462,9 @@ nerd|mf|nerds||ˈnɛʁ.d͡ʒi|friki mf,empollón m|nerd
 nervo|m|nervos||ˈneʁ.vu|nervio m|nerve
 nervoso|a|nervosos|nervosa|neʁˈvo.zu|nervioso|nervous
 nessa|p|||ˈnɛ.sɐ|en esa,en esta|in that,on that
+nessas|p|||ˈnɛ.sɐs|en esas,en estas|in those,on those,in these
 nesse|p|||ˈne.si|en ese,en este|in that,on that
+nesses|p|||ˈne.sis|en esos,en estos|in those,on those,in these
 nesta|p|||ˈnɛs.tɐ|en esta|in this,on this
 neste|p|||ˈnes.t͡ʃi|en este|in this,on this
 neta|f|netas|neto|ˈnɛ.tɐ|nieta f|granddaughter
@@ -5392,6 +5477,7 @@ neve|f|||ˈnɛ.vi|nieve f|snow
 névoa|f|névoas||ˈnɛ.vwɐ|niebla f|mist
 Nigéria|f|||niˈʒɛ.ɾjɐ|Nigeria f|Nigeria
 ninguém|r|||nĩˈɡẽj̃|nadie|nobody,no one
+ninhada|f|ninhadas||nĩˈɲa.dɐ|camada f|litter
 ninho|m|ninhos||ˈnĩ.ɲu|nido m|nest
 nisso|p|||ˈni.su|en eso|in that
 nisto|p|||ˈnis.tu|en esto|in this
@@ -5403,6 +5489,7 @@ no começo|d|||nu koˈme.su|al principio|at first
 no entanto|c|||nu ẽˈtɐ̃.tu|sin embargo|however
 no exterior|d|||nu is.te.ɾiˈoʁ|en el extranjero|abroad,overseas
 no fim|d|||nu ˈfĩ|al final|in the end
+no fim das contas|d|||nu ˈfĩ das ˈkõ.tɐs|al fin y al cabo,a fin de cuentas|after all,in the end
 no máximo|d|||nu ˈma.si.mu|como mucho|at most
 no meio de|p|||nu ˈmej.u d͡ʒi|en medio de|in the middle of
 no meio do caminho|d|||nu ˈmej.u du kaˈmĩ.ɲu|a medio camino|halfway
@@ -5448,6 +5535,7 @@ notar|v|||noˈtaʁ|notar,darse cuenta|notice
 notável|a|notáveis|notável|noˈta.vew|notable|remarkable
 notebook|m|notebooks||ˌnow.t͡ʃiˈbu.ki|portátil m,ordenador portátil m|laptop
 notícia|f|notícias||noˈt͡ʃi.sjɐ|noticia f|news,piece of news
+notícia falsa|f|notícias falsas||noˈt͡ʃi.sjɐ ˈfaw.sɐ|bulo m,noticia falsa f|fake news
 noticiário|m|noticiários||no.t͡ʃi.siˈa.ɾju|noticiario m|news
 notícias|fp|||noˈt͡ʃi.sjɐs|noticias fp|news
 noturno|a|noturnos|noturna|noˈtuʁ.nu|nocturno|night,nocturnal
@@ -5601,6 +5689,7 @@ orar|v|||oˈɾaʁ|orar,rezar|pray
 orçamento|m|orçamentos||oʁ.saˈmẽ.tu|presupuesto m|budget,quote
 ordem|f|ordens||ˈɔʁ.dẽj̃|orden f|order
 ordenar|v|||oʁ.deˈnaʁ|ordenar|order,sort
+ordinário|a|ordinários|ordinária|oʁ.d͡ʒiˈna.ɾju|ordinario|ordinary,vulgar
 orégano|m|||oˈɾɛ.ɡa.nu|orégano m|oregano
 orelha|f|orelhas||oˈɾe.ʎɐ|oreja f|ear
 órfã|f|órfãs|órfão|ˈɔʁ.fɐ̃|huérfana f|orphan
@@ -5635,6 +5724,7 @@ ostra|f|ostras||ˈos.tɾɐ|ostra f|oyster
 otimista|a|otimistas|otimista|o.t͡ʃiˈmis.tɐ|optimista|optimistic
 ótimo|a|ótimos|ótima|ˈɔ.t͡ʃi.mu|estupendo,muy bueno|great,excellent
 ou|c|||ow|o|or
+ou seja|d|||ow ˈse.ʒɐ|es decir,o sea|that is,in other words
 ouriço|m|ouriços||owˈɾi.su|erizo m|hedgehog
 ouro|m|||ˈow.ɾu|oro m|gold
 ousado|a|ousados|ousada|owˈza.du|atrevido,audaz|bold,daring
@@ -5718,7 +5808,7 @@ pancada de chuva|f|pancadas de chuva||pɐ̃ˈka.dɐ d͡ʒi ˈʃu.vɐ|chaparrón 
 panda|m|pandas||ˈpɐ̃.dɐ|panda m|panda
 pandeiro|m|pandeiros||pɐ̃ˈdej.ɾu|pandereta f|tambourine
 pane|f|panes||ˈpɐ̃.ni|avería f|breakdown
-panela|f|panelas||paˈnɛ.lɐ|olla f,cazuela f|pot,saucepan,pan
+panela|f|panelas||paˈnɛ.lɐ|olla f,cazuela f,cacerola f|pot,saucepan,pan
 panela de pressão|f|panelas de pressão||paˈnɛ.lɐ d͡ʒi pɾeˈsɐ̃w̃|olla a presión f|pressure cooker
 panfleto|m|panfletos||pɐ̃ˈfle.tu|folleto m|leaflet
 pânico|m|||ˈpɐ̃.ni.ku|pánico m|panic
@@ -5734,6 +5824,7 @@ panturrilha|f|panturrilhas||pɐ̃.tuˈʁi.ʎɐ|pantorrilla f|calf
 pão|m|pães||ˈpɐ̃w̃|pan m|bread
 pão de forma|m|pães de forma||ˈpɐ̃w̃ d͡ʒi ˈfoʁ.mɐ|pan de molde m|sliced bread
 pão de queijo|m|pães de queijo||ˈpɐ̃w̃ d͡ʒi ˈkej.ʒu|pan de queso m|cheese bread
+pão doce|m|pães doces||ˈpɐ̃w̃ ˈdo.si|bollo m|bun,sweet bun
 pão francês|m|pães franceses||ˈpɐ̃w̃ fɾɐ̃ˈses|panecillo m|bread roll
 pão integral|m|pães integrais||ˈpɐ̃w̃ ĩ.teˈɡɾaw|pan integral m|wholemeal bread
 pão-duro|a|pão-duros|pão-dura|ˌpɐ̃w̃ˈdu.ɾu|tacaño|stingy,mean
@@ -5778,11 +5869,13 @@ paralisado|a|paralisados|paralisada|pa.ɾa.liˈza.du|paralizado|paralysed
 paramédica|f|paramédicas|paramédico|pa.ɾaˈmɛ.d͡ʒi.kɐ|paramédica f|paramedic
 paramédico|m|paramédicos|paramédica|pa.ɾaˈmɛ.d͡ʒi.ku|paramédico m|paramedic
 paranoico|a|paranoicos|paranoica|pa.ɾaˈnɔj.ku|paranoico|paranoid
+parapente|m|parapentes||pa.ɾaˈpẽ.t͡ʃi|parapente m|paragliding
 paraquedas|m|paraquedas||ˌpa.ɾaˈkɛ.dɐs|paracaídas m|parachute
 parar|v|||paˈɾaʁ|parar|stop
 parasita|m|parasitas||pa.ɾaˈzi.tɐ|parásito m|parasite
 parceira|f|parceiras|parceiro|paʁˈsej.ɾɐ|compañera f,socia f|partner
 parceiro|m|parceiros|parceira|paʁˈsej.ɾu|compañero m,socio m|partner
+parcela|f|parcelas||paʁˈsɛ.lɐ|cuota f,plazo m|instalment,installment
 parceria|f|parcerias||paʁ.seˈɾi.ɐ|colaboración f,asociación f|partnership
 parcial|a|parciais|parcial|paʁ.siˈaw|parcial|partial
 pardal|m|pardais||paʁˈdaw|gorrión m|sparrow
@@ -5894,7 +5987,9 @@ pedalar|v|||pe.daˈlaʁ|pedalear|cycle
 pedestre|mf|pedestres||peˈdɛs.tɾi|peatón m|pedestrian
 pediatra|mf|pediatras||pe.d͡ʒiˈa.tɾɐ|pediatra mf|paediatrician
 pedido|m|pedidos||peˈd͡ʒi.du|pedido m,petición f|order,request
+pedido de demissão|m|pedidos de demissão||peˈd͡ʒi.du d͡ʒi de.miˈsɐ̃w̃|dimisión f,renuncia f|resignation
 pedir|v|||peˈd͡ʒiʁ|pedir|ask for,order
+pedir demissão|e|||peˈd͡ʒiʁ de.miˈsɐ̃w̃|dimitir,renunciar|resign
 pedir desculpa|e|||peˈd͡ʒiʁ desˈkuw.pɐ|disculparse,pedir perdón|apologise
 pedir emprestado|e|||peˈd͡ʒiʁ ẽ.pɾesˈta.du|pedir prestado|borrow
 pedra|f|pedras||ˈpɛ.dɾɐ|piedra f|stone
@@ -5928,6 +6023,7 @@ pelo visto|d|||ˈpe.lu ˈvis.tu|al parecer,por lo visto|apparently
 peludo|a|peludos|peluda|peˈlu.du|peludo|hairy
 pena|f|penas||ˈpẽ.nɐ|pena f,pluma f,lástima f|pity,feather
 pênalti|m|pênaltis||ˈpẽ.naw.t͡ʃi|penalti m|penalty
+pendente|a|pendentes|pendente|pẽˈdẽ.t͡ʃi|pendiente|pending
 pendurar|v|||pĩ.duˈɾaʁ|colgar|hang
 penhasco|m|penhascos||pẽˈɲas.ku|acantilado m,precipicio m|cliff
 península|f|penínsulas||peˈnĩ.su.lɐ|península f|peninsula
@@ -6051,13 +6147,14 @@ piloto automático|m|pilotos automáticos||piˈlo.tu aw.toˈma.t͡ʃi.ku|piloto 
 piloto de corrida|mf|pilotos de corrida||piˈlo.tu d͡ʒi koˈʁi.dɐ|piloto de carreras mf|racing driver
 pílula|f|pílulas||ˈpi.lu.lɐ|píldora f|pill
 pimenta|f|pimentas||piˈmẽ.tɐ|pimienta f,guindilla f|pepper,chilli
-pimenta-do-reino|f|pimentas-do-reino||piˌmẽ.tɐ.duˈʁej.nu|pimienta negra f|black pepper
+pimenta-do-reino|f|pimentas-do-reino||piˌmẽ.tɐ.duˈʁej.nu|pimienta negra f,pimienta f|black pepper,pepper
 pimentão|m|pimentões||pi.mẽˈtɐ̃w̃|pimiento m,morrón m,ají m|pepper,bell pepper
 pincel|m|pincéis||pĩˈsɛw|pincel m|paintbrush
 pincel atômico|m|pincéis atômicos||pĩˈsɛw aˈtõ.mi.ku|rotulador permanente m|marker pen
 pincelada|f|pinceladas||pĩ.seˈla.dɐ|pincelada f|brushstroke
 pingue-pongue|m|||ˌpĩ.ɡiˈpõ.ɡi|pimpón m|ping-pong
 pinguim|m|pinguins||pĩˈɡwĩ|pingüino m|penguin
+pinha|f|pinhas||ˈpĩ.ɲɐ|piña de pino f|pine cone
 pinhão|m|pinhões||pĩˈɲɐ̃w̃|piñón m|pine nut
 pinheiro|m|pinheiros||pĩˈɲej.ɾu|pino m|pine tree
 pinho|m|||ˈpĩ.ɲu|pino m|pine
@@ -6198,6 +6295,7 @@ por outro lado|d|||puɾ ˈow.tɾu ˈla.du|por otro lado|on the other hand
 por perto|d|||poʁ ˈpɛʁ.tu|cerca|nearby
 por que|d|||puʁ ˈke|por qué|why
 por toda parte|d|||poʁ ˈto.dɐ ˈpaʁ.t͡ʃi|por todas partes|everywhere
+por último|d|||poʁ ˈuw.t͡ʃi.mu|por último|lastly
 por via das dúvidas|d|||poʁ ˈvi.ɐ das ˈdu.vi.dɐs|por si acaso|just in case
 por volta de|p|||poʁ ˈvɔw.tɐ d͡ʒi|alrededor de,hacia|around,at about
 porão|m|porões||poˈɾɐ̃w̃|sótano m|basement
@@ -6241,6 +6339,7 @@ possuir|v|||po.suˈiʁ|poseer|own,possess
 postal|a|postais|postal|posˈtaw|postal|postal
 postar|v|||posˈtaʁ|publicar,subir|post
 poste|m|postes||ˈpɔs.t͡ʃi|poste m,farola f|lamp post,post
+poste de luz|m|postes de luz||ˈpɔs.t͡ʃi d͡ʒi ˈlus|farola f|lamp post,street light
 pôster|m|pôsteres||ˈpos.teʁ|póster m|poster
 posto de gasolina|m|postos de gasolina||ˈpos.tu d͡ʒi ɡa.zuˈlĩ.nɐ|gasolinera f|petrol station,gas station
 posto de saúde|m|postos de saúde||ˈpos.tu d͡ʒi saˈu.d͡ʒi|centro de salud m|health centre
@@ -6255,7 +6354,7 @@ pouco|t||pouca|ˈpow.ku|poco|little
 pouco a pouco|d|||ˈpow.ku a ˈpow.ku|poco a poco|little by little
 pouco saudável|a|pouco saudáveis|pouco saudável|ˈpow.ku sawˈda.vew|poco saludable|unhealthy
 poucos|t||poucas|ˈpow.kus|pocos|few
-poupança|f|poupanças||powˈpɐ̃.sɐ|ahorro m,cuenta de ahorros f|savings,savings account
+poupança|f|poupanças||powˈpɐ̃.sɐ|ahorro m,cuenta de ahorros f,ahorros mp|savings,savings account
 poupar|v|||powˈpaʁ|ahorrar|save
 pouquinho|m|pouquinhos||powˈkĩ.ɲu|poquito m|little bit
 pousada|f|pousadas||powˈza.dɐ|posada f,hostal m|inn,guest house
@@ -6267,6 +6366,7 @@ praça|f|praças||ˈpɾa.sɐ|plaza f|square
 prado|m|prados||ˈpɾa.du|prado m|meadow
 praga|f|pragas||ˈpɾa.ɡɐ|plaga f|plague
 praia|f|praias||ˈpɾaj.ɐ|playa f|beach
+prancha|f|pranchas||ˈpɾɐ̃.ʃɐ|tabla f,tabla de surf f|surfboard,board
 prancha de surfe|f|pranchas de surfe||ˈpɾɐ̃.ʃɐ d͡ʒi ˈsuʁ.fi|tabla de surf f|surfboard
 prata|f|||ˈpɾa.tɐ|plata f|silver
 prateado|a|prateados|prateada|pɾa.teˈa.du|plateado|silver
@@ -6327,6 +6427,7 @@ presente|m|presentes||pɾeˈzẽ.t͡ʃi|regalo m,presente m|present,gift
 presente|a|presentes|presente|pɾeˈzẽ.t͡ʃi|presente|present
 presente do indicativo|m|||pɾeˈzẽ.t͡ʃi du ĩ.d͡ʒi.kaˈt͡ʃi.vu|presente de indicativo m|present tense
 preservar|v|||pɾe.zeʁˈvaʁ|preservar|preserve
+preservativo|m|preservativos||pɾe.zeʁ.vaˈt͡ʃi.vu|preservativo m,condón m|condom
 presidente|mf|presidentes||pɾe.ziˈdẽ.t͡ʃi|presidente m|president
 preso|a|presos|presa|ˈpɾe.zu|preso,atascado|arrested,stuck
 pressa|f|||ˈpɾɛ.sɐ|prisa f|hurry,rush
@@ -6446,7 +6547,7 @@ protesto|m|protestos||pɾoˈtɛs.tu|protesta f|protest
 protetor|a|protetores|protetora|pɾo.teˈtoʁ|protector|protective
 protetor solar|m|protetores solares||pɾo.teˈtoʁ soˈlaʁ|protector solar m,crema solar f|sunscreen,sun cream
 protocolo|m|protocolos||ˌpɾɔ.toˈkɔ.lu|protocolo m|protocol
-prova|f|provas||ˈpɾɔ.vɐ|examen m,prueba f|exam,test,proof
+prova|f|provas||ˈpɾɔ.vɐ|examen m,prueba f|exam,test,proof,evidence
 prova oral|f|provas orais||ˈpɾɔ.vɐ oˈɾaw|examen oral m|oral exam
 provador|m|provadores||pɾo.vaˈdoʁ|probador m|fitting room,changing room
 provar|v|||pɾoˈvaʁ|probar,demostrar|taste,try,prove
@@ -6498,7 +6599,7 @@ quadra de tênis|f|quadras de tênis||ˈkwa.dɾɐ d͡ʒi ˈtẽ.nis|pista de ten
 quadrado|a|quadrados|quadrada|kwaˈdɾa.du|cuadrado|square
 quadrado|m|quadrados||kwaˈdɾa.du|cuadrado m|square
 quadril|m|quadris||kwaˈdɾiw|cadera f|hip
-quadro|m|quadros||ˈkwa.dɾu|cuadro m,pizarra f|picture,board
+quadro|m|quadros||ˈkwa.dɾu|cuadro m,pizarra f|picture,board,painting
 quadro branco|m|quadros brancos||ˈkwa.dɾu ˈbɾɐ̃.ku|pizarra blanca f|whiteboard
 quadro-negro|m|quadros-negros||ˈkwa.dɾuˈne.ɡɾu|pizarra f|blackboard
 quais|r|||ˈkwajs|cuáles|which
@@ -6513,6 +6614,7 @@ quando|d|||ˈkwɐ̃.du|cuándo|when
 quantia|f|quantias||kwɐ̃ˈt͡ʃi.ɐ|cantidad f,suma f|amount
 quantidade|f|quantidades||kwɐ̃.t͡ʃiˈda.d͡ʒi|cantidad f|quantity,amount
 quanto|r||quanta|ˈkʷɐ̃.tu|cuánto|how much
+quanto a|p|||ˈkwɐ̃.tu a|en cuanto a|as for,as to
 quanto tempo|d|||ˈkʷɐ̃.tu ˈtẽ.pu|cuánto tiempo|how long
 quantos|r||quantas|ˈkwɐ̃.tus|cuántos|how many
 quantos anos|d|||ˈkwɐ̃.tus ˈɐ̃.nus|cuántos años|how old
@@ -6610,7 +6712,7 @@ rainha|f|rainhas|rei|ʁaˈĩ.ɲɐ|reina f|queen
 raio|m|raios||ˈʁaj.u|rayo m|ray,lightning
 raio de sol|m|raios de sol||ˈʁaj.u d͡ʒi ˈsɔw|rayo de sol m|sunbeam
 raio X|m|raios X||ˈʁaj.u ˈʃis|radiografía f,rayos X mp|X-ray
-raiva|f|||ˈʁaj.vɐ|rabia f,ira f|anger,rage
+raiva|f|||ˈʁaj.vɐ|rabia f,ira f,enfado m|anger,rage
 raivoso|a|raivosos|raivosa|ʁajˈvo.zu|rabioso|furious,rabid
 raiz|f|raízes||ʁaˈis|raíz f|root
 raiz quadrada|f|raízes quadradas||ʁaˈis kwaˈdɾa.dɐ|raíz cuadrada f|square root
@@ -6813,6 +6915,9 @@ República Dominicana|f|||ʁeˈpu.bli.kɐ do.mi.niˈkɐ̃.nɐ|República Dominic
 reputação|f|reputações||ʁe.pu.taˈsɐ̃w̃|reputación f|reputation
 requeijão|m|requeijões||ʁe.kejˈʒɐ̃w̃|queso de untar m|cream cheese
 requerer|v|||ʁe.keˈɾeʁ|requerir|require
+requerimento|m|requerimentos||ʁe.ke.ɾiˈmẽ.tu|solicitud f,instancia f|application,formal request
+requintado|a|requintados|requintada|ʁe.kĩˈta.du|refinado,exquisito|refined,exquisite
+requisito|m|requisitos||ʁe.kiˈzi.tu|requisito m|requirement
 resenha|f|resenhas||ʁeˈzẽ.ɲɐ|reseña f|review
 reserva|f|reservas||ʁeˈzɛʁ.vɐ|reserva f,reservación f|booking,reservation
 reservado|a|reservados|reservada|ʁe.zeʁˈva.du|reservado|reserved
@@ -6898,6 +7003,7 @@ rigoroso|a|rigorosos|rigorosa|ʁi.ɡoˈɾo.zu|riguroso,estricto|strict,rigorous
 rim|m|rins||ˈʁĩ|riñón m|kidney
 rima|f|rimas||ˈʁĩ.mɐ|rima f|rhyme
 rimar|v|||ʁiˈmaʁ|rimar|rhyme
+rímel|m|rímeis||ˈʁĩ.mew|rímel m|mascara
 rinoceronte|m|rinocerontes||ʁi.no.seˈɾõ.t͡ʃi|rinoceronte m|rhinoceros,rhino
 rio|m|rios||ˈʁi.u|río m|river
 rio acima|d|||ˈʁi.u aˈsĩ.mɐ|río arriba|upstream
@@ -7226,6 +7332,7 @@ silencioso|a|silenciosos|silenciosa|si.lẽ.siˈo.zu|silencioso|quiet,silent
 sim|d|||ˈsĩ|sí|yes
 símbolo|m|símbolos||ˈsĩ.bo.lu|símbolo m|symbol
 similar|a|similares|similar|si.miˈlaʁ|similar|similar
+simpatia|f|simpatias||sĩ.paˈt͡ʃi.ɐ|simpatía f|friendliness,warmth
 simpático|a|simpáticos|simpática|sĩˈpa.t͡ʃi.ku|simpático|nice,friendly
 simples|a|simples|simples|ˈsĩ.plis|sencillo,simple|simple
 simplesmente|d|||ˌsĩ.plizˈmẽ.t͡ʃi|simplemente|simply
@@ -7348,6 +7455,7 @@ suave|a|suaves|suave|suˈa.vi|suave|soft,gentle
 suavemente|d|||suˌa.viˈmẽ.t͡ʃi|suavemente|softly,gently
 subaquático|a|subaquáticos|subaquática|su.baˈkwa.t͡ʃi.ku|submarino|underwater
 subestimar|v|||su.bes.t͡ʃiˈmaʁ|subestimar|underestimate
+subida|f|subidas||suˈbi.dɐ|subida f|climb,ascent
 subir|v|||suˈbiʁ|subir|go up,climb
 subir em|e|||suˈbiʁ ẽj̃|subirse a|get on
 subitamente|d|||ˌsu.bi.taˈmẽ.t͡ʃi|de repente|suddenly
@@ -7356,6 +7464,7 @@ submarino|m|submarinos||su.bi.maˈɾĩ.nu|submarino m|submarine
 submeter|v|||su.bi.meˈteʁ|someter|submit
 subornar|v|||su.boʁˈnaʁ|sobornar|bribe
 suborno|m|subornos||suˈboʁ.nu|soborno m|bribe
+subsídio|m|subsídios||subˈsi.d͡ʒju|subvención f,subsidio m|subsidy,grant
 substância|f|substâncias||su.bisˈtɐ̃.sjɐ|sustancia f|substance
 substantivo|m|substantivos||su.bis.tɐ̃ˈt͡ʃi.vu|sustantivo m|noun
 substituir|v|||su.bis.t͡ʃi.tuˈiʁ|sustituir,reemplazar|replace
@@ -7366,6 +7475,7 @@ subtítulo|m|subtítulos||ˌsubˈt͡ʃi.tu.lu|subtítulo m|subheading
 subtração|f|subtrações||sub.tɾaˈsɐ̃w̃|resta f|subtraction
 subtrair|v|||sub.tɾaˈiʁ|restar|subtract
 subúrbio|m|subúrbios||suˈbuʁ.bju|barrio de las afueras m|suburb
+suceder|v|||su.seˈdeʁ|suceder|happen,succeed
 sucesso|m|sucessos||suˈsɛ.su|éxito m|success
 sucesso de bilheteria|m|sucessos de bilheteria||suˈsɛ.su d͡ʒi bi.ʎe.teˈɾi.ɐ|éxito de taquilla m|box office hit
 suco|m|sucos||ˈsu.ku|zumo m,jugo m|juice
@@ -7394,6 +7504,7 @@ sul|m|||ˈsuw|sur m|south
 sul-americano|a|sul-americanos|sul-americana|su.l‿a.me.ɾiˈkɐ̃.nu|sudamericano|South American
 sulista|a|sulistas|sulista|suˈlis.tɐ|del sur|southern
 sumir|v|||suˈmiʁ|desaparecer|disappear,vanish
+sunga|f|sungas||ˈsũ.ɡɐ|bañador m|swimming trunks
 suor|m|suores||suˈɔʁ|sudor m|sweat
 super|d|||ˈsu.peʁ|súper|super
 super-herói|m|super-heróis||ˌsu.peɾ.eˈɾɔj|superhéroe m|superhero
@@ -7463,6 +7574,7 @@ taco|m|tacos||ˈta.ku|taco m,palo m,bate m|cue,taco,bat,club
 tagarela|a|tagarelas|tagarela|ta.ɡaˈɾɛ.lɐ|charlatán,parlanchín|chatty
 Tailândia|f|||tajˈlɐ̃.d͡ʒjɐ|Tailandia f|Thailand
 tal|t|||ˈtaw|tal|such
+talão|m|talões||taˈlɐ̃w̃|talonario m,resguardo m|stub,receipt book
 talão de cheques|m|talões de cheques||taˈlɐ̃w̃ d͡ʒi ˈʃɛ.kis|talonario de cheques m|chequebook
 talento|m|talentos||taˈlẽ.tu|talento m|talent
 talentoso|a|talentosos|talentosa|ta.lẽˈto.zu|talentoso,con talento|talented,gifted
@@ -7505,7 +7617,7 @@ taxa de câmbio|f|taxas de câmbio||ˈta.ʃɐ d͡ʒi ˈkɐ̃.bju|tipo de cambio 
 taxa de juros|f|taxas de juros||ˈta.ʃɐ d͡ʒi ˈʒu.ɾus|tipo de interés m|interest rate
 táxi|m|táxis||ˈtak.si|taxi m|taxi,cab
 taxista|mf|taxistas||takˈsis.tɐ|taxista mf|taxi driver
-tchau|i|||ˈt͡ʃaw|adiós,chao|bye
+tchau|i|||ˈt͡ʃaw|adiós,chao|bye,goodbye
 te|r|||t͡ʃi|te|you
 teatro|m|teatros||teˈa.tɾu|teatro m|theatre
 tecer|v|||teˈseʁ|tejer|weave
@@ -7572,6 +7684,7 @@ ter que|v|||ˈteʁ ki|tener que|have to
 ter razão|e|||ˈteʁ ʁaˈzɐ̃w̃|tener razón|be right
 ter saudade|e|||ˈteʁ sawˈda.d͡ʒi|echar de menos|miss
 ter sorte|e|||ˈteʁ ˈsɔʁ.t͡ʃi|tener suerte|be lucky
+ter sucesso|e|||ˈteʁ suˈsɛ.su|tener éxito|succeed
 ter vontade de|e|||ˈteʁ võˈta.d͡ʒi d͡ʒi|tener ganas de|feel like
 terapeuta|mf|terapeutas||te.ɾaˈpew.tɐ|terapeuta mf|therapist
 terapia|f|terapias||te.ɾaˈpi.ɐ|terapia f|therapy
@@ -7658,6 +7771,7 @@ tocar violão|e|||toˈkaʁ vi.oˈlɐ̃w̃|tocar la guitarra|play the guitar
 tocha|f|tochas||ˈtɔ.ʃɐ|antorcha f|torch
 toda|t|||ˈto.dɐ|toda|all,whole
 todas|t|||ˈto.dɐs|todas|all,every
+todavia|d|||ˌto.daˈvi.ɐ|sin embargo,no obstante|however,nevertheless
 todo|t||toda|ˈto.du|todo|all,whole,every
 todo dia|d|||ˈto.du ˈd͡ʒi.ɐ|todos los días|every day
 todo mundo|r|||ˌto.duˈmũ.du|todo el mundo|everybody,everyone
@@ -7714,6 +7828,7 @@ total|a|totais|total|toˈtaw|total|total
 total|m|totais||toˈtaw|total m|total
 totalmente|d|||toˌtawˈmẽ.t͡ʃi|totalmente|totally
 touca|f|toucas||ˈtow.kɐ|gorro m|cap
+toupeira|f|toupeiras||towˈpej.ɾɐ|topo m|mole
 tourada|f|touradas||towˈɾa.dɐ|corrida de toros f|bullfight
 touro|m|touros||ˈtow.ɾu|toro m|bull
 tóxico|a|tóxicos|tóxica|ˈtɔk.si.ku|tóxico|toxic
@@ -7725,7 +7840,7 @@ trabalhar em casa|e|||tɾa.baˈʎaʁ ẽj̃ ˈka.zɐ|teletrabajar|work from home
 trabalho|m|trabalhos||tɾaˈba.ʎu|trabajo m|work,job
 trabalho em equipe|m|||tɾaˈba.ʎu ẽj̃ eˈki.pi|trabajo en equipo m|teamwork
 trabalho em grupo|m|trabalhos em grupo||tɾaˈba.ʎu ẽj̃ ˈɡɾu.pu|trabajo en grupo m|group work
-trabalho remoto|m|||tɾaˈba.ʎu ʁeˈmɔ.tu|teletrabajo m|remote work
+trabalho remoto|m|||tɾaˈba.ʎu ʁeˈmɔ.tu|teletrabajo m|remote work,teleworking
 trabalho voluntário|m|trabalhos voluntários||tɾaˈba.ʎu vo.lũˈta.ɾju|voluntariado m|voluntary work
 traça|f|traças||ˈtɾa.sɐ|polilla f|moth
 traçar|v|||tɾaˈsaʁ|trazar|draw,plot
@@ -7809,6 +7924,7 @@ tricotar|v|||tɾi.koˈtaʁ|hacer punto|knit
 trigo|m|||ˈtɾi.ɡu|trigo m|wheat
 trilha|f|trilhas||ˈtɾi.ʎɐ|sendero m,ruta f|trail,path
 trilha sonora|f|trilhas sonoras||ˈtɾi.ʎɐ soˈnɔ.ɾɐ|banda sonora f|soundtrack
+trilhão|m|trilhões||tɾiˈʎɐ̃w̃|billón m|trillion
 trilheira|f|trilheiras|trilheiro|tɾiˈʎej.ɾɐ|senderista f|hiker
 trilheiro|m|trilheiros|trilheira|tɾiˈʎej.ɾu|senderista m|hiker
 trilho|m|trilhos||ˈtɾi.ʎu|vía f,raíl m|rail
@@ -7843,7 +7959,7 @@ tubarão|m|tubarões||tu.baˈɾɐ̃w̃|tiburón m|shark
 tubo|m|tubos||ˈtu.bu|tubo m|tube
 tucano|m|tucanos||tuˈkɐ̃.nu|tucán m|toucan
 tudo|r|||ˈtu.du|todo|everything,all
-tudo bem|i|||ˈtu.du ˈbẽj̃|qué tal,vale,todo bien|how are you,all right
+tudo bem|i|||ˈtu.du ˈbẽj̃|qué tal,vale,todo bien|how are you,all right,OK
 tulipa|f|tulipas||tuˈli.pɐ|tulipán m|tulip
 tumba|f|tumbas||ˈtũ.bɐ|tumba f|tomb
 tumor|m|tumores||tuˈmoʁ|tumor m|tumour
@@ -8039,8 +8155,8 @@ verso|m|versos||ˈvɛʁ.su|verso m|verse
 vertical|a|verticais|vertical|veʁ.t͡ʃiˈkaw|vertical|vertical
 vespa|f|vespas||ˈves.pɐ|avispa f|wasp
 véspera|f|vésperas||ˈvɛs.pe.ɾɐ|víspera f|eve
-véspera de Ano-Novo|f|vésperas de Ano-Novo||ˈvɛs.pe.ɾɐ d͡ʒi ɐ̃.nuˈno.vu|Nochevieja f|New Year’s Eve
-véspera de Natal|f|vésperas de Natal||ˈvɛs.pe.ɾɐ d͡ʒi naˈtaw|Nochebuena f|Christmas Eve
+véspera de Ano-Novo|f|||ˈvɛs.pe.ɾɐ d͡ʒi ɐ̃.nuˈno.vu|Nochevieja f|New Year’s Eve
+véspera de Natal|f|||ˈvɛs.pe.ɾɐ d͡ʒi naˈtaw|Nochebuena f|Christmas Eve
 vestiário|m|vestiários||ves.t͡ʃiˈa.ɾju|vestuario m|changing room
 vestibular|m|vestibulares||ves.t͡ʃi.buˈlaʁ|examen de acceso a la universidad m|university entrance exam
 vestido|m|vestidos||vesˈt͡ʃi.du|vestido m|dress
@@ -8187,7 +8303,7 @@ xingar|v|||ʃĩˈɡaʁ|insultar|swear at
 xixi|m|||ʃiˈʃi|pis m,pipí m|wee,pee
 xodó|m|xodós||ʃoˈdɔ|ojito derecho m|sweetheart,favourite
 zagueira|f|zagueiras|zagueiro|zaˈɡej.ɾɐ|defensa central f|centre-back
-zagueiro|m|zagueiros|zagueira|zaˈɡej.ɾu|defensa central m|centre-back
+zagueiro|m|zagueiros|zagueira|zaˈɡej.ɾu|defensa central m,defensa m|centre-back,defender
 zangado|a|zangados|zangada|zɐ̃ˈɡa.du|enfadado|angry
 zebra|f|zebras||ˈze.bɾɐ|cebra f|zebra
 zelador|m|zeladores|zeladora|ze.laˈdoʁ|conserje m,portero m|caretaker
