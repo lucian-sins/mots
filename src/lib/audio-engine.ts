@@ -10,6 +10,8 @@
  *  - A moment is a performance.now() time, the clock of the animations, and it means "heard at":
  *    the delay of the speaker or of wireless headphones is measured and taken off.
  *  - The output stays awake during a session, so headphones do not swallow the start of a word.
+ *  - A phone takes the output away for its own voice, for a call or when headphones are taken off, and
+ *    may not give it back. The next sound would find it stopped, so it is started again from here.
  */
 
 /** A short sound that comes later than this is worse than silence. */
@@ -17,6 +19,12 @@ export const LATE_MS = 70;
 /** An animation waits at most this long for slow (wireless) headphones. */
 const MAX_LEAD_MS = 150;
 const IDLE_MS = 45_000;
+/** The device has stopped the output: it is started again after each of these times, until it runs. */
+const RETRY_MS = [250, 500, 1000, 1000, 2000, 2000, 4000, 4000, 8000];
+/** An output that was allowed to start and has not in this time never will: the next gesture opens a new one. */
+const STUCK_MS = 3000;
+/** A clock that goes has moved in this time. */
+const STILL_MS = 400;
 /** Enough not to click. */
 const SHORTEST_FADE_MS = 15;
 const DUCKED = 0.3;
@@ -47,6 +55,8 @@ export interface StartRequest {
   seconds: number;
   /** It follows a picture for its whole length: join it in the middle rather than start late. */
   join?: boolean;
+  /** How late it may still come, in milliseconds. */
+  late?: number;
 }
 
 /** Where to start a sound on the context's clock and how far into it, or null when its moment has gone. */
@@ -59,7 +69,7 @@ export function planStart(o: StartRequest): { when: number; offset: number } | n
     return behind < o.seconds - 0.05 ? { when: o.clock, offset: behind } : null;
   }
   // Slow headphones are not our delay: a sound asked for just now always plays.
-  return o.now - Math.max(o.asked, o.at) <= LATE_MS ? { when: o.clock, offset: 0 } : null;
+  return o.now - Math.max(o.asked, o.at) <= (o.late ?? LATE_MS) ? { when: o.clock, offset: 0 } : null;
 }
 
 /** Seconds from scheduling a sound to hearing it: measured when the browser can, else what it reports. */
@@ -82,13 +92,25 @@ function create(): AudioContext | null {
     if (!Ctor) return null;
     const c = new Ctor({ latencyHint: "interactive" });
     duckBus = c.createGain();
+    duckBus.gain.value = talking > 0 ? DUCKED : 1;
     duckBus.connect(c.destination);
     fxBus = c.createGain();
     fxBus.gain.value = volume;
     fxBus.connect(duckBus);
     voiceBus = c.createGain();
     voiceBus.connect(c.destination);
-    c.addEventListener("statechange", () => (c.state === "running" ? settle() : cutAll()));
+    let stopped = c.state !== "running";
+    c.addEventListener("statechange", () => {
+      const before = stopped;
+      stopped = c.state !== "running";
+      if (c !== ctx) return;
+      if (!stopped) return settle();
+      // From one way of standing still to another: whoever had the output has given it back.
+      if (before) tries = 0;
+      cutAll();
+      announce();
+      if (!resting) tryLater();
+    });
     ctx = c;
     hum = null;
     used();
@@ -113,32 +135,71 @@ function latencyNow(c: AudioContext): number {
   return outputLatency({ clock: c.currentTime, now: nowMs(), stamp, reported: c.outputLatency || c.baseLatency });
 }
 
-let lastClock = -1;
-let lastClockAt = 0;
+/** Switched off by the app itself: nobody needs it, or the app is out of sight. */
+let resting = false;
+/** It has run once. Until then only a gesture starts it. */
+let opened = false;
+/** Since when it may start and does not (performance.now(); 0: it runs, or it rests). */
+let missing = 0;
+/** How often it was started from here since it was last wanted. */
+let tries = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let checking: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Start (or restart) the output. Called on every gesture and when the app comes back: phones stop
  * it for calls, other apps and the lock screen ("interrupted"), and a restart is only certain
  * to be allowed inside a gesture.
  */
-export function wakeAudio(): void {
+export function wakeAudio(gesture = false): void {
   if (typeof window === "undefined") return;
-  if (ctx?.state === "closed") ctx = null;
+  const stuck = gesture && missing > 0 && nowMs() - missing > STUCK_MS;
+  if (ctx && (stuck || ctx.state === "closed")) discard();
   const c = ctx ?? create();
   if (!c) return;
-  if (c.state !== "running") {
-    c.resume().then(settle, () => undefined);
-    return;
-  }
-  // "Running" with a clock that stands still: seen on iPhones after an interruption.
-  const now = nowMs();
-  if (c.currentTime === lastClock && now - lastClockAt > 400) {
-    c.suspend()
-      .then(() => c.resume())
-      .then(settle, () => undefined);
-  }
-  lastClock = c.currentTime;
-  lastClockAt = now;
+  resting = false;
+  tries = 0;
+  if (c.state === "running") return checkClock(c);
+  if (gesture || opened) missing ||= nowMs();
+  start(c);
+}
+
+function start(c: AudioContext): void {
+  c.resume().then(settle, () => undefined);
+  tryLater();
+}
+
+/**
+ * Start it again in a while, a few times. Safari does not do it by itself, neither after its own voice nor when it
+ * refused a moment ago (the app has just come back), and at the next tap it is too late for the sound of that tap.
+ */
+function tryLater(): void {
+  clearTimeout(retry);
+  if (!opened || talkers > 0 || tries >= RETRY_MS.length) return;
+  retry = setTimeout(() => {
+    if (!ctx || resting || audioRunning()) return;
+    tries += 1;
+    start(ctx);
+  }, RETRY_MS[tries]);
+}
+
+/** "Running" with a clock that stands still: seen on iPhones after an interruption. Only a new start helps. */
+function checkClock(c: AudioContext): void {
+  if (checking !== undefined || talkers > 0) return;
+  const before = c.currentTime;
+  checking = setTimeout(() => {
+    checking = undefined;
+    if (c !== ctx || !audioRunning() || c.currentTime !== before) return;
+    c.suspend().then(() => resting || start(c), () => undefined);
+  }, STILL_MS);
+}
+
+/** Let go of an output that is closed or does not start any more. */
+function discard(): void {
+  cutAll();
+  ctx?.close().catch(() => undefined);
+  ctx = null;
+  missing = 0;
 }
 
 type Waiting = { until: number; run: (ok: boolean) => void };
@@ -147,7 +208,11 @@ let waiting: Waiting[] = [];
 /** The context changed state: start what was waiting for it and is still on time. */
 function settle(): void {
   if (!audioRunning()) return;
+  opened = true;
+  missing = 0;
+  clearTimeout(retry);
   keepAwake();
+  used();
   const now = nowMs();
   const queue = waiting;
   waiting = [];
@@ -178,7 +243,7 @@ export function installAudio(wanted: () => boolean): void {
   installed = true;
   const options = { capture: true, passive: true };
   const gesture = () => {
-    if (ctx || wanted()) wakeAudio();
+    if (ctx || wanted()) wakeAudio(true);
   };
   // A finger going down does not count as a gesture for browsers, but it gives an output that
   // was already allowed a head start on the tap that follows.
@@ -219,6 +284,7 @@ export function holdAudio(options: { background?: boolean } = {}): () => void {
     holds -= 1;
     if (options.background) background -= 1;
     keepAwake();
+    announce();
     used();
   };
 }
@@ -247,8 +313,12 @@ function cutAll(): void {
 }
 
 function sleep(): void {
+  resting = true;
+  missing = 0;
+  clearTimeout(retry);
   cutAll();
-  if (ctx?.state === "running") ctx.suspend().catch(() => undefined);
+  // (Also one that the device has stopped: it comes back when the app wants it, and with a fresh start.)
+  if (ctx && ctx.state !== "closed") ctx.suspend().catch(() => undefined);
 }
 
 /** Restart the idle clock: the output is switched off after a while without a sound. */
@@ -258,7 +328,7 @@ function used(): void {
   const check = () => {
     idleTimer = undefined;
     const quiet = nowMs() - lastUse;
-    if (holds > 0 || talking > 0 || active.size > 0 || quiet < IDLE_MS) idleTimer = setTimeout(check, Math.max(1000, IDLE_MS - quiet));
+    if (holds > 0 || talking > 0 || talkers > 0 || active.size > 0 || quiet < IDLE_MS) idleTimer = setTimeout(check, Math.max(1000, IDLE_MS - quiet));
     else sleep();
   };
   idleTimer = setTimeout(check, IDLE_MS);
@@ -276,6 +346,8 @@ export interface PlayOptions {
   rate?: number;
   /** Milliseconds of picture this sound follows: it is joined where the picture is, never started late. */
   join?: number;
+  /** How late it may still come, in milliseconds, when the output has to wake up first. Default: LATE_MS. */
+  late?: number;
   /** Part of the buffer to play, in seconds, with its fades. */
   from?: number;
   to?: number;
@@ -298,6 +370,7 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
   let node: AudioBufferSourceNode | null = null;
   let gain: GainNode | null = null;
   let begins = 0;
+  let heard: ReturnType<typeof setTimeout> | undefined;
   let cut: () => void = () => undefined;
   let dropped = false;
   let finish: (sounded: boolean) => void = () => undefined;
@@ -310,7 +383,7 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
     const rate = options.rate ?? 1;
     const from = options.from ?? 0;
     const seconds = ((options.to ?? buffer.duration) - from) / rate;
-    const plan = planStart({ asked, at: options.at ?? asked, now: nowMs(), clock: c.currentTime, latency: latencyNow(c), seconds, join: !!options.join });
+    const plan = planStart({ asked, at: options.at ?? asked, now: nowMs(), clock: c.currentTime, latency: latencyNow(c), seconds, join: !!options.join, late: options.late });
     if (!plan) return finish(false);
     try {
       node = c.createBufferSource();
@@ -331,6 +404,8 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
       node.connect(gain).connect((options.bus === "voice" ? voiceBus : fxBus) as GainNode);
       const end = () => {
         if (!active.delete(end)) return;
+        // Cut before it was heard: it has not started for anybody.
+        clearTimeout(heard);
         gain?.disconnect();
         node = null;
         finish(true);
@@ -341,7 +416,7 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
       node.onended = end;
       node.start(plan.when, from + plan.offset * rate, (seconds - plan.offset) * rate);
       used();
-      if (options.onStart) setTimeout(options.onStart, Math.max(0, (plan.when - c.currentTime + latencyNow(c)) * 1000));
+      if (options.onStart) heard = setTimeout(options.onStart, Math.max(0, (plan.when - c.currentTime + latencyNow(c)) * 1000));
     } catch {
       finish(false);
     }
@@ -350,7 +425,7 @@ export function playBuffer(source: AudioBuffer | (() => AudioBuffer | null), opt
   if (audioRunning()) start();
   else {
     // Waking up (first tap, back from another app): worth it only while its moment lasts.
-    void audioReady(Math.max(0, (options.at ?? asked) - asked) + (options.join ?? LATE_MS)).then(start);
+    void audioReady(Math.max(0, (options.at ?? asked) - asked) + (options.join ?? options.late ?? LATE_MS)).then(start);
   }
 
   return {
@@ -415,10 +490,20 @@ export function setEffectsVolume(value: number): void {
 
 let talking = 0;
 
-/** While a word is being said the effects step back (they used to be cut off). Returns the end. */
-export function duckEffects(): () => void {
+/**
+ * While a word is being said the effects step back (they used to be cut off). Returns the end.
+ * iPhones and iPads turn everything down by themselves for the voice of the device, and by a lot:
+ * done twice, nothing would be left of the effects.
+ */
+export function duckEffects(byDevice = false): () => void {
+  if (byDevice && applePhone()) return () => undefined;
   const apply = () => {
-    if (ctx && duckBus) duckBus.gain.setTargetAtTime(talking > 0 ? DUCKED : 1, ctx.currentTime, talking > 0 ? 0.02 : 0.12);
+    if (!ctx || !duckBus) return;
+    const level = talking > 0 ? DUCKED : 1;
+    if (audioRunning()) return void duckBus.gain.setTargetAtTime(level, ctx.currentTime, talking > 0 ? 0.02 : 0.12);
+    // Standing still, a slope would only begin when it goes on, under the first effect.
+    duckBus.gain.cancelScheduledValues(0);
+    duckBus.gain.value = level;
   };
   talking += 1;
   apply();
@@ -433,8 +518,11 @@ export function duckEffects(): () => void {
 }
 
 // ---------------------------------------------------------------------------
-// iPhone: the silent switch
+// iPhone: the silent switch, and the voice of the device
 // ---------------------------------------------------------------------------
+
+const applePhone = (): boolean =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 interface AudioSessionLike {
   type: string;
@@ -444,16 +532,36 @@ const session = (): AudioSessionLike | undefined =>
   typeof navigator === "undefined" ? undefined : (navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession;
 
 let quietTimer: ReturnType<typeof setTimeout> | undefined;
-/** Words being said or on their way. */
+/** Recorded words being said or about to be. */
 let aloud = 0;
+/** Words that the device is saying with its own voice. */
+let talkers = 0;
 
-/**
- * iPhones mute Web Audio when the side switch is on silent, but not a recording that the person
- * asked to hear. A word is announced as playback and the effects go back to the default after it,
- * so silent mode keeps silencing the chimes and never the pronunciation (as before).
- */
+/** A recorded word is about to be said, or is over. */
 export function speakAloud(on: boolean): void {
   aloud += on ? 1 : -1;
+  announce();
+}
+
+/**
+ * The device begins to say a word with its own voice, or is done. An iPhone may stop the output for it,
+ * so that is looked after as soon as the word is over, not when the next sound is wanted.
+ */
+export function deviceVoice(on: boolean): void {
+  talkers += on ? 1 : -1;
+  announce();
+  if (talkers === 0 && ctx && !resting) wakeAudio();
+}
+
+/**
+ * iPhones mute Web Audio when the side switch is on silent, but not a recording that the person asked to
+ * hear: a recorded word is announced as "playback". Every change of this kind makes the phone set up its
+ * output anew, at once, and what sounds just then may be lost. So the game of that word keeps it, and
+ * outside a game the default comes back after the word. It also goes before the device talks, whose voice
+ * takes the output away from "playback" but only turns down the default, and when something else has
+ * taken the output (the music of another app may go on beside the effects).
+ */
+function announce(): void {
   const s = session();
   if (!s) return;
   clearTimeout(quietTimer);
@@ -466,13 +574,13 @@ export function speakAloud(on: boolean): void {
   };
   // (One that was called off leaves the next one its voice.)
   if (aloud > 0) set("playback");
-  else quietTimer = setTimeout(() => set("auto"), 1500);
+  else if (talkers > 0 || !audioRunning()) set("auto");
+  else if (holds === 0) quietTimer = setTimeout(() => set("auto"), 1500);
 }
 
 /** Can recorded words go through Web Audio here? Not on older iPhones, where the switch would mute them. */
 export function clipsAudible(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   if (!(window.AudioContext && window.OfflineAudioContext)) return false;
-  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  return !apple || !!session();
+  return !applePhone() || !!session();
 }

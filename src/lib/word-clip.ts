@@ -172,6 +172,9 @@ export interface WordPlay {
 const within = <T>(promise: Promise<T>, ms: number, otherwise: T): Promise<T> =>
   Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(otherwise), ms))]);
 
+/** This long before it begins a word is announced (audio-engine.ts): not with the chime of the answer, which the phone might swallow. */
+const ANNOUNCE_MS = 150;
+
 let endsAt = 0;
 
 /** When the word that is being said ends (performance.now() milliseconds; 0 or the past: none). */
@@ -187,8 +190,16 @@ export function playWord(url: string, options: { at?: number; patience?: number;
   let drop: () => void = () => undefined;
   const dropped = new Promise<void>((resolve) => (drop = resolve));
   let unduck: () => void = () => undefined;
+  let announced = false;
+  const announce = () => {
+    announced = true;
+    speakAloud(true);
+  };
+  let announcing: ReturnType<typeof setTimeout> | undefined;
   wakeAudio();
-  speakAloud(true);
+  const early = (options.at ?? 0) - performance.now() - ANNOUNCE_MS;
+  if (early > 0) announcing = setTimeout(announce, early);
+  else announce();
   const run = async (): Promise<"played" | "failed"> => {
     const ready = await Promise.race([Promise.all([within(loadWord(url), options.patience ?? 4000, null), audioReady(900)]), dropped]);
     if (stopped || !ready) return "played";
@@ -216,7 +227,8 @@ export function playWord(url: string, options: { at?: number; patience?: number;
   };
   const done = run().finally(() => {
     unduck();
-    speakAloud(false);
+    clearTimeout(announcing);
+    if (announced) speakAloud(false);
   });
   return {
     done,

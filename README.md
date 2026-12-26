@@ -233,6 +233,11 @@ What it does, how to go back to a copy and how to turn it on: [docs/backups.md](
 - **A word belongs to its card.** It is asked for a moment ahead, and a slow recording or a
   slow voice comes even later. So whoever takes a card away calls `stopSpeaking()`: the table
   (`components/play/table.tsx`) does it for every game, whatever the language.
+- **Phones take the output away** for their own voice, a call, headphones taken off or another
+  app, and Safari does not start it again. `audio-engine.ts` does, so that the next tap finds
+  it awake; a chime or a button waits a moment for it (`PATIENCE` in `sfx.ts`). An iPhone also sets
+  up its output anew whenever the kind of sound changes (`navigator.audioSession`), so a game with
+  recorded words changes it once.
 - **Settings of each device** (`FxPrefs.tsx`, `motion.ts`): volume, game sounds, app
   sounds, words said after each answer, vibration and animations, in *You →
   Sound and motion*. The system's "reduce motion" always wins.

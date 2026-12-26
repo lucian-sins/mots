@@ -41,6 +41,16 @@ const SAYS: Partial<Record<SoundName, number>> = {
   trash: 4, sent: 4,
 };
 const TOGETHER_MS = 90;
+/**
+ * How late a sound may come, in milliseconds, when the output has to wake up first: a phone needs a moment for that. What
+ * tells something (right, wrong, sent) is worth it, and the answer of a button only just. A card that has already landed
+ * makes no sound any more (audio-engine.ts).
+ */
+const PATIENCE: Partial<Record<SoundName, number>> = {
+  correct: 400, combo: 400, almost: 400, wrong: 400, fanfare: 400, levelUp: 400,
+  toast: 400, trash: 400, sent: 400,
+  tap: 300, soft: 300, tab: 300, select: 300, on: 300, off: 300, open: 300, close: 300,
+};
 export const INTERFACE_SOUNDS: ReadonlySet<SoundName> = new Set(Object.keys(SAYS) as SoundName[]);
 let latest: { says: number; at: number; sound: Playing } | null = null;
 
@@ -101,17 +111,18 @@ export function cue(name: SoundName, { at, rate = 1, gain = 1, join }: CueOption
   const fx = readFx();
   if (!soundWanted(name, fx)) return null;
   setEffectsVolume(volumeGain(fx.volume));
+  const late = PATIENCE[name];
   if (at === undefined) {
     const says = SAYS[name];
     const now = performance.now();
     if (says !== undefined && !hasTheWord(says, now)) return null;
-    const sound = playBuffer(() => bufferOf(name), { rate, gain, join });
+    const sound = playBuffer(() => bufferOf(name), { rate, gain, join, late });
     if (says !== undefined) latest = { says, at: now, sound };
     return sound;
   }
   // A sound with a way to its hit (a card sliding in) may lose its beginning, never the moment of the hit.
   const lead = hitOffset(name) / rate;
-  return playBuffer(() => bufferOf(name), { at: at - lead, rate, gain, join: join ?? (lead || undefined) });
+  return playBuffer(() => bufferOf(name), { at: at - lead, rate, gain, join: join ?? (lead || undefined), late });
 }
 
 /** The start of a move that has sound (see audio-engine.ts); now when sounds are off. */

@@ -116,13 +116,16 @@ interface Started {
   duration: number;
 }
 
-function fakeAudio(allowed: () => boolean) {
+function fakeAudio(allowed: () => boolean, wakes: () => number = () => 0) {
   const started: Started[] = [];
   const stopped: number[] = [];
   /** When a sound was taken off the output (performance.now()). */
   const cut: number[] = [];
   const contexts: FakeContext[] = [];
-  const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const param = () => {
+    const p = { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (value: number) => void (p.value = value), cancelScheduledValues() {} };
+    return p;
+  };
   const node = () => ({ connect: (to: unknown) => to, disconnect: () => void cut.push(performance.now()) });
   class FakeContext {
     state = "suspended";
@@ -130,6 +133,10 @@ function fakeAudio(allowed: () => boolean) {
     baseLatency = 0.01;
     outputLatency = 0.02;
     destination = {};
+    /** The first two are the way of the effects: turned down while a word is said, and their volume. */
+    gains: { gain: ReturnType<typeof param> }[] = [];
+    /** How often it was asked to start. */
+    resumes = 0;
     private listeners: (() => void)[] = [];
     private origin = 0;
     private frozen = 0;
@@ -150,13 +157,20 @@ function fakeAudio(allowed: () => boolean) {
       this.listeners.forEach((run) => run());
     }
     async resume() {
+      this.resumes += 1;
+      if (wakes() > 0) await new Promise((resolve) => setTimeout(resolve, wakes()));
       if (allowed()) this.change("running");
+    }
+    async close() {
+      this.change("closed");
     }
     async suspend() {
       this.change("suspended");
     }
     createGain() {
-      return { ...node(), gain: param() };
+      const made = { ...node(), gain: param() };
+      this.gains.push(made);
+      return made;
     }
     createOscillator() {
       return { ...node(), frequency: param(), start() {}, stop() {} };
@@ -180,6 +194,8 @@ function fakeAudio(allowed: () => boolean) {
 
 describe("the engine", () => {
   let allowed = false;
+  /** What the output needs to start, in milliseconds. */
+  let wakes = 0;
   let fake: ReturnType<typeof fakeAudio>;
   let gestures: Record<string, (event: unknown) => void>;
   let page: { visibilityState: string; listeners: Record<string, () => void> };
@@ -188,8 +204,9 @@ describe("the engine", () => {
     vi.resetModules();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     allowed = false;
+    wakes = 0;
     gestures = {};
-    fake = fakeAudio(() => allowed);
+    fake = fakeAudio(() => allowed, () => wakes);
     page = { visibilityState: "visible", listeners: {} };
     vi.stubGlobal("window", {
       AudioContext: fake.FakeContext,
@@ -376,30 +393,30 @@ describe("the engine", () => {
     expect(audioSession.type).toBe("auto");
   });
 
-  describe("a recorded word is not heard over the next card", () => {
-    /** Recordings that need `ms` to arrive. */
-    function recordings(ms: number) {
-      class Offline {
-        async decodeAudioData() {
-          const samples = recording();
-          return { duration: samples.length / RATE, sampleRate: RATE, numberOfChannels: 1, getChannelData: () => samples };
-        }
+  /** Recordings that need `ms` to arrive. */
+  function recordings(ms: number, navigator: object = { userAgent: "Chrome", maxTouchPoints: 0 }) {
+    class Offline {
+      async decodeAudioData() {
+        const samples = recording();
+        return { duration: samples.length / RATE, sampleRate: RATE, numberOfChannels: 1, getChannelData: () => samples };
       }
-      Object.assign(window, { OfflineAudioContext: Offline });
-      vi.stubGlobal("OfflineAudioContext", Offline);
-      vi.stubGlobal("navigator", { userAgent: "Chrome", maxTouchPoints: 0 });
-      vi.stubGlobal("Audio", class {
-        constructor() {
-          throw new Error("the recording is played by the output");
-        }
-      });
-      vi.stubGlobal("fetch", async () => {
-        await new Promise((resolve) => setTimeout(resolve, ms));
-        return new Response(new ArrayBuffer(8));
-      });
     }
-    const url = (word: string) => `https://upload.wikimedia.org/wikipedia/commons/a/a5/LL-Q5146_%28por%29-Somebody-${word}.wav`;
+    Object.assign(window, { OfflineAudioContext: Offline });
+    vi.stubGlobal("OfflineAudioContext", Offline);
+    vi.stubGlobal("navigator", navigator);
+    vi.stubGlobal("Audio", class {
+      constructor() {
+        throw new Error("the recording is played by the output");
+      }
+    });
+    vi.stubGlobal("fetch", async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      return new Response(new ArrayBuffer(8));
+    });
+  }
+  const url = (word: string) => `https://upload.wikimedia.org/wikipedia/commons/a/a5/LL-Q5146_%28por%29-Somebody-${word}.wav`;
 
+  describe("a recorded word is not heard over the next card", () => {
     it.each([["fr", "merci", "bonjour"], ["en", "please", "goodbye"], ["pt", "obrigado", "tchau"]] as const)("%s: a slow recording comes when its card has gone", async (lang, word, next) => {
       recordings(2500);
       const { installAudio } = await import("../src/lib/audio-engine");
@@ -439,6 +456,322 @@ describe("the engine", () => {
       expect((fake.stopped.at(-1) as number) - clock).toBeCloseTo(0.16, 3);
       await vi.advanceTimersByTimeAsync(300);
       await expect(said).resolves.toBe("played");
+    });
+  });
+
+  describe("no effect gets lost", () => {
+    /** How loud the effects are now (1: as designed). */
+    const level = () => {
+      const [turnedDown, volume] = fake.contexts.at(-1)?.gains ?? [];
+      return turnedDown.gain.value * volume.gain.value;
+    };
+    const IPHONE = { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)", maxTouchPoints: 5 };
+    /** The engine after the first tap, as the global script sets it up. */
+    async function engine() {
+      const audio = await import("../src/lib/audio-engine");
+      const { sfx, cue } = await import("../src/lib/sfx");
+      audio.installAudio(() => true);
+      await tap();
+      await vi.advanceTimersByTimeAsync(10);
+      return { ...audio, sfx, cue };
+    }
+    async function look(state: "hidden" | "visible") {
+      page.visibilityState = state;
+      page.listeners.visibilitychange();
+      await settle();
+    }
+
+    it("the app is left between an answer and its word: the effects do not stay turned down", async () => {
+      recordings(5);
+      const { sfx } = await engine();
+      const { play } = await import("../src/lib/speech");
+      void play(url("obrigado"), "obrigado", "pt", "word", { at: performance.now() + 310, auto: true });
+      await vi.advanceTimersByTimeAsync(100);
+      await look("hidden");
+      await vi.advanceTimersByTimeAsync(2000);
+      await look("visible");
+      await vi.advanceTimersByTimeAsync(2000);
+      sfx.correct();
+      expect(fake.started).toHaveLength(2);
+      expect(level()).toBe(1);
+    });
+
+    it("a call comes in the middle of a word: the first effect after it is not turned down either", async () => {
+      recordings(5);
+      const { audioRunning } = await engine();
+      const { play } = await import("../src/lib/speech");
+      void play(url("obrigado"), "obrigado", "pt", "word", { at: performance.now() + 310, auto: true });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(level()).toBeCloseTo(0.3, 5);
+      const [turnedDown] = fake.contexts[0].gains;
+      const slopes = vi.spyOn(turnedDown.gain, "setTargetAtTime");
+      fake.contexts[0].change("interrupted");
+      await settle();
+      expect(audioRunning()).toBe(false);
+      // Set, not sloped: a slope would stand still with the output and be heard after the call.
+      expect(slopes).not.toHaveBeenCalled();
+      expect(level()).toBe(1);
+    });
+
+    it("they are turned down while a word is said, and only then", async () => {
+      recordings(5);
+      const { sfx } = await engine();
+      const { play } = await import("../src/lib/speech");
+      sfx.correct();
+      void play(url("obrigado"), "obrigado", "pt", "word", { at: performance.now() + 310, auto: true });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(level()).toBe(1);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(level()).toBeCloseTo(0.3, 5);
+      // (The pretend output never tells that a sound is over: the word goes with its card.)
+      const { stopSpeaking } = await import("../src/lib/speech");
+      stopSpeaking(150);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(level()).toBe(1);
+    });
+
+    it("the device begins to talk when nobody waits for it any more: they are not turned down for good", async () => {
+      const spoken: { onstart?: () => void }[] = [];
+      const voice = { lang: "pt-BR", name: "Voice", localService: true };
+      Object.assign(window, { speechSynthesis: { getVoices: () => [voice], addEventListener() {}, cancel() {}, speak: (u: object) => void spoken.push(u) } });
+      vi.stubGlobal("SpeechSynthesisUtterance", class {
+        constructor(public text: string) {}
+      });
+      vi.stubGlobal("navigator", { userAgent: "Chrome", maxTouchPoints: 0 });
+      await engine();
+      const { play } = await import("../src/lib/speech");
+      const said = play("", "obrigado", "pt", "word", { auto: true });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await expect(said).resolves.toBe("played");
+      spoken[0].onstart?.();
+      expect(level()).toBe(1);
+    });
+
+    it("an iPhone turns them down by itself while its own voice talks: not twice", async () => {
+      const { duckEffects } = await engine();
+      vi.stubGlobal("navigator", IPHONE);
+      duckEffects(true);
+      expect(level()).toBe(1);
+      const over = duckEffects();
+      expect(level()).toBeCloseTo(0.3, 5);
+      over();
+      vi.stubGlobal("navigator", { userAgent: "Android", maxTouchPoints: 5 });
+      duckEffects(true);
+      expect(level()).toBeCloseTo(0.3, 5);
+    });
+
+    it("the phone has stopped the output: it runs again before the next tap", async () => {
+      const { audioRunning, sfx } = await engine();
+      fake.contexts[0].change("interrupted");
+      expect(audioRunning()).toBe(false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(audioRunning()).toBe(true);
+      sfx.correct();
+      expect(fake.started).toHaveLength(1);
+      // Headphones are taken off: Safari only says "suspended".
+      await tap();
+      fake.contexts[0].change("suspended");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(audioRunning()).toBe(true);
+    });
+
+    it("it is not allowed yet: it is tried a few times more, not for ever, and not behind the back of the person", async () => {
+      const { audioRunning, holdAudio } = await engine();
+      holdAudio();
+      const [output] = fake.contexts;
+      const asked = output.resumes;
+      allowed = false;
+      output.change("interrupted");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(audioRunning()).toBe(false);
+      expect(output.resumes - asked).toBe(2);
+      allowed = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(audioRunning()).toBe(true);
+      allowed = false;
+      output.change("interrupted");
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(output.resumes - asked).toBe(9);
+      // The call is over: the phone gives the output back, but does not start it.
+      allowed = true;
+      output.change("suspended");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(audioRunning()).toBe(true);
+      allowed = false;
+      // Out of sight nothing is started. In view again it is, and again after a moment if that was too soon.
+      await look("hidden");
+      const before = output.resumes;
+      output.change("interrupted");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(output.resumes).toBe(before);
+      await look("visible");
+      expect(audioRunning()).toBe(false);
+      allowed = true;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(audioRunning()).toBe(true);
+    });
+
+    it("the device talks: its voice is left alone, and the output is started as soon as it is done", async () => {
+      const { audioRunning, deviceVoice } = await engine();
+      const [output] = fake.contexts;
+      deviceVoice(true);
+      const asked = output.resumes;
+      output.change("interrupted");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(output.resumes).toBe(asked);
+      deviceVoice(false);
+      await settle();
+      expect(audioRunning()).toBe(true);
+    });
+
+    it("what came back by itself goes to sleep again when nobody needs it", async () => {
+      const { audioRunning } = await engine();
+      await vi.advanceTimersByTimeAsync(20_000);
+      fake.contexts[0].change("interrupted");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(audioRunning()).toBe(true);
+      await vi.advanceTimersByTimeAsync(100_000);
+      expect(audioRunning()).toBe(false);
+    });
+
+    it("the output needs a moment to wake up: a chime waits for it, a card that has landed does not", async () => {
+      const { sfx, cue } = await engine();
+      await look("hidden");
+      allowed = false;
+      await look("visible");
+      allowed = true;
+      wakes = 250;
+      gestures.pointerup({});
+      cue("tap");
+      sfx.wrong();
+      sfx.deal(performance.now());
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fake.started.map((s) => Math.round(s.duration * 1000))).toEqual([120, 620]);
+    });
+
+    it("but not for ever: a second later it would be a riddle", async () => {
+      const { sfx, cue } = await engine();
+      await look("hidden");
+      wakes = 900;
+      void look("visible");
+      sfx.correct();
+      cue("tap");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(fake.started).toEqual([]);
+    });
+
+    it("an output that does not start any more is replaced at a tap", async () => {
+      const { audioRunning, sfx } = await engine();
+      const [first] = fake.contexts;
+      first.resume = async () => undefined;
+      first.change("interrupted");
+      await tap();
+      await vi.advanceTimersByTimeAsync(2000);
+      await tap();
+      expect(fake.contexts).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(2000);
+      await tap();
+      expect(fake.contexts).toHaveLength(2);
+      expect(first.state).toBe("closed");
+      expect(audioRunning()).toBe(true);
+      sfx.correct();
+      expect(fake.started).toHaveLength(1);
+    });
+
+    it("it says that it runs, but its clock stands still: one tap is enough to start it anew", async () => {
+      const { audioRunning } = await engine();
+      const [output] = fake.contexts;
+      const asked = output.resumes;
+      // A clock that goes is left alone.
+      gestures.pointerup({});
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(output.resumes).toBe(asked);
+      Object.defineProperty(output, "currentTime", { get: () => 7 });
+      gestures.pointerup({});
+      await vi.advanceTimersByTimeAsync(500);
+      expect(output.resumes).toBe(asked + 1);
+      expect(audioRunning()).toBe(true);
+    });
+
+    describe("an iPhone sets up its output anew whenever the kind of sound changes", () => {
+      function iphone() {
+        const changes: string[] = [];
+        let type = "auto";
+        const audioSession = {
+          get type() {
+            return type;
+          },
+          set type(next: string) {
+            type = next;
+            changes.push(`${next} ${Math.round(performance.now() - since)}`);
+          },
+        };
+        let since = performance.now();
+        recordings(5, { ...IPHONE, audioSession });
+        return { changes, now: () => (since = performance.now()) };
+      }
+
+      it("so a game changes it once, not twice for every word, and not with the chime of the answer", async () => {
+        const phone = iphone();
+        const { holdAudio, sfx } = await engine();
+        const { play, stopSpeaking } = await import("../src/lib/speech");
+        const release = holdAudio();
+        phone.now();
+        for (const word of ["obrigado", "tchau", "sim"]) {
+          sfx.correct();
+          void play(url(word), word, "pt", "word", { at: performance.now() + 320, auto: true });
+          await vi.advanceTimersByTimeAsync(2000);
+          stopSpeaking(150);
+          await vi.advanceTimersByTimeAsync(4000);
+        }
+        expect(phone.changes).toEqual(["playback 170"]);
+        // After the game the side switch counts again.
+        release();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(phone.changes).toEqual(["playback 170", "auto 19500"]);
+      });
+
+      it("outside a game the default comes back after the word, and a word that somebody taps is announced at once", async () => {
+        const phone = iphone();
+        await engine();
+        const { play, stopSpeaking } = await import("../src/lib/speech");
+        phone.now();
+        void play(url("obrigado"), "obrigado", "pt");
+        expect(phone.changes).toEqual(["playback 0"]);
+        await vi.advanceTimersByTimeAsync(1000);
+        stopSpeaking();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(phone.changes).toHaveLength(2);
+        expect(phone.changes[1]).toMatch(/^auto/);
+      });
+
+      it("before the device talks it is the default: its voice would take the output away from a recording's", async () => {
+        const phone = iphone();
+        const { deviceVoice, holdAudio, speakAloud } = await engine();
+        holdAudio();
+        phone.now();
+        speakAloud(true);
+        speakAloud(false);
+        await vi.advanceTimersByTimeAsync(3000);
+        deviceVoice(true);
+        await vi.advanceTimersByTimeAsync(800);
+        deviceVoice(false);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(phone.changes).toEqual(["playback 0", "auto 3000"]);
+      });
+
+      it("the music of another app takes the output: the game goes on beside it and does not stop it", async () => {
+        const phone = iphone();
+        const { audioRunning, holdAudio, speakAloud } = await engine();
+        holdAudio();
+        phone.now();
+        speakAloud(true);
+        speakAloud(false);
+        fake.contexts[0].change("interrupted");
+        expect(phone.changes).toEqual(["playback 0", "auto 0"]);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(audioRunning()).toBe(true);
+      });
     });
   });
 

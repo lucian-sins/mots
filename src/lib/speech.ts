@@ -17,7 +17,7 @@
  * and, where that is not possible, by a plain <audio> element.
  */
 
-import { clipsAudible, duckEffects } from "./audio-engine";
+import { clipsAudible, deviceVoice, duckEffects } from "./audio-engine";
 import { playWord, preloadWords, wordEndsAt } from "./word-clip";
 import { MAX_SERVER_TTS_CHARS, normaliseSpoken, spokenText, type SpeechLang } from "./spoken";
 import { RECORDING_ORIGIN, recordingExists, recordingServes, voiceSource } from "./voice-source";
@@ -427,6 +427,8 @@ function speakParts(
 ): Promise<Outcome> {
   let unduck: () => void = () => undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
+  let talks = false;
+  let over = false;
   return new Promise<Outcome>((resolve) => {
     try {
       let index = 0;
@@ -448,8 +450,9 @@ function speakParts(
             if (!uttering || uttering.utterance === utterance) hush(synth);
             return;
           }
-          if (index > 0) return;
-          unduck = duckEffects();
+          // (A device that begins after all, when nobody waits for its end any more: the effects would stay turned down.)
+          if (index > 0 || over) return;
+          unduck = duckEffects(true);
           onStart?.();
         };
         utterance.onend = () => {
@@ -466,6 +469,8 @@ function speakParts(
           else if (error === "language-unavailable" || error === "voice-unavailable") resolve("no-voice");
           else resolve("blocked");
         };
+        if (!talks) deviceVoice(true);
+        talks = true;
         synth.speak(utterance);
         // Some engines never report the end: whoever waits is let go after a generous time.
         clearTimeout(watchdog);
@@ -484,8 +489,10 @@ function speakParts(
       resolve("blocked");
     }
   }).finally(() => {
+    over = true;
     clearTimeout(watchdog);
     unduck();
+    if (talks) deviceVoice(false);
     if (uttering?.of === id) uttering = null;
   });
 }
