@@ -1,4 +1,4 @@
-# Mots — French and English vocabulary, remembered beautifully
+# Mots — French, English and Portuguese vocabulary, remembered beautifully
 
 A self-hostable study app that turns vocabulary lists into review cards with
 meanings, IPA, articles and audio — powered by the FSRS algorithm. Built with
@@ -7,19 +7,21 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 
 ## Features
 
-- **Two languages to learn** — French for people who speak Spanish or English, English
-  for people who speak Spanish, and a flag at the top to go from one to the other
-  (see [Languages to learn](#languages-to-learn)).
+- **Three languages to learn** — French and Brazilian Portuguese for people who speak
+  Spanish or English, English for people who speak Spanish, and a flag at the top to go
+  from one to another (see [Languages to learn](#languages-to-learn)).
+- **Kiosk** — ready-made decks for every language, in three levels: travel, the office,
+  a mountain walk… One tap adds one (see [Kiosk](#kiosk)).
 - **Custom lists (decks)** — es→fr / fr→es, per-deck article mode, and an identity
-  of their own: one of sixteen illustrated covers (a scene in which something
-  moves, a badge and a printed paper, picked or random, drawn by
-  `scripts/build-art.mjs`) or, for older decks, an emoji / icon and colour,
-  a short description, pin to the top and archive.
+  of their own: an illustrated cover (a scene in which something moves, a badge and a
+  printed paper; eleven for every language and five more of its own for each, picked by
+  chance, drawn by `scripts/build-art.mjs`) or, for older decks, an emoji / icon and
+  colour, a short description, pin to the top and archive.
 - **Select many, undo mistakes** — long-press (or the Select button) on decks,
   cards, group members, chat messages or access-list emails: move, copy, pin,
   archive, share, export or delete in one go. Destructive actions show a
   snackbar with Undo; the consequences are counted, not guessed.
-- **Phone-first shell** — four tabs (Decks, Study, Groups, You), `‹ Parent` bars,
+- **Phone-first shell** — four tabs (Decks, Groups, Classes, You; teachers have a fifth), `‹ Parent` bars,
   bottom sheets instead of inline forms, Spanish/English with flags, and Back/Esc
   that close the top layer first.
 - **Admin panel** (`/app/admin`, admins only) — access list, users (block, sign
@@ -65,13 +67,14 @@ minutes. MIT licensed; credits in [CREDITS.md](CREDITS.md).
 Decks, words, the level, the points and the mini readings belong to a language. The streak,
 the daily goal and the medals belong to the person.
 
-- **French** from Spanish or English (deck modes `esfr`, `fres`, `enfr`, `fren`), and
+- **French** from Spanish or English (deck modes `esfr`, `fres`, `enfr`, `fren`),
+  **Brazilian Portuguese** from Spanish or English (`espt`, `ptes`, `enpt`, `pten`) and
   **English** from Spanish (`esen`, `enes`). `src/lib/lang.ts` says which language of a
   mode is the one being learnt (`learntOf(mode)`).
-- New accounts with the Spanish interface are asked what they want to learn, unless a class
-  link has decided it. `users.learning` holds the languages, the one on screen first; the
-  flag at the top (`LearnSwitch.astro`) changes it. With the interface in English only whoever
-  learns English already sees that flag. A class or
+- New accounts are asked what they want to learn, unless a class link has decided it.
+  `users.learning` holds the languages, the one on screen first; the flag at the top
+  (`LearnSwitch.astro`) changes it. English is offered only with the interface in Spanish,
+  or to whoever learns it already. A class or
   a group has one language (`groups.lang`): its decks, live games, tests and chat follow it,
   and joining one adds that language. The rules are in `src/lib/learning.ts`.
 - Names in the code: `*_fr`, `frenchGender`, `exampleFr` and the like come from the time
@@ -80,8 +83,12 @@ the daily goal and the medals belong to the person.
 - The app only ever says the language being learnt aloud, never the learner's own
   (`tests/french-only-audio.test.ts`).
 
-To add a language: a word list like `common-words-en.ts`, its pair in `lang.ts`, the games
-that make sense in it (`games.ts`, `grammar.ts`) and the texts that name it.
+To add a language: a word list like `common-words-pt.ts` with its sentences
+(`examples-pt-*.ts`) and false friends, its pairs in `lang.ts`, the games that make sense in it
+(`games.ts`, `grammar.ts`), how it sounds (`voice-source.ts`, recordings by its own speakers),
+the texts that name it and its flag. And what makes it feel at home: five backgrounds of its own
+(`scripts/art/scenes*.mjs`, `SCENE_LANG` in `deck-covers.ts`), its column in the kiosk, a few
+kiosk decks that only it has, and its stand (`scripts/art/kiosk.mjs`).
 
 ## Learning modes
 
@@ -91,7 +98,9 @@ dictation, fill the sentence, masculine ↔ feminine (both ways: *le père → l
 mère*, *une actrice → un acteur*), singular → plural, conjugation (présent /
 passé composé), classic flip cards, headphones mode (audio only, Media Session
 keys), survival (3 lives). English has no *le ou la ?*, no articles to type and no
-feminine; its conjugation asks for the past or the participle (*to buy → bought*). A French noun typed without its article is only
+feminine; its conjugation asks for the past or the participle (*to buy → bought*). Portuguese asks
+*um ou uma ?*, and its conjugation the presente and the pretérito perfeito with the persons Brazilians
+use (eu, você, ele, nós, vocês, eles). A French or Portuguese noun typed without its article is only
 "almost" right; the profile page has a setting for that. The smart mix follows
 a mastery ladder per card (discover → recognise → recall → produce → use),
 interleaves decks, and every answer feeds the same FSRS schedule. Practice on
@@ -112,7 +121,7 @@ year heatmap, accuracy per game, kinds of mistakes, hardest words and the
 
 ## Word data
 
-The most common French words, about 3,900 of them, come from our own list, written
+The most common French words, about 4,100 of them, come from our own list, written
 and checked by hand (`src/data/common-words.ts`): their meanings in Spanish and
 English with the usual one first, their gender, plural, partner of the other
 gender and pronunciation. Lookups and new cards take them from there, without any
@@ -125,6 +134,11 @@ in Spanish, plural, past and participle, and the British pronunciation. British 
 spelling both count as right (`english.ts`). A British recording is taken first
 (`english-sounds.ts`), and words that look like a Spanish one and mean something else bring
 a warning (`src/data/false-friends.ts`).
+
+Brazilian Portuguese too (`src/data/common-words-pt.ts`, about 8,300 entries): meanings in Spanish
+and English, gender, plural, partner and a Brazilian pronunciation. Only recordings by Brazilians
+are used (`portuguese-sounds.ts`); where there is none, the device says the word with its own
+Brazilian voice. The spelling of Portugal counts as right.
 
 New cards are completed in the background (`/api/decks/:id/enrich`):
 Wiktionary first (gender, IPA, plural, feminine form, lemma/family, native
@@ -146,6 +160,17 @@ Another translation is another meaning: when an edit changes it, the pair is
 checked against Wiktionary again before the page comes back (`verifyEdited`;
 of several translations the first one counts),
 and what belongs to the French word (recording, example, plural) stays.
+
+## Kiosk
+
+`/app/kiosk` holds 44 ready-made decks of 20 words for each language, in three levels: 40 topics
+that every language has, three decks that only it has (*En la panadería*, *Phrasal verbs*,
+*Fútbol y carnaval*) and one of false friends. A deck that is added is an ordinary deck of its new
+owner, to edit, share and delete; `decks.kiosk` remembers which one it was, so that the kiosk can
+show what somebody already has. The words are in `src/data/kiosk.ts`, a column for each language, and
+the cards come complete from the app's own lists: nothing is asked of a dictionary
+(`src/lib/kiosk.ts`). `tests/kiosk.test.ts` checks that every word has its gender, its
+pronunciation and a sentence for this very meaning.
 
 ## Group chat, challenges and readings
 

@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Students in a French class, mostly Spanish speakers learning French (the app is French ⇄ Spanish), plus their teacher. Access is invite-only: the teacher or an admin allows an email, the student sets a password on first sign-in.
+Students of a language class and their teacher: people who speak Spanish or English and learn French or Brazilian Portuguese, and people who speak Spanish and learn English. Most of them speak Spanish. Access is invite-only: the teacher or an admin allows an email, the student sets a password on first sign-in.
 
 Main situation: a phone with Mots installed as a PWA (standalone, so no browser back button or URL bar), in short sessions: study a deck, add a few words, play a game, read or write in the class group chat. Desktop is secondary (teacher preparing decks, bulk import, stats).
 
@@ -16,11 +16,11 @@ The teacher is the main creator of shared decks and class groups; students mostl
 
 ## Product Purpose
 
-Turn vocabulary lists into review cards with meanings, IPA, articles and audio, scheduled by FSRS, and make learning together feel social: shared decks, class groups with chat, weekly XP ranking and challenges. Success is a student opening it daily, finishing a short session, and the class actually using the same decks.
+The words of real lessons, to practise on the go: the class saves what it learns, the teacher passes it on, and everybody reviews it on their phone. Vocabulary lists become review cards with meanings, IPA, articles and audio, scheduled by FSRS, and learning together feels social: shared decks, class groups with chat, weekly XP ranking, challenges and shared streaks. Who has no class yet, or wants more, takes a ready-made deck from the kiosk. Success is a student opening it daily, finishing a short session, and the class actually using the same decks.
 
 ## Positioning
 
-A vocabulary app built for one class and one language pair. It knows Spanish speakers' false friends, French gender and articles, and it ties solo study (own FSRS progress) to a group (shared decks, chat with tappable words, challenges). Generic flashcard apps do not do the pair-specific gender/article/false-friend teaching or the class-group layer.
+A vocabulary app built for real classes and for the pair of languages of each learner. It knows the false friends between the two, genders and articles, and it ties solo study (own FSRS progress) to a group (shared decks, chat with tappable words, challenges). Generic flashcard apps do not do the pair-specific gender/article/false-friend teaching or the class-group layer.
 
 ## Operating Context
 
@@ -31,7 +31,7 @@ A vocabulary app built for one class and one language pair. It knows Spanish spe
 
 ## Capabilities and Constraints
 
-- Features: decks (es→fr / fr→es, article mode, daily limits, typing mode), card creation (Wiktionary lookup, manual, TSV import, text harvest), 13 study modes including a smart mix and classic FSRS flip cards, stats (streak, XP, level, mastery, heatmap), groups (chat, challenges, ranking, shared decks), profile with a drawn avatar, mini readings (AI key needed).
+- Features: decks (from and into French, English or Brazilian Portuguese; article mode, daily limits, typing mode), a kiosk of ready-made decks in three levels, card creation (Wiktionary lookup, manual, TSV import, text harvest), 13 study modes including a smart mix and classic FSRS flip cards, stats (streak, XP, level, mastery, heatmap), groups (chat, challenges, ranking, shared decks), profile with a drawn avatar, mini readings (AI key needed).
 - Stack: Astro 7 SSR on Vercel, Preact islands, Tailwind 4, libSQL (Turso in production, `./local.db` locally), Vitest.
 - Strict CSP: no external scripts, fonts or images; inline SVG is allowed. Audio only from `upload.wikimedia.org`.
 - Database changes are additive only (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN`). No new heavy dependencies.

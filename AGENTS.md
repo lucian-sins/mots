@@ -1,7 +1,7 @@
 # Mots — rules for every agent
 
-Mots is a vocabulary app (French for speakers of Spanish or English, English for
-speakers of Spanish): Astro 7 SSR on Vercel, Preact islands,
+Mots is a vocabulary app (French and Brazilian Portuguese for speakers of Spanish or
+English, English for speakers of Spanish): Astro 7 SSR on Vercel, Preact islands,
 Tailwind 4, libSQL (Turso in production, `./local.db` locally), Vitest.
 Read `README.md` for features and project structure.
 

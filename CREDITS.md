@@ -22,7 +22,8 @@ their authors. This list is also mirrored on the in-app About page.
 - **Tatoeba** — example sentences © Tatoeba contributors, CC BY 2.0 FR,
   from [tatoeba.org](https://tatoeba.org), with the punctuation adapted. A selection
   comes with the app (`src/data/examples-es.ts`, `src/data/examples-en.ts`,
-  `src/data/examples-english.ts`): each line has the number of its sentence (one without a
+  `src/data/examples-english.ts`, `src/data/examples-pt-es.ts`,
+  `src/data/examples-pt-en.ts`): each line has the number of its sentence (one without a
   number was written for Mots), and `https://tatoeba.org/sentences/show/<number>`
   says who wrote it. For other words the app asks the Tatoeba API and caches the answer.
 - **FrequencyWords** — how often a word is used, by Hermit Dave
@@ -30,7 +31,9 @@ their authors. This list is also mirrored on the in-app About page.
   OpenSubtitles 2018), CC BY-SA 4.0. It tells the usual translation from the rare ones
   (`src/data/word-ranks.ts`, made by `scripts/build-word-ranks.mjs`).
 - **Lingua Libre / Wikimedia Commons** — native pronunciations linked from
-  Wiktionary entries (each file keeps its own free license on Commons).
+  Wiktionary entries, and those of the kiosk's decks (`src/data/kiosk-sounds.ts` names
+  them). Each file keeps its own free license on Commons, where its page says who
+  recorded it.
 
 ## Algorithms
 

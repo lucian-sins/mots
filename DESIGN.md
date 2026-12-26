@@ -215,7 +215,7 @@ Decks without a cover keep one of eight fixed keys (terracotta, amber, olive, sa
 ### Named Rules
 **The One Pen Rule.** One filled terracotta button per screen: the next thing to do. If two things are filled, one of them is wrong.
 **The Gender Hue Rule.** Blue means masculine and plum means feminine, everywhere an article or gender appears. They are never decoration.
-**The Flag Exception.** Flags carry the real colours of their countries (France, Spain, the United Kingdom for English), the one deliberate break from "one accent". A flag is a 3:2 chip of 16–24px with a 1px inset ring and never stands alone in a control: it sits next to a text label (`ES`, "Español"), so it is `aria-hidden` and the label does the talking. The artwork lives once, in the hidden SVG sprite in `Base.astro`; use `Flag.astro` / `Flag.tsx`. Never emoji flags (Windows draws them as letters).
+**The Flag Exception.** Flags carry the real colours of their countries (France, Spain, the United Kingdom for English, Brazil for Portuguese), the one deliberate break from "one accent". A flag is a 3:2 chip of 16–24px with a 1px inset ring and never stands alone in a control: it sits next to a text label (`ES`, "Español"), so it is `aria-hidden` and the label does the talking. The artwork lives once, in the hidden SVG sprite in `Base.astro`; use `Flag.astro` / `Flag.tsx`. Never emoji flags (Windows draws them as letters).
 
 ## Typography
 
@@ -233,7 +233,8 @@ The sizes in between are fixed too, and nothing else is used: 0.75 (badges), 0.8
 
 ### Named Rules
 **The Sentence Rule.** Everything is written in sentence case. No capitals with wide spacing, no small label above a heading: the heading says it.
-**The Facts Rule.** Details of a thing go in one line of plain words separated by a dot ("4 personas · 1 mazo · Dueño"), class `.facts` with one `<span>` per fact. A fact never breaks in the middle: it moves to the next line whole, without its dot. Only for text aligned to the left; a centred line is plain text.
+**The Facts Rule.** Details of a thing go in one line of plain words separated by a dot ("4 personas · 1 mazo · Responsable"), class `.facts` with one `<span>` per fact; flags come first. A fact never breaks in the middle: it moves to the next line whole, without its dot. Only for text aligned to the left; a centred line is plain text.
+**The Nothing-to-Say Rule.** What has not happened is not mentioned: no "Sin objetivo", no "Nunca usado", no sentence under a title that says the title again. A date leaves out its year when the day is less than half a year away. An explanation stands where it is needed, once, in one short sentence.
 
 ## Layout
 
@@ -243,7 +244,9 @@ On phones a bottom bar (64px, the open tab in a terracotta-tinted pill) carries 
 
 Rows of a list share one sheet with a 1px line between them; they are not separate cards. Separate cards are for things you open and recognise by their picture (decks) or for sections of a page (panels). A panel never holds another panel.
 
-A table of people becomes, on phones, a name and a line of facts per person.
+A table of people becomes, on phones, a name and a line of facts per person. On a computer it shows every column; what is long goes to a second line.
+
+**Out of the way, not gone.** What is done now and then does not take a button of its own: it sits behind "···" on the thing it belongs to, or in a closed line that says what is inside (`more-options`, `details.panel`). What is off and somebody will want on again stays in sight.
 
 ## Elevation & Depth
 
@@ -262,7 +265,7 @@ Cards and panels 1.25rem, sheets of rows and segmented controls 1rem, buttons an
 
 ## Pictures
 
-All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: the scenes for the deck cards (eleven for every language, and five of its own for each language that can be learnt) with the parts that move in them, one badge and one printed paper per scene, the icons for groups and classes, and the logo. After changing one, raise `DRAWN` in `src/lib/drawn.ts` (its address) and `VERSION` in `public/sw.js` (what devices have stored).
+All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: the scenes for the deck cards (eleven for every language, and five of its own for each language that can be learnt) with the parts that move in them, one badge and one printed paper per scene, the stands and the decks of the kiosk, the icons for groups and classes, and the logo. After changing one, raise `DRAWN` in `src/lib/drawn.ts` (its address) and `VERSION` in `public/sw.js` (what devices have stored).
 
 - **One palette** (`C` in `scripts/art/kit.mjs`): the app's colours with the lights and shades a flat picture needs. No colour outside it.
 - **Flat shapes, light from the top left.** Two or three tones per thing, a hard-edged shade on the side away from the light. No outlines, textures, noise, glow or soft gradients.
@@ -270,6 +273,7 @@ All pictures are drawn in code (`scripts/art/`) and written to `public/` by `nod
 - **A real place with one subject**, standing in the middle of the right half (the left half is under the cream panel). Straight things are straight; what repeats is counted.
 - **Something lives in it.** Each scene has one to three small movements that belong there: steam, a tail, boats, the land behind a train window (`src/lib/scene-life.ts`, drawn in `scripts/art/life.mjs`). They are slow, they never leave the picture, and at rest every part lies where it is drawn, so the still picture is whole without them. No movement that asks to be looked at: the words beside it are what is read.
 - **The badge** is the subject again, alone, in cream and gold on terracotta. **The paper** is the same subject as a small repeat in two tones, behind the deck card on wide screens only.
+- **The kiosk** has a stand for each language, the kind one meets where it is spoken, and one small picture per topic (64px): one thing, on paper, without a frame.
 - **The logo** is three cards of a deck, sage, gold and terracotta, the front one with an *m* (`src/lib/logo.ts`).
 
 Avatars are layered inline-SVG characters, round, 16–128px. They stand in for photos everywhere a person appears.
@@ -305,6 +309,9 @@ The scene fills the card; a cream panel with a curved right edge covers the left
 ### Panel (Sheet)
 A native `<dialog>` opened with `showModal()`: from the bottom on phones (1.625rem top corners, a grabber, up to 92dvh), centred and 30rem wide from 768px. Paper, 45% ink behind it, a Fraunces title and a 44px close button. It pushes one history entry, so system Back, Esc and a tap outside all close it. Its main action is one full-width button at the end. What is rarely needed is folded in `more-options`.
 
+### Menu of a thing
+"···" (44px, at the right of its title) opens a small list with the look of a menu: icon and word, the action that takes something away last. It closes with a tap outside, Esc, or when something is chosen. The thing itself opens with a tap anywhere else on its card.
+
 ### Confirmation
 A panel whose body names the consequence with real numbers (cards, classmates) and whose focus starts on Cancelar. The destructive button has terracotta-deep text and a terracotta border; a reversible alternative ("Archivar en su lugar") sits above it.
 
@@ -318,7 +325,7 @@ A cream pill, 0.75rem 600, for a state somebody has to act on or a role: "Bajo e
 Long press or "Seleccionar". The top bar turns terracotta-tinted: ✕, "3 seleccionadas" (announced politely), "Todas". Rows get a 26px check circle (44px target) and a tint. The tab bar gives way to an ink bar with at most four actions, icon and word, the destructive one last. Entering pushes a history entry; ✕, Back, Esc, finishing or deselecting the last item leaves it. The list is a `listbox` (`aria-multiselectable`) with `aria-selected` rows.
 
 ### A game
-A bar with ✕, progress in sage and the XP; the deck's badge and "3 de 10"; the card, 22rem tall, with a Fraunces word; the controls at the bottom on phones and right under the card on wide screens. The card turns to the answer: its border takes the colour of the result (sage, gold, terracotta), and the sign and the words say it too. Only French is spoken.
+A bar with ✕, progress in sage and the XP; the deck's badge and "3 de 10"; the card, 22rem tall, with a Fraunces word; the controls at the bottom on phones and right under the card on wide screens. The card turns to the answer: its border takes the colour of the result (sage, gold, terracotta), and the sign and the words say it too. Only the language being learnt is spoken.
 
 ### Live game
 The one place with four coloured fields (terracotta, blue, gold-brown, sage, all 5:1 or better with white), each with its own shape so that colour is never the only sign. The answers fill the room there is: for thumbs on a phone, for the last row of a classroom on the teacher's screen.
