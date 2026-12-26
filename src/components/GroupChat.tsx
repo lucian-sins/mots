@@ -264,7 +264,7 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
         const raw = data.error ?? "";
         const combinedChallenge =
           raw === "Only the owner or a moderator can start a challenge, and the group needs shared words." ||
-          raw === "Solo el dueño o un moderador puede lanzar un reto, y el grupo necesita palabras compartidas.";
+          raw === "Los retos los lanzan responsables y ayudantes, y el grupo necesita palabras compartidas.";
         const challengeError = combinedChallenge
           ? canModerate
             ? t.challengeNeedWords
@@ -487,14 +487,14 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
           <SelectionBar count={sel.count} onExit={sel.clear} onSelectAll={sel.selectAll} allSelected={sel.allSelected} labels={ui} />
         </div>
       ) : null}
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="font-display text-2xl">{t.title}</h2>
-        {!sel.active && shown.some(selectable) ? (
+      <h2 class="sr-only">{t.title}</h2>
+      {!sel.active && shown.some(selectable) ? (
+        <div class="panel-select">
           <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
             {ui.select}
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {sel.active && !canModerate ? <p class="card-select-note mt-2">{bulk.ownOnly}</p> : null}
       <div ref={list} {...sel.containerProps} class={`chat-list ${sel.containerProps.class}`} aria-live={sel.active ? undefined : "polite"}>
         {shown.length === 0 && <p class="py-6 text-center text-sm text-ink-soft">{t.empty}</p>}
@@ -676,8 +676,6 @@ export default function GroupChat({ groupId, groupName, learnt, latestDeckMode, 
         );
       })()}
 
-      {/* Only they can start one. */}
-      {canModerate && <p class="chat-reto-hint">{t.retoHint}</p>}
       <form class="chat-composer flex gap-2" onSubmit={send}>
         <input
           class="input"

@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { fmt, plural, translateMessage, type Dict, type Locale } from "../../i18n";
 import { Sheet } from "../ui/Sheet";
 import { DeckGlyph } from "../DeckGlyph";
+import { Icon } from "../ui/icons";
 import { DEFAULT_CLASS_ICON, iconSetValue } from "../../lib/icon-set";
 import { emojiPrefix } from "../../lib/deck-icons";
 import { Options, decksWithClass, type ClassOption, type DeckOption } from "./fields";
@@ -119,38 +120,36 @@ export default function AssignDeckSheet({ open, onClose, classes: all, decks: mi
           </select>
         </label>
         {decks.length === 0 && <p class="admin-hint">{labels.assignDeckNoDecks}</p>}
+        <a href="/app/kiosk" class="btn-quiet btn-quiet-start assign-ready">{labels.assignDeckReady}<Icon name="chevron" size={18} /></a>
 
         <div class="admin-field">
           <span class="admin-label">{labels.assignDeckClasses}</span>
           {classes.length === 0 ? (
             <p class="admin-hint">{labels.assignDeckNoClasses}</p>
           ) : (
-            <>
-              <p class="admin-hint">{labels.assignDeckClassesHint}</p>
-              <ul class="assign-class-list">
-                {classes.map((cls) => (
-                  <li key={cls.id}>
-                    <label class="assign-class-option">
-                      <input
-                        type="checkbox"
-                        checked={!!selected[cls.id]}
-                        disabled={busy}
-                        onChange={(event) =>
-                          setSelected((current) => ({
-                            ...current,
-                            [cls.id]: (event.target as HTMLInputElement).checked,
-                          }))
-                        }
-                      />
-                      <span class="assign-class-emoji" aria-hidden="true">
-                        <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={24} />
-                      </span>
-                      <span class="assign-class-name">{cls.name}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <ul class="assign-class-list">
+              {classes.map((cls) => (
+                <li key={cls.id}>
+                  <label class="assign-class-option">
+                    <input
+                      type="checkbox"
+                      checked={!!selected[cls.id]}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setSelected((current) => ({
+                          ...current,
+                          [cls.id]: (event.target as HTMLInputElement).checked,
+                        }))
+                      }
+                    />
+                    <span class="assign-class-emoji" aria-hidden="true">
+                      <DeckGlyph value={cls.emoji || iconSetValue(DEFAULT_CLASS_ICON)} size={24} />
+                    </span>
+                    <span class="assign-class-name">{cls.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 

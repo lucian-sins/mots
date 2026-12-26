@@ -18,7 +18,7 @@ const email = Astro.locals.user?.email;
 if (!email) return Astro.redirect("/login");
 
 const [classes, tasks] = await Promise.all([listStudentClasses(email), classTasks(email)]);
-const flags = new Set(classes.map((item) => item.lang)).size > 1;
+const flags = new Set([...Astro.locals.user!.learning, ...classes.map((item) => item.lang)]).size > 1;
 ---
 
 <AppShell title={`${t.classes.title} — Mots`} tab="classes">
@@ -57,8 +57,9 @@ const flags = new Set(classes.map((item) => item.lang)).size > 1;
                     size={56}
                   />
                   <span class="class-card-heading">
-                    <span class="class-card-title">{item.name}{flags && <Flag lang={item.lang} name={t.ui.flags[item.lang]} />}</span>
+                    <span class="class-card-title">{item.name}</span>
                     <span class="facts">
+                      {flags && <span><Flag lang={item.lang} name={t.ui.flags[item.lang]} /></span>}
                       {[item.level, item.schedule, item.term].filter(Boolean).map((fact) => <span>{fact}</span>)}
                     </span>
                     <span class="facts">
@@ -67,24 +68,20 @@ const flags = new Set(classes.map((item) => item.lang)).size > 1;
                     </span>
                   </span>
                 </span>
-                <span class:list={["class-card-due sign-line", !item.nextDue && "is-none"]}>
-                  <Icon name="calendar" size={18} />
-                  <span>
-                    {item.nextDue
-                      ? fmt(t.classes.nextDue, {
-                          deck: item.nextDue.deckName,
-                          date: formatDate(item.nextDue.dueAt, locale, Astro.locals.timeZone),
-                        })
-                      : t.classes.noNextDue}
+                {item.nextDue && (
+                  <span class="class-card-due sign-line">
+                    <Icon name="calendar" size={18} />
+                    <span>
+                      {fmt(t.classes.nextDue, {
+                        deck: item.nextDue.deckName,
+                        date: formatDate(item.nextDue.dueAt, locale, Astro.locals.timeZone),
+                      })}
+                    </span>
                   </span>
-                </span>
-                <span class="class-week">
-                  <span class="class-week-text">
-                    {item.weeklyGoal > 0
-                      ? fmt(t.classes.weeklyGoal, { xp: item.weekXp, goal: item.weeklyGoal })
-                      : t.classes.noWeeklyGoal}
-                  </span>
-                  {item.weeklyGoal > 0 && (
+                )}
+                {item.weeklyGoal > 0 && (
+                  <span class="class-week">
+                    <span class="class-week-text">{fmt(t.classes.weeklyGoal, { n: item.weekXp, goal: item.weeklyGoal })}</span>
                     <span
                       class="class-week-bar"
                       role="progressbar"
@@ -95,8 +92,8 @@ const flags = new Set(classes.map((item) => item.lang)).size > 1;
                     >
                       <span style={`width:${percent}%`}></span>
                     </span>
-                  )}
-                </span>
+                  </span>
+                )}
               </a>
             </article>
           );
@@ -107,7 +104,6 @@ const flags = new Set(classes.map((item) => item.lang)).size > 1;
 
   <section class="panel class-join-panel mt-8" id="join" aria-labelledby="join-title">
     <h2 id="join-title" class="font-display text-2xl">{t.classes.joinTitle}</h2>
-    <p class="mt-1 text-sm text-ink-soft">{t.classes.joinIntro}</p>
     <form
       method="post"
       action="/app/classes/join"

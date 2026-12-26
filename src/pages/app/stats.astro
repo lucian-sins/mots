@@ -65,6 +65,7 @@ for (const row of progress.accuracyByGame) {
   byGame.set(game, { game, total: sum.total + row.total, correct: sum.correct + row.correct });
 }
 const games = [...byGame.values()].sort((a, b) => b.total - a.total);
+const anyMistakes = progress.errorKinds.length > 0 || progress.hardest.length > 0;
 const words = [
   { name: t.statsPage.memorized, n: progress.mastery.memorized, color: "bg-sage" },
   { name: t.statsPage.learning, n: progress.mastery.learning, color: "bg-gold" },
@@ -185,7 +186,7 @@ const achievements = progress.achievements.filter((a) => a.done || a.id !== "gen
         </div>
       </section>
 
-      <section class="panel">
+      <section class:list={["panel", !anyMistakes && "lg:col-span-2"]}>
         <h2 class="font-display text-2xl">{t.statsPage.byGame}</h2>
         <div class="mt-4 space-y-3">
           {games.length === 0 && <p class="text-ink-soft">{t.statsPage.noneLately}</p>}
@@ -218,14 +219,15 @@ const achievements = progress.achievements.filter((a) => a.done || a.id !== "gen
         )}
       </section>
 
-      <section class="panel">
+      {anyMistakes && <section class="panel">
         <h2 class="font-display text-2xl">{t.statsPage.errors}</h2>
-        <ul class="stat-list mt-3">
-          {progress.errorKinds.length === 0 && <li class="text-ink-soft">{t.statsPage.noneLately}</li>}
-          {progress.errorKinds.map((e) => (
-            <li class="flex justify-between"><span>{(t.statsPage.errorKinds as Record<string, string>)[e.kind] ?? e.kind}</span><span class="tabular-nums">{e.count}</span></li>
-          ))}
-        </ul>
+        {progress.errorKinds.length > 0 && (
+          <ul class="stat-list mt-3">
+            {progress.errorKinds.map((e) => (
+              <li class="flex justify-between"><span>{(t.statsPage.errorKinds as Record<string, string>)[e.kind] ?? e.kind}</span><span class="tabular-nums">{e.count}</span></li>
+            ))}
+          </ul>
+        )}
         {progress.hardest.length > 0 && (
           <>
             <h3 class="mt-6 font-display text-xl">{t.statsPage.hardest}</h3>
@@ -238,7 +240,7 @@ const achievements = progress.achievements.filter((a) => a.done || a.id !== "gen
             <a class="btn-ghost btn-sm mt-4" href={`/app/study/play?mode=mix&cards=${progress.hardest.map((h) => h.cardId).join(",")}`}>{t.statsPage.practiceThese}</a>
           </>
         )}
-      </section>
+      </section>}
     </div>
     </>
     )}

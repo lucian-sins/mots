@@ -2,7 +2,9 @@
 /** No-JavaScript fallback for the "+ Nuevo" sheet: the same fields as a plain form posting to /api/decks. */
 import AppShell from "../../../layouts/AppShell.astro";
 import DeckDirection from "../../../components/DeckDirection.astro";
+import { articleChoice } from "../../../components/deck-directions";
 import Notice from "../../../components/Notice.astro";
+import { Icon } from "../../../components/ui/icons";
 import { getDict } from "../../../i18n";
 import { defaultArticles } from "../../../lib/lang";
 import { activeLang } from "../../../lib/learning";
@@ -31,10 +33,10 @@ const back = parentOf(Astro.url.pathname)!;
     <label class="block text-sm font-medium">
       {t.dashboard.articles}
       <select class="input mt-1.5" name="articleMode">
-        {(["definite", "indefinite", "none"] as const).map((m) => <option value={m} selected={m === defaultArticles(defaultMode)}>{t.articles[m]}</option>)}
+        {(["definite", "indefinite", "none"] as const).map((m) => <option value={m} selected={m === defaultArticles(defaultMode)}>{articleChoice(t.articles, m, defaultMode)}</option>)}
       </select>
     </label>
     <button class="btn-primary w-full" type="submit">{t.deckUi.createDeck}</button>
-    <a href="/app/kiosk" class="btn-quiet">{t.kiosk.orReady}</a>
+    <a href="/app/kiosk" class="btn-quiet">{t.kiosk.orReady}<Icon name="chevron" size={18} /></a>
   </form>
 </AppShell>

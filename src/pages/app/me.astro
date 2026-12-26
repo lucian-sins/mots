@@ -7,7 +7,6 @@ import NavIcon from "../../components/NavIcon.astro";
 import RealNameNotice from "../../components/RealNameNotice.astro";
 import { fmt, formatNumber, getDict, plural } from "../../i18n";
 import { actorFor, canManage } from "../../lib/admin";
-import { LOCALES } from "../../i18n";
 import { NATIVE_NAMES } from "../../lib/flag";
 import { activeLang } from "../../lib/learning";
 import { getProfiles, getSettings, needsRealName, shownName } from "../../lib/profiles";
@@ -61,6 +60,14 @@ const showNameNotice = needsRealName(profile);
       </a>
     </li>
     <li>
+      <a href="/app/profile#language" class="me-row">
+        <span class="me-row-icon"><NavIcon name="globe" size={22} /></span>
+        <span class="me-row-label">{t.profile.language}</span>
+        <span class="me-row-value"><Flag lang={locale} />{NATIVE_NAMES[locale]}</span>
+        <NavIcon name="chevron" class="me-row-chevron" />
+      </a>
+    </li>
+    <li>
       <a href="/app/profile#sound" class="me-row">
         <span class="me-row-icon"><NavIcon name="sound" size={22} /></span>
         <span class="me-row-label">{t.settings.fxTitle}</span>
@@ -83,23 +90,6 @@ const showNameNotice = needsRealName(profile);
       </a>
     </li>
   </ul>
-
-  <h2 class="me-heading" id="language">{t.shell.appLanguage}</h2>
-  <form method="post" action="/api/locale" class="lang-tiles" aria-labelledby="language">
-    <input type="hidden" name="redirect" value="/app/me" />
-    {LOCALES.map((code) => (
-      <button
-        type="submit"
-        name="locale"
-        value={code}
-        class:list={["lang-tile", { "is-active": code === locale }]}
-        aria-pressed={code === locale ? "true" : "false"}
-      >
-        <Flag lang={code} size={32} />
-        <span class="lang-tile-name">{NATIVE_NAMES[code]}</span>
-      </button>
-    ))}
-  </form>
 
   <ul class="me-rows mt-6">
     <InstallApp client:load as="row" labels={t.install} closeLabel={t.ui.close} />

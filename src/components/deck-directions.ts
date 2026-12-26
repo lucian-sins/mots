@@ -1,4 +1,5 @@
-import { MODE_LANGS, type Lang, type Mode } from "../lib/lang";
+import type { Dict } from "../i18n";
+import { MODE_LANGS, learntLang, otherLang, type ArticleMode, type Lang, type Mode } from "../lib/lang";
 
 export { flipMode } from "../lib/lang";
 
@@ -31,6 +32,15 @@ export const DIRECTION_TILES: DirectionTile[] = ORDER.map(({ mode, hint }) => ({
   to: MODE_LANGS[mode].target,
   hint,
 }));
+
+const ARTICLES: Record<Exclude<ArticleMode, "none">, Record<Lang, string>> = {
+  definite: { fr: "le/la", es: "el/la", en: "the", pt: "o/a" },
+  indefinite: { fr: "un/une", es: "un/una", en: "a/an", pt: "um/uma" },
+};
+
+/** One choice of articles for a deck, with those of its two languages: "Definidos (le/la · el/la)". */
+export const articleChoice = (labels: Dict["articles"], articles: ArticleMode, mode: Mode): string =>
+  articles === "none" ? labels.none : `${labels[articles]} (${ARTICLES[articles][learntLang(mode)]} · ${ARTICLES[articles][otherLang(mode)]})`;
 
 /** Everything the one-row picker shows for a direction. */
 export function directionOf(mode: Mode): DirectionTile {

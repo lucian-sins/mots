@@ -26,7 +26,7 @@ export const POST: APIRoute = async ({ request, locals, params }) => {
 
   const { data } = await readBody(request);
   const tsv = typeof data.tsv === "string" ? data.tsv : "";
-  if (!tsv.trim()) return errorResponse("Paste some TSV or choose a file first.", 400);
+  if (!tsv.trim()) return errorResponse("Paste a list or choose a file first.", 400);
   if (tsv.length > MAX_CHARS) return errorResponse("File too large (max ~500 KB).", 400);
 
   const parsed = parseDeckTsv(tsv, deck.mode);

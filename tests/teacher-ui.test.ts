@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accuracyPercent, extraNickname, isPastDue, progressPercent, todayInTimeZone } from "../src/components/teacher-ui";
+import { accuracyPercent, extraNickname, isPastDue, progressPercent, roleLine, todayInTimeZone } from "../src/components/teacher-ui";
+import { es } from "../src/i18n/es";
 
 describe("teacher page helpers", () => {
   it("computes today's YYYY-MM-DD in the viewer's time zone", () => {
@@ -23,6 +24,18 @@ describe("teacher page helpers", () => {
     expect(accuracyPercent(2 / 3)).toBe("67%");
     expect(accuracyPercent(1)).toBe("100%");
     expect(accuracyPercent(Number.NaN)).toBe("—");
+  });
+
+  it("says in one line who somebody is in a group", () => {
+    const line = (role: "owner" | "moderator" | "member", teacher = false, level = "A2") => roleLine({ role, teacher, level }, es.groups);
+    expect(line("member")).toBe("A2");
+    expect(line("member", false, "")).toBe("");
+    expect(line("owner")).toBe("Responsable · A2");
+    expect(line("moderator")).toBe("Ayudante · A2");
+    // A teacher's own level says nothing about the class, and whoever teaches it runs it.
+    expect(line("owner", true)).toBe("Profe");
+    expect(line("moderator", true)).toBe("Profe · Ayudante");
+    expect(line("member", true)).toBe("Profe");
   });
 
   it("shows a nickname only when the real name does not already say it", () => {

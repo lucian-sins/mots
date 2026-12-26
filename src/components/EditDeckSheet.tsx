@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
+import { articleChoice } from "./deck-directions";
 import type { DeckColorKey } from "../lib/deck-colors";
 import { MAX_DECK_DESCRIPTION } from "../lib/deck-colors";
 import { isCoverKey } from "../lib/deck-covers";
@@ -135,7 +136,7 @@ export function EditDeckSheet({
               {articlesLabel}
               <select class="input mt-1.5" value={articleMode} onChange={(e) => setArticleMode((e.currentTarget as HTMLSelectElement).value)}>
                 {ARTICLES.map((m) => (
-                  <option key={m} value={m} selected={m === articleMode}>{articleLabels[m]}</option>
+                  <option key={m} value={m} selected={m === articleMode}>{articleChoice(articleLabels, m, mode)}</option>
                 ))}
               </select>
             </label>

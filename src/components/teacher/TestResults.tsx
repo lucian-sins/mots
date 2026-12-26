@@ -50,7 +50,7 @@ export default function TestResults({ id, title, results: initial, labels, ui, l
           <li key={row.key} class="flex items-center gap-3 py-2.5">
             <AvatarSvg config={avatarFor(row.avatar, row.seed)} size={36} decorative />
             <a class="min-w-0 flex-1 no-underline" href={`/app/teach/student/${row.key}`}>
-              <span class="block truncate font-medium">{row.name}</span>
+              <span class="block break-words font-medium">{row.name}</span>
               <span class="block text-sm text-ink-soft">
                 {row.state === "done" ? formatDate(row.finishedAt, locale, timeZone) : row.state === "started" ? labels.started : labels.none}
               </span>

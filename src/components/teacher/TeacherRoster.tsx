@@ -184,7 +184,15 @@ export default function TeacherRoster({
                       </span>
                     </span>
                   </th>
-                  <td>{row.classes.length > 0 ? row.classes.map((cls) => cls.name).join(", ") : "—"}</td>
+                  <td>
+                    {row.classes.length > 0
+                      ? row.classes.map((cls) => (
+                          <span class="block" key={cls.name}>
+                            {cls.name}
+                          </span>
+                        ))
+                      : "—"}
+                  </td>
                   <td title={row.markers.level ? labels.teacherLevel : labels.selfLevel}>{levelOf(row) || "—"}</td>
                   {anyTags && (
                     <td>

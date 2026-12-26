@@ -6,8 +6,10 @@ import { shouldUseHistoryBack } from "../lib/nav";
  *  - `‹ Parent` is a real link; when the previous history entry is that parent we
  *    call history.back() instead (scroll and state come back, the stack doesn't grow);
  *  - re-tapping the active tab scrolls to the top instead of reloading;
- *  - the desktop avatar menu closes on an outside click and on Esc.
+ *  - an open menu closes on an outside click and on Esc.
  */
+
+const OPEN_MENUS = "details:is(.user-menu, .member-menu)[open]";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,14 +43,14 @@ document.addEventListener("click", (event) => {
     return;
   }
 
-  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details.user-menu[open]")) {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(OPEN_MENUS)) {
     if (!menu.contains(target)) menu.open = false;
   }
 });
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details.user-menu[open]")) {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>(OPEN_MENUS)) {
     menu.open = false;
     menu.querySelector<HTMLElement>("summary")?.focus();
   }

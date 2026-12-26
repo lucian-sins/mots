@@ -122,7 +122,6 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
 >
   <section class="animate-rise-delay-1 mt-2">
     <h1 class="section-title admin-title">{t.teach.title}</h1>
-    <p class="mt-1 max-w-xl text-ink-soft">{t.teach.intro}</p>
   </section>
 
   <nav class="segmented page-tabs admin-tabs" aria-label={t.teach.tabsLabel}>
@@ -206,7 +205,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
   {
     tab === "students" && (
       <div class="mt-4 teacher-students">
-        <form method="get" action="/app/teach" class="panel teacher-filters">
+        <form method="get" action="/app/teach" class="panel teacher-filters" data-filters>
           <input type="hidden" name="tab" value="students" />
           {filters.tag && <input type="hidden" name="tag" value={filters.tag} />}
           <h2 class="sr-only">{t.teach.students.filters}</h2>
@@ -233,14 +232,7 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
                 ))}
               </select>
             </label>
-            <div class="teacher-filter-actions">
-              <button class="btn-ghost" type="submit">{t.teach.students.apply}</button>
-              {hasFilters && (
-                <a class="btn-quiet" href={rosterHref({})}>
-                  {t.teach.students.clear}
-                </a>
-              )}
-            </div>
+            <button class="btn-ghost" type="submit" data-filters-apply>{t.teach.students.apply}</button>
           </div>
           {allTags.length > 0 && (
             <div class="teacher-tag-filter">
@@ -270,7 +262,10 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
           )}
         </form>
 
-        <p class="admin-count mt-4">{plural(t.teach.students.count, rosterRows.length)}</p>
+        <p class="admin-count mt-4">
+          {plural(t.teach.students.count, rosterRows.length)}
+          {hasFilters && <a class="btn-quiet" href={rosterHref({})}>{t.teach.students.clear}</a>}
+        </p>
 
         <div class="mt-2">
           <TeacherRoster
@@ -289,3 +284,16 @@ const hasFilters = !!(filters.classId || filters.level || filters.tag);
     )
   }
 </AppShell>
+
+<script>
+  import { onPage } from "../../../scripts/on-page";
+
+  // Choosing a class or a level filters at once; the button stays for browsers without scripts.
+  onPage(() => {
+    const form = document.querySelector<HTMLFormElement>("[data-filters]");
+    const apply = form?.querySelector<HTMLElement>("[data-filters-apply]");
+    if (!form || !apply) return;
+    apply.hidden = true;
+    form.addEventListener("change", () => form.requestSubmit());
+  });
+</script>

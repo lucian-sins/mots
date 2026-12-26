@@ -72,7 +72,7 @@ export default function NotifyPrefs({ prefs: initial, hours, canCheck, labels }:
   return (
     <div class="mt-4 grid justify-items-start gap-4" data-notify={state}>
       {state === "off" ? (
-        <button type="button" class="btn-primary" disabled={busy} onClick={() => void on()}>{labels.turnOn}</button>
+        <button type="button" class="btn-primary btn-sm" disabled={busy} onClick={() => void on()}>{labels.turnOn}</button>
       ) : (
         <>
           <Toggle label={labels.prefClasses} checked={prefs.classes} onChange={(classes) => void save({ classes })} />

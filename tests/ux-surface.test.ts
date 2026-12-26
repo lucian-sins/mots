@@ -96,8 +96,6 @@ describe("UX surface fixes", () => {
     expect(chat).toContain("t.challengeNeedPermission");
     expect(es.chat.challengeNeedWords).not.toBe(es.chat.challengeNeedPermission);
     expect(en.chat.challengeNeedWords).not.toBe(en.chat.challengeNeedPermission);
-    expect(es.challenges.howTo).toContain("/reto");
-    expect(en.challenges.howTo).toContain("/reto");
   });
 
   it("#16 the register confirmation field has a real label", () => {
@@ -111,13 +109,13 @@ describe("UX surface fixes", () => {
     expect(mobile).toMatch(/\.avatar-editor-tabs \{[^}]*flex-wrap: wrap/);
   });
 
-  it("#19 own decks say 'tu mazo', hide the read-only note, and challenges have a verb", () => {
+  it("#19 own decks say 'tu mazo', nothing says 'read only', and challenges have a verb", () => {
     expect(es.groups.yours).toBe("tu mazo");
     expect(en.groups.yours).toBe("your deck");
     const card = read("src/components/GroupDeckCard.astro");
     expect(card).toContain("t.groups.yours");
     expect(card).not.toContain("t.groups.by, { name: mine ? t.groups.you : owner }");
-    expect(card).toMatch(/\{!mine && <span>[^\n]*t\.groups\.viewOnly/);
+    expect(card).not.toContain("viewOnly");
     const page = read("src/pages/app/groups/[id].astro");
     expect(page).toContain("templates.challenge_created");
     expect(page).not.toContain("${name} 🏆 ${detail}");
@@ -143,7 +141,7 @@ describe("UX surface fixes", () => {
     expect(plural(es.statsPage.misses, 3)).toBe("3 fallos");
     expect(plural(en.statsPage.misses, 1)).toBe("1 miss");
     expect(plural(es.statsPage.freezes, 1)).toBe("1 congelador");
-    expect(plural(es.groups.classWeeklyGoal, 1)).toBe("Objetivo semanal: 1 repaso por alumno");
+    expect(plural(es.groups.classWeeklyGoal, 1)).toBe("Objetivo: 1 repaso por semana");
     expect(plural(es.groups.announcementsEarlier, 1)).toBe("Ver anterior (1)");
     const stats = read("src/pages/app/stats.astro");
     expect(stats).toContain("plural(t.statsPage.misses, h.misses)");
@@ -163,14 +161,13 @@ describe("UX surface fixes", () => {
     expect(block(".chat-word")).toContain("min-height: 40px");
   });
 
-  it("#24 chat placeholder is short and /reto is visible outside it", () => {
+  it("#24 chat placeholder is short; challenges start in their own section, and /reto still works", () => {
     expect(es.chat.placeholder).toBe("Escribe un mensaje…");
     expect(en.chat.placeholder).toBe("Write a message…");
     expect(es.chat.placeholder).not.toContain("/reto");
-    expect(es.chat.retoHint).toContain("/reto");
-    expect(en.chat.retoHint).toContain("/reto");
-    const chat = read("src/components/GroupChat.tsx");
-    expect(chat).toContain("{t.retoHint}");
+    expect("retoHint" in es.chat).toBe(false);
+    expect(read("src/pages/app/groups/[id].astro")).toContain("{t.challenges.create}");
+    expect(read("src/lib/chat.ts")).toContain('startsWith("/reto")');
   });
 
   it("#27 share sheet rows disambiguate identically named groups", () => {

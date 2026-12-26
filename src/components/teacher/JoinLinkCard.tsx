@@ -274,10 +274,8 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
     }
   }
 
-  function optionFields(legend: string) {
-    return (
-      <fieldset class="join-options-panel">
-        <legend class="admin-label">{legend}</legend>
+  const optionFields = (
+      <div class="join-options-panel">
         <div class="join-options-grid">
           <label class="admin-label" for={`${idPrefix}-expiry`}>
             {labels.joinExpiry}
@@ -314,14 +312,10 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
             checked={restricted}
             onChange={(event) => setRestricted((event.target as HTMLInputElement).checked)}
           />
-          <span>
-            {labels.joinRestricted}
-            <span class="join-toggle-hint">{labels.joinRestrictedHint}</span>
-          </span>
+          <span>{labels.joinRestricted}</span>
         </label>
-      </fieldset>
-    );
-  }
+      </div>
+  );
 
   return (
     <section class="teacher-section join-link-section">
@@ -341,7 +335,6 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
           }}
         >
           <p class="admin-hint">{labels.joinIntro}</p>
-          {optionFields(labels.joinOptions)}
           {error && (
             <p class="admin-error" role="alert">
               {error}
@@ -352,6 +345,10 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
               {busy === "create" ? labels.joinCreating : labels.joinCreate}
             </button>
           </div>
+          <details class="more-options">
+            <summary>{labels.joinOptions}</summary>
+            <div class="more-options-body">{optionFields}</div>
+          </details>
         </form>
       ) : (
         <div class="join-link-display">
@@ -369,6 +366,8 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
                     : plural(labels.joinUses, link.uses)}
                 </span>
                 {link.restricted && <span>{labels.joinRestrictedChip}</span>}
+                {link.lastUsedAt && <span>{fmt(labels.joinLastUsed, { date: formatDate(link.lastUsedAt, locale, timeZone) })}</span>}
+                {link.expiresAt && <span>{fmt(labels.joinExpires, { date: formatDate(link.expiresAt, locale, timeZone) })}</span>}
               </span>
             </div>
           </div>
@@ -404,35 +403,33 @@ export default function JoinLinkCard({ classId, className, labels, ui, locale, t
             <button type="button" class="btn-ghost btn-sm" disabled={busy !== ""} onClick={showOnProjector}>
               {labels.joinShowCode}
             </button>
-            <button
-              type="button"
-              class="btn-quiet"
-              disabled={busy !== ""}
-              onClick={() => setConfirmRegenerate(true)}
-            >
-              {labels.joinRegenerate}
-            </button>
-            <button type="button" class="btn-quiet" disabled={busy !== ""} onClick={() => void toggleLink()}>
-              {link.enabled ? labels.joinTurnOff : labels.joinTurnOn}
-            </button>
+            {!link.enabled && (
+              <button type="button" class="btn-ghost btn-sm" disabled={busy !== ""} onClick={() => void toggleLink()}>
+                {labels.joinTurnOn}
+              </button>
+            )}
           </div>
 
-          <p class="join-link-meta-line">
-            {link.lastUsedAt
-              ? fmt(labels.joinLastUsed, { date: formatDate(link.lastUsedAt, locale, timeZone) })
-              : labels.joinNeverUsed}
-            {" · "}
-            {link.expiresAt
-              ? fmt(labels.joinExpires, { date: formatDate(link.expiresAt, locale, timeZone) })
-              : labels.joinNeverExpires}
-          </p>
-
-          {optionFields(labels.joinOptions)}
-          <div class="teacher-form-actions">
-            <button type="button" class="btn-ghost btn-sm" disabled={busy !== ""} onClick={() => void saveOptions()}>
-              {busy === "update" ? labels.joinSaving : labels.joinSaveOptions}
-            </button>
-          </div>
+          <details class="more-options">
+            <summary>{labels.joinOptions}</summary>
+            <div class="more-options-body">
+              {optionFields}
+              <button type="button" class="btn-ghost btn-sm justify-self-start" disabled={busy !== ""} onClick={() => void saveOptions()}>
+                {busy === "update" ? labels.joinSaving : labels.joinSaveOptions}
+              </button>
+              {/* Seldom needed, and never by accident: a new link instead of this one, or none for now. */}
+              <div class="join-link-actions join-link-rare">
+                <button type="button" class="btn-quiet btn-quiet-start" disabled={busy !== ""} onClick={() => setConfirmRegenerate(true)}>
+                  {labels.joinRegenerate}
+                </button>
+                {link.enabled && (
+                  <button type="button" class="btn-quiet" disabled={busy !== ""} onClick={() => void toggleLink()}>
+                    {labels.joinTurnOff}
+                  </button>
+                )}
+              </div>
+            </div>
+          </details>
 
           {error && (
             <p class="admin-error" role="alert">

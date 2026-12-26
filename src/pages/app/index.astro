@@ -27,7 +27,7 @@ import { activeLang, getLearning } from "../../lib/learning";
 import { loadContinueRows } from "../../lib/study-options";
 import { defaultDeckMode } from "../../lib/ui-language";
 import { userKey } from "../../lib/user-key";
-import { fmt, formatDate, getDict, perLearnt, plural } from "../../i18n";
+import { fmt, formatDate, getDict, perLearnt, plural, waiting } from "../../i18n";
 
 export const prerender = false;
 
@@ -155,7 +155,7 @@ const newDeck = {
       <a href="/app/study" class="cta-card" data-study-open data-deck="">
         <span class="cta-text">
           <span class="cta-title">{t.dashboard.studyNow}</span>
-          <span class="cta-sub">{fmt(t.dashboard.dueNew, { due: totalDue, fresh: totalFresh })}</span>
+          <span class="cta-sub">{waiting(t.plurals, totalDue, totalFresh)}</span>
         </span>
         <NavIcon name="chevron" class="cta-go" />
       </a>

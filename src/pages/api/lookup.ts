@@ -28,7 +28,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (error instanceof KaikkiError) {
       // The upstream detail (status codes, hosts) stays in the server log, not in the response.
       console.error("lookup upstream failure", error.message);
-      return errorResponse("Wiktionary lookup failed: try again in a moment.", 502);
+      return errorResponse("The word could not be looked up. Try again in a moment.", 502);
     }
     console.error("lookup failed", error);
     return errorResponse("Lookup failed unexpectedly.", 500);

@@ -70,7 +70,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
                   <a class="flex items-center gap-3 py-2.5 no-underline" href={`/app/teach/student/${userKey(s.email)}`} aria-label={fmt(t.teach.student.open, { name: s.fullName || s.displayName })}>
                     <Avatar name={s.fullName || s.displayName} seed={s.email} src={s.avatar} size={36} />
                     <span class="min-w-0 flex-1">
-                      <span class="block truncate font-medium">{s.fullName || s.displayName}</span>
+                      <span class="block break-words font-medium">{s.fullName || s.displayName}</span>
                       <span class="facts text-sm"><span>{why(s)}</span>{s.classes.map((name) => <span>{name}</span>)}</span>
                     </span>
                   </a>
@@ -93,7 +93,7 @@ const why = (s: TeacherOverview["attention"][number]) =>
                 <li class="py-2.5">
                   <a class="block no-underline" href={`/app/groups/${d.classId}#class`}>
                     <span class="flex items-baseline justify-between gap-3">
-                      <span class="min-w-0 truncate font-medium">{d.deckName}</span>
+                      <span class="min-w-0 break-words font-medium">{d.deckName}</span>
                       <span class:list={["shrink-0 text-sm", d.past ? "text-ink-soft" : "text-terracotta-deep"]}>
                         {fmt(d.past ? l.duePast : l.due, { date: formatDate(d.dueAt, locale) })}
                       </span>

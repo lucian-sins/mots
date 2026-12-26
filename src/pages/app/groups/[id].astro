@@ -59,9 +59,11 @@ const myDecks = allMyDecks.filter(fits);
 const studyDecks = allStudyDecks.filter(fits);
 const sharedWithMe = allSharedWithMe.filter(fits);
 const classProgress = progressResult && progressResult.ok ? progressResult.value : null;
+// The people who learn here: whoever runs the class has no line of their own.
+const students = classProgress?.members.filter((member) => member.role === "member") ?? [];
 // A column nobody fills is not drawn.
-const anyLevel = !!classProgress?.members.some((member) => member.markers.level);
-const anyTags = !!classProgress?.members.some((member) => member.markers.tags.length > 0);
+const anyLevel = students.some((member) => member.markers.level);
+const anyTags = students.some((member) => member.markers.tags.length > 0);
 const sl = t.teach.students;
 const pinnedAnnouncements = announcements.filter((item) => item.pinned).slice(0, 3);
 const pinnedIds = new Set(pinnedAnnouncements.map((item) => item.id));
@@ -108,20 +110,22 @@ const latestDeck = myDecks.reduce<(typeof myDecks)[number] | null>(
   null,
 );
 const here = Astro.url.pathname;
-const isClassStudent = group.kind === "class" && group.myRole === "member" && !group.iAmTeacher;
+const isClass = group.kind === "class";
+const isMyClass = isClass && group.iAmTeacher;
+const isClassStudent = isClass && group.myRole === "member" && !group.iAmTeacher;
 const tasks = isClassStudent ? (await classTasks(email)).filter((task) => task.kind === "live" || task.classId === group.id) : [];
-const isMyClass = group.kind === "class" && group.iAmTeacher;
 const back = isClassStudent
   ? { tab: "classes" as const, href: "/app/classes" }
   : isMyClass
     ? { tab: "teach" as const, href: "/app/teach" }
     : parentOf(here)!;
+const teacherId = isClass ? members.find((member) => member.role === "owner")?.userId : undefined;
 const nameOf = (displayName: string, userId: string) => (displayName && displayName !== userId ? displayName : t.groups.someone);
 // The line under the name: when the class meets, how many people, and the role of whoever runs it.
 const headFacts = [
-  ...(group.kind === "class" ? [group.level, group.schedule, group.term] : []),
+  ...(isClass ? [group.level, group.schedule, group.term] : []),
   plural(t.groups.members, group.memberCount),
-  isClassStudent ? "" : t.groups.roles[group.myRole],
+  group.myRole === "member" ? "" : isMyClass ? t.groups.teacherBadge : t.groups.roles[group.myRole],
   group.archivedAt ? t.groups.archived : "",
 ].filter(Boolean);
 
@@ -138,7 +142,7 @@ function activityText(kind: string, name: string, detail: string): string {
 
 <AppShell title={`${group.name} — Mots`} back={back} barTitle={group.name}>
   <section class="animate-rise-delay-1 group-head">
-    <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON), color: group.color }} size={64} />
+    <DeckTile deck={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(isClass ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON), color: group.color }} size={64} />
     <h1 class="font-display leading-tight tracking-tight">{group.name}</h1>
     <p class="facts group-head-facts">{headFacts.map((fact) => <span>{fact}</span>)}</p>
     <div class="avatar-stack">
@@ -146,11 +150,11 @@ function activityText(kind: string, name: string, detail: string): string {
         <Avatar name={nameOf(m.displayName, m.userId)} seed={m.userId} src={m.avatar} size={36} />
       ))}
     </div>
-    {group.kind === "class" && group.description && <p class="group-head-desc">{group.description}</p>}
+    {isClass && group.description && <p class="group-head-desc">{group.description}</p>}
   </section>
 
   <Notice />
-  <ClassTasks tasks={tasks} locale={locale} t={t} />
+  <ClassTasks tasks={tasks} inClass locale={locale} t={t} />
 
   <div class="group-tabs page-tabs segmented" role="tablist" aria-label={t.shell.groupTabs} data-tabs>
     <button type="button" role="tab" id="tab-chat" class="segmented-item" aria-controls="panel-chat" aria-selected="true" data-tab="chat">{t.shell.tabChat}</button>
@@ -314,16 +318,16 @@ function activityText(kind: string, name: string, detail: string): string {
   </div>
 
   <div role="tabpanel" id="panel-decks" aria-labelledby="tab-decks" data-panel="decks" hidden>
-        <h2 class="font-display text-2xl">{t.groups.tabsDecks}</h2>
+        <h2 class="sr-only">{t.shell.tabDecks}</h2>
         {decks.length === 0 ? (
-          <div class="empty-card mt-4">
+          <div class="empty-card">
             <p class="font-display text-xl">{t.groups.noDecks}</p>
-            <p class="text-sm text-ink-soft">{t.groups.noDecksHint}</p>
+            {shareable.length === 0 && <p class="text-sm text-ink-soft">{t.groups.noDecksHint}</p>}
           </div>
         ) : (
           <>
             {featuredDecks.length > 0 && (
-              <section class="featured-decks mt-4">
+              <section class="featured-decks">
                 <h3 class="featured-heading">
                   <span class="featured-star"><Icon name="star-fill" size={18} /></span>
                   {t.groups.highlightedTitle}
@@ -334,6 +338,7 @@ function activityText(kind: string, name: string, detail: string): string {
                       deck={deck}
                       groupId={group.id}
                       me={email}
+                      host={teacherId}
                       iAmTeacher={group.iAmTeacher}
                       here={here}
                       today={today}
@@ -345,12 +350,13 @@ function activityText(kind: string, name: string, detail: string): string {
               </section>
             )}
             {regularDecks.length > 0 && (
-              <div class="mt-4 space-y-3">
+              <div class:list={["space-y-3", featuredDecks.length > 0 && "mt-6"]}>
                 {regularDecks.map((deck) => (
                   <GroupDeckCard
                     deck={deck}
                     groupId={group.id}
                     me={email}
+                    host={teacherId}
                     iAmTeacher={group.iAmTeacher}
                     here={here}
                     today={today}
@@ -364,23 +370,26 @@ function activityText(kind: string, name: string, detail: string): string {
         )}
 
         {shareable.length > 0 && (
-          <form method="post" action={`/api/groups/${group.id}/share-deck`} class="mt-4 panel p-5! grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
-            <label class="block text-sm font-medium">
-              {t.groups.shareOne}
-              <select class="input mt-1.5" name="deckId" required>
-                {shareable.map((d) => <option value={d.id}>{d.name}</option>)}
-              </select>
-            </label>
-            <label class="block text-sm font-medium">
-              {t.sharing.permission}
-              <select class="input mt-1.5" name="permission">
-                <option value="view">{t.sharing.view}</option>
-                <option value="edit" selected={teachesClass(group)}>{t.sharing.edit}</option>
-              </select>
-            </label>
-            <button class="btn-primary" type="submit">{t.sharing.share}</button>
-            {teachesClass(group) && <p class="text-sm text-ink-soft sm:col-span-3">{t.teach.classes.assignDeckIntro}</p>}
-          </form>
+          <details class="panel mt-4" open={decks.length === 0}>
+            <summary class="cursor-pointer font-medium">{t.groups.shareOne}</summary>
+            <form method="post" action={`/api/groups/${group.id}/share-deck`} class="mt-4 grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
+              <label class="block text-sm font-medium">
+                {t.shell.deck}
+                <select class="input mt-1.5" name="deckId" required>
+                  {shareable.map((d) => <option value={d.id}>{d.name}</option>)}
+                </select>
+              </label>
+              <label class="block text-sm font-medium">
+                {t.sharing.permission}
+                <select class="input mt-1.5" name="permission">
+                  <option value="view">{t.sharing.view}</option>
+                  <option value="edit" selected={teachesClass(group)}>{t.sharing.edit}</option>
+                </select>
+              </label>
+              <button class="btn-primary" type="submit">{t.sharing.share}</button>
+              {teachesClass(group) && <p class="text-sm text-ink-soft sm:col-span-3">{t.teach.classes.assignDeckIntro}</p>}
+            </form>
+          </details>
         )}
 
         <h2 class="mt-10 font-display text-2xl">{t.groups.tabsActivity}</h2>
@@ -425,7 +434,7 @@ function activityText(kind: string, name: string, detail: string): string {
 
         <section class="panel">
           <h2 class="font-display text-2xl">{t.challenges.title}</h2>
-          <p class="mt-1 text-sm text-ink-soft">{t.challenges.what} {canManage && t.challenges.howTo}</p>
+          <p class="mt-1 text-sm text-ink-soft">{t.challenges.what}</p>
           {challenges.length === 0 && <p class="mt-3 text-sm text-ink-soft">{t.challenges.none}</p>}
           <ul class="challenge-list">
             {challenges.map((c) => {
@@ -463,20 +472,21 @@ function activityText(kind: string, name: string, detail: string): string {
     group.iAmTeacher && classProgress && (
       <div role="tabpanel" id="panel-class" aria-labelledby="tab-class" data-panel="class" class="space-y-6" hidden>
         <section class="panel class-progress-panel">
-          <h2 class="font-display text-2xl">{t.groups.classTitle}</h2>
-          <p class="mt-1 text-sm text-ink-soft">
+          <h2 class="sr-only">{t.groups.classTitle}</h2>
+          <p class="font-medium">
             {classProgress.weeklyGoal > 0 ? plural(t.groups.classWeeklyGoal, classProgress.weeklyGoal) : t.groups.classNoGoal}
           </p>
+          {students.length > 0 && <p class="text-sm text-ink-soft">{t.groups.classIntro}</p>}
           {classProgress.featuredDecks.length === 0 && (
             <div class="empty-card mt-4">
               <p class="font-display text-lg">{t.groups.classEmptyTitle}</p>
               <p class="text-sm text-ink-soft">{t.groups.classEmptyHint}</p>
             </div>
           )}
-          {classProgress.members.length > 0 && (
-            <>
-              <p class="mt-3 text-sm text-ink-soft">{t.groups.classIntro}</p>
-              <div class="class-progress-scroll">
+          {students.length === 0 ? (
+            <p class="mt-3 text-sm text-ink-soft">{t.teach.classes.rosterEmpty}</p>
+          ) : (
+              <div class="class-progress-scroll mt-3">
                 <table class="class-progress-table">
                   <thead>
                     <tr>
@@ -492,7 +502,7 @@ function activityText(kind: string, name: string, detail: string): string {
                     </tr>
                   </thead>
                   <tbody>
-                    {classProgress.members.map((member) => {
+                    {students.map((member) => {
                       const memberName = nameOf(member.displayName, member.userId);
                       const full = member.fullName.trim();
                       const mainName = full || memberName;
@@ -559,7 +569,6 @@ function activityText(kind: string, name: string, detail: string): string {
                   </tbody>
                 </table>
               </div>
-            </>
           )}
         </section>
       </div>
@@ -578,14 +587,14 @@ function activityText(kind: string, name: string, detail: string): string {
         />
 
         <details class="panel mt-6">
-          <summary class="cursor-pointer font-medium">{isClassStudent ? t.classes.settings : t.groups.settings}</summary>
+          <summary class="cursor-pointer font-medium">{isClass ? t.classes.settings : t.groups.settings}</summary>
           {isOwner && (
             <form method="post" action={`/api/groups/${group.id}/rename`} class="mt-4 grid items-end gap-3">
-              <IconPickerField value={group.emoji} fallback={group.kind === "class" ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
               <label class="block text-sm font-medium">
-                {t.groups.name}
+                {isClass ? t.teach.classes.name : t.groups.name}
                 <input class="input mt-1.5" name="name" required maxlength="60" value={group.name} />
               </label>
+              <IconPickerField value={group.emoji} fallback={isClass ? DEFAULT_CLASS_ICON : DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
               <button class="btn-ghost btn-sm justify-self-start" type="submit">{t.groups.rename}</button>
             </form>
           )}

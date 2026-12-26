@@ -1,5 +1,6 @@
 ---
 import AppShell from "../../../layouts/AppShell.astro";
+import Flag from "../../../components/Flag.astro";
 import ListRow from "../../../components/ListRow.astro";
 import Notice from "../../../components/Notice.astro";
 import IconPickerField from "../../../components/IconPickerField.astro";
@@ -16,7 +17,7 @@ if (!email) return Astro.redirect("/login");
 await getGroups().acceptPendingInvites(email);
 // Only ordinary groups here; classes live on /app/classes.
 const groups = await getGroups().listGroups(email, { kind: "group" });
-const flags = new Set(groups.map((group) => group.lang)).size > 1;
+const flags = new Set([...Astro.locals.user!.learning, ...groups.map((group) => group.lang)]).size > 1;
 ---
 
 <AppShell title={`${t.groups.title} — Mots`} tab="groups">
@@ -36,11 +37,12 @@ const flags = new Set(groups.map((group) => group.lang)).size > 1;
     ) : (
       <div class="deck-list">
         {groups.map((group) => (
-          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }} flag={flags ? { lang: group.lang, name: t.ui.flags[group.lang] } : undefined}>
+          <ListRow href={`/app/groups/${group.id}`} tile={{ id: group.id, name: group.name, emoji: group.emoji || iconSetValue(DEFAULT_GROUP_ICON), color: group.color }}>
             <span class="facts text-sm">
+              {flags && <span><Flag lang={group.lang} name={t.ui.flags[group.lang]} /></span>}
               <span>{plural(t.groups.members, group.memberCount)}</span>
               <span>{plural(t.groups.decks, group.deckCount)}</span>
-              <span>{t.groups.roles[group.myRole]}</span>
+              {group.myRole !== "member" && <span>{t.groups.roles[group.myRole]}</span>}
               {group.archivedAt && <span>{t.groups.archived}</span>}
             </span>
           </ListRow>
@@ -52,11 +54,11 @@ const flags = new Set(groups.map((group) => group.lang)).size > 1;
   <details class="panel mt-8" id="new-group">
     <summary class="cursor-pointer font-display text-2xl">{t.groups.create}</summary>
     <form method="post" action="/api/groups" class="mt-4 grid gap-4">
-      <IconPickerField fallback={DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
       <label class="block text-sm font-medium">
         {t.groups.name}
         <input class="input mt-1.5" name="name" required maxlength="60" placeholder={t.groups.namePlaceholder} />
       </label>
+      <IconPickerField fallback={DEFAULT_GROUP_ICON} labels={t.deckUi.iconSet} />
       <button class="btn-primary justify-self-start" type="submit">{t.groups.create}</button>
     </form>
   </details>

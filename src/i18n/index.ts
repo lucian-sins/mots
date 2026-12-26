@@ -53,6 +53,10 @@ export function getDict(locale: Locale, learnt: LearntLang = "fr"): Dict {
 export const perLearnt = <T>(locale: Locale, pick: (texts: Dict) => T): Record<LearntLang, T> =>
   Object.fromEntries(LEARNT_LANGS.map((lang) => [lang, pick(getDict(locale, lang))])) as Record<LearntLang, T>;
 
+/** What there is to study in some decks, "12 pendientes · 3 nuevas". A zero is not said. */
+export const waiting = (texts: Pick<Dict["plurals"], "due" | "fresh">, due: number, fresh: number): string =>
+  [due > 0 && plural(texts.due, due), fresh > 0 && plural(texts.fresh, fresh)].filter(Boolean).join(" · ");
+
 /** Fill `{name}` placeholders. Unknown placeholders are left as-is. */
 export function fmt(template: string, vars: Record<string, string | number> = {}): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
@@ -75,14 +79,17 @@ export function formatNumber(n: number, locale: Locale): string {
   return new Intl.NumberFormat(locale === "es" ? "es-ES" : "en-GB").format(n);
 }
 
-/** Localized YYYY-MM-DD → readable short date. */
-export function formatDate(iso: string, locale: Locale, timeZone = "UTC"): string {
+const HALF_A_YEAR = 183 * 86_400_000;
+
+/** Localized YYYY-MM-DD → readable short date. The year is only said when the day is more than half a year away. */
+export function formatDate(iso: string, locale: Locale, timeZone = "UTC", now = Date.now()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  const obvious = Math.abs(date.getTime() - now) < HALF_A_YEAR;
   return new Intl.DateTimeFormat(locale === "es" ? "es-ES" : "en-GB", {
     day: "numeric",
     month: "short",
-    year: "numeric",
+    ...(obvious ? {} : { year: "numeric" }),
     timeZone,
   }).format(date);
 }
@@ -117,8 +124,7 @@ const ES_RULES: Rule[] = [
   [/^Invalid request origin\..*$/, () => "Origen de la petición no válido. Inténtalo de nuevo."],
   [/^Enter a word to look up\.$/, () => "Escribe una palabra para buscar."],
   [/^Unknown direction\.$/, () => "Dirección desconocida."],
-  [/^Wiktionary lookup failed: try again in a moment\.$/, () => "La búsqueda en Wiktionary falló: inténtalo de nuevo en un momento."],
-  [/^Wiktionary lookup failed: (.*)$/, (m) => `La búsqueda en Wiktionary falló: ${m[1]}`],
+  [/^The word could not be looked up\. Try again in a moment\.$/, () => "No se ha podido buscar la palabra. Inténtalo de nuevo en un momento."],
   [/^Lookup failed unexpectedly\.$/, () => "La búsqueda falló de forma inesperada."],
   [/^Deck not found\.$/, () => "Mazo no encontrado."],
   [/^That deck is not in the kiosk\.$/, () => "Ese mazo no está en el quiosco."],
@@ -127,7 +133,7 @@ const ES_RULES: Rule[] = [
   [/^Deck name is required\.$/, () => "El nombre del mazo es obligatorio."],
   [/^Choose a valid direction\.$/, () => "Elige una dirección válida."],
   [/^Choose a valid article mode\.$/, () => "Elige un modo de artículos válido."],
-  [/^Paste some TSV or choose a file first\.$/, () => "Pega algo de TSV o elige un archivo primero."],
+  [/^Paste a list or choose a file first\.$/, () => "Pega una lista o elige un archivo."],
   [/^File too large \(max ~500 KB\)\.$/, () => "Archivo demasiado grande (máx. ~500 KB)."],
   [/^Too many rows at once \(max (\d+)\)\.$/, (m) => `Demasiadas filas a la vez (máx. ${m[1]}).`],
   [/^Invalid gender value\.$/, () => "Valor de género no válido."],
@@ -148,24 +154,24 @@ const ES_RULES: Rule[] = [
   // decks, groups, profiles
   [/^You can only view this deck\.$/, () => "Solo puedes ver este mazo, no editarlo."],
   [/^You can only change the words you added\.$/, () => "Solo puedes cambiar las palabras que has añadido tú."],
-  [/^Only the deck owner can do that\.$/, () => "Solo el dueño del mazo puede hacer eso."],
-  [/^Only the deck owner can share it\.$/, () => "Solo el dueño del mazo puede compartirlo."],
+  [/^Only the deck owner can do that\.$/, () => "Este mazo es de otra persona: solo ella puede hacer eso."],
+  [/^Only the deck owner can share it\.$/, () => "Este mazo es de otra persona: solo ella puede compartirlo."],
   [/^Group name is required\.$/, () => "El nombre del grupo es obligatorio."],
   [/^You can be in at most (\d+) groups\.$/, (m) => `Puedes estar como máximo en ${m[1]} grupos.`],
   [/^Could not create the group\.$/, () => "No se pudo crear el grupo."],
   [/^Group not found\.$/, () => "Grupo no encontrado."],
-  [/^Only the group owner can do that\.$/, () => "Solo el dueño del grupo puede hacer eso."],
-  [/^Only the owner or a moderator can invite\.$/, () => "Solo el dueño o un moderador puede invitar."],
-  [/^Only the owner or a moderator can do that\.$/, () => "Solo el dueño o un moderador puede hacer eso."],
+  [/^Only the group owner can do that\.$/, () => "Eso solo lo puede hacer la persona responsable del grupo."],
+  [/^Only the owner or a moderator can invite\.$/, () => "Solo pueden invitar la persona responsable y sus ayudantes."],
+  [/^Only the owner or a moderator can do that\.$/, () => "Eso solo lo pueden hacer la persona responsable y sus ayudantes."],
   [/^A group can have at most (\d+) people\.$/, (m) => `Un grupo puede tener como máximo ${m[1]} personas.`],
   [/^That person is already in the group\.$/, () => "Esa persona ya está en el grupo."],
   [/^That person is not in the group\.$/, () => "Esa persona no está en el grupo."],
   [
     /^The owner cannot leave the group\. Delete it or make someone else owner first\.$/,
-    () => "El dueño no puede salir del grupo. Elimínalo o haz dueño a otra persona antes.",
+    () => "Eres responsable del grupo: para salir, elimínalo o deja antes el grupo a cargo de otra persona.",
   ],
-  [/^The owner cannot be removed\.$/, () => "No se puede quitar al dueño."],
-  [/^You already own this group\.$/, () => "Ya eres el dueño de este grupo."],
+  [/^The owner cannot be removed\.$/, () => "No se puede quitar a la persona responsable."],
+  [/^You already own this group\.$/, () => "Ya eres responsable de este grupo."],
   [/^Unknown action\.$/, () => "Acción desconocida."],
   [/^Link not found\.$/, () => "Enlace no encontrado."],
   [/^Choose when the link expires\.$/, () => "Elige cuándo caduca el enlace."],
@@ -200,7 +206,7 @@ const ES_RULES: Rule[] = [
   [/^This was saved for another account\.$/, () => "Esto se guardó para otra cuenta."],
   [
     /^Only the owner or a moderator can start a challenge, and the group needs shared words\.$/,
-    () => "Solo el dueño o un moderador puede lanzar un reto, y el grupo necesita palabras compartidas.",
+    () => "Los retos los lanzan responsables y ayudantes, y el grupo necesita palabras compartidas.",
   ],
   [/^Study a few words first\.$/, () => "Estudia unas cuantas palabras primero."],
   [/^Unknown icon\.$/, () => "Icono desconocido."],

@@ -489,9 +489,9 @@ export default function TeacherClasses({ classes: initial, decks, lang, start, l
                   <div class="teacher-class-text">
                     <h2 class="teacher-class-name">
                       <a href={`/app/groups/${cls.id}`}>{cls.name}</a>
-                      {flags && <Flag lang={cls.lang} name={ui.flags[cls.lang]} />}
                     </h2>
                     <p class="facts">
+                      {flags && <span><Flag lang={cls.lang} name={ui.flags[cls.lang]} /></span>}
                       {[cls.level, cls.schedule, cls.term, cls.archived ? labels.archivedBadge : ""].filter(Boolean).map((fact) => (
                         <span key={fact}>{fact}</span>
                       ))}
@@ -518,7 +518,7 @@ export default function TeacherClasses({ classes: initial, decks, lang, start, l
                     </button>
                   )}
                   <button type="button" class="btn-quiet" onClick={() => openEdit(cls)}>
-                    {labels.edit}
+                    {labels.editShort}
                   </button>
                   <a class="btn-quiet" href={`/api/teach/grades?class=${cls.id}`} download>
                     {tools.grades}

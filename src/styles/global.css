@@ -636,6 +636,63 @@ body {
 }
 .member-menu {
   position: relative;
+  z-index: 1;
+}
+/* Open, it lies over the menus of the rows below. */
+.member-menu[open] {
+  z-index: 2;
+}
+/* "Seleccionar" alone at the top right of a list whose tab already says what it is. */
+.panel-select {
+  display: flex;
+  justify-content: flex-end;
+  margin: -0.75rem -0.5rem 0 0;
+}
+/* …and in the list of people beside the first row, the owner's, which has no menu. */
+.members-panel {
+  position: relative;
+}
+.members-select {
+  position: absolute;
+  z-index: 1;
+  top: 1.25rem;
+  right: 1rem;
+}
+.members-select + ul > li:first-child {
+  padding-right: 6.5rem;
+}
+/* A shared deck: the whole card opens it, its buttons lie above that. */
+.group-deck {
+  position: relative;
+}
+.group-deck-name {
+  color: inherit;
+  text-decoration: none;
+}
+.group-deck-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+.group-deck-name:focus-visible {
+  outline: none;
+}
+.group-deck-name:focus-visible::after {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 3px;
+}
+.group-deck > :not(:first-child) {
+  position: relative;
+  z-index: 1;
+}
+.group-deck .member-menu {
+  margin: -0.5rem -0.5rem 0 0;
+}
+@media (hover: hover) {
+  .group-deck-name:hover {
+    color: var(--color-terracotta-deep);
+  }
 }
 .member-menu > summary {
   list-style: none;
@@ -2055,6 +2112,11 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.25rem 1.25rem;
   margin-top: 0.75rem;
+}
+@media (max-width: 374px) {
+  .badge-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (min-width: 900px) {
   .badge-list {
@@ -3817,6 +3879,15 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* In a list of groups a long name takes a second line. */
+.deck-row-text > .deck-row-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .deck-row-meta {
   display: flex;
   flex-wrap: wrap;
@@ -3975,6 +4046,15 @@ body {
   flex: 1;
   min-width: 0;
 }
+@media (max-width: 374px) {
+  .me-row {
+    gap: 0.625rem;
+    padding-inline: 0.875rem;
+  }
+  .me-row-label {
+    flex-shrink: 0;
+  }
+}
 .me-row-value {
   display: inline-flex;
   align-items: center;
@@ -3992,11 +4072,6 @@ body {
 }
 .me-row.is-signout .me-row-icon {
   color: var(--color-terracotta-deep);
-}
-.me-heading {
-  margin: 1.75rem 0 0.75rem;
-  font-size: 1.0625rem;
-  font-weight: 600;
 }
 .lang-tiles {
   display: grid;
@@ -4307,6 +4382,18 @@ body {
 @media (hover: hover) {
   .page-tabs .segmented-item:hover {
     color: var(--color-ink);
+  }
+}
+/* Five sections on a phone reach almost to the edges of the screen, so that their names keep apart. */
+@media (max-width: 479px) {
+  .group-tabs:has(> :nth-child(5)) {
+    margin-inline: -0.875rem;
+  }
+}
+@media (max-width: 374px) {
+  .group-tabs:has(> :nth-child(5)) .segmented-item {
+    font-size: 0.71875rem;
+    letter-spacing: -0.02em;
   }
 }
 @media (min-width: 640px) {
@@ -4719,15 +4806,6 @@ body {
   border: 0;
   background: none;
   box-shadow: none;
-}
-.chat-tab .chat-panel > h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 .chat-tab .chat-list {
   max-height: none;
@@ -7233,10 +7311,6 @@ html[data-fx="reduced"] .xp-float {
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
-:is(.teacher-class-name, .class-card-title, .deck-row-name) .flag {
-  margin-left: 0.5rem;
-  vertical-align: 0.05em;
-}
 .teacher-class-name a {
   color: inherit;
   text-decoration: none;
@@ -7365,6 +7439,11 @@ html[data-fx="reduced"] .xp-float {
   display: grid;
   gap: 1rem;
 }
+/* The way to the kiosk belongs to the choice of deck above it. */
+.assign-ready {
+  justify-self: start;
+  margin-block: -0.75rem -0.5rem;
+}
 .teacher-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -7378,6 +7457,7 @@ html[data-fx="reduced"] .xp-float {
 }
 .teacher-filter-grid {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: 0.75rem;
 }
@@ -7385,11 +7465,6 @@ html[data-fx="reduced"] .xp-float {
   .teacher-filter-grid {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
   }
-}
-.teacher-filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 .teacher-tag-filter {
   display: grid;
@@ -7406,6 +7481,9 @@ html[data-fx="reduced"] .xp-float {
 }
 .teacher-roster-person {
   flex-wrap: wrap;
+}
+.teacher-roster-table {
+  min-width: 0;
 }
 .teacher-roster-table thead th {
   white-space: normal;
@@ -7425,6 +7503,10 @@ html[data-fx="reduced"] .xp-float {
   gap: 0.35rem;
 }
 .teacher-students .admin-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
   margin-top: 1rem;
 }
 /* A long row scrolls sideways, but its button stays in sight. */
@@ -7491,13 +7573,6 @@ html[data-fx="reduced"] .xp-float {
   display: grid;
   gap: 0.75rem;
   min-width: 0;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  border: 0;
-}
-.join-options-panel legend {
-  margin-bottom: 0.5rem;
-  padding: 0;
 }
 .join-options-grid {
   display: grid;
@@ -7521,12 +7596,6 @@ html[data-fx="reduced"] .xp-float {
   height: 1.15rem;
   margin-top: 0.2rem;
   accent-color: var(--color-terracotta);
-}
-.join-toggle-hint {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 0.8125rem;
-  color: var(--color-ink-soft);
 }
 .join-code-row {
   display: flex;
@@ -7581,10 +7650,9 @@ html[data-fx="reduced"] .xp-float {
   align-items: center;
   gap: 0.5rem 0.375rem;
 }
-.join-link-meta-line {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--color-ink-soft);
+.join-link-rare {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--color-line);
 }
 
 .access-add-form {
@@ -7838,12 +7906,6 @@ dialog.join-projector[open] {
   margin-top: 0.25rem;
 }
 
-.chat-reto-hint {
-  margin: 0.5rem 0 0;
-  font-size: 0.75rem;
-  color: var(--color-ink-soft);
-}
-
 .qa-more {
   margin-top: 0.35rem;
 }
@@ -7901,6 +7963,9 @@ dialog.join-projector[open] {
   /* Roster and class progress: a name, one line of words and a bar for each deck (#10). */
   .class-progress-scroll {
     overflow-x: visible;
+  }
+  .class-progress-panel .class-progress-scroll {
+    margin-top: 1.25rem;
   }
   .class-progress-table {
     min-width: 0;
@@ -8053,17 +8118,15 @@ a.segmented-item {
   overflow-wrap: anywhere;
 }
 /* What comes next, under a thread. */
-.class-card-due {
+.class-card-head + * {
   padding-top: 0.875rem;
   border-top: 1px solid var(--color-line);
+}
+.class-card-due {
   font-size: 0.9375rem;
 }
 .class-card-due > .ui-icon {
   color: var(--color-terracotta-deep);
-}
-.class-card-due.is-none,
-.class-card-due.is-none > .ui-icon {
-  color: var(--color-ink-soft);
 }
 .class-week {
   display: grid;
@@ -9347,6 +9410,12 @@ a.segmented-item {
 }
 .lang-seg-item:has(input:checked) {
   color: var(--color-paper);
+}
+@media (max-width: 374px) {
+  .lang-seg-item {
+    gap: 0.375rem;
+    padding: 0 0.5rem;
+  }
 }
 .lang-seg-item:has(input:focus-visible) {
   outline: 2px solid var(--color-terracotta);

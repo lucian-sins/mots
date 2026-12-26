@@ -90,7 +90,7 @@ const share = (correct: number, total: number) => accuracyPercent(total > 0 ? co
         {r.decks.map((deck) => (
           <li class="py-2.5">
             <span class="flex items-baseline justify-between gap-3">
-              <span class="min-w-0 truncate font-medium">{deck.name}</span>
+              <span class="min-w-0 break-words font-medium">{deck.name}</span>
               {deck.dueAt && <span class="shrink-0 text-sm text-ink-soft">{fmt(t.teach.overview.due, { date: formatDate(deck.dueAt, locale) })}</span>}
             </span>
             <span class="class-progress-bar mt-1.5 block" aria-hidden="true"><span style={`width:${progressPercent(deck.met, deck.cards)}%`}></span></span>

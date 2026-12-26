@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { fmt, type Dict } from "../i18n";
+import { fmt, waiting, type Dict } from "../i18n";
 import { type GameMode, isPlayedIn } from "../lib/games";
 import type { LearntLang } from "../lib/lang";
 import { STUDY_SIZES, playHref } from "../lib/nav";
@@ -23,7 +23,7 @@ import { Icon } from "./ui/icons";
 import { Sheet } from "./ui/Sheet";
 
 type Labels = Dict["studyMode"] & {
-  eyebrow: string;
+  plurals: Pick<Dict["plurals"], "due" | "fresh">;
   groups: Record<string, string>;
   close: string;
   oneCard: string;
@@ -161,7 +161,7 @@ export default function StudyModeSheet({ lang, inline = false, decks: given, ini
       {inline && (
         <>
           <h1 class="picker-title">{labels.title}</h1>
-          <p class="picker-count">{fmt(labels.eyebrow, { fresh, due })}</p>
+          <p class="picker-count">{waiting(labels.plurals, due, fresh)}</p>
         </>
       )}
       <div role="radiogroup" aria-label={labels.title}>

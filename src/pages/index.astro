@@ -6,6 +6,7 @@ import { DeckCard } from "../components/DeckCard";
 import { fmt, getDict } from "../i18n";
 import { SESSION_COOKIE } from "../lib/config";
 import { iconSetSrc } from "../lib/icon-set";
+import { kioskStandSrc } from "../lib/kiosk-shelf";
 import { modeOf } from "../lib/lang";
 import { hashSessionToken, parseCookies } from "../lib/session";
 import { getStore } from "../lib/store";
@@ -33,6 +34,7 @@ const samples = (
 )
   .filter((deck) => deck.lang !== Astro.locals.locale)
   .slice(0, 3);
+const signs = [kioskStandSrc(samples[0]!.lang), iconSetSrc("headphones"), iconSetSrc("book-open"), iconSetSrc("bubbles")];
 ---
 
 <Layout title={t.home.title}>
@@ -78,7 +80,7 @@ const samples = (
       {
         t.home.features.map((feature, i) => (
           <li>
-            <img src={iconSetSrc((["pen", "headphones", "book-open", "bubbles"] as const)[i])} alt="" width="40" height="40" />
+            <img src={signs[i]} alt="" width="40" height="40" />
             <span>{feature}</span>
           </li>
         ))

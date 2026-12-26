@@ -35,6 +35,15 @@ export function extraNickname(fullName: string, nickname: string): string {
   return full === nick.toLowerCase() || full.split(/\s+/).includes(nick.toLowerCase()) ? "" : nick;
 }
 
+/** Who somebody is in a group, under their name: a teacher, whoever runs it, a helper; else their level alone. */
+export function roleLine(
+  person: { role: "owner" | "moderator" | "member"; level: string; teacher: boolean },
+  words: { teacherBadge: string; roles: Record<"owner" | "moderator", string> },
+): string {
+  if (person.teacher) return person.role === "moderator" ? `${words.teacherBadge} · ${words.roles.moderator}` : words.teacherBadge;
+  return [person.role === "member" ? "" : words.roles[person.role], person.level].filter(Boolean).join(" · ");
+}
+
 /** 0..100 width for a started/total progress bar. */
 export function progressPercent(started: number, total: number): number {
   if (!Number.isFinite(started) || !Number.isFinite(total) || total <= 0 || started <= 0) return 0;

@@ -123,7 +123,8 @@ const recentViews = recent;
                       </li>
                     </ul>
                   )}
-                  <div class="reading-text mt-3 leading-relaxed" lang={reading.lang}>
+                  <p class="mt-3 text-sm text-ink-soft">{t.reading.tapHint}</p>
+                  <div class="reading-text mt-2 leading-relaxed" lang={reading.lang}>
                     {reading.sentences.map((s) => (
                       <details class="sentence">
                         <summary>

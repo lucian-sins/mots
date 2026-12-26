@@ -4,7 +4,7 @@ import { avatarFor } from "../lib/avatar";
 import type { MemberBulkResult } from "../lib/groups";
 import { removalBlock } from "../lib/member-rules";
 import AvatarSvg from "./AvatarSvg";
-import { extraNickname } from "./teacher-ui";
+import { extraNickname, roleLine } from "./teacher-ui";
 import { ActionBar, type BarAction } from "./ui/ActionBar";
 import { ConfirmSheet } from "./ui/ConfirmSheet";
 import { SelectCheck } from "./ui/SelectCheck";
@@ -102,25 +102,23 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
   const hasLockedModerators = myRole === "moderator" && members.some((m) => m.role === "moderator" && m.userId !== me);
 
   return (
-    <section class="panel">
+    <section class="panel members-panel">
       {sel.active ? (
         <div class="card-select-bar">
           <SelectionBar count={sel.count} onExit={sel.clear} onSelectAll={sel.selectAll} allSelected={sel.allSelected} labels={ui} />
         </div>
       ) : null}
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="font-display text-2xl">{g.tabsMembers}</h2>
-        {canManage && canSelect && !sel.active ? (
-          <button type="button" class="btn-quiet" data-sel-trigger onClick={() => sel.enter()}>
-            {ui.select}
-          </button>
-        ) : null}
-      </div>
+      <h2 class="sr-only">{g.tabsMembers}</h2>
+      {canManage && canSelect && !sel.active ? (
+        <button type="button" class="btn-quiet members-select" data-sel-trigger onClick={() => sel.enter()}>
+          {ui.select}
+        </button>
+      ) : null}
       {sel.active ? (
         <p class="card-select-note mt-2">{hasLockedModerators ? `${b.noneRemovable} ${b.moderatorsNote}` : b.noneRemovable}</p>
       ) : null}
 
-      <ul {...sel.containerProps} class={`mt-4 space-y-3 ${sel.containerProps.class}`}>
+      <ul {...sel.containerProps} class={`space-y-3 ${sel.active ? "mt-4" : ""} ${sel.containerProps.class}`}>
         {members.map((m) => {
           const selectable = removable(m);
           const rp = selectable ? sel.rowProps(member(m.userId)) : null;
@@ -132,18 +130,14 @@ export default function MembersPanel({ groupId, me, myRole, members: initial, in
               <span class="min-w-0 flex-1">
                 <span class="member-name-line text-sm font-medium">
                   <span class="person-name min-w-0">
-                    <span class="truncate">
+                    <span class="break-words">
                       {main}
                       {m.userId === me ? ` (${g.you})` : ""}
                     </span>
                     {extraNickname(full, m.name) ? <span class="person-nick">{m.name}</span> : null}
                   </span>
-                  {m.teacher ? <span class="admin-badge is-role">{g.teacherBadge}</span> : null}
                 </span>
-                <span class="text-xs text-ink-soft">
-                  {g.roles[m.role]}
-                  {m.level ? ` · ${m.level}` : ""}
-                </span>
+                <span class="text-xs text-ink-soft">{roleLine(m, g)}</span>
               </span>
             </>
           );

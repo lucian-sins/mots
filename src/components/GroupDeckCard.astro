@@ -1,5 +1,5 @@
 ---
-/** One shared deck card on the group page: identity, highlight, study/copy and the teacher's highlight form. */
+/** One shared deck on the group page: the card opens it, and the rest (copy it, stop studying it, the teacher's highlight form) is a tap away. */
 import DeckTile from "./DeckTile.astro";
 import DeckLangs from "./DeckLangs.astro";
 import { Icon } from "./ui/icons";
@@ -13,6 +13,8 @@ interface Props {
   deck: GroupDeck;
   groupId: string;
   me: string;
+  /** The teacher of a class: their decks are what a class is made of, so their name is not repeated on each. */
+  host?: string;
   iAmTeacher: boolean;
   here: string;
   today: string;
@@ -20,25 +22,25 @@ interface Props {
   t: Dict;
 }
 
-const { deck, groupId, me, iAmTeacher, here, today, locale, t } = Astro.props;
+const { deck, groupId, me, host, iAmTeacher, here, today, locale, t } = Astro.props;
 const mine = deck.ownerId === me;
 // Never the owner's email (or a name derived from it): their nickname, else a neutral word.
 const owner = deck.ownerName && deck.ownerName !== deck.ownerId ? deck.ownerName : t.groups.someone;
 const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, today);
 ---
 
-<article class="panel p-5!">
-  <div class="flex flex-wrap items-start gap-3">
+<article class="panel p-5! group-deck">
+  <div class="flex items-start gap-3">
     <DeckTile deck={{ id: deck.deckId, name: deck.name, emoji: deck.emoji, color: deck.color, cover: deck.cover }} size={48} />
     <div class="min-w-0 flex-1">
-      <a href={`/app/decks/${deck.deckId}`} class="font-display text-xl no-underline hover:text-terracotta">{deck.name}</a>
+      <a href={`/app/decks/${deck.deckId}`} class="group-deck-name font-display text-xl">{deck.name}</a>
       <p class="facts text-sm">
         {isMode(deck.mode) && <span><DeckLangs mode={deck.mode} /></span>}
         <span>{plural(t.plurals.cards, deck.cardCount)}</span>
-        <span>{mine ? t.groups.yours : fmt(t.groups.by, { name: owner })}</span>
-        {!mine && <span>{deck.permission === "edit" ? t.groups.canEdit : t.groups.viewOnly}</span>}
+        {(mine || deck.ownerId !== host) && <span>{mine ? t.groups.yours : fmt(t.groups.by, { name: owner })}</span>}
+        {!mine && deck.permission === "edit" && <span>{t.groups.canEdit}</span>}
         {!mine && deck.studying && (
-          <span class="with-sign studying-sign"><Icon name="check" size={16} />{t.groups.studying}</span>
+          <span><span class="with-sign studying-sign"><Icon name="check" size={16} />{t.groups.studying}</span></span>
         )}
       </p>
       {
@@ -54,25 +56,34 @@ const pastDue = deck.featured && deck.dueAt !== "" && isPastDue(deck.dueAt, toda
         )
       }
     </div>
+    {!mine && (
+      <details class="member-menu">
+        <summary class="btn-round" aria-label={t.ui.more} title={t.ui.more}><Icon name="more" size={20} /></summary>
+        <div class="member-menu-body">
+          <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+            <input type="hidden" name="op" value="copy" />
+            <button type="submit">{t.groups.copy}</button>
+          </form>
+          {deck.studying && (
+            <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
+              <input type="hidden" name="op" value="study" />
+              <input type="hidden" name="redirect" value={`${here}#decks`} />
+              <input type="hidden" name="studying" value="off" />
+              <button type="submit">{t.groups.stopStudying}</button>
+            </form>
+          )}
+        </div>
+      </details>
+    )}
   </div>
   {
-    !mine && (
-      <div class="mt-4 flex flex-wrap gap-2">
-        <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
-          <input type="hidden" name="op" value="study" />
-          <input type="hidden" name="redirect" value={here} />
-          <input type="hidden" name="studying" value={deck.studying ? "off" : "on"} />
-          <button class:list={[deck.studying ? "btn-ghost" : "btn-primary", "btn-sm"]} type="submit">
-            {deck.studying ? t.groups.stopStudying : t.groups.study}
-          </button>
-        </form>
-        <form method="post" action={`/api/decks/${deck.deckId}/sharing`}>
-          <input type="hidden" name="op" value="copy" />
-          <button class="btn-quiet" type="submit">
-            {t.groups.copy}
-          </button>
-        </form>
-      </div>
+    !mine && !deck.studying && (
+      <form method="post" action={`/api/decks/${deck.deckId}/sharing`} class="mt-4">
+        <input type="hidden" name="op" value="study" />
+        <input type="hidden" name="redirect" value={`${here}#decks`} />
+        <input type="hidden" name="studying" value="on" />
+        <button class="btn-primary btn-sm" type="submit">{t.groups.study}</button>
+      </form>
     )
   }
   {

@@ -1,6 +1,7 @@
 import { type ArticleMode, type Mode, defaultArticles } from "../lib/lang";
 import { useState } from "preact/hooks";
 import type { Dict } from "../i18n";
+import { articleChoice } from "./deck-directions";
 import { go } from "../lib/go";
 import { DeckDirection } from "./DeckDirection";
 import { Sheet } from "./ui/Sheet";
@@ -108,7 +109,7 @@ export default function NewDeckSheet({
                 {articlesLabel}
                 <select class="input mt-1.5" value={articleMode} onChange={(event) => setArticleMode((event.currentTarget as HTMLSelectElement).value as ArticleMode)}>
                   {DECK_ARTICLES.map((m) => (
-                    <option key={m} value={m}>{articleLabels[m]}</option>
+                    <option key={m} value={m}>{articleChoice(articleLabels, m, mode)}</option>
                   ))}
                 </select>
               </label>

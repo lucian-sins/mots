@@ -6,11 +6,13 @@ import { Icon } from "./ui/icons";
 
 interface Props {
   tasks: ClassTask[];
+  /** On the page of the class itself, which need not be named again. */
+  inClass?: boolean;
   locale: Locale;
   t: Dict;
 }
 
-const { tasks, locale, t } = Astro.props;
+const { tasks, inClass = false, locale, t } = Astro.props;
 const l = t.classWork;
 const view = (task: ClassTask) =>
   task.kind === "live"
@@ -19,7 +21,7 @@ const view = (task: ClassTask) =>
       ? { tag: l.test, href: `/app/test/${task.id}`, go: l.testDo }
       : { tag: l.deck, href: `/app/decks/${task.id}`, go: l.deckGo };
 const facts = (task: ClassTask) =>
-  [view(task).tag, task.className, task.kind !== "live" && task.dueAt ? fmt(l.due, { date: formatDate(task.dueAt, locale) }) : "", task.kind !== "live" && task.reminder ? fmt(l.from, { name: task.reminder }) : ""].filter(Boolean);
+  [view(task).tag, inClass ? "" : task.className, task.kind !== "live" && task.dueAt ? fmt(l.due, { date: formatDate(task.dueAt, locale) }) : "", task.kind !== "live" && task.reminder ? fmt(l.from, { name: task.reminder }) : ""].filter(Boolean);
 ---
 
 {
