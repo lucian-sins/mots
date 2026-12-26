@@ -28,8 +28,10 @@ export type LifeMove =
   | "blink"
   /** Light on water: comes and goes, softly. */
   | "shimmer"
-  /** Turns round and round. */
+  /** Turns round and round, against the clock. */
   | "turn"
+  /** Turns with the clock. */
+  | "clock"
   /** Goes `by` = [x, y] units and comes back. */
   | "travel"
   /** A leaf: comes down `by` = [x, y] units, lies there, is gone. */
@@ -51,7 +53,7 @@ export interface LifePart {
   /** Where it is, in units of the picture. */
   box: Box;
   move?: LifeMove;
-  /** How far (see LifeMove). */
+  /** How far (see LifeMove). Less than 0 = the other way: a drop that runs down is steam upside down. */
   by?: number | readonly [number, number];
   /** The fixed point of what swings, leans or turns. */
   at?: readonly [number, number];
@@ -177,6 +179,81 @@ export const SCENE_LIFE: Record<CoverKey, readonly LifePart[]> = {
     { art: "little", box: [928, 216, 60, 84], move: "bob", by: 5, at: [958, 260], time: 8, ahead: 3 },
     { art: "second", box: [430, 172, 104, 146], move: "bob", by: 7, at: [482, 240], time: 10, ahead: 6 },
     { art: "great", box: [566, 44, 308, 446], move: "bob", by: 11, at: [720, 230], time: 12 },
+  ],
+
+  // Only for decks of English.
+  london: [
+    { art: "cloud", box: [528, 50, 196, 86], move: "travel", by: [64, 0], time: 54 },
+    { art: "hand", box: spot(52, 414, 246.4), move: "clock", at: [414, 246.4], time: 60 },
+    { art: "light", box: spot(108, 344, 351), move: "glow", time: 4.8 },
+  ],
+  tea: [
+    { art: "wisp", box: [668, 584, 44, 98], move: "steam", by: 30, time: 5.2 },
+    { art: "wisp", box: [646, 592, 44, 98], move: "steam", by: 30, time: 5.2, ahead: 1.7 },
+    { art: "wisp", box: [690, 594, 44, 98], move: "steam", by: 30, time: 5.2, ahead: 3.5 },
+    { art: "drop", box: [430, 172, 20, 30], move: "steam", by: -170, time: 7, ahead: 2 },
+    { art: "drop", box: [716, 304, 20, 30], move: "steam", by: -130, time: 8.5, ahead: 6 },
+    { art: "drop", box: [906, 176, 20, 30], move: "steam", by: -170, time: 7.6, ahead: 4 },
+  ],
+  pier: [
+    { art: "gull", box: [676, 36, 172, 72], move: "bob", by: 8, at: [766, 84], time: 7 },
+    { art: "water-a", box: [200, 610, 900, 180], move: "shimmer", time: 4.6 },
+    { art: "water-b", box: [200, 610, 900, 180], move: "shimmer", time: 4.6, ahead: 2.3 },
+  ],
+  newyork: [
+    { art: "red", box: spot(36, 848, 220), move: "blink", time: 8 },
+    { art: "green", box: spot(36, 848, 284), move: "blink", time: 8, ahead: 4 },
+    { art: "steam", box: [336, 568, 62, 48], move: "steam", by: 104, time: 7 },
+    { art: "steam", box: [336, 568, 62, 48], move: "steam", by: 104, time: 7, ahead: 2.3 },
+    { art: "steam", box: [336, 568, 62, 48], move: "steam", by: 104, time: 7, ahead: 4.6 },
+  ],
+  diner: [
+    { art: "bulbs-a", box: [820, 138, 200, 196], move: "blink", time: 2 },
+    { art: "bulbs-b", box: [820, 138, 200, 196], move: "blink", time: 2, ahead: 1 },
+    { art: "stars-a", box: [290, 4, 970, 156], move: "shimmer", time: 6 },
+    { art: "stars-b", box: [290, 4, 970, 156], move: "shimmer", time: 6, ahead: 3 },
+  ],
+
+  // Only for decks of Brazilian Portuguese.
+  rio: [
+    { art: "car", box: [496, 286, 52, 50], move: "travel", by: [214, -136], time: 60 },
+    { art: "crown-left", box: [210, 110, 350, 290], move: "sway", by: 2.2, at: [384, 242], time: 6.5 },
+    { art: "crown-right", box: [870, 230, 276, 232], move: "sway", by: 2.6, at: [1008, 336], time: 5.6, ahead: 2 },
+    { art: "sail", box: [600, 478, 76, 96], move: "bob", by: 3, at: [640, 570], time: 5 },
+  ],
+  salvador: [
+    { art: "kite", box: [396, 110, 112, 306], move: "bob", by: 10, at: [452, 330], time: 8 },
+    { art: "ribbons-a", box: [256, 632, 116, 120], move: "sway", by: 3, at: [312, 644], time: 4.6 },
+    { art: "ribbons-b", box: [370, 632, 116, 120], move: "sway", by: 3, at: [426, 644], time: 4.6, ahead: 1.6 },
+  ],
+  quiosque: [
+    { art: "cloud", box: [494, 10, 212, 88], move: "travel", by: [70, 0], time: 56 },
+    { art: "crown", box: [826, 66, 318, 262], move: "sway", by: 2.2, at: [985, 190], time: 6.2 },
+  ],
+  amazonia: [
+    { art: "head", box: [790, 200, 180, 90], move: "sway", by: 5, at: [930, 268], time: 6 },
+    {
+      box: [524, 490, 72, 52],
+      move: "flutter",
+      time: 21,
+      inside: [
+        { art: "wing-left", box: [524, 490, 36, 52], move: "flap", at: [560, 520], time: 0.5 },
+        { art: "wing-right", box: [560, 490, 36, 52], move: "flap", at: [560, 520], time: 0.5 },
+      ],
+    },
+    { art: "light-a", box: [320, 560, 640, 170], move: "shimmer", time: 4.6 },
+    { art: "light-b", box: [320, 560, 640, 170], move: "shimmer", time: 4.6, ahead: 2.3 },
+  ],
+  junina: [
+    { art: "glow", box: spot(360, 668, 590), move: "glow", time: 3.4 },
+    { art: "flags-b", box: [300, 100, 740, 206], move: "bob", by: 3, at: [670, 120], time: 7, ahead: 3 },
+    { art: "flags-a", box: [300, 98, 740, 170], move: "bob", by: 3, at: [670, 120], time: 7 },
+    { art: "balloon", box: [742, 186, 98, 192], move: "bob", by: 8, at: [791, 262], time: 9, ahead: 2 },
+    ...([[668, 470, 0], [640, 500, 1.4], [700, 490, 2.7]] as const).map(
+      ([x, y, ahead]): LifePart => ({ art: "spark", box: spot(12, x, y), move: "steam", by: 130, time: 4, ahead }),
+    ),
+    { art: "fire", box: [566, 430, 204, 230], move: "sway", by: 2.4, at: [668, 656], time: 2.6 },
+    { art: "heart", box: [606, 526, 124, 134], move: "sway", by: 3.5, at: [668, 656], time: 1.9, ahead: 0.7 },
   ],
 };
 

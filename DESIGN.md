@@ -262,7 +262,7 @@ Cards and panels 1.25rem, sheets of rows and segmented controls 1rem, buttons an
 
 ## Pictures
 
-All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: sixteen scenes for the deck cards with the parts that move in them, one badge and one printed paper per scene, the icons for groups and classes, and the logo. After changing one, raise `DRAWN` in `src/lib/drawn.ts` (its address) and `VERSION` in `public/sw.js` (what devices have stored).
+All pictures are drawn in code (`scripts/art/`) and written to `public/` by `node scripts/build-art.mjs`: the scenes for the deck cards (eleven for every language, and five of its own for each language that can be learnt) with the parts that move in them, one badge and one printed paper per scene, the icons for groups and classes, and the logo. After changing one, raise `DRAWN` in `src/lib/drawn.ts` (its address) and `VERSION` in `public/sw.js` (what devices have stored).
 
 - **One palette** (`C` in `scripts/art/kit.mjs`): the app's colours with the lights and shades a flat picture needs. No colour outside it.
 - **Flat shapes, light from the top left.** Two or three tones per thing, a hard-edged shade on the side away from the light. No outlines, textures, noise, glow or soft gradients.

@@ -1,6 +1,7 @@
 // What moves in the scenes, drawn at its place in the picture (1280 × 800); src/lib/scene-life.ts says
 // where it is cut out and how it moves. Each drawing is the part at rest.
 import { C, at, circle, clipped, ellipse, group, line, path, poly, range, rect } from "./kit.mjs";
+import { LIFE2 } from "./life2.mjs";
 import { BULBS, cloud, surf } from "./scenes2.mjs";
 import { cypress } from "./things.mjs";
 
@@ -204,4 +205,5 @@ export const LIFE = {
   cinema: { "bulbs-a": bulbs(0), "bulbs-b": bulbs(1) },
   moulin: { cloud: millCloud, sails },
   montgolfiere: { great, second, little },
+  ...LIFE2,
 };

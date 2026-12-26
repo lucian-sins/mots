@@ -24,9 +24,11 @@ import {
   paperSrc,
   parseCoverChoice,
   pickLeastUsedCover,
+  scenesOf,
 } from "../src/lib/deck-covers";
 import { DeckRepo } from "../src/lib/decks";
 import { GroupRepo } from "../src/lib/groups";
+import { LEARNT_LANGS } from "../src/lib/lang";
 
 const ANA = "ana@example.com";
 const BEN = "ben@example.com";
@@ -44,7 +46,9 @@ async function setup() {
   return { client, decks: new DeckRepo(client), groups: new GroupRepo(client) };
 }
 
-const LAST = COVER_KEYS[COVER_KEYS.length - 1];
+/** What a French deck can get. */
+const FRENCH = scenesOf("fr");
+const LAST = FRENCH[FRENCH.length - 1];
 
 const make = (decks: DeckRepo, name: string, extra: { cover?: string } = {}, user = ANA) =>
   decks.createDeck(user, { name, mode: "esfr", articleMode: "definite", ...extra });
@@ -56,9 +60,13 @@ const seq = (...values: number[]) => {
 };
 
 describe("cover assets", () => {
-  it("has sixteen keys, each with a scene, a badge, a printed paper and a name", () => {
-    expect(COVER_KEYS).toHaveLength(16);
-    expect(new Set(COVER_KEYS).size).toBe(16);
+  it("has eleven scenes for every language and five for each one, each with a badge, a printed paper and a name", () => {
+    const shared = scenesOf("fr").filter((key) => scenesOf("en").includes(key));
+    expect(shared).toHaveLength(11);
+    const own = LEARNT_LANGS.map((lang) => scenesOf(lang).filter((key) => !shared.includes(key)));
+    for (const keys of own) expect(keys).toHaveLength(5);
+    expect(new Set([...shared, ...own.flat()]).size).toBe(11 + 5 * LEARNT_LANGS.length);
+    expect(new Set(COVER_KEYS).size).toBe(COVER_KEYS.length);
     for (const key of COVER_KEYS) {
       for (const [src, max] of [[coverSrc(key), 200_000], [coverSrcSmall(key), 80_000], [badgeSrc(key), 60_000], [paperSrc(key), 20_000]] as const) {
         const file = new URL(`../public${src}`, import.meta.url);
@@ -114,15 +122,25 @@ describe("cover validation", () => {
 
 describe("least-used random pick", () => {
   it("picks among all of them when nothing is in use, by the injected random number", () => {
-    expect(pickLeastUsedCover([], seq(0))).toBe(COVER_KEYS[0]);
+    expect(pickLeastUsedCover([], seq(0))).toBe(FRENCH[0]);
     expect(pickLeastUsedCover([], seq(0.999))).toBe(LAST);
-    expect(pickLeastUsedCover([], seq(0.5))).toBe(COVER_KEYS[8]);
+    expect(pickLeastUsedCover([], seq(0.5))).toBe(FRENCH[8]);
+  });
+
+  it("never gives a deck the scenes of another language", () => {
+    const got = (lang: "fr" | "en") => new Set(Array.from({ length: 40 }, (_, i) => pickLeastUsedCover([], seq(i / 40), lang)));
+    expect([...got("fr")].sort()).toEqual([...scenesOf("fr")].sort());
+    expect([...got("en")].sort()).toEqual([...scenesOf("en")].sort());
+    expect(got("en").has("london")).toBe(true);
+    expect(got("en").has("montmartre")).toBe(false);
+    expect(got("fr").has("london")).toBe(false);
+    expect(got("fr").has("rio")).toBe(false);
   });
 
   it("only picks from the least-used covers", () => {
     const inUse = ["cafe-matinal", "cafe-matinal", "train", "jardin"];
     // never used: the thirteen others
-    const pool = COVER_KEYS.filter((key) => !inUse.includes(key));
+    const pool = FRENCH.filter((key) => !inUse.includes(key));
     expect(pool).toHaveLength(13);
     for (const r of [0, 0.2, 0.4, 0.6, 0.8, 0.999]) expect(pool).toContain(pickLeastUsedCover(inUse, seq(r)));
     expect(pickLeastUsedCover(inUse, seq(0))).toBe(pool[0]);
@@ -130,9 +148,9 @@ describe("least-used random pick", () => {
   });
 
   it("starts the second round once every cover has been used once", () => {
-    const once = [...COVER_KEYS];
-    expect(pickLeastUsedCover(once, seq(0))).toBe(COVER_KEYS[0]);
-    const twiceExceptTwo = [...COVER_KEYS, ...COVER_KEYS.filter((key) => key !== "marche" && key !== "atelier")];
+    const once = [...FRENCH];
+    expect(pickLeastUsedCover(once, seq(0))).toBe(FRENCH[0]);
+    const twiceExceptTwo = [...FRENCH, ...FRENCH.filter((key) => key !== "marche" && key !== "atelier")];
     const pool = new Set([0, 0.4, 0.6, 0.999].map((r) => pickLeastUsedCover(twiceExceptTwo, seq(r))));
     expect([...pool].sort()).toEqual(["atelier", "marche"]);
   });
@@ -145,8 +163,8 @@ describe("least-used random pick", () => {
   it("gives as many decks as there are covers a different one each, whatever the random numbers are", () => {
     const rng = Math.random;
     const used: string[] = [];
-    for (let i = 0; i < COVER_KEYS.length; i++) used.push(pickLeastUsedCover(used, rng));
-    expect(new Set(used).size).toBe(COVER_KEYS.length);
+    for (let i = 0; i < FRENCH.length; i++) used.push(pickLeastUsedCover(used, rng));
+    expect(new Set(used).size).toBe(FRENCH.length);
   });
 });
 
@@ -205,8 +223,8 @@ describe("decks and covers", () => {
   it("random picks the covers the user's own non-archived decks use least", async () => {
     const { decks } = await setup();
     const seen: string[] = [];
-    for (let i = 0; i < COVER_KEYS.length; i++) seen.push((await decks.createDeck(ANA, { name: `D${i}`, mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0.3 + i / 100))).cover);
-    expect(new Set(seen).size).toBe(COVER_KEYS.length);
+    for (let i = 0; i < FRENCH.length; i++) seen.push((await decks.createDeck(ANA, { name: `D${i}`, mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0.3 + i / 100))).cover);
+    expect(new Set(seen).size).toBe(FRENCH.length);
     // The next deck starts over; the one after it picks something else.
     const next = await decks.createDeck(ANA, { name: "Next", mode: "esfr", articleMode: "definite", cover: RANDOM_COVER }, seq(0));
     expect(next.cover).toBe(COVER_KEYS[0]);

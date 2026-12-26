@@ -3,6 +3,8 @@
 // What moves is left out here: it is drawn in life.mjs and laid over the picture (src/lib/scene-life.ts).
 import { C, at, circle, clipped, dice, ellipse, group, line, path, poly, range, rect } from "./kit.mjs";
 import { MORE } from "./scenes2.mjs";
+import { ENGLISH } from "./scenes3.mjs";
+import { BRAZILIAN } from "./scenes4.mjs";
 import { bistroChair, croissant, cup, openBook, sprig, topiary } from "./things.mjs";
 
 const W = 1280;
@@ -595,4 +597,6 @@ export const SCENES = {
   atelier: desk,
   train,
   ...MORE,
+  ...ENGLISH,
+  ...BRAZILIAN,
 };

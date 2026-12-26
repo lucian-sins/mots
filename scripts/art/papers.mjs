@@ -1,6 +1,6 @@
 // The paper behind a deck's card on wide screens: a small pattern taken from its scene, tone on tone,
 // like the endpapers of a book. 144 × 144, repeats in both directions.
-import { at, circle, group, line, path, range, rect } from "./kit.mjs";
+import { at, circle, ellipse, group, line, path, range, rect } from "./kit.mjs";
 
 const cup = (a, b) => [path("M-20 -14H16V-4C16 9 8 16 -2 16S-20 9 -20 -4Z", a), line("M17 -9h3a7 7 0 0 1 0 14h-5", a, 4), rect(-24, 20, 44, 4.5, a, 2.2), line("M-13 -7V-3C-13 3 -11 7 -7 9", b, 3)];
 const croissant = (a, b) => [path("M-27 11C-28 1 -20 -9 -9 -13C-4 -16 5 -16 10 -13C21 -9 28 1 27 11C26 15 21 15 18 12C12 7 6 6 0 6S-12 7 -18 12C-21 15 -26 15 -27 11Z", a), line("M-9 -12L-6 5M9 -12L6 5M-20 -5L-14 7M20 -5L14 7", b, 2.5)];
@@ -36,6 +36,27 @@ const sunflower = (a, b) => [range(12, (i) => group(path("M0 -9C-6 -15 -5 -23 0 
 const balloon = (a, b) => [path("M0 -30C15 -30 24 -20 24 -8C24 5 13 11 7 20H-7C-13 11 -24 5 -24 -8C-24 -20 -15 -30 0 -30Z", a), line("M0 -28C-10 -20 -11 4 -4 18M0 -28C10 -20 11 4 4 18", b, 2.5), rect(-5.5, 23, 11, 8, a, 2)];
 const cloudlet = (a) => path("M-24 12C-32 12 -33 1 -25 -1C-25 -9 -16 -12 -11 -8C-8 -19 6 -21 11 -11C18 -14 25 -8 23 -1C32 0 32 12 24 12Z", a);
 
+const decker = (a, b) => [path("M-30 18V-16C-30 -20 -28 -22 -24 -22H20C26 -22 28 -19 28.5 -14L30 2V18Z", a), ...range(4, (i) => rect(-25 + i * 13, -16, 9, 10, b, 1.5)), ...range(3, (i) => rect(-25 + i * 13, 2, 9, 9, b, 1.5)), rect(-30, -3, 59, 2.5, b), ...[-16, 16].map((x) => [circle(x, 19, 8, b), circle(x, 19, 5.5, a)])];
+const phoneBox = (a, b) => [path("M-16 28V-18C-16 -24 -8 -28 0 -28S16 -24 16 -18V28Z", a), rect(-10, -18, 20, 4, b, 1), ...range(4, (j) => range(3, (i) => rect(-10 + i * 7.2, -10 + j * 8, 5.6, 6, b, 0.8)))];
+const teapot = (a, b) => [line("M17 -7C31 -11 35 4 18 14", a, 4.5), path("M-16 -5C-24 -6 -25 -16 -32 -18C-33 -9 -30 10 -14 15Z", a), path("M-19 3C-19 -9 -11 -15 0 -15S19 -9 19 3S11 22 0 22S-19 15 -19 3Z", a), path("M-11 -14C-10 -21 10 -21 11 -14Z", a), circle(0, -23, 3.5, a), line("M-12 3C-12 -3 -9 -7 -5 -9M-10 -12.5H10", b, 2.5)];
+const cupcake = (a, b) => [path("M-16 3H16L11 27H-11Z", a), line("M-8 9L-5.5 22M0 9V22M8 9L5.5 22", b, 2.5), path("M-21 0C-25 -9 -17 -13 -13 -12C-15 -20 -7 -23 -3 -21C-1 -28 9 -27 8 -20C15 -20 16 -14 13 -12C19 -12 25 -8 21 0Z", a, { stroke: b, "stroke-width": 2 }), circle(3, -28, 4, a)];
+const fish = (a, b) => group([path("M-32 0C-20 -16 4 -18 18 -4L32 -14C29 -5 29 5 32 14L18 4C4 18 -20 16 -32 0Z", a), circle(-21, -3, 2.4, b), line("M-13 -9C-10 -3 -10 3 -13 9M-2 -5C1 -2 1 2 -2 5M7 -4C10 -1 10 2 7 4", b, 2.5)], { transform: "rotate(-14)" });
+const chips = (a, b) => [...[[-13, -10], [-6, -3], [1, 5], [8, -6], [14, 11]].map(([x, turn]) => group(rect(-3, -30, 6, 34, a, 1, { stroke: b, "stroke-width": 1.5 }), { transform: `translate(${x} 4) rotate(${turn})` })), path("M-22 -8C-14 -2 14 -2 22 -8L16 26H-16Z", a), line("M-13 5L-9 18M-4 7L-3 18", b, 2.5)];
+const cab = (a, b) => [rect(-8, -23, 16, 8, a, 2), path("M-32 13V2C-32 -2 -29 -4 -26 -5L-19 -6L-13 -14C-12 -16 -10 -16.5 -7 -16.5H7C10 -16.5 12 -15.5 14 -13.5L21 -6L27 -4.5C31 -3.5 32 -1 32 2V13Z", a), path("M-13 -6L-8 -12H-1V-6ZM3 -12H8L14 -6H3Z", b), ...range(8, (i) => rect(-22 + i * 5.5, i % 2 ? 2 : -1.5, 5.5, 3.5, b)), ...[-17, 17].map((x) => [circle(x, 13, 9, b), circle(x, 13, 6.5, a)])];
+const towers = (a, b) => [path("M-3 28V-18H0V-24H4L6 -34L8 -24H12V-18H15V-8H19V28Z", a), path("M-22 28V-6H-19C-19 -13 -15 -17 -14 -23C-13 -17 -9 -13 -9 -6H-6V28Z", a), line("M4 -10V20M10 -10V20M-14 0V20", b, 2.5)];
+const cactus = (a, b) => [line("M0 6H-14V-9M0 12H14V-4", a, 9), path("M-7 28V-21A7 7 0 0 1 7 -21V28Z", a), line("M0 -20V20", b, 2.5), rect(-20, 26, 40, 5, a, 2.5)];
+const palm = (a) => [path("M-3 30C-1 14 0 0 3 -12L8 -11C6 2 5 16 6 30Z", a), ...[[-150, 26], [-178, 25], [-112, 21], [-68, 21], [-30, 26], [-2, 25]].map(([turn, l]) => group(path(`M0 0C${l * 0.3} -8 ${l * 0.8} -7 ${l} 3C${l * 0.7} 3 ${l * 0.3} 4 0 3Z`, a), { transform: `translate(5 -12) rotate(${turn}) scale(1 ${Math.abs(turn) > 90 ? -1 : 1})` })), circle(1, -9, 3.5, a), circle(8, -8, 3.5, a)];
+/** The waves of black and white stones on the promenade of Copacabana. */
+const promenade = (a) => [-14, 2, 18].map((y) => path(`M-34 ${y}C-26 ${y - 16} -20 ${y - 16} -12 ${y}S2 ${y + 12} 10 ${y}S24 ${y - 16} 34 ${y - 2}V${y + 4}C24 ${y - 8} 18 ${y - 4} 10 ${y + 7}S-4 ${y + 17} -12 ${y + 7}S-26 ${y - 6} -34 ${y + 6}Z`, a));
+const drum = (a, b) => [path("M-22 -14V14C-22 28 22 28 22 14V-14Z", a), ellipse(0, -14, 22, 9, a, { stroke: b, "stroke-width": 2.5 }), line("M-22 3L-14 15L-7 5L0 17L7 5L14 15L22 3", b, 3)];
+const kite = (a, b) => group([path("M0 -30L18 -8L0 18L-18 -8Z", a), line("M0 -30V18M-18 -8H18", b, 2.5), line("M0 18C6 22 -5 25 1 31", a, 2.5), path("M0 24L-7 20V28ZM0 24L7 20V28Z", a)], { transform: "rotate(22)" });
+const coconut = (a, b) => [line("M5 -18L12 -32L20 -34", a, 4), path("M-24 2C-24 -12 -14 -19 0 -19S24 -12 24 2S13 26 0 26S-24 16 -24 2Z", a), ellipse(0, -11, 13, 4.5, b), line("M-16 4C-16 10 -13 15 -9 18", b, 2.5)];
+const pineapple = (a, b) => [path("M-14 8C-14 -5 -8 -11 0 -11S14 -5 14 8S8 29 0 29S-14 21 -14 8Z", a), ...[-52, -26, 0, 26, 52].map((turn) => group(path("M0 0C-5 -7 -4 -16 0 -23C4 -16 5 -7 0 0Z", a), { transform: `translate(0 -9) rotate(${turn})` })), line("M-12 0L8 24M-13 11L0 27M-3 -10L13 10M12 0L-8 24M13 11L0 27M3 -10L-13 10", b, 2)];
+const jungleLeaf = (a, b) => group([path("M0 28C-24 20 -28 -8 0 -30C28 -8 24 20 0 28Z", a), line("M0 32V-22M0 -8L-11 -14M0 4L-17 -3M0 16L-15 11M0 -8L11 -14M0 4L17 -3M0 16L15 11", b, 2.8)], { transform: "rotate(-24)" });
+const lily = (a, b) => [...[-64, 64, -34, 34, 0].map((turn) => group(path("M0 0C-10 -10 -10 -26 0 -36C10 -26 10 -10 0 0Z", a, { stroke: b, "stroke-width": 2 }), { transform: `translate(0 14) rotate(${turn})` })), ellipse(0, 18, 25, 6, a)];
+const pennants = (a, b) => [line("M-34 -18C-18 -8 18 -8 34 -18", a, 3), ...[[-22, -13], [0, -10], [22, -13]].map(([x, y]) => path(`M${x - 8} ${y}H${x + 8}V${y + 24}L${x} ${y + 17}L${x - 8} ${y + 24}Z`, a, { stroke: b, "stroke-width": 1.5 }))];
+const corn = (a, b) => group([path("M-10 6C-11 -12 -6 -28 0 -30C6 -28 11 -12 10 6Z", a), line("M-9 -4H9M-8.5 -12H8.5M-6 -20H6M-3.5 4V-26M3.5 4V-26", b, 1.8), path("M0 28C-14 24 -19 8 -15 -8C-8 -4 -2 8 0 28ZM0 28C14 24 19 8 15 -8C8 -4 2 8 0 28Z", a, { stroke: b, "stroke-width": 1.5 })], { transform: "rotate(18)" });
+
 const paper = (ground, tone, one, two) => () => [rect(0, 0, 144, 144, ground), at(36, 38, one(tone, ground)), at(108, 110, one(tone, ground)), at(108, 38, two(tone, ground)), at(36, 110, two(tone, ground))];
 
 export const PAPERS = {
@@ -55,4 +76,14 @@ export const PAPERS = {
   cinema: paper("#cdd4dd", "#b9c3d0", reel, star),
   moulin: paper("#dce4c9", "#cad6b1", mill, sunflower),
   montgolfiere: paper("#f3d3c1", "#ebc0aa", balloon, cloudlet),
+  london: paper("#d3dbde", "#bfcbd0", decker, phoneBox),
+  tea: paper("#eed4cc", "#e3beb3", teapot, cupcake),
+  pier: paper("#d2e3e2", "#bad3d5", fish, chips),
+  newyork: paper("#f4e1ae", "#ebcf8a", cab, towers),
+  diner: paper("#f0c7b0", "#e6af94", cactus, star),
+  rio: paper("#cfe0d4", "#b8d0bf", palm, promenade),
+  salvador: paper("#f3d8ae", "#e8c48d", drum, kite),
+  quiosque: paper("#ece4c4", "#dbd0a2", coconut, pineapple),
+  amazonia: paper("#cbd8bf", "#b6c8a8", jungleLeaf, lily),
+  junina: paper("#ddd0de", "#ccbbd0", pennants, corn),
 };

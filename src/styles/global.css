@@ -8546,6 +8546,9 @@ a.segmented-item {
   .life-turn {
     animation: life-turn 36s linear infinite;
   }
+  .life-clock {
+    animation: life-turn 60s linear infinite reverse;
+  }
   .life-travel {
     animation: life-travel 50s cubic-bezier(0.37, 0, 0.63, 1) infinite;
   }

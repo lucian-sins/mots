@@ -1,5 +1,6 @@
 /**
- * Deck covers: sixteen illustrated scenes (`public/decks/covers/<key>.webp`), each with a badge
+ * Deck covers: illustrated scenes (`public/decks/covers/<key>.webp`), eleven for every language and
+ * five of its own for each language that can be learnt. Each has a badge
  * (`public/decks/badges/<key>.webp`) and a printed paper (`public/decks/papers/<key>.svg`), all
  * drawn by `scripts/build-art.mjs`. What moves in a scene is in `scene-life.ts`.
  *
@@ -30,11 +31,21 @@ export const COVER_KEYS = [
   "cinema",
   "moulin",
   "montgolfiere",
+  "london",
+  "tea",
+  "pier",
+  "newyork",
+  "diner",
+  "rio",
+  "salvador",
+  "quiosque",
+  "amazonia",
+  "junina",
 ] as const;
 
 export type CoverKey = (typeof COVER_KEYS)[number];
 
-/** French titles of the scenes (proper names, not translated). */
+/** Titles of the scenes (proper names, not translated). */
 export const COVER_NAMES: Record<CoverKey, string> = {
   "cafe-matinal": "Café Matinal",
   bibliotheque: "La Bibliothèque",
@@ -52,10 +63,29 @@ export const COVER_NAMES: Record<CoverKey, string> = {
   cinema: "Le Petit Cinéma",
   moulin: "Le Moulin",
   montgolfiere: "En Montgolfière",
+  london: "London Street",
+  tea: "Afternoon Tea",
+  pier: "Seaside Pier",
+  newyork: "New York Street",
+  diner: "Desert Diner",
+  rio: "Rio de Janeiro",
+  salvador: "Pelourinho",
+  quiosque: "Quiosque na Praia",
+  amazonia: "Amazônia",
+  junina: "Festa Junina",
 };
 
-/** France at first sight: a deck of another language never gets one of these by chance. */
-const FRENCH_SCENES: ReadonlySet<CoverKey> = new Set(["fenetre", "bouquinistes", "montmartre", "boulangerie", "montgolfiere"]);
+/** Scenes that show one country at first sight: a deck of another language never gets them by chance. */
+const SCENE_LANG: Partial<Record<CoverKey, "fr" | "en" | "pt">> = {
+  fenetre: "fr", bouquinistes: "fr", montmartre: "fr", boulangerie: "fr", montgolfiere: "fr",
+  london: "en", tea: "en", pier: "en", newyork: "en", diner: "en",
+  rio: "pt", salvador: "pt", quiosque: "pt", amazonia: "pt", junina: "pt",
+};
+
+/** What a deck of `lang` can get: the scenes of every language and its own. */
+export function scenesOf(lang: LearntLang): CoverKey[] {
+  return COVER_KEYS.filter((key) => (SCENE_LANG[key] ?? lang) === lang);
+}
 
 /** The picker's "choose for me" value. It is never stored: the server turns it into a key. */
 export const RANDOM_COVER = "random";
@@ -116,7 +146,7 @@ export function parseCoverChoice(input: unknown): CoverChoice {
  * and unknown keys ignored), so every cover is used once before any repeats. `rng` returns [0, 1); inject it in tests.
  */
 export function pickLeastUsedCover(inUse: readonly string[], rng: () => number = Math.random, lang: LearntLang = "fr"): CoverKey {
-  const scenes = lang === "fr" ? COVER_KEYS : COVER_KEYS.filter((key) => !FRENCH_SCENES.has(key));
+  const scenes = scenesOf(lang);
   const counts = new Map<CoverKey, number>(scenes.map((key) => [key, 0]));
   for (const key of inUse) if (isCoverKey(key) && counts.has(key)) counts.set(key, counts.get(key)! + 1);
   const least = Math.min(...counts.values());
